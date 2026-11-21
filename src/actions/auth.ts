@@ -92,7 +92,81 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   // 6. Direct routine login for Students / Parents (7-day session)
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
-  const redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
+  const cleanEmail = credentials.email.toLowerCase().trim();
+  const isInstitutionalAdmin =
+    cleanEmail === 'newadmin@schoolerp.in' ||
+    cleanEmail === 'ananya@greenvalleyschool.edu.in' ||
+    cleanEmail === 'ananya@apex-international-academy.edu.in' ||
+    cleanEmail === 'admin@apex-international-academy.edu.in';
+  const isInstitutionalTeacher =
+    result.user.role === 'TEACHER' ||
+    cleanEmail.endsWith('@alphaeduhub.in') ||
+    cleanEmail === 'newteacher@schoolerp.in' ||
+    cleanEmail === 'manoj.tiwari@greenvalleyschool.edu.in' ||
+    cleanEmail === 'manoj.tiwari@apex-international-academy.edu.in';
+  const isInstitutionalStudent =
+    cleanEmail === 'newstudent@schoolerp.in' ||
+    cleanEmail === 'student@greenvalleyschool.edu.in' ||
+    cleanEmail === 'student@apex-international-academy.edu.in';
+
+  let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
+  if (isInstitutionalAdmin) {
+    redirectUrl = '/institution';
+  } else if (isInstitutionalTeacher) {
+    redirectUrl = '/new-teacher';
+  } else if (isInstitutionalStudent) {
+    redirectUrl = '/new-student';
+  }
+
+  if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
+    try {
+      const { cookies: getCookies } = await import('next/headers');
+      const cookieStore = getCookies();
+      cookieStore.set('alpha_active_institution_id', '1d3f0120-3bc2-4e42-92a2-fa67f86ae760', {
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
+        maxAge: result.maxAgeSeconds || 86400,
+      });
+
+      const { createSessionToken: createInstitutionalToken, PRESET_USERS } = await import(
+        '../../insititutional-stuct/src/lib/auth/session'
+      );
+      let sessionPayload = PRESET_USERS.institution_admin;
+      if (isInstitutionalTeacher) {
+        sessionPayload = {
+          userId: result.user.userId,
+          name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
+          email: result.user.email,
+          role: 'faculty',
+          institutionId: result.user.tenantId || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
+          institutionName: 'Apex International Academy',
+          issuedAt: Date.now(),
+          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        };
+      } else if (isInstitutionalStudent) {
+        sessionPayload = {
+          userId: 'a0000000-0000-0000-0000-000000000006',
+          name: 'Aarav Mehta',
+          email: cleanEmail,
+          role: 'student' as any,
+          institutionId: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
+          institutionName: 'Apex International Academy',
+          issuedAt: Date.now(),
+          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        };
+      }
+      const instToken = await createInstitutionalToken(sessionPayload);
+      cookieStore.set('alpha_session', instToken, {
+        path: '/',
+        httpOnly: true,
+        sameSite: 'lax',
+        maxAge: result.maxAgeSeconds || 86400,
+      });
+    } catch (err) {
+      console.error('[Institutional Session Error]:', err);
+    }
+  }
 
   return {
     success: true,

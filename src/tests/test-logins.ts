@@ -10,6 +10,9 @@ async function testAllLogins() {
     { role: Role.ACCOUNTANT, email: 'accountant@dps.edu.in', pass: 'Accountant@123' },
     { role: Role.STUDENT, email: 'student@dps.edu.in', pass: 'Student@123' },
     { role: Role.PARENT, email: 'parent@dps.edu.in', pass: 'Parent@123' },
+    { role: Role.ADMIN, email: 'newadmin@schoolerp.in', pass: 'Admin@123' },
+    { role: Role.TEACHER, email: 'newteacher@schoolerp.in', pass: 'Teacher@123' },
+    { role: Role.STUDENT, email: 'newstudent@schoolerp.in', pass: 'Student@123' },
   ];
 
   for (const acc of accounts) {

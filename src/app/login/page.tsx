@@ -20,6 +20,7 @@ import {
   Shield,
   GraduationCap,
   User,
+  Building2,
 } from 'lucide-react';
 import BrandLoader from '@/components/ui/BrandLoader';
 import { isSupabaseConfigured, signInWithGoogleSupabase } from '@/lib/supabase';
@@ -46,15 +47,24 @@ function LoginForm() {
 
   // Step 1: Credentials with automatic demo fill if requested via query param
   const [userId, setUserId] = useState(() => {
+    if (demoParam === 'superadmin' || demoParam === 'super_admin' || demoParam === 'super' || redirectParam?.includes('superadmin')) {
+      return 'superadmin@schoolerp.in';
+    }
     if (demoParam === 'admin') return 'admin@dps.edu.in';
     if (demoParam === 'teacher') return 'teacher@dps.edu.in';
     if (demoParam === 'student') return 'student@dps.edu.in';
+    if (demoParam === 'newadmin') return 'newadmin@schoolerp.in';
+    if (demoParam === 'newteacher') return 'newteacher@schoolerp.in';
+    if (demoParam === 'newstudent') return 'newstudent@schoolerp.in';
     return '';
   });
   const [password, setPassword] = useState(() => {
-    if (demoParam === 'admin') return 'Admin@123';
-    if (demoParam === 'teacher') return 'Teacher@123';
-    if (demoParam === 'student') return 'Student@123';
+    if (demoParam === 'superadmin' || demoParam === 'super_admin' || demoParam === 'super' || redirectParam?.includes('superadmin')) {
+      return 'SuperAdmin@123';
+    }
+    if (demoParam === 'admin' || demoParam === 'newadmin') return 'Admin@123';
+    if (demoParam === 'teacher' || demoParam === 'newteacher') return 'Teacher@123';
+    if (demoParam === 'student' || demoParam === 'newstudent') return 'Student@123';
     return '';
   });
   const [showPassword, setShowPassword] = useState(false);
@@ -478,51 +488,116 @@ function LoginForm() {
                 </div>
 
                 {/* Sleek 1-Click Demo Credentials Chip Bar */}
-                <div className="pt-5 border-t border-slate-100/90 mt-2">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-2.5">
-                    <span className="font-semibold text-slate-500 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      1-Click Demo Fill
-                    </span>
-                    <span className="text-[11px] text-slate-400">Instant test login</span>
+                <div className="pt-5 border-t border-slate-100/90 mt-2 space-y-3.5">
+                  <div>
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+                      <span className="font-semibold text-slate-500 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                        1-Click Demo Fill
+                      </span>
+                      <span className="text-[11px] text-slate-400">Classic Demo</span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('superadmin@schoolerp.in');
+                          setPassword('SuperAdmin@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2 py-2 rounded-xl bg-slate-50 hover:bg-purple-50/80 border border-slate-200/80 hover:border-purple-300 text-xs font-semibold text-slate-700 hover:text-purple-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <Sparkles className="w-3.5 h-3.5 text-slate-400 group-hover:text-purple-600 transition-colors shrink-0" />
+                        <span className="truncate">Super Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('admin@dps.edu.in');
+                          setPassword('Admin@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <Shield className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" />
+                        <span>Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('teacher@dps.edu.in');
+                          setPassword('Teacher@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <GraduationCap className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors" />
+                        <span>Teacher</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('student@dps.edu.in');
+                          setPassword('Student@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200/80 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <User className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
+                        <span>Student</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('admin@dps.edu.in');
-                        setPassword('Admin@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <Shield className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" />
-                      <span>Admin</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('teacher@dps.edu.in');
-                        setPassword('Teacher@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <GraduationCap className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors" />
-                      <span>Teacher</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('student@dps.edu.in');
-                        setPassword('Student@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200/80 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <User className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
-                      <span>Student</span>
-                    </button>
+
+                  {/* New Institutional Structure Logins */}
+                  <div>
+                    <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+                      <span className="font-semibold text-blue-600 flex items-center gap-1.5 text-[11px] tracking-wide">
+                        <Building2 className="w-3.5 h-3.5 text-blue-500" />
+                        New Institutional Structure
+                      </span>
+                      <span className="text-[10px] font-medium text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-100">
+                        Multi-Campus
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('newadmin@schoolerp.in');
+                          setPassword('Admin@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2 py-2 rounded-xl bg-blue-50/60 hover:bg-blue-100/70 border border-blue-200/80 hover:border-blue-400 text-xs font-semibold text-blue-800 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                        <span className="truncate">New Admin</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('newteacher@schoolerp.in');
+                          setPassword('Teacher@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2 py-2 rounded-xl bg-emerald-50/60 hover:bg-emerald-100/70 border border-emerald-200/80 hover:border-emerald-400 text-xs font-semibold text-emerald-800 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <GraduationCap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        <span className="truncate">New Teacher</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setUserId('newstudent@schoolerp.in');
+                          setPassword('Student@123');
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        className="px-2 py-2 rounded-xl bg-amber-50/60 hover:bg-amber-100/70 border border-amber-200/80 hover:border-amber-400 text-xs font-semibold text-amber-800 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
+                      >
+                        <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                        <span className="truncate">New Student</span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </form>

@@ -122,3 +122,12 @@ export async function resolveTenantByHostname(hostname: string): Promise<TenantC
 
   return null;
 }
+
+// Re-export institutional tenant utilities and cookies for insititutional-stuct compatibility
+export {
+  TENANT_COOKIE_NAME,
+  extractCookieValue,
+  resolveTenant,
+  type TenantContext as InstitutionalTenantContext,
+} from '../../insititutional-stuct/src/lib/tenant';
+

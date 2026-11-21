@@ -209,3 +209,6 @@ export const ApplicationStatus = {
 } as const;
 
 export type ApplicationStatusType = (typeof ApplicationStatus)[keyof typeof ApplicationStatus];
+
+export * from '../../insititutional-stuct/src/types/index';
+

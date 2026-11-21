@@ -1,4 +1,5 @@
 /** @type {import('next').NextConfig} */
+const path = require('path');
 
 // Compute allowed origins for Next.js 14 Server Actions
 const rawAppDomain = (process.env.NEXT_PUBLIC_APP_DOMAIN || 'localhost:3000').trim();
@@ -56,12 +57,44 @@ const nextConfig = {
       'ioredis',
       'bullmq',
       'razorpay',
+      'pg',
+      'xlsx',
     ],
     // Tree-shake icon libraries so only used icons are bundled
     optimizePackageImports: ['lucide-react'],
   },
   poweredByHeader: false,
   webpack: (config) => {
+    config.resolve = config.resolve || {};
+    config.resolve.alias = {
+      ...(config.resolve.alias || {}),
+      '@/context': path.resolve(__dirname, 'insititutional-stuct/src/context'),
+      '@/components/institution': path.resolve(__dirname, 'insititutional-stuct/src/components/institution'),
+      '@/components/teacher': path.resolve(__dirname, 'insititutional-stuct/src/components/teacher'),
+      '@/components/views': path.resolve(__dirname, 'insititutional-stuct/src/components/views'),
+      '@/components/ai': path.resolve(__dirname, 'insititutional-stuct/src/components/ai'),
+      '@/components/Sidebar': path.resolve(__dirname, 'insititutional-stuct/src/components/Sidebar.tsx'),
+      '@/components/TopNav': path.resolve(__dirname, 'insititutional-stuct/src/components/TopNav.tsx'),
+      '@/components/StatCard': path.resolve(__dirname, 'insititutional-stuct/src/components/StatCard.tsx'),
+      '@/components/PlatformGrowthChart': path.resolve(__dirname, 'insititutional-stuct/src/components/PlatformGrowthChart.tsx'),
+      '@/components/RecentInstitutionsTable': path.resolve(__dirname, 'insititutional-stuct/src/components/RecentInstitutionsTable.tsx'),
+      '@/components/QuickActionsCard': path.resolve(__dirname, 'insititutional-stuct/src/components/QuickActionsCard.tsx'),
+      '@/components/RecentActivityCard': path.resolve(__dirname, 'insititutional-stuct/src/components/RecentActivityCard.tsx'),
+      '@/components/AddInstitutionModal': path.resolve(__dirname, 'insititutional-stuct/src/components/AddInstitutionModal.tsx'),
+      '@/components/SetCapacityModal': path.resolve(__dirname, 'insititutional-stuct/src/components/SetCapacityModal.tsx'),
+      '@/components/DashboardSkeleton': path.resolve(__dirname, 'insititutional-stuct/src/components/DashboardSkeleton.tsx'),
+      '@/components/FloatingAiAssistant': path.resolve(__dirname, 'insititutional-stuct/src/components/FloatingAiAssistant.tsx'),
+      '@/components/InstitutionsView': path.resolve(__dirname, 'insititutional-stuct/src/components/InstitutionsView.tsx'),
+      '@/components/AuditLogsModal': path.resolve(__dirname, 'insititutional-stuct/src/components/AuditLogsModal.tsx'),
+      '@/components/ManagePlansModal': path.resolve(__dirname, 'insititutional-stuct/src/components/ManagePlansModal.tsx'),
+      '@/components/ReviewApplicationsModal': path.resolve(__dirname, 'insititutional-stuct/src/components/ReviewApplicationsModal.tsx'),
+      '@/components/SystemHealthModal': path.resolve(__dirname, 'insititutional-stuct/src/components/SystemHealthModal.tsx'),
+      '@/lib/auth': path.resolve(__dirname, 'insititutional-stuct/src/lib/auth'),
+      '@/lib/security': path.resolve(__dirname, 'insititutional-stuct/src/lib/security'),
+      '@/lib/cache': path.resolve(__dirname, 'insititutional-stuct/src/lib/cache.ts'),
+      '@/lib/timetableGenerator': path.resolve(__dirname, 'insititutional-stuct/src/lib/timetableGenerator.ts'),
+      '@/lib/utils': path.resolve(__dirname, 'insititutional-stuct/src/lib/utils.ts'),
+    };
     return config;
   },
   async headers() {
