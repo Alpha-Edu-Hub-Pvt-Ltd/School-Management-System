@@ -89,7 +89,7 @@ export async function POST(request: Request) {
     const isSuperAdmin =
       isNewSuperAdmin ||
       isClassicSuperAdmin ||
-      result.user.role === 'SUPER_ADMIN';
+      (result.user.role as string) === 'SUPER_ADMIN';
 
     const isInstitutionalAdmin =
       cleanEmail === 'newadmin@schoolerp.in' ||

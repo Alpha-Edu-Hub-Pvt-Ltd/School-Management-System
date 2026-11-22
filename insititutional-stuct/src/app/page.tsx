@@ -149,7 +149,7 @@ export default function SuperAdminDashboard() {
         if (newStatus === 'active' && json.temporary_password) {
           setActivatedCredentialsModal({
             institutionName: inst.name,
-            adminEmail: inst.contact_email,
+            adminEmail: inst.contact_email || '',
             password: json.temporary_password,
             emailSent: json.emailStatus?.success ?? false,
             domain: inst.domain,
