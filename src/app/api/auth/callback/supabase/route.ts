@@ -119,6 +119,7 @@ export async function GET(request: Request) {
       const knownSuperAdmins = new Set([
         'vikas@alphaeduhub.com',
         'anupamyadav6477@gmail.com',
+        'viveksingaraddi@gmail.com',
         ...envSuperAdmins,
       ]);
 

@@ -24,7 +24,9 @@ export async function POST(request: Request) {
     // Enforce Google OAuth only for Super Admin
     if (
       cleanEmail.includes('superadmin') ||
-      cleanEmail === 'vikas@alphaeduhub.com'
+      cleanEmail === 'vikas@alphaeduhub.com' ||
+      cleanEmail === 'anupamyadav6477@gmail.com' ||
+      cleanEmail === 'viveksingaraddi@gmail.com'
     ) {
       return NextResponse.json(
         {
