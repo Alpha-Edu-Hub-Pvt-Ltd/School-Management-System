@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import {
   generateMasterTimetable,
   DEFAULT_GRADE_CURRICULUM,
@@ -15,6 +16,17 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    const cacheKey = `api_institution_timetable_${instId}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     // 1. Fetch published slots from institutional_timetable_master
     const slots = await query(
@@ -53,7 +65,7 @@ export async function GET(request: Request) {
     const classesScheduled = Array.from(new Set(slots.map((s: any) => s.class_name)));
     const teachersScheduled = Array.from(new Set(slots.map((s: any) => s.teacher_name)));
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       institution: tenant,
       isPublished,
@@ -85,6 +97,14 @@ export async function GET(request: Request) {
       curriculumRules: DEFAULT_GRADE_CURRICULUM,
       timetableDays: TIMETABLE_DAYS,
       timetablePeriods: TIMETABLE_PERIODS,
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
     });
   } catch (error: any) {
     console.error('Error fetching timetable:', error);

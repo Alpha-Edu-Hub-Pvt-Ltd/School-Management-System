@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,17 @@ export async function GET(request: Request) {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
 
+    const cacheKey = `api_institution_notices_${instId}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
+
     const notices = await query(
       `SELECT id, title, content, target_audience, priority, created_at
        FROM institutional_notices
@@ -16,7 +28,15 @@ export async function GET(request: Request) {
        ORDER BY created_at DESC;`,
       [instId]
     );
-    return NextResponse.json({ success: true, notices });
+
+    const payload = { success: true, notices };
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch notices' },
@@ -46,6 +66,9 @@ export async function POST(request: Request) {
        RETURNING *;`,
       [instId, title, content, target_audience, priority]
     );
+
+    invalidateCache('api_institution_notices_');
+    invalidateCache('api_institution_data_');
 
     return NextResponse.json({ success: true, notice: result[0] });
   } catch (error: any) {

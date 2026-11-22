@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -255,6 +256,10 @@ export async function POST(request: Request) {
         `Saved marks for ${savedCount} student evaluations (Status: ${status})`,
       ]
     );
+
+    invalidateCache('api_institution_results_');
+    invalidateCache('api_institution_analytics_');
+    invalidateCache('api_institution_exams_');
 
     return NextResponse.json({
       success: true,

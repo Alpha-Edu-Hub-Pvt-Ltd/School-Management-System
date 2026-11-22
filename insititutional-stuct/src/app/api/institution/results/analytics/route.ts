@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,17 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const examId = url.searchParams.get('exam_id');
     const classGrade = url.searchParams.get('class_grade');
+
+    const cacheKey = `api_institution_analytics_${instId}_${examId || 'all'}_${classGrade || 'all'}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     // 1. Fetch available exams
     const exams = await query(
@@ -55,11 +67,11 @@ export async function GET(request: Request) {
     `;
     const params: any[] = [instId];
 
-    if (examId && examId !== 'All') {
+    if (examId && examId !== 'All' && examId !== 'all') {
       params.push(examId);
       sql += ` AND m.exam_id = $${params.length}`;
     }
-    if (classGrade && classGrade !== 'All') {
+    if (classGrade && classGrade !== 'All' && classGrade !== 'all') {
       params.push(classGrade);
       sql += ` AND m.class_grade = $${params.length}`;
     }
@@ -273,7 +285,7 @@ export async function GET(request: Request) {
       ? Math.round((marks.filter((m) => m.is_pass && !m.is_absent).length / marks.length) * 1000) / 10
       : 0;
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       institution: tenant,
       exams,
@@ -287,6 +299,14 @@ export async function GET(request: Request) {
       toppers,
       underperforming,
       studentRankings,
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
     });
   } catch (error: any) {
     console.error('Error computing academic analytics:', error);

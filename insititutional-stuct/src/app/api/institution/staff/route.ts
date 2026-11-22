@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -14,6 +15,17 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    const cacheKey = `api_institution_staff_${instId}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     const staffMembers = await query(
       `
@@ -36,7 +48,7 @@ export async function GET(request: Request) {
     const adminSupport = staffMembers.filter((s: any) => s.staff_type !== 'Teacher').length;
     const presentToday = staffMembers.filter((s: any) => s.status === 'active').length;
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       institution: tenant,
       staff: staffMembers,
@@ -45,6 +57,14 @@ export async function GET(request: Request) {
         teachingStaff,
         adminSupport,
         presentToday,
+      },
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
       },
     });
   } catch (error: any) {
@@ -173,6 +193,10 @@ export async function POST(request: Request) {
         [JSON.stringify(account_access), insertedStaff.id]
       );
     }
+
+    // Invalidate staff and institution caches
+    invalidateCache('api_institution_staff_');
+    invalidateCache('api_institution_data_');
 
     return NextResponse.json({
       success: true,
