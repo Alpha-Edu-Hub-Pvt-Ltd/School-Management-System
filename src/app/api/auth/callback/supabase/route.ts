@@ -8,27 +8,61 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+function getPublicOrigin(request: Request): string {
+  const forwardedHost = request.headers.get('x-forwarded-host');
+  const host = forwardedHost || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto');
+
+  // If host header is present and not localhost/127.0.0.1, use it directly
+  if (host && !host.includes('localhost') && !host.includes('127.0.0.1')) {
+    const proto = forwardedProto || 'https';
+    return `${proto}://${host}`;
+  }
+
+  // If request.url's hostname is not localhost, use request.url's origin
+  try {
+    const parsed = new URL(request.url);
+    if (!parsed.hostname.includes('localhost') && !parsed.hostname.includes('127.0.0.1')) {
+      return parsed.origin;
+    }
+  } catch {}
+
+  // Production fallback: ALWAYS redirect to live domain, never an internal proxy localhost
+  if (
+    process.env.NODE_ENV === 'production' ||
+    process.env.VERCEL ||
+    process.env.NEXT_PUBLIC_APP_DOMAIN
+  ) {
+    const domain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'alphaeduhub.in';
+    const cleanDomain = domain.includes('localhost') ? 'alphaeduhub.in' : domain;
+    return `https://${cleanDomain}`;
+  }
+
+  return 'http://localhost:3000';
+}
+
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
   const roleParam = requestUrl.searchParams.get('role');
   const next = requestUrl.searchParams.get('next') || '/new-superadmin';
+  const origin = getPublicOrigin(request);
 
   if (!code) {
-    return NextResponse.redirect(new URL('/login?error=oauth_code_missing', request.url));
+    return NextResponse.redirect(new URL('/login?error=oauth_code_missing', origin));
   }
 
   try {
     const { supabase } = await import('@/lib/supabase');
     if (!supabase) {
-      return NextResponse.redirect(new URL('/login?error=supabase_not_configured', request.url));
+      return NextResponse.redirect(new URL('/login?error=supabase_not_configured', origin));
     }
 
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error || !data.user) {
       console.error('[SUPABASE CALLBACK ERROR]', error);
       return NextResponse.redirect(
-        new URL(`/login?error=${encodeURIComponent(error?.message || 'oauth_exchange_failed')}`, request.url)
+        new URL(`/login?error=${encodeURIComponent(error?.message || 'oauth_exchange_failed')}`, origin)
       );
     }
 
@@ -87,7 +121,7 @@ export async function GET(request: Request) {
             `/login?error=${encodeURIComponent(
               `Access denied: Google account "${email}" is not authorized for Super Admin privileges.`
             )}`,
-            request.url
+            origin
           )
         );
       }
@@ -137,7 +171,7 @@ export async function GET(request: Request) {
         console.warn('Could not upsert platform_user from Google OAuth:', dbErr.message);
       }
 
-      const response = NextResponse.redirect(new URL('/new-superadmin', request.url));
+      const response = NextResponse.redirect(new URL('/new-superadmin', origin));
 
       // Set cookies for both security contexts
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
@@ -152,9 +186,9 @@ export async function GET(request: Request) {
     }
 
     // Standard redirect for non-superadmin OAuth users
-    return NextResponse.redirect(new URL(next || '/', request.url));
+    return NextResponse.redirect(new URL(next || '/', origin));
   } catch (err: any) {
     console.error('[SUPABASE AUTH CALLBACK ERROR]', err);
-    return NextResponse.redirect(new URL('/login?error=auth_internal_error', request.url));
+    return NextResponse.redirect(new URL('/login?error=auth_internal_error', origin));
   }
 }
