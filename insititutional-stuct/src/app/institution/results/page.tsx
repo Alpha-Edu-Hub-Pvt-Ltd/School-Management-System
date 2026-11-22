@@ -981,7 +981,7 @@ export default function ResultsModule() {
               <div className="col-span-full py-12 text-center text-slate-400 bg-white rounded-2xl border border-slate-200/80">
                 <Calendar className="w-8 h-8 text-slate-300 mx-auto mb-2" />
                 <p className="text-xs font-semibold text-slate-700">No Examinations Scheduled Yet</p>
-                <p className="text-[11px] text-slate-400 mt-0.5">Define your school's mid-terms, periodic tests, or annual exams.</p>
+                <p className="text-[11px] text-slate-400 mt-0.5">Define your school&apos;s mid-terms, periodic tests, or annual exams.</p>
               </div>
             ) : (
               exams.map((ex) => {

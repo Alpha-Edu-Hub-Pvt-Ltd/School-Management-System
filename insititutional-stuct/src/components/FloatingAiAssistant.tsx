@@ -229,7 +229,7 @@ export const FloatingAiAssistant: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="group flex items-center gap-2.5 px-4 py-2.5 bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-slate-200/90 hover:border-indigo-400 hover:shadow-indigo-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
+          className="group flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-indigo-200/60 hover:border-indigo-400 hover:shadow-indigo-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
         >
           <div className="relative flex items-center justify-center">
             <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#6366F1] to-[#4338CA] flex items-center justify-center text-white shadow-xs">
@@ -250,20 +250,20 @@ export const FloatingAiAssistant: React.FC = () => {
       {isOpen && (
         <div
           className={cn(
-            'relative flex flex-col rounded-[32px] overflow-hidden transition-all duration-300 ease-out animate-fade-in-up',
-            'bg-white/90 backdrop-blur-2xl border border-white/80',
-            'shadow-[0_25px_70px_-15px_rgba(79,70,229,0.22),0_0_0_1px_rgba(255,255,255,0.7)]',
+            'alpha-ai-container relative flex flex-col overflow-hidden transition-all duration-300 ease-out animate-fade-in-up',
+            'bg-white/85 backdrop-blur-2xl',
             isExpanded
               ? 'w-[95vw] max-w-[820px] h-[780px]'
               : 'w-[94vw] max-w-[490px] h-[670px]'
           )}
+          style={{ borderRadius: '24px' }}
         >
           {/* Luminous Ambient Glow Background Accents */}
           <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-gradient-to-br from-indigo-300/25 via-purple-300/20 to-transparent blur-3xl pointer-events-none" />
           <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-gradient-to-tr from-blue-300/25 via-indigo-200/20 to-transparent blur-3xl pointer-events-none" />
 
           {/* 1. TOP macOS WINDOW TITLEBAR (Permanently Fixed at Top, flex-shrink-0) */}
-          <div className="flex-shrink-0 relative z-20 px-5 pt-4 pb-3 border-b border-slate-100/80 bg-white/50 backdrop-blur-md flex items-center justify-between select-none">
+          <div className="flex-shrink-0 relative z-20 px-5 pt-4 pb-3 border-b border-indigo-100/50 bg-white/40 backdrop-blur-md flex items-center justify-between select-none">
             {/* Window Traffic Lights */}
             <div className="flex items-center gap-2">
               <button
@@ -356,7 +356,7 @@ export const FloatingAiAssistant: React.FC = () => {
                 </div>
 
                 {/* Central Featured Capabilities Card */}
-                <div className="rounded-[24px] bg-white/90 border border-slate-200/60 shadow-[0_4px_24px_rgba(0,0,0,0.03)] p-4 space-y-3">
+                <div className="alpha-ai-container bg-white/80 p-4 space-y-3">
                   {/* Platform Engine Initialized Header */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
@@ -427,10 +427,10 @@ export const FloatingAiAssistant: React.FC = () => {
                     {/* Message Bubble */}
                     <div
                       className={cn(
-                        'rounded-2xl text-xs leading-relaxed transition-all',
+                        'text-xs leading-relaxed transition-all',
                         m.role === 'user'
-                          ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 text-white px-4 py-2.5 max-w-[85%] rounded-br-xs shadow-xs font-medium'
-                          : 'bg-white/95 text-slate-800 p-4 max-w-[96%] rounded-bl-xs border border-slate-200/80 shadow-2xs w-full'
+                          ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 text-white px-4 py-2.5 max-w-[85%] rounded-2xl rounded-br-xs shadow-xs font-medium'
+                          : 'alpha-ai-container bg-white/95 text-slate-800 p-4 max-w-[96%] rounded-2xl rounded-bl-xs shadow-2xs w-full'
                       )}
                     >
                       {m.role === 'user' ? (
@@ -505,7 +505,7 @@ export const FloatingAiAssistant: React.FC = () => {
 
                 {/* Loading Pulse Shimmer */}
                 {loading && (
-                  <div className="flex items-center gap-2.5 text-slate-500 text-xs py-3 px-3 bg-white/90 rounded-2xl border border-slate-200/80 w-fit shadow-2xs animate-fade-in-up">
+                  <div className="flex items-center gap-2.5 text-slate-500 text-xs py-3 px-3 alpha-ai-container bg-white/90 rounded-2xl w-fit shadow-2xs animate-fade-in-up">
                     <div className="w-5 h-5 rounded-lg bg-indigo-600 text-white flex items-center justify-center animate-spin">
                       <AlphaCopilotSparkle className="w-3 h-3" />
                     </div>
@@ -519,8 +519,8 @@ export const FloatingAiAssistant: React.FC = () => {
           </div>
 
           {/* 3. PERMANENT BOTTOM PILL INPUT BAR (Permanently Fixed at Bottom, flex-shrink-0) */}
-          <div className="flex-shrink-0 relative z-20 px-5 pt-2 pb-4 bg-white/60 border-t border-slate-100/80 backdrop-blur-md">
-            <div className="rounded-full bg-white/95 border border-slate-200/90 shadow-[0_4px_24px_rgba(0,0,0,0.06)] px-4 py-1.5 flex items-center gap-3 backdrop-blur-md focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
+          <div className="flex-shrink-0 relative z-20 px-5 pt-2 pb-4 bg-white/40 border-t border-indigo-100/50 backdrop-blur-md">
+            <div className="alpha-ai-container bg-white/90 px-4 py-1.5 flex items-center gap-3 backdrop-blur-md focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all rounded-full">
               <AlphaCopilotSparkle className="w-4 h-4 text-indigo-500 flex-shrink-0 animate-pulse" />
               <input
                 ref={inputRef}
