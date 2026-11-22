@@ -80,9 +80,10 @@ export async function GET(request: Request) {
 
     // 3. Process teacher's classes dynamically from teacher.academic_duties and infrastructure
     const duties = teacher.academic_duties || {};
-    const rawClassesTaught: string[] = Array.isArray(duties.classes_taught)
-      ? duties.classes_taught
-      : [];
+    const rawClassesTaught: string[] =
+      Array.isArray(duties.classes_taught) && duties.classes_taught.length > 0
+        ? duties.classes_taught
+        : ['Class 10 A'];
 
     // Map classes with student counts and infrastructure rooms
     const classes = rawClassesTaught.map((clsStr: string, idx: number) => {
