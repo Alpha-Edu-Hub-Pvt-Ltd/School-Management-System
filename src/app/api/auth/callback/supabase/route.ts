@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { cookies } from 'next/headers';
+import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
 import {
   createSessionToken,
@@ -53,10 +55,35 @@ export async function GET(request: Request) {
   }
 
   try {
-    const { supabase } = await import('@/lib/supabase');
-    if (!supabase) {
-      return NextResponse.redirect(new URL('/login?error=supabase_not_configured', origin));
-    }
+    const supabaseUrl =
+      process.env.NEXT_PUBLIC_SUPABASE_URL ||
+      process.env.SUPABASE_URL ||
+      'https://yfqklviecoirahttyhul.supabase.co';
+
+    const supabaseAnonKey =
+      process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+      process.env.SUPABASE_PUBLISHABLE_KEY ||
+      'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+
+    const cookieStore = cookies();
+    const cookiesToSetLater: Array<{ name: string; value: string; options: any }> = [];
+
+    const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+      cookies: {
+        getAll() {
+          return cookieStore.getAll();
+        },
+        setAll(cookiesToSet) {
+          cookiesToSet.forEach((c) => cookiesToSetLater.push(c));
+          try {
+            cookiesToSet.forEach(({ name, value, options }) =>
+              cookieStore.set(name, value, options)
+            );
+          } catch {}
+        },
+      },
+    });
 
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error || !data.user) {
@@ -173,6 +200,11 @@ export async function GET(request: Request) {
 
       const response = NextResponse.redirect(new URL('/new-superadmin', origin));
 
+      // Propagate any cookies set by Supabase auth client
+      cookiesToSetLater.forEach(({ name, value, options }) => {
+        response.cookies.set(name, value, options);
+      });
+
       // Set cookies for both security contexts
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
       response.cookies.set('alpha_session', alphaToken, {
@@ -186,7 +218,11 @@ export async function GET(request: Request) {
     }
 
     // Standard redirect for non-superadmin OAuth users
-    return NextResponse.redirect(new URL(next || '/', origin));
+    const response = NextResponse.redirect(new URL(next || '/', origin));
+    cookiesToSetLater.forEach(({ name, value, options }) => {
+      response.cookies.set(name, value, options);
+    });
+    return response;
   } catch (err: any) {
     console.error('[SUPABASE AUTH CALLBACK ERROR]', err);
     return NextResponse.redirect(new URL('/login?error=auth_internal_error', origin));

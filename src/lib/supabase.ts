@@ -1,3 +1,4 @@
+import { createBrowserClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 
 const supabaseUrl =
@@ -18,15 +19,15 @@ export const isSupabaseConfigured = Boolean(
   !supabaseAnonKey.includes('placeholder')
 );
 
-// Client-side / public Supabase instance
-export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
-  auth: {
-    flowType: 'pkce',
-    persistSession: true,
-    autoRefreshToken: true,
-    detectSessionInUrl: true,
-  },
-});
+// Client-side / public Supabase instance backed by SSR cookie storage for PKCE OAuth
+export const supabase =
+  typeof window !== 'undefined'
+    ? createBrowserClient(supabaseUrl, supabaseAnonKey)
+    : createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          persistSession: false,
+        },
+      });
 
 // Server-side admin client using service role key (if configured)
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
