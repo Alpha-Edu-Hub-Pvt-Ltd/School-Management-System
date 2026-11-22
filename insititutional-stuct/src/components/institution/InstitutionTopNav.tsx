@@ -33,21 +33,21 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
-  const instName = institution?.name || 'Apex International Academy';
-  const instEmail = institution?.contact_email || 'admin@apex-international-academy.edu.in';
+  const instName = institution?.name || 'Campus Workspace';
+  const instEmail = institution?.contact_email || 'admin@alphaeduhub.in';
 
   // Institutional Admin Context (Tenant persona for this campus workspace)
   const isSuperAdminVisiting = user.role === 'super_admin';
   const adminName = user.role === 'institution_admin' && user.name && user.name !== 'Super Admin'
     ? user.name
-    : (institution?.name ? `${institution.name} Admin` : 'Apex International Admin');
+    : (institution?.name ? `${institution.name} Admin` : 'Campus Admin');
   const adminRole = 'Institutional Admin';
   const adminInitials = adminName
     .split(' ')
     .filter(Boolean)
     .slice(0, 2)
     .map((w: string) => w[0]?.toUpperCase())
-    .join('') || 'IA';
+    .join('') || 'CA';
   const adminEmail = user.role === 'institution_admin' && user.email ? user.email : instEmail;
 
   // Global Keyboard Shortcuts (Cmd+K to focus search, Escape to close popups)
@@ -203,6 +203,15 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
               </div>
 
               <div className="py-1">
+                {isSuperAdminVisiting && (
+                  <Link
+                    href="/new-superadmin"
+                    onClick={() => setShowProfileMenu(false)}
+                    className="w-full px-4 py-2 text-left text-purple-700 hover:bg-purple-50 flex items-center gap-2 font-medium border-b border-slate-100"
+                  >
+                    <Building2 className="w-3.5 h-3.5 text-purple-600" /> Return to Super Admin
+                  </Link>
+                )}
                 <Link
                   href="/institution/settings"
                   onClick={() => setShowProfileMenu(false)}

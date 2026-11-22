@@ -32,6 +32,21 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
 }) => {
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
 
+  const handleLaunchInstitution = async (instId: string) => {
+    setActiveMenuId(null);
+    if (typeof document !== 'undefined') {
+      document.cookie = `alpha_active_institution_id=${instId}; path=/; max-age=2592000; SameSite=Lax`;
+    }
+    try {
+      await fetch('/api/institution/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ institutionId: instId }),
+      });
+    } catch {}
+    window.location.href = `/institution?institutionId=${instId}`;
+  };
+
   const getInstitutionIcon = (inst: Institution) => {
     return (
       <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
@@ -194,13 +209,13 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
                   {activeMenuId === inst.id && (
                     <div className="absolute right-0 top-10 w-48 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-40 text-left text-xs">
                       {inst.status === 'active' && (
-                        <Link
-                          href="/institution"
-                          onClick={() => setActiveMenuId(null)}
-                          className="w-full px-3.5 py-1.5 text-indigo-600 hover:bg-indigo-50 flex items-center gap-2 font-medium"
+                        <button
+                          type="button"
+                          onClick={() => handleLaunchInstitution(inst.id)}
+                          className="w-full px-3.5 py-1.5 text-indigo-600 hover:bg-indigo-50 flex items-center gap-2 font-medium cursor-pointer text-left"
                         >
                           <ExternalLink className="w-3.5 h-3.5 text-indigo-500" /> Open Portal
-                        </Link>
+                        </button>
                       )}
 
                       {inst.status === 'pending' && (
