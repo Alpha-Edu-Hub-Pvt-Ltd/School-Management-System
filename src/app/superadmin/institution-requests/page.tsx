@@ -9,21 +9,30 @@ export const metadata = {
 };
 
 export default async function SuperAdminInstitutionRequestsPage() {
-  const [applications, totalCount] = await Promise.all([
-    prisma.institutionApplication.findMany({
-      orderBy: { createdAt: 'desc' },
-      include: {
-        reviewedBy: {
-          select: { firstName: true, lastName: true, email: true },
+  let applications: any[] = [];
+  let totalCount = 0;
+
+  try {
+    const results = await Promise.all([
+      prisma.institutionApplication.findMany({
+        orderBy: { createdAt: 'desc' },
+        include: {
+          reviewedBy: {
+            select: { firstName: true, lastName: true, email: true },
+          },
+          tenant: {
+            select: { id: true, name: true, slug: true },
+          },
         },
-        tenant: {
-          select: { id: true, name: true, slug: true },
-        },
-      },
-      take: 100,
-    }),
-    prisma.institutionApplication.count(),
-  ]);
+        take: 100,
+      }),
+      prisma.institutionApplication.count(),
+    ]);
+    applications = results[0];
+    totalCount = results[1];
+  } catch (err) {
+    console.warn('[SUPERADMIN] Database unavailable for institution requests query, using fallback demo data');
+  }
 
   return (
     <InstitutionRequestsManagerClient

@@ -1,0 +1,271 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { resolveTenant } from '@/lib/tenant';
+
+export const dynamic = 'force-dynamic';
+
+function calculateGrade(percentage: number, passingMarksPercentage = 33) {
+  if (percentage < passingMarksPercentage) {
+    return { grade: percentage >= 21 ? 'E1' : 'E2', gradePoint: 0, isPass: false };
+  }
+  if (percentage >= 91) return { grade: 'A1', gradePoint: 10, isPass: true };
+  if (percentage >= 81) return { grade: 'A2', gradePoint: 9, isPass: true };
+  if (percentage >= 71) return { grade: 'B1', gradePoint: 8, isPass: true };
+  if (percentage >= 61) return { grade: 'B2', gradePoint: 7, isPass: true };
+  if (percentage >= 51) return { grade: 'C1', gradePoint: 6, isPass: true };
+  if (percentage >= 41) return { grade: 'C2', gradePoint: 5, isPass: true };
+  return { grade: 'D', gradePoint: 4, isPass: true };
+}
+
+export async function GET(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const url = new URL(request.url);
+    const examId = url.searchParams.get('exam_id');
+    const classGrade = url.searchParams.get('class_grade');
+    const section = url.searchParams.get('section');
+    const subject = url.searchParams.get('subject');
+
+    if (!examId) {
+      return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
+    }
+
+    // 1. Fetch exam configuration to verify subjects & marks
+    const examResult = await query(
+      `SELECT id, title, target_grades, sections, subjects, status FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`,
+      [examId, instId]
+    );
+
+    if (examResult.length === 0) {
+      return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
+    }
+
+    const exam = examResult[0];
+
+    // 2. Fetch enrolled students for this cohort
+    let studentSql = `
+      SELECT id, student_code, full_name, class_grade, section, roll_number
+      FROM institutional_students
+      WHERE institution_id = $1
+    `;
+    const studentParams: any[] = [instId];
+
+    if (classGrade && classGrade !== 'All') {
+      studentParams.push(classGrade);
+      studentSql += ` AND class_grade = $${studentParams.length}`;
+    }
+    if (section && section !== 'All') {
+      studentParams.push(section);
+      studentSql += ` AND section = $${studentParams.length}`;
+    }
+
+    studentSql += ` ORDER BY class_grade ASC, section ASC, roll_number ASC, full_name ASC;`;
+    const students = await query(studentSql, studentParams);
+
+    // 3. Fetch existing marks for this exam and subject
+    let marksSql = `
+      SELECT * FROM institutional_exam_marks
+      WHERE institution_id = $1 AND exam_id = $2
+    `;
+    const marksParams: any[] = [instId, examId];
+
+    if (subject && subject !== 'All') {
+      marksParams.push(subject);
+      marksSql += ` AND subject = $${marksParams.length}`;
+    }
+
+    const existingMarks = await query(marksSql, marksParams);
+    const marksMap: Record<string, any> = {};
+    existingMarks.forEach((m) => {
+      marksMap[`${m.student_id}_${m.subject}`] = m;
+    });
+
+    // 4. Construct entry roster: for each student, provide either existing marks or blank template
+    const roster = students.map((stu) => {
+      const activeSubject = subject && subject !== 'All' ? subject : 'Mathematics';
+      const key = `${stu.id}_${activeSubject}`;
+      const existing = marksMap[key];
+
+      return {
+        student_id: stu.id,
+        student_code: stu.student_code,
+        student_name: stu.full_name,
+        class_grade: stu.class_grade,
+        section: stu.section,
+        roll_number: stu.roll_number || '01',
+        subject: activeSubject,
+        marks_obtained: existing ? existing.marks_obtained : null,
+        max_marks: existing ? existing.max_marks : 100,
+        passing_marks: existing ? existing.passing_marks : 33,
+        is_absent: existing ? existing.is_absent : false,
+        is_exempt: existing ? existing.is_exempt : false,
+        grace_marks: existing ? existing.grace_marks : 0,
+        moderation_marks: existing ? existing.moderation_marks : 0,
+        retest_requested: existing ? existing.retest_requested : false,
+        retest_marks: existing ? existing.retest_marks : null,
+        percentage: existing ? existing.percentage : null,
+        grade: existing ? existing.grade : null,
+        is_pass: existing ? existing.is_pass : true,
+        evaluator_name: existing ? existing.evaluator_name : '',
+        remarks: existing ? existing.remarks : '',
+        status: existing ? existing.status : 'draft',
+      };
+    });
+
+    return NextResponse.json({
+      success: true,
+      exam,
+      roster,
+      subjects: Array.isArray(exam.subjects) ? exam.subjects : [],
+    });
+  } catch (error: any) {
+    console.error('Error fetching marks entry roster:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to fetch marks roster' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    const body = await request.json();
+
+    const {
+      exam_id,
+      marks = [],
+      evaluator_name = 'Institutional Admin',
+      status = 'submitted',
+    } = body;
+
+    if (!exam_id || !Array.isArray(marks) || marks.length === 0) {
+      return NextResponse.json({ success: false, error: 'Invalid marks entry payload' }, { status: 400 });
+    }
+
+    let savedCount = 0;
+
+    for (const item of marks) {
+      const marksObt = item.is_absent ? null : (item.marks_obtained !== null && item.marks_obtained !== undefined ? Number(item.marks_obtained) : null);
+      const maxMarks = Number(item.max_marks || 100);
+      const passMarks = Number(item.passing_marks || 33);
+      const grace = Number(item.grace_marks || 0);
+      const moderation = Number(item.moderation_marks || 0);
+
+      let effectiveMarks = marksObt !== null ? marksObt + grace + moderation : 0;
+      effectiveMarks = Math.min(maxMarks, Math.max(0, effectiveMarks));
+
+      const percentage = marksObt !== null ? Math.round((effectiveMarks / maxMarks) * 1000) / 10 : null;
+      const passPct = (passMarks / maxMarks) * 100;
+      const { grade, gradePoint, isPass } = percentage !== null
+        ? calculateGrade(percentage, passPct)
+        : { grade: item.is_absent ? 'AB' : (item.is_exempt ? 'EX' : null), gradePoint: 0, isPass: false };
+
+      await query(
+        `
+        INSERT INTO institutional_exam_marks (
+          institution_id, exam_id, student_id, student_code, student_name,
+          class_grade, section, roll_number, subject, marks_obtained, max_marks,
+          passing_marks, is_absent, is_exempt, grace_marks, moderation_marks,
+          retest_requested, retest_marks, percentage, grade, grade_point,
+          is_pass, evaluator_name, remarks, status, updated_at
+        )
+        VALUES (
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
+          $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW()
+        )
+        ON CONFLICT (institution_id, exam_id, student_id, subject)
+        DO UPDATE SET
+          marks_obtained = EXCLUDED.marks_obtained,
+          max_marks = EXCLUDED.max_marks,
+          passing_marks = EXCLUDED.passing_marks,
+          is_absent = EXCLUDED.is_absent,
+          is_exempt = EXCLUDED.is_exempt,
+          grace_marks = EXCLUDED.grace_marks,
+          moderation_marks = EXCLUDED.moderation_marks,
+          retest_requested = EXCLUDED.retest_requested,
+          retest_marks = EXCLUDED.retest_marks,
+          percentage = EXCLUDED.percentage,
+          grade = EXCLUDED.grade,
+          grade_point = EXCLUDED.grade_point,
+          is_pass = EXCLUDED.is_pass,
+          evaluator_name = EXCLUDED.evaluator_name,
+          remarks = EXCLUDED.remarks,
+          status = EXCLUDED.status,
+          updated_at = NOW();
+        `,
+        [
+          instId,
+          exam_id,
+          item.student_id,
+          item.student_code,
+          item.student_name,
+          item.class_grade,
+          item.section,
+          item.roll_number || '01',
+          item.subject,
+          marksObt,
+          maxMarks,
+          passMarks,
+          Boolean(item.is_absent),
+          Boolean(item.is_exempt),
+          grace,
+          moderation,
+          Boolean(item.retest_requested),
+          item.retest_marks !== null && item.retest_marks !== undefined ? Number(item.retest_marks) : null,
+          percentage,
+          grade,
+          gradePoint,
+          isPass,
+          evaluator_name,
+          item.remarks || null,
+          status,
+        ]
+      );
+
+      savedCount++;
+    }
+
+    // Auto update examination status to 'Marks Entry' if it was 'Scheduled' or 'Draft'
+    await query(
+      `
+      UPDATE institutional_examinations
+      SET status = CASE WHEN status IN ('Draft', 'Scheduled', 'Ongoing') THEN 'Marks Entry' ELSE status END,
+          updated_at = NOW()
+      WHERE id = $1 AND institution_id = $2;
+      `,
+      [exam_id, instId]
+    );
+
+    // Audit trail
+    await query(
+      `
+      INSERT INTO institutional_result_audits (
+        institution_id, exam_id, action, actor_name, actor_role, details
+      )
+      VALUES ($1, $2, 'MARKS_SAVED', $3, 'Academic Evaluator', $4);
+      `,
+      [
+        instId,
+        exam_id,
+        evaluator_name,
+        `Saved marks for ${savedCount} student evaluations (Status: ${status})`,
+      ]
+    );
+
+    return NextResponse.json({
+      success: true,
+      savedCount,
+      message: `Successfully evaluated and saved ${savedCount} student marks records.`,
+    });
+  } catch (error: any) {
+    console.error('Error saving marks:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to save student marks' },
+      { status: 500 }
+    );
+  }
+}

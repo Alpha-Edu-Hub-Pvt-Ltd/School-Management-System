@@ -1,0 +1,207 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { logSecurityEvent } from '@/lib/security/audit';
+import { resolveTenant } from '@/lib/tenant';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const cacheKey = `api_institution_students_${instId}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
+
+    const students = await query(
+      `
+      SELECT 
+        id, student_code, full_name, student_email, class_grade, section, roll_number,
+        to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
+        parent_name, parent_phone, parent_email, emergency_contact, address,
+        attendance_percentage, fee_status,
+        COALESCE(fee_amount_due, 0) as fee_amount_due,
+        COALESCE(fee_amount_paid, 0) as fee_amount_paid,
+        COALESCE(fee_history, '[]'::jsonb) as fee_history,
+        COALESCE(grievances, '[]'::jsonb) as grievances,
+        COALESCE(remarks, '[]'::jsonb) as remarks,
+        status, created_at, updated_at
+      FROM institutional_students
+      WHERE institution_id = $1
+      ORDER BY created_at DESC, full_name ASC;
+      `,
+      [instId]
+    );
+
+    const totalStudents = students.length;
+    const boysCount = students.filter(s => s.gender?.toLowerCase() === 'male').length;
+    const girlsCount = students.filter(s => s.gender?.toLowerCase() === 'female').length;
+    const feePaidCount = students.filter(s => s.fee_status === 'paid').length;
+    const feeDueCount = students.filter(s => s.fee_status !== 'paid').length;
+    const totalDueAmount = students.reduce((acc, s) => acc + parseFloat(s.fee_amount_due || 0), 0);
+    
+    let totalGrievances = 0;
+    let openGrievances = 0;
+    students.forEach(s => {
+      const gList = Array.isArray(s.grievances) ? s.grievances : [];
+      totalGrievances += gList.length;
+      openGrievances += gList.filter((g: any) => g.status !== 'Resolved').length;
+    });
+
+    const avgAttendance = totalStudents > 0 
+      ? (students.reduce((acc, s) => acc + parseFloat(s.attendance_percentage || 0), 0) / totalStudents).toFixed(1)
+      : '0.0';
+
+    const responsePayload = {
+      success: true,
+      institution: tenant,
+      students,
+      stats: {
+        totalStudents,
+        boysCount,
+        girlsCount,
+        feePaidCount,
+        feeDueCount,
+        totalDueAmount,
+        totalGrievances,
+        openGrievances,
+        avgAttendance: `${avgAttendance}%`,
+      }
+    };
+
+    setCached(cacheKey, responsePayload, 30);
+
+    return NextResponse.json(responsePayload, {
+      headers: {
+        'X-Cache': 'MISS',
+        'Server-Timing': 'db;desc="Database Query Roundtrip"',
+      },
+    });
+  } catch (error: any) {
+    console.error('Error fetching students:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to fetch students' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const body = await request.json();
+    const {
+      full_name,
+      student_email,
+      class_grade = 'Class 10',
+      section = 'A',
+      roll_number,
+      dob = '2011-05-10',
+      gender = 'Male',
+      blood_group = 'O+',
+      parent_name,
+      parent_phone,
+      parent_email,
+      emergency_contact,
+      address = 'Ludhiana, Punjab',
+      fee_status = 'paid',
+      fee_amount_due = 0,
+      fee_amount_paid = 0,
+    } = body;
+
+    if (!full_name || !parent_name || !parent_phone) {
+      return NextResponse.json(
+        { success: false, error: 'Full name, parent name, and parent phone are required' },
+        { status: 400 }
+      );
+    }
+
+    const countRes = await query(
+      "SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1;",
+      [instId]
+    );
+    const nextNum = parseInt(countRes[0].count, 10) + 101;
+    const student_code = body.student_code || `STU-2026-${String(nextNum).padStart(3, '0')}`;
+    const assignedRoll = roll_number || String(nextNum % 50 || 1);
+    const assignedEmail = student_email || `${full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
+
+    const res = await query(
+      `
+      INSERT INTO institutional_students (
+        institution_id, student_code, full_name, student_email, class_grade, section, roll_number,
+        dob, gender, blood_group, parent_name, parent_phone, parent_email, emergency_contact, address, fee_status,
+        fee_amount_due, fee_amount_paid, fee_history, grievances, remarks,
+        attendance_percentage, status, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', NOW(), NOW())
+      RETURNING *;
+      `,
+      [
+        instId,
+        student_code,
+        full_name,
+        assignedEmail,
+        class_grade,
+        section,
+        assignedRoll,
+        dob,
+        gender,
+        blood_group,
+        parent_name,
+        parent_phone,
+        parent_email,
+        emergency_contact || parent_phone,
+        address,
+        fee_status,
+        parseFloat(fee_amount_due) || 0,
+        parseFloat(fee_amount_paid) || 0,
+      ]
+    );
+
+    // Update student_count in institutions table
+    await query(
+      `UPDATE institutions 
+       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1)
+       WHERE id = $1;`,
+      [instId]
+    );
+
+    // Invalidate affected caches immediately
+    invalidateCache(`api_institution_students_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache('api_institution_data');
+    invalidateCache('api_dashboard');
+
+    await logSecurityEvent({
+      actorName: 'Institutional Administrator',
+      actorEmail: tenant.domain || 'admin@institution.edu.in',
+      action: 'ENROLL_STUDENT',
+      entity: 'institutional_students',
+      details: `Enrolled new student ${full_name} (${student_code}) into class ${class_grade}-${section}`,
+      ciaPillar: 'INTEGRITY',
+      institutionId: instId,
+    });
+
+    return NextResponse.json({
+      success: true,
+      student: res[0],
+      message: `Student ${full_name} successfully admitted.`,
+    });
+  } catch (error: any) {
+    console.error('Error admitting student:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to admit student' },
+      { status: 500 }
+    );
+  }
+}

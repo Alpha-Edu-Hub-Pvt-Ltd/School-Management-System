@@ -1,12 +1,17 @@
 # Dependencies
-/node_modules
+node_modules/
+**/node_modules/
 /.pnp
 .pnp.js
 
 # Next.js Build Output
-/.next/
+.next/
+**/.next/
 /out/
 /build
+
+# Submodule git backup
+insititutional-stuct/.git_submodule_backup
 
 # TypeScript build info
 *.tsbuildinfo

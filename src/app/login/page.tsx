@@ -20,6 +20,7 @@ import {
   Shield,
   GraduationCap,
   User,
+  Building2,
 } from 'lucide-react';
 import BrandLoader from '@/components/ui/BrandLoader';
 import { isSupabaseConfigured, signInWithGoogleSupabase } from '@/lib/supabase';
@@ -41,10 +42,31 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const redirectParam = searchParams?.get('redirect') ?? null;
+  const errorParam = searchParams?.get('error') ?? null;
+  const demoParam = searchParams?.get('demo')?.toLowerCase() ?? null;
 
-  // Step 1: Credentials
-  const [userId, setUserId] = useState('');
-  const [password, setPassword] = useState('');
+  // Step 1: Credentials with automatic demo fill if requested via query param
+  const [userId, setUserId] = useState(() => {
+    if (demoParam === 'superadmin' || demoParam === 'super_admin' || demoParam === 'super' || redirectParam?.includes('superadmin')) {
+      return 'superadmin@schoolerp.in';
+    }
+    if (demoParam === 'admin') return 'admin@dps.edu.in';
+    if (demoParam === 'teacher') return 'teacher@dps.edu.in';
+    if (demoParam === 'student') return 'student@dps.edu.in';
+    if (demoParam === 'newadmin') return 'newadmin@schoolerp.in';
+    if (demoParam === 'newteacher') return 'newteacher@schoolerp.in';
+    if (demoParam === 'newstudent') return 'newstudent@schoolerp.in';
+    return '';
+  });
+  const [password, setPassword] = useState(() => {
+    if (demoParam === 'superadmin' || demoParam === 'super_admin' || demoParam === 'super' || redirectParam?.includes('superadmin')) {
+      return 'SuperAdmin@123';
+    }
+    if (demoParam === 'admin' || demoParam === 'newadmin') return 'Admin@123';
+    if (demoParam === 'teacher' || demoParam === 'newteacher') return 'Teacher@123';
+    if (demoParam === 'student' || demoParam === 'newstudent') return 'Student@123';
+    return '';
+  });
   const [showPassword, setShowPassword] = useState(false);
 
   // Step 2: 2FA State (For Admin / Teacher role sessions)
@@ -57,8 +79,24 @@ function LoginForm() {
   // Google Login State
   const [isGoogleLoggingIn, setIsGoogleLoggingIn] = useState(false);
 
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  // Initial error mapped from query param if redirected from auth callbacks
+  const initialError = React.useMemo(() => {
+    if (!errorParam) return null;
+    if (errorParam === 'account_not_found') {
+      return 'No registered institutional account was found for this Google email. Please contact your school administrator or sign up.';
+    }
+    if (errorParam === 'oauth_code_missing' || errorParam === 'oauth_exchange_failed') {
+      return 'Google sign-in could not be completed. Please try signing in again.';
+    }
+    if (errorParam === 'supabase_not_configured') {
+      return 'Google SSO service is not currently configured. Please sign in with your credentials.';
+    }
+    return decodeURIComponent(errorParam);
+  }, [errorParam]);
+
+  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
   const [isPending, startTransition] = useTransition();
+  const [loadingDemoKey, setLoadingDemoKey] = useState<string | null>(null);
 
   // Navigation handler for Back button
   const handleGoBack = useCallback(
@@ -77,13 +115,14 @@ function LoginForm() {
   );
 
   const navigateTo = useCallback((target: string) => {
-    window.location.replace(target);
+    window.location.href = target;
   }, []);
 
-  const executeLogin = (emailToUse: string, passwordToUse: string) => {
+  const executeLogin = (emailToUse: string, passwordToUse: string, demoKey?: string) => {
     setErrorMessage(null);
     setUserId(emailToUse);
     setPassword(passwordToUse);
+    if (demoKey) setLoadingDemoKey(demoKey);
 
     startTransition(async () => {
       try {
@@ -101,17 +140,24 @@ function LoginForm() {
         if (response.ok && result.success && result.redirectUrl) {
           navigateTo(redirectParam || result.redirectUrl);
         } else if (result.requiresOtp && result.challengeId) {
+          setLoadingDemoKey(null);
           setChallengeId(result.challengeId);
           setEmailHint(result.emailHint || null);
           setUserRole(result.role || null);
           setIs2FaStep(true);
         } else {
+          setLoadingDemoKey(null);
           setErrorMessage(result.error || 'Authentication failed. Please check your credentials.');
         }
       } catch {
+        setLoadingDemoKey(null);
         setErrorMessage('Unable to reach server. Please check your network connection.');
       }
     });
+  };
+
+  const handleDemoClick = (demoKey: string, emailToUse: string, passwordToUse: string) => {
+    executeLogin(emailToUse, passwordToUse, demoKey);
   };
 
   const handleCredentialsSubmit = (e: React.FormEvent) => {
@@ -265,330 +311,426 @@ function LoginForm() {
                 transition={{ duration: 0.2, ease: 'easeOut' }}
               >
                 {/* Header Title with Institutional Badge */}
-              <div className="mb-8">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-100 text-blue-600 text-[11.5px] font-semibold mb-3.5 shadow-2xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-                  <span>Institutional Portal</span>
-                </div>
-                <h1 className="text-3xl sm:text-[35px] font-extrabold text-slate-900 tracking-tight leading-tight">
-                  Login to{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-500 to-blue-600">
-                    Alpha Edu Hub.
-                  </span>
-                </h1>
-                <p className="text-sm text-slate-500 mt-2 font-normal leading-relaxed">
-                  Welcome back! Please enter your institutional credentials to access your dashboard.
-                </p>
-              </div>
-
-              {/* Error Alert Box */}
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 flex items-start gap-2.5 text-red-700 text-xs sm:text-sm animate-in fade-in duration-200"
-                >
-                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                  <span className="leading-snug font-medium">{errorMessage}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleCredentialsSubmit} className="space-y-4">
-                {/* Field 1: Email Address Input */}
-                <div>
-                  <div className="relative group">
-                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[18px] text-slate-400 group-focus-within:text-blue-600 transition-colors z-10">
-                      <Mail className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                    </div>
-                    <input
-                      id="email-input"
-                      type="text"
-                      required
-                      autoComplete="username"
-                      value={userId}
-                      onChange={(e) => {
-                        setUserId(e.target.value);
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      placeholder="Email address or Admission ID"
-                      className="w-full h-[52px] pl-12 pr-4 rounded-full border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white text-sm sm:text-[14.5px] text-slate-900 placeholder-slate-400 font-medium transition-all shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 focus:outline-none"
-                    />
+                <div className="mb-8">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-100 text-blue-600 text-[11.5px] font-semibold mb-3.5 shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
+                    <span>Institutional Portal</span>
                   </div>
-                </div>
-
-                {/* Field 2: Password Input */}
-                <div>
-                  <div className="relative group">
-                    <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[18px] text-slate-400 group-focus-within:text-blue-600 transition-colors z-10">
-                      <Lock className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                    </div>
-                    <input
-                      id="password-input"
-                      type={showPassword ? 'text' : 'password'}
-                      required
-                      autoComplete="current-password"
-                      value={password}
-                      onChange={(e) => {
-                        setPassword(e.target.value);
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      placeholder="Password"
-                      className="w-full h-[52px] pl-12 pr-12 rounded-full border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white text-sm sm:text-[14.5px] text-slate-900 placeholder-slate-400 font-medium transition-all shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 focus:outline-none"
-                    />
-                    <div className="absolute inset-y-0 right-0 flex items-center pr-3.5 z-10">
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-                        aria-label={showPassword ? 'Hide password' : 'Show password'}
-                      >
-                        {showPassword ? (
-                          <Eye className="w-4 h-4" strokeWidth={1.8} />
-                        ) : (
-                          <EyeOff className="w-4 h-4" strokeWidth={1.8} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Forgotten Password Link */}
-                  <div className="flex justify-end mt-2 pr-1">
-                    <Link
-                      href="/login/forgot-password"
-                      className="text-xs sm:text-[13px] text-slate-500 hover:text-blue-600 font-medium transition-colors"
-                    >
-                      Forgotten password?
-                    </Link>
-                  </div>
-                </div>
-
-                {/* Primary Log In Button (Energetic, high-contrast gradient pill) */}
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 via-sky-600 to-blue-600 bg-[length:200%_auto] hover:bg-right"
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Logging in...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Log In</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-
-                {/* OR Divider Line */}
-                <div className="flex items-center my-4 sm:my-5">
-                  <div className="flex-1 h-px bg-slate-200" />
-                  <span className="px-3.5 text-xs font-semibold text-slate-400 tracking-wider">
-                    OR
-                  </span>
-                  <div className="flex-1 h-px bg-slate-200" />
-                </div>
-
-                {/* "Log in with Google" Button */}
-                <button
-                  type="button"
-                  onClick={handleGoogleLoginClick}
-                  disabled={isGoogleLoggingIn}
-                  className="w-full h-[52px] rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-bold text-sm sm:text-[14.5px] flex items-center justify-center gap-3 shadow-xs hover:shadow-sm transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
-                >
-                  {isGoogleLoggingIn ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                      <span>Signing in with Google...</span>
-                    </>
-                  ) : (
-                    <>
-                      <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                        <path
-                          fill="#4285F4"
-                          d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                        />
-                        <path
-                          fill="#34A853"
-                          d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                        />
-                        <path
-                          fill="#FBBC05"
-                          d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                        />
-                        <path
-                          fill="#EA4335"
-                          d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                        />
-                      </svg>
-                      <span>Log in with Google</span>
-                    </>
-                  )}
-                </button>
-
-                {/* Sign up Row */}
-                <div className="text-center pt-2">
-                  <p className="text-xs sm:text-sm text-slate-500 font-medium">
-                    Don&apos;t have an institutional account?{' '}
-                    <Link
-                      href="/register/institution"
-                      className="font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
-                    >
-                      Sign up
-                    </Link>
+                  <h1 className="text-3xl sm:text-[35px] font-extrabold text-slate-900 tracking-tight leading-tight">
+                    Login to{' '}
+                    <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-500 to-blue-600">
+                      Alpha Edu Hub.
+                    </span>
+                  </h1>
+                  <p className="text-sm text-slate-500 mt-2 font-normal leading-relaxed">
+                    Welcome back! Please enter your institutional credentials to access your dashboard.
                   </p>
                 </div>
 
-                {/* Sleek 1-Click Demo Credentials Chip Bar */}
-                <div className="pt-5 border-t border-slate-100/90 mt-2">
-                  <div className="flex items-center justify-between text-xs text-slate-400 mb-2.5">
-                    <span className="font-semibold text-slate-500 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                      1-Click Demo Fill
-                    </span>
-                    <span className="text-[11px] text-slate-400">Instant test login</span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('admin@dps.edu.in');
-                        setPassword('Admin@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <Shield className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors" />
-                      <span>Admin</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('teacher@dps.edu.in');
-                        setPassword('Teacher@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <GraduationCap className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors" />
-                      <span>Teacher</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserId('student@dps.edu.in');
-                        setPassword('Student@123');
-                        if (errorMessage) setErrorMessage(null);
-                      }}
-                      className="px-2.5 py-2 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200/80 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group"
-                    >
-                      <User className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors" />
-                      <span>Student</span>
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </motion.div>
-          ) : (
-            /* ────────────────────────────────────────────────────────
-               STEP 2: 2FA OTP VERIFICATION
-            ──────────────────────────────────────────────────────── */
-            <motion.div
-              key="2fa-step"
-              initial={{ opacity: 0, x: 10 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={{ opacity: 0, x: -10 }}
-              transition={{ duration: 0.2, ease: 'easeOut' }}
-            >
-              <div className="flex items-center gap-2 mb-3">
-                <span className="p-1.5 rounded-xl bg-blue-100 text-blue-600">
-                  <ShieldCheck className="w-5 h-5" />
-                </span>
-                <span className="text-[11px] font-bold tracking-wider uppercase text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">
-                  {userRole === 'TEACHER' ? 'Teacher Security Session' : 'Admin 2FA Security'}
-                </span>
-              </div>
-
-              <h1 className="text-[26px] sm:text-[30px] font-extrabold text-slate-900 tracking-tight leading-tight">
-                Two-Factor Verification
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-normal">
-                Enter the 6-digit verification code sent to{' '}
-                <strong className="text-slate-800">{emailHint || 'your registered contact'}</strong>.
-              </p>
-
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="mt-4 p-3 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-2 text-red-700 text-xs sm:text-sm"
-                >
-                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label
-                    htmlFor="otp-input"
-                    className="block text-xs font-bold text-slate-700 mb-1.5 pl-1"
+                {/* Error Alert Box */}
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 flex items-start gap-2.5 text-red-700 text-xs sm:text-sm animate-in fade-in duration-200"
                   >
-                    6-Digit Security Code
-                  </label>
-                  <input
-                    id="otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={6}
-                    autoFocus
-                    required
-                    value={otpCode}
-                    onChange={(e) => {
-                      setOtpCode(e.target.value.replace(/\D/g, ''));
-                      if (errorMessage) setErrorMessage(null);
-                    }}
-                    placeholder="••••••"
-                    className="w-full h-[52px] text-center tracking-[10px] font-mono text-2xl font-black rounded-full border border-slate-200 bg-white text-slate-900 transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none"
-                  />
-                </div>
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                    <span className="leading-snug font-medium">{errorMessage}</span>
+                  </div>
+                )}
 
-                <button
-                  type="submit"
-                  disabled={isPending || otpCode.length !== 6}
-                  className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 to-sky-600"
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Verifying...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Verify &amp; Enter Portal</span>
-                      <CheckCircle2 className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
+                <form onSubmit={handleCredentialsSubmit} className="space-y-4">
+                  {/* Field 1: Email Address Input */}
+                  <div>
+                    <label htmlFor="email-input" className="sr-only">
+                      Email address or Admission ID
+                    </label>
+                    <div className="relative group">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[18px] text-slate-400 group-focus-within:text-blue-600 transition-colors z-10">
+                        <Mail className="w-[18px] h-[18px]" strokeWidth={1.8} />
+                      </div>
+                      <input
+                        id="email-input"
+                        type="text"
+                        inputMode="email"
+                        autoCapitalize="none"
+                        autoCorrect="off"
+                        spellCheck={false}
+                        required
+                        autoComplete="username"
+                        value={userId}
+                        onChange={(e) => {
+                          setUserId(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Email address or Admission ID"
+                        className="w-full h-[52px] pl-12 pr-4 rounded-full border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white text-sm sm:text-[14.5px] text-slate-900 placeholder-slate-400 font-medium transition-all shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 focus:outline-none"
+                      />
+                    </div>
+                  </div>
 
-                <div className="flex items-center justify-between pt-2 text-xs">
+                  {/* Field 2: Password Input */}
+                  <div>
+                    <label htmlFor="password-input" className="sr-only">
+                      Password
+                    </label>
+                    <div className="relative group">
+                      <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-[18px] text-slate-400 group-focus-within:text-blue-600 transition-colors z-10">
+                        <Lock className="w-[18px] h-[18px]" strokeWidth={1.8} />
+                      </div>
+                      <input
+                        id="password-input"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        value={password}
+                        onChange={(e) => {
+                          setPassword(e.target.value);
+                          if (errorMessage) setErrorMessage(null);
+                        }}
+                        placeholder="Password"
+                        className="w-full h-[52px] pl-12 pr-12 rounded-full border border-slate-200 bg-slate-50/50 hover:bg-white focus:bg-white text-sm sm:text-[14.5px] text-slate-900 placeholder-slate-400 font-medium transition-all shadow-2xs hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-100/70 focus:outline-none"
+                      />
+                      <div className="absolute inset-y-0 right-0 flex items-center pr-3.5 z-10">
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          className="p-1.5 rounded-full text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                          aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        >
+                          {showPassword ? (
+                            <Eye className="w-4 h-4" strokeWidth={1.8} />
+                          ) : (
+                            <EyeOff className="w-4 h-4" strokeWidth={1.8} />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Forgotten Password Link */}
+                    <div className="flex justify-end mt-2 pr-1">
+                      <Link
+                        href="/login/forgot-password"
+                        className="text-xs sm:text-[13px] text-slate-500 hover:text-blue-600 font-medium transition-colors"
+                      >
+                        Forgotten password?
+                      </Link>
+                    </div>
+                  </div>
+
+                  {/* Primary Log In Button (Energetic, high-contrast gradient pill) */}
+                  <button
+                    type="submit"
+                    disabled={isPending}
+                    className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 via-sky-600 to-blue-600 bg-[length:200%_auto] hover:bg-right"
+                  >
+                    {isPending ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        <span>Logging in...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Log In</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+
+                  {/* OR Divider Line */}
+                  <div className="flex items-center my-4 sm:my-5">
+                    <div className="flex-1 h-px bg-slate-200" />
+                    <span className="px-3.5 text-xs font-semibold text-slate-400 tracking-wider">
+                      OR
+                    </span>
+                    <div className="flex-1 h-px bg-slate-200" />
+                  </div>
+
+                  {/* "Log in with Google" Button */}
                   <button
                     type="button"
-                    onClick={() => {
-                      setIs2FaStep(false);
-                      setOtpCode('');
-                      setErrorMessage(null);
-                    }}
-                    className="text-slate-500 hover:text-slate-900 font-semibold cursor-pointer transition-colors"
+                    onClick={handleGoogleLoginClick}
+                    disabled={isGoogleLoggingIn}
+                    className="w-full h-[52px] rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-bold text-sm sm:text-[14.5px] flex items-center justify-center gap-3 shadow-xs hover:shadow-sm transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
                   >
-                    ← Back to Login
+                    {isGoogleLoggingIn ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+                        <span>Signing in with Google...</span>
+                      </>
+                    ) : (
+                      <>
+                        <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
+                          <path
+                            fill="#4285F4"
+                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                          />
+                          <path
+                            fill="#34A853"
+                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                          />
+                          <path
+                            fill="#FBBC05"
+                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                          />
+                          <path
+                            fill="#EA4335"
+                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                          />
+                        </svg>
+                        <span>Log in with Google</span>
+                      </>
+                    )}
                   </button>
-                  <span className="text-slate-400">Code valid for 10 min</span>
+
+                  {/* Sign up Row */}
+                  <div className="text-center pt-2">
+                    <p className="text-xs sm:text-sm text-slate-500 font-medium">
+                      Don&apos;t have an institutional account?{' '}
+                      <Link
+                        href="/register/institution"
+                        className="font-bold text-blue-600 hover:text-blue-700 hover:underline transition-colors"
+                      >
+                        Sign up
+                      </Link>
+                    </p>
+                  </div>
+
+                  {/* Sleek 1-Click Demo Credentials Chip Bar */}
+                  <div className="pt-5 border-t border-slate-100/90 mt-2 space-y-3.5">
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+                        <span className="font-semibold text-slate-500 flex items-center gap-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          1-Click Instant Login
+                        </span>
+                        <span className="text-[11px] text-slate-400">Classic Demo</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('classic_superadmin', 'superadmin@schoolerp.in', 'SuperAdmin@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-purple-50/80 border border-slate-200/80 hover:border-purple-300 text-xs font-semibold text-slate-700 hover:text-purple-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'classic_superadmin' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5 text-slate-400 group-hover:text-purple-600 transition-colors shrink-0" />
+                          )}
+                          <span>Super Admin</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('classic_admin', 'admin@dps.edu.in', 'Admin@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'classic_admin' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
+                          ) : (
+                            <Shield className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
+                          )}
+                          <span>Admin</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('classic_teacher', 'teacher@dps.edu.in', 'Teacher@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'classic_teacher' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 shrink-0" />
+                          ) : (
+                            <GraduationCap className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors shrink-0" />
+                          )}
+                          <span>Teacher</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('classic_student', 'student@dps.edu.in', 'Student@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200/80 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'classic_student' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
+                          ) : (
+                            <User className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0" />
+                          )}
+                          <span>Student</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* New Institutional Structure Logins */}
+                    <div>
+                      <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
+                        <span className="font-semibold text-purple-700 flex items-center gap-1.5 text-[11px] tracking-wide">
+                          <Building2 className="w-3.5 h-3.5 text-purple-600" />
+                          New Institutional Structure
+                        </span>
+                        <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-100">
+                          Apex Academy
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('inst_superadmin', 'newsuperadmin@schoolerp.in', 'SuperAdmin@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-purple-50/70 hover:bg-purple-100/80 border border-purple-200/90 hover:border-purple-400 text-xs font-semibold text-purple-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'inst_superadmin' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
+                          ) : (
+                            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
+                          )}
+                          <span>New Super Admin</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('inst_admin', 'newadmin@schoolerp.in', 'Admin@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200/90 hover:border-blue-400 text-xs font-semibold text-blue-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'inst_admin' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
+                          ) : (
+                            <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                          )}
+                          <span>New Admin</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('inst_teacher', 'newteacher@schoolerp.in', 'Teacher@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200/90 hover:border-emerald-400 text-xs font-semibold text-emerald-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'inst_teacher' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 shrink-0" />
+                          ) : (
+                            <GraduationCap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          )}
+                          <span>New Teacher</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDemoClick('inst_student', 'newstudent@schoolerp.in', 'Student@123')}
+                          disabled={isPending}
+                          className="px-2.5 py-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200/90 hover:border-amber-400 text-xs font-semibold text-amber-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
+                        >
+                          {loadingDemoKey === 'inst_student' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 shrink-0" />
+                          ) : (
+                            <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          )}
+                          <span>New Student</span>
+                        </button>
+                      </div>
+                    </div>
                 </div>
               </form>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
+              </motion.div>
+            ) : (
+              /* ────────────────────────────────────────────────────────
+                 STEP 2: 2FA OTP VERIFICATION
+              ──────────────────────────────────────────────────────── */
+              <motion.div
+                key="2fa-step"
+                initial={{ opacity: 0, x: 10 }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -10 }}
+                transition={{ duration: 0.2, ease: 'easeOut' }}
+              >
+                <div className="flex items-center gap-2 mb-3">
+                  <span className="p-1.5 rounded-xl bg-blue-100 text-blue-600">
+                    <ShieldCheck className="w-5 h-5" />
+                  </span>
+                  <span className="text-[11px] font-bold tracking-wider uppercase text-blue-600 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-100">
+                    {userRole === 'TEACHER' ? 'Teacher Security Session' : 'Admin 2FA Security'}
+                  </span>
+                </div>
+
+                <h1 className="text-[26px] sm:text-[30px] font-extrabold text-slate-900 tracking-tight leading-tight">
+                  Two-Factor Verification
+                </h1>
+                <p className="text-xs sm:text-sm text-slate-500 mt-1.5 leading-normal">
+                  Enter the 6-digit verification code sent to{' '}
+                  <strong className="text-slate-800">{emailHint || 'your registered contact'}</strong>.
+                </p>
+
+                {errorMessage && (
+                  <div
+                    role="alert"
+                    className="mt-4 p-3 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-2 text-red-700 text-xs sm:text-sm"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
+                    <span>{errorMessage}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
+                  <div>
+                    <label
+                      htmlFor="otp-input"
+                      className="block text-xs font-bold text-slate-700 mb-1.5 pl-1"
+                    >
+                      6-Digit Security Code
+                    </label>
+                    <input
+                      id="otp-input"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={6}
+                      autoFocus
+                      required
+                      value={otpCode}
+                      onChange={(e) => {
+                        setOtpCode(e.target.value.replace(/\D/g, ''));
+                        if (errorMessage) setErrorMessage(null);
+                      }}
+                      placeholder="••••••"
+                      className="w-full h-[52px] text-center tracking-[10px] font-mono text-2xl font-black rounded-full border border-slate-200 bg-white text-slate-900 transition-all focus:border-blue-500 focus:ring-4 focus:ring-blue-100 focus:outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isPending || otpCode.length !== 6}
+                    className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 to-sky-600"
+                  >
+                    {isPending ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        <span>Verifying...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Verify &amp; Enter Portal</span>
+                        <CheckCircle2 className="w-4 h-4" />
+                      </>
+                    )}
+                  </button>
+
+                  <div className="flex items-center justify-between pt-2 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIs2FaStep(false);
+                        setOtpCode('');
+                        setErrorMessage(null);
+                      }}
+                      className="text-slate-500 hover:text-slate-900 font-semibold cursor-pointer transition-colors"
+                    >
+                      ← Back to Login
+                    </button>
+                    <span className="text-slate-400">Code valid for 10 min</span>
+                  </div>
+                </form>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </section>
     </div>
   );

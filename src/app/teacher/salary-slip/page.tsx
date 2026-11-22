@@ -65,7 +65,7 @@ export default async function TeacherSalarySlipPage() {
   };
 
   const schoolData = {
-    name: tenant?.name || 'Alpha Edu Hub — Delhi Public School',
+    name: tenant?.name || 'Alpha Edu Hub — Apex International Academy',
     tagline: 'Learn · Grow · Excel',
     affiliationNo: 'CBSE / 1030482',
     address: tenant?.address || 'Sector 4, R.K. Puram',

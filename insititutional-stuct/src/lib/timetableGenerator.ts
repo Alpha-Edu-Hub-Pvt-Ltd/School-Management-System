@@ -1,0 +1,358 @@
+import { query } from '@/lib/db';
+
+export interface TimeSlotConfig {
+  number: number;
+  startTime: string;
+  endTime: string;
+  label: string;
+}
+
+export const TIMETABLE_DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
+
+export const TIMETABLE_PERIODS: TimeSlotConfig[] = [
+  { number: 1, startTime: '08:30 AM', endTime: '09:15 AM', label: 'Period 1' },
+  { number: 2, startTime: '09:15 AM', endTime: '10:00 AM', label: 'Period 2' },
+  // 10:00 AM - 10:15 AM Morning Recess
+  { number: 3, startTime: '10:15 AM', endTime: '11:00 AM', label: 'Period 3' },
+  { number: 4, startTime: '11:00 AM', endTime: '11:45 AM', label: 'Period 4' },
+  // 11:45 AM - 12:30 PM Lunch Break
+  { number: 5, startTime: '12:30 PM', endTime: '01:15 PM', label: 'Period 5' },
+  { number: 6, startTime: '01:15 PM', endTime: '02:00 PM', label: 'Period 6' },
+];
+
+export interface SubjectRule {
+  subject: string;
+  periodsPerWeek: number;
+}
+
+export const DEFAULT_GRADE_CURRICULUM: Record<string, SubjectRule[]> = {
+  '12': [
+    { subject: 'Mathematics', periodsPerWeek: 6 },
+    { subject: 'Physics', periodsPerWeek: 6 },
+    { subject: 'Chemistry', periodsPerWeek: 6 },
+    { subject: 'English', periodsPerWeek: 5 },
+    { subject: 'Computer Science', periodsPerWeek: 4 },
+    { subject: 'Physical Education', periodsPerWeek: 3 },
+  ],
+  '11': [
+    { subject: 'Mathematics', periodsPerWeek: 6 },
+    { subject: 'Physics', periodsPerWeek: 6 },
+    { subject: 'Chemistry', periodsPerWeek: 6 },
+    { subject: 'English', periodsPerWeek: 5 },
+    { subject: 'Computer Science', periodsPerWeek: 4 },
+    { subject: 'Physical Education', periodsPerWeek: 3 },
+  ],
+  '10': [
+    { subject: 'Mathematics', periodsPerWeek: 6 },
+    { subject: 'Science', periodsPerWeek: 6 },
+    { subject: 'English', periodsPerWeek: 5 },
+    { subject: 'Social Science', periodsPerWeek: 5 },
+    { subject: 'Computer Science', periodsPerWeek: 3 },
+    { subject: 'Biology', periodsPerWeek: 3 },
+    { subject: 'Physical Education', periodsPerWeek: 2 },
+  ],
+  '9': [
+    { subject: 'Mathematics', periodsPerWeek: 6 },
+    { subject: 'Science', periodsPerWeek: 6 },
+    { subject: 'English', periodsPerWeek: 5 },
+    { subject: 'Social Science', periodsPerWeek: 5 },
+    { subject: 'Computer Science', periodsPerWeek: 3 },
+    { subject: 'Biology', periodsPerWeek: 3 },
+    { subject: 'Physical Education', periodsPerWeek: 2 },
+  ],
+  '8': [
+    { subject: 'Mathematics', periodsPerWeek: 6 },
+    { subject: 'Science', periodsPerWeek: 5 },
+    { subject: 'English', periodsPerWeek: 5 },
+    { subject: 'Social Science', periodsPerWeek: 4 },
+    { subject: 'Hindi', periodsPerWeek: 4 },
+    { subject: 'Computer Science', periodsPerWeek: 3 },
+    { subject: 'Physical Education', periodsPerWeek: 3 },
+  ],
+};
+
+export interface TimetableSlot {
+  class_name: string;
+  grade: string;
+  section: string;
+  room_number: string;
+  day_of_week: string;
+  period_number: number;
+  time_slot: string;
+  start_time: string;
+  end_time: string;
+  subject: string;
+  teacher_id: string;
+  teacher_name: string;
+  is_break: boolean;
+}
+
+export interface GeneratorResult {
+  slots: TimetableSlot[];
+  conflicts: number;
+  conflictDetails: string[];
+  totalPeriods: number;
+  classesCount: number;
+  teachersCount: number;
+  teacherWorkloads: Record<string, { name: string; designation: string; periods: number; hours: number }>;
+  generatedAt: string;
+}
+
+export async function generateMasterTimetable(
+  customCurriculumRules?: Record<string, SubjectRule[]>,
+  institutionId?: string
+): Promise<GeneratorResult> {
+  let targetInstId = institutionId;
+  if (!targetInstId) {
+    const inst = await query(`SELECT id FROM institutions ORDER BY created_at ASC LIMIT 1;`);
+    targetInstId = inst[0]?.id;
+  }
+
+  // 1. Fetch classrooms for this specific institution
+  const classrooms = await query(
+    `SELECT id, room_number, name, assigned_grade, assigned_section, building_block
+     FROM institutional_infrastructure
+     WHERE institution_id = $1 AND space_type = 'classroom'
+     ORDER BY assigned_grade DESC, assigned_section ASC;`,
+    [targetInstId]
+  );
+
+  // 2. Fetch teaching staff for this specific institution
+  const staff = await query(
+    `SELECT id, staff_code, full_name, designation, department, academic_duties
+     FROM institutional_staff
+     WHERE institution_id = $1 AND staff_type = 'Teacher'
+     ORDER BY full_name ASC;`,
+    [targetInstId]
+  );
+
+  // Guard against unconfigured campus state
+  if (classrooms.length === 0) {
+    return {
+      slots: [],
+      conflicts: 0,
+      conflictDetails: ['No academic classrooms configured yet for this campus. Please scaffold or configure classrooms first.'],
+      totalPeriods: 0,
+      classesCount: 0,
+      teachersCount: staff.length,
+      teacherWorkloads: {},
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  if (staff.length === 0) {
+    return {
+      slots: [],
+      conflicts: 0,
+      conflictDetails: ['No teaching faculty found for this campus. Please add faculty before generating the schedule.'],
+      totalPeriods: 0,
+      classesCount: classrooms.length,
+      teachersCount: 0,
+      teacherWorkloads: {},
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  const curriculumRules = customCurriculumRules || DEFAULT_GRADE_CURRICULUM;
+
+  const teachers = staff.map((t) => {
+    let subjects: string[] = [];
+    if (t.academic_duties && Array.isArray(t.academic_duties.subjects)) {
+      subjects = t.academic_duties.subjects;
+    }
+    return {
+      id: t.id,
+      name: t.full_name,
+      designation: t.designation || 'Teacher',
+      department: t.department || 'General',
+      subjects: subjects,
+    };
+  });
+
+  // Helper: map eligible teachers for a subject
+  function getEligibleTeachers(subject: string) {
+    const sLower = subject.toLowerCase();
+    const eligible = teachers.filter((t) => {
+      const deptLower = (t.department || '').toLowerCase();
+      const matchSubject = t.subjects.some((ts) => {
+        const tsLower = ts.toLowerCase();
+        return tsLower.includes(sLower) || sLower.includes(tsLower);
+      });
+      const matchDept = deptLower.includes(sLower) || sLower.includes(deptLower);
+      return matchSubject || matchDept;
+    });
+    return eligible.length > 0 ? eligible : [teachers[0]];
+  }
+
+  // Map each class and subject to a designated primary teacher
+  const classSubjectTeacherMap: Record<string, any> = {};
+
+  classrooms.forEach((c) => {
+    const classKey = `Class ${c.assigned_grade} - ${c.assigned_section}`;
+    const grade = c.assigned_grade || '10';
+    const rules = curriculumRules[grade] || curriculumRules['10'] || DEFAULT_GRADE_CURRICULUM['10'];
+
+    rules.forEach((rule) => {
+      const pairKey = `${classKey}__${rule.subject}`;
+      const eligible = getEligibleTeachers(rule.subject);
+
+      // Stable distribution among eligible teachers
+      const hash = (classKey + rule.subject).split('').reduce((a, b) => a + b.charCodeAt(0), 0);
+      classSubjectTeacherMap[pairKey] = eligible[hash % eligible.length];
+    });
+  });
+
+  // Tracking structures
+  const teacherOccupancy = new Map<string, Set<string>>(); // `${day}-${periodNumber}` -> Set(teacher_id)
+  const masterSlots: TimetableSlot[] = [];
+  const teacherPeriodsCount: Record<string, number> = {};
+  teachers.forEach((t) => {
+    teacherPeriodsCount[t.id] = 0;
+  });
+
+  for (const day of TIMETABLE_DAYS) {
+    for (const period of TIMETABLE_PERIODS) {
+      teacherOccupancy.set(`${day}-${period.number}`, new Set());
+    }
+  }
+
+  // Build subject pool for each class
+  const classSubjectPools: Record<string, string[]> = {};
+  classrooms.forEach((c) => {
+    const grade = c.assigned_grade || '10';
+    const rules = curriculumRules[grade] || curriculumRules['10'] || DEFAULT_GRADE_CURRICULUM['10'];
+    const pool: string[] = [];
+    rules.forEach((req) => {
+      for (let i = 0; i < req.periodsPerWeek; i++) {
+        pool.push(req.subject);
+      }
+    });
+
+    // Interleave subjects evenly across the 5 days
+    const uniqueSubjects = Array.from(new Set(pool));
+    const interleaved: string[] = [];
+    let remaining = true;
+    while (remaining) {
+      remaining = false;
+      for (const subj of uniqueSubjects) {
+        const idx = pool.indexOf(subj);
+        if (idx !== -1) {
+          interleaved.push(pool.splice(idx, 1)[0]);
+          remaining = true;
+        }
+      }
+    }
+    classSubjectPools[c.id] = interleaved;
+  });
+
+  let conflicts = 0;
+  const conflictDetails: string[] = [];
+
+  // Iterate over days and periods to schedule each class
+  for (const day of TIMETABLE_DAYS) {
+    for (const period of TIMETABLE_PERIODS) {
+      const slotKey = `${day}-${period.number}`;
+      const busyTeachers = teacherOccupancy.get(slotKey)!;
+
+      for (const cls of classrooms) {
+        const pool = classSubjectPools[cls.id];
+        if (!pool || pool.length === 0) continue;
+
+        const classKey = `Class ${cls.assigned_grade} - ${cls.assigned_section}`;
+
+        let chosenSubjectIndex = -1;
+        let chosenTeacher: any = null;
+
+        // Try to pick a subject whose designated primary teacher is free at this slot
+        for (let i = 0; i < pool.length; i++) {
+          const candidateSubject = pool[i];
+          const pairKey = `${classKey}__${candidateSubject}`;
+          const designated = classSubjectTeacherMap[pairKey];
+
+          if (designated && !busyTeachers.has(designated.id)) {
+            chosenSubjectIndex = i;
+            chosenTeacher = designated;
+            break;
+          }
+        }
+
+        // If designated teacher is busy at this slot, try other eligible teachers for that subject
+        if (!chosenTeacher) {
+          for (let i = 0; i < pool.length; i++) {
+            const candidateSubject = pool[i];
+            const eligible = getEligibleTeachers(candidateSubject);
+            const freeEligible = eligible.filter((t) => !busyTeachers.has(t.id));
+            if (freeEligible.length > 0) {
+              freeEligible.sort(
+                (a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0)
+              );
+              chosenSubjectIndex = i;
+              chosenTeacher = freeEligible[0];
+              break;
+            }
+          }
+        }
+
+        // Fallback if still free teacher needed
+        if (!chosenTeacher) {
+          const allFree = teachers.filter((t) => !busyTeachers.has(t.id));
+          if (allFree.length > 0) {
+            allFree.sort(
+              (a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0)
+            );
+            chosenTeacher = allFree[0];
+            chosenSubjectIndex = 0;
+          } else {
+            conflicts++;
+            chosenTeacher = teachers[0];
+            chosenSubjectIndex = 0;
+            conflictDetails.push(`Collision at ${day} ${period.label} for ${classKey}`);
+          }
+        }
+
+        const subject = pool.splice(chosenSubjectIndex, 1)[0];
+        busyTeachers.add(chosenTeacher.id);
+        teacherPeriodsCount[chosenTeacher.id] = (teacherPeriodsCount[chosenTeacher.id] || 0) + 1;
+
+        masterSlots.push({
+          class_name: classKey,
+          grade: cls.assigned_grade,
+          section: cls.assigned_section,
+          room_number: cls.room_number,
+          day_of_week: day,
+          period_number: period.number,
+          time_slot: `${period.startTime} - ${period.endTime}`,
+          start_time: period.startTime,
+          end_time: period.endTime,
+          subject: subject,
+          teacher_id: chosenTeacher.id,
+          teacher_name: chosenTeacher.name,
+          is_break: false,
+        });
+      }
+    }
+  }
+
+  // Workload summary
+  const teacherWorkloads: Record<string, { name: string; designation: string; periods: number; hours: number }> = {};
+  teachers.forEach((t) => {
+    const periods = teacherPeriodsCount[t.id] || 0;
+    teacherWorkloads[t.id] = {
+      name: t.name,
+      designation: t.designation,
+      periods,
+      hours: Number((periods * 0.75).toFixed(1)),
+    };
+  });
+
+  return {
+    slots: masterSlots,
+    conflicts,
+    conflictDetails,
+    totalPeriods: masterSlots.length,
+    classesCount: classrooms.length,
+    teachersCount: teachers.length,
+    teacherWorkloads,
+    generatedAt: new Date().toISOString(),
+  };
+}
