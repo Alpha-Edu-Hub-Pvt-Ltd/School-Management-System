@@ -93,24 +93,36 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
   const cleanEmail = credentials.email.toLowerCase().trim();
+  const isNewSuperAdmin =
+    cleanEmail === 'newsuperadmin@schoolerp.in' ||
+    cleanEmail === 'vikas@alphaeduhub.com';
+  const isClassicSuperAdmin =
+    cleanEmail === 'superadmin@schoolerp.in';
+
   const isInstitutionalAdmin =
     cleanEmail === 'newadmin@schoolerp.in' ||
     cleanEmail === 'ananya@greenvalleyschool.edu.in' ||
     cleanEmail === 'ananya@apex-international-academy.edu.in' ||
-    cleanEmail === 'admin@apex-international-academy.edu.in';
+    cleanEmail === 'admin@apex-international-academy.edu.in' ||
+    (result.user.role === 'ADMIN' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
   const isInstitutionalTeacher =
-    result.user.role === 'TEACHER' ||
-    cleanEmail.endsWith('@alphaeduhub.in') ||
     cleanEmail === 'newteacher@schoolerp.in' ||
+    cleanEmail.endsWith('@alphaeduhub.in') ||
     cleanEmail === 'manoj.tiwari@greenvalleyschool.edu.in' ||
-    cleanEmail === 'manoj.tiwari@apex-international-academy.edu.in';
+    cleanEmail === 'manoj.tiwari@apex-international-academy.edu.in' ||
+    (result.user.role === 'TEACHER' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
   const isInstitutionalStudent =
     cleanEmail === 'newstudent@schoolerp.in' ||
     cleanEmail === 'student@greenvalleyschool.edu.in' ||
-    cleanEmail === 'student@apex-international-academy.edu.in';
+    cleanEmail === 'student@apex-international-academy.edu.in' ||
+    (result.user.role === 'STUDENT' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
 
   let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
-  if (isInstitutionalAdmin) {
+  if (isNewSuperAdmin) {
+    redirectUrl = '/new-superadmin';
+  } else if (isClassicSuperAdmin) {
+    redirectUrl = '/superadmin';
+  } else if (isInstitutionalAdmin) {
     redirectUrl = '/institution';
   } else if (isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
@@ -118,11 +130,29 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     redirectUrl = '/new-student';
   }
 
-  if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
-    try {
-      const { cookies: getCookies } = await import('next/headers');
-      const cookieStore = getCookies();
+  try {
+    const { cookies: getCookies } = await import('next/headers');
+    const cookieStore = getCookies();
+
+    if (isNewSuperAdmin) {
+      const { createSessionToken: createInstitutionalToken, PRESET_USERS } = await import(
+        '../../insititutional-stuct/src/lib/auth/session'
+      );
+      const instToken = await createInstitutionalToken(PRESET_USERS.super_admin);
+      cookieStore.set('alpha_session', instToken, {
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
+        maxAge: result.maxAgeSeconds || 86400,
+      });
       cookieStore.set('alpha_active_institution_id', '1d3f0120-3bc2-4e42-92a2-fa67f86ae760', {
+        path: '/',
+        httpOnly: false,
+        sameSite: 'lax',
+        maxAge: result.maxAgeSeconds || 86400,
+      });
+    } else if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
+      cookieStore.set('alpha_active_institution_id', result.user.tenantId || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760', {
         path: '/',
         httpOnly: false,
         sameSite: 'lax',
@@ -163,9 +193,12 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
         sameSite: 'lax',
         maxAge: result.maxAgeSeconds || 86400,
       });
-    } catch (err) {
-      console.error('[Institutional Session Error]:', err);
+    } else if (isClassicSuperAdmin || result.user.tenantId === '3c9a7747-cffd-40e1-be07-374b47817e5f') {
+      cookieStore.set('alpha_session', '', { path: '/', maxAge: 0 });
+      cookieStore.set('alpha_active_institution_id', '', { path: '/', maxAge: 0 });
     }
+  } catch (err) {
+    console.error('[Institutional Session Error]:', err);
   }
 
   return {

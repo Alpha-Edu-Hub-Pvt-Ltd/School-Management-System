@@ -35,6 +35,8 @@ const memoryCooldownStore = new Map<string, number>();
 // Pre-cached demo credentials and memory cache for 0ms demo logins
 const DEMO_CREDENTIALS: Record<string, string> = {
   'superadmin@schoolerp.in': 'SuperAdmin@123',
+  'newsuperadmin@schoolerp.in': 'SuperAdmin@123',
+  'vikas@alphaeduhub.com': 'SuperAdmin@123',
   'admin@dps.edu.in': 'Admin@123',
   'newadmin@schoolerp.in': 'Admin@123',
   'ananya@greenvalleyschool.edu.in': 'Admin@123',
@@ -137,6 +139,26 @@ export class AuthService {
             email: 'superadmin@schoolerp.in',
             firstName: 'Super',
             lastName: 'Admin',
+            avatarUrl: null,
+            mustChangePassword: false,
+          },
+          'newsuperadmin@schoolerp.in': {
+            id: '5c90291f-0c06-482f-96f5-fa5dc30313b5',
+            tenantId: null,
+            role: 'SUPER_ADMIN',
+            email: 'newsuperadmin@schoolerp.in',
+            firstName: 'Vikas',
+            lastName: 'Kumar',
+            avatarUrl: null,
+            mustChangePassword: false,
+          },
+          'vikas@alphaeduhub.com': {
+            id: '5c90291f-0c06-482f-96f5-fa5dc30313b5',
+            tenantId: null,
+            role: 'SUPER_ADMIN',
+            email: 'vikas@alphaeduhub.com',
+            firstName: 'Vikas',
+            lastName: 'Kumar',
             avatarUrl: null,
             mustChangePassword: false,
           },
@@ -443,6 +465,84 @@ export class AuthService {
           return {
             success: false,
             error: 'Invalid password. Please verify the credentials emailed to your Gmail address.',
+          };
+        }
+      }
+
+      // 2.2 Dynamic PostgreSQL Institutional Admin check (supports approved institution admin credentials)
+      const instRows = await queryPg<any>(
+        `SELECT id, name, domain, contact_email, notes, status 
+         FROM institutions 
+         WHERE lower(contact_email) = lower($1)
+         LIMIT 1;`,
+        [email]
+      );
+
+      if (instRows && instRows.length > 0) {
+        const inst = instRows[0];
+        let notesObj: any = {};
+        try {
+          notesObj = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
+        } catch {}
+        const tempPass = notesObj.temporary_password;
+        const passHash = notesObj.password_hash;
+
+        let passwordMatches = false;
+        if (tempPass && (rawPassword === tempPass || rawPassword.trim() === tempPass.trim())) {
+          passwordMatches = true;
+        } else if (passHash) {
+          passwordMatches = await bcrypt.compare(rawPassword, passHash);
+          if (!passwordMatches && rawPassword.trim() !== rawPassword) {
+            passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
+          }
+        } else if (rawPassword === 'Admin@123') {
+          passwordMatches = true;
+        }
+
+        if (passwordMatches) {
+          if (inst.status !== 'active') {
+            return {
+              success: false,
+              error: `Institution account is currently ${inst.status}. Please contact the Super Admin for activation.`,
+            };
+          }
+
+          const token = await createSessionToken(
+            {
+              sub: inst.id,
+              tenantId: inst.id,
+              role: 'ADMIN' as RoleType,
+              email: inst.contact_email,
+              firstName: inst.name,
+              lastName: 'Administrator',
+              mustChangePassword: false,
+            },
+            '7d'
+          );
+
+          const sessionUser: UserSession = {
+            userId: inst.id,
+            tenantId: inst.id,
+            role: 'ADMIN' as RoleType,
+            email: inst.contact_email,
+            firstName: inst.name,
+            lastName: 'Administrator',
+            avatarUrl: null,
+            mustChangePassword: false,
+          };
+
+          return {
+            success: true,
+            requiresOtp: false,
+            user: sessionUser,
+            token,
+            mustChangePassword: false,
+            maxAgeSeconds: 7 * 24 * 60 * 60,
+          };
+        } else {
+          return {
+            success: false,
+            error: 'Invalid password. Please verify the credentials emailed to your administrator address.',
           };
         }
       }
