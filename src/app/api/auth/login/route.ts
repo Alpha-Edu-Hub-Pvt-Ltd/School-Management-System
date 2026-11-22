@@ -19,6 +19,23 @@ export async function POST(request: Request) {
     }
 
     const { email, password, tenantId } = validation.data;
+    const cleanEmail = email.toLowerCase().trim();
+
+    // Enforce Google OAuth only for Super Admin
+    if (
+      cleanEmail.includes('superadmin') ||
+      cleanEmail === 'vikas@alphaeduhub.com'
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
+        },
+        { status: 403 }
+      );
+    }
+
     const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || undefined;
     const userAgent = request.headers.get('user-agent') || undefined;
 
@@ -28,6 +45,17 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: result.error || 'Invalid email or password.' },
         { status: 401 }
+      );
+    }
+
+    if (result.user?.role === 'SUPER_ADMIN') {
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
+        },
+        { status: 403 }
       );
     }
 
@@ -48,7 +76,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const cleanEmail = email.toLowerCase().trim();
     const isNewSuperAdmin =
       cleanEmail === 'newsuperadmin@schoolerp.in' ||
       cleanEmail === 'vikas@alphaeduhub.com';
