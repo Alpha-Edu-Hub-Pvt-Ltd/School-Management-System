@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Search, Bell, CheckCircle2, Shield, User, LogOut, Building2, Check, X, ShieldCheck, ArrowRightLeft, GraduationCap } from 'lucide-react';
+import { Search, Bell, CheckCircle2, Shield, User, LogOut, Check, X, ShieldCheck } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { NavigationTab } from '@/components/Sidebar';
@@ -80,7 +80,7 @@ export const TopNav: React.FC<TopNavProps> = ({
     info('Super Admin root session security checkpoint verified');
   };
 
-  const { user, switchRole } = useRoleAuth();
+  const { user } = useRoleAuth();
 
   return (
     <header className="h-[70px] min-h-[70px] shrink-0 px-8 flex items-center justify-between bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
@@ -106,26 +106,6 @@ export const TopNav: React.FC<TopNavProps> = ({
 
       {/* Right Controls */}
       <div className="flex items-center gap-3">
-        {/* Switch to Institutional Portal */}
-        <Link
-          href="/institution"
-          className="flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 rounded-xl transition-all border border-indigo-200/70 shadow-2xs"
-          title="Switch to Institutional Admin portal"
-        >
-          <Building2 className="w-3.5 h-3.5 text-indigo-600" />
-          <span className="hidden sm:inline">Institution Portal</span>
-        </Link>
-
-        {/* Switch to Teacher Portal */}
-        <Link
-          href="/new-teacher"
-          className="hidden md:flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-emerald-700 bg-emerald-50/80 hover:bg-emerald-100 rounded-xl transition-all border border-emerald-200/70 shadow-2xs"
-          title="Switch to Teacher Workspace"
-        >
-          <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-          <span>Teacher Portal</span>
-        </Link>
-
         {/* Notification Bell with Outside Click Ref */}
         <div ref={notificationsRef} className="relative">
           <button
@@ -212,38 +192,6 @@ export const TopNav: React.FC<TopNavProps> = ({
               </div>
 
               <div className="py-1">
-                <div className="px-3 py-1 text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-                  Isolated Role Switcher
-                </div>
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false);
-                    switchRole('institution_admin');
-                  }}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Building2 className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Institution Admin</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono">Apex Academy</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false);
-                    switchRole('faculty');
-                  }}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <User className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Faculty Workspace</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono">Manoj Tiwari</span>
-                </button>
-
-                <div className="border-t border-slate-100 my-1" />
-
                 <button
                   onClick={() => {
                     setShowProfileMenu(false);

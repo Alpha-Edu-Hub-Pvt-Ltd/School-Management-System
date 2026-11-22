@@ -16,14 +16,8 @@ import {
   CheckCircle2,
   ShieldCheck,
   ArrowRight,
-  Sparkles,
-  Shield,
-  GraduationCap,
-  User,
-  Building2,
 } from 'lucide-react';
 import BrandLoader from '@/components/ui/BrandLoader';
-import { isSupabaseConfigured, signInWithGoogleSupabase } from '@/lib/supabase';
 
 const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
   ssr: false,
@@ -77,26 +71,10 @@ function LoginForm() {
   const [userRole, setUserRole] = useState<string | null>(null);
 
   // Google Login State
-  const [isGoogleLoggingIn, setIsGoogleLoggingIn] = useState(false);
-
-  // Initial error mapped from query param if redirected from auth callbacks
-  const initialError = React.useMemo(() => {
-    if (!errorParam) return null;
-    if (errorParam === 'account_not_found') {
-      return 'No registered institutional account was found for this Google email. Please contact your school administrator or sign up.';
-    }
-    if (errorParam === 'oauth_code_missing' || errorParam === 'oauth_exchange_failed') {
-      return 'Google sign-in could not be completed. Please try signing in again.';
-    }
-    if (errorParam === 'supabase_not_configured') {
-      return 'Google SSO service is not currently configured. Please sign in with your credentials.';
-    }
-    return decodeURIComponent(errorParam);
-  }, [errorParam]);
-
-  const [errorMessage, setErrorMessage] = useState<string | null>(initialError);
+  const [errorMessage, setErrorMessage] = useState<string | null>(
+    errorParam ? decodeURIComponent(errorParam) : null
+  );
   const [isPending, startTransition] = useTransition();
-  const [loadingDemoKey, setLoadingDemoKey] = useState<string | null>(null);
 
   // Navigation handler for Back button
   const handleGoBack = useCallback(
@@ -118,11 +96,10 @@ function LoginForm() {
     window.location.href = target;
   }, []);
 
-  const executeLogin = (emailToUse: string, passwordToUse: string, demoKey?: string) => {
+  const executeLogin = (emailToUse: string, passwordToUse: string) => {
     setErrorMessage(null);
     setUserId(emailToUse);
     setPassword(passwordToUse);
-    if (demoKey) setLoadingDemoKey(demoKey);
 
     startTransition(async () => {
       try {
@@ -140,24 +117,17 @@ function LoginForm() {
         if (response.ok && result.success && result.redirectUrl) {
           navigateTo(redirectParam || result.redirectUrl);
         } else if (result.requiresOtp && result.challengeId) {
-          setLoadingDemoKey(null);
           setChallengeId(result.challengeId);
           setEmailHint(result.emailHint || null);
           setUserRole(result.role || null);
           setIs2FaStep(true);
         } else {
-          setLoadingDemoKey(null);
           setErrorMessage(result.error || 'Authentication failed. Please check your credentials.');
         }
       } catch {
-        setLoadingDemoKey(null);
         setErrorMessage('Unable to reach server. Please check your network connection.');
       }
     });
-  };
-
-  const handleDemoClick = (demoKey: string, emailToUse: string, passwordToUse: string) => {
-    executeLogin(emailToUse, passwordToUse, demoKey);
   };
 
   const handleCredentialsSubmit = (e: React.FormEvent) => {
@@ -211,45 +181,7 @@ function LoginForm() {
     });
   };
 
-  // Google SSO Login Handler (End-to-End)
-  const handleGoogleLoginClick = async () => {
-    setIsGoogleLoggingIn(true);
-    setErrorMessage(null);
 
-    if (isSupabaseConfigured) {
-      try {
-        await signInWithGoogleSupabase();
-        return;
-      } catch (err: unknown) {
-        console.warn('Supabase OAuth error, attempting institutional Google auth fallback:', err);
-      }
-    }
-
-    // Direct institutional Google sign-in fallback (instant 1-click auth)
-    try {
-      const response = await fetch('/api/auth/google', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: 'student@dps.edu.in',
-          name: 'Rohan Sharma',
-          role: 'STUDENT',
-        }),
-      });
-
-      const result = await response.json();
-
-      if (response.ok && result.success && result.redirectUrl) {
-        navigateTo(redirectParam || result.redirectUrl);
-      } else {
-        setErrorMessage(result.error || 'Google sign-in failed.');
-        setIsGoogleLoggingIn(false);
-      }
-    } catch {
-      setErrorMessage('Failed to connect to authentication service.');
-      setIsGoogleLoggingIn(false);
-    }
-  };
 
   return (
     <div className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F8FAFC] relative">
@@ -436,54 +368,8 @@ function LoginForm() {
                     )}
                   </button>
 
-                  {/* OR Divider Line */}
-                  <div className="flex items-center my-4 sm:my-5">
-                    <div className="flex-1 h-px bg-slate-200" />
-                    <span className="px-3.5 text-xs font-semibold text-slate-400 tracking-wider">
-                      OR
-                    </span>
-                    <div className="flex-1 h-px bg-slate-200" />
-                  </div>
-
-                  {/* "Log in with Google" Button */}
-                  <button
-                    type="button"
-                    onClick={handleGoogleLoginClick}
-                    disabled={isGoogleLoggingIn}
-                    className="w-full h-[52px] rounded-full border border-slate-200 bg-white hover:bg-slate-50 hover:border-slate-300 text-slate-700 font-bold text-sm sm:text-[14.5px] flex items-center justify-center gap-3 shadow-xs hover:shadow-sm transition-all active:scale-[0.99] cursor-pointer disabled:opacity-60"
-                  >
-                    {isGoogleLoggingIn ? (
-                      <>
-                        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                        <span>Signing in with Google...</span>
-                      </>
-                    ) : (
-                      <>
-                        <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                          <path
-                            fill="#4285F4"
-                            d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                          />
-                          <path
-                            fill="#34A853"
-                            d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                          />
-                          <path
-                            fill="#FBBC05"
-                            d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                          />
-                          <path
-                            fill="#EA4335"
-                            d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                          />
-                        </svg>
-                        <span>Log in with Google</span>
-                      </>
-                    )}
-                  </button>
-
                   {/* Sign up Row */}
-                  <div className="text-center pt-2">
+                  <div className="text-center pt-5">
                     <p className="text-xs sm:text-sm text-slate-500 font-medium">
                       Don&apos;t have an institutional account?{' '}
                       <Link
@@ -494,141 +380,7 @@ function LoginForm() {
                       </Link>
                     </p>
                   </div>
-
-                  {/* Sleek 1-Click Demo Credentials Chip Bar */}
-                  <div className="pt-5 border-t border-slate-100/90 mt-2 space-y-3.5">
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                        <span className="font-semibold text-slate-500 flex items-center gap-1.5">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          1-Click Instant Login
-                        </span>
-                        <span className="text-[11px] text-slate-400">Classic Demo</span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('classic_superadmin', 'superadmin@schoolerp.in', 'SuperAdmin@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-purple-50/80 border border-slate-200/80 hover:border-purple-300 text-xs font-semibold text-slate-700 hover:text-purple-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'classic_superadmin' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5 text-slate-400 group-hover:text-purple-600 transition-colors shrink-0" />
-                          )}
-                          <span>Super Admin</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('classic_admin', 'admin@dps.edu.in', 'Admin@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-indigo-50/80 border border-slate-200/80 hover:border-indigo-300 text-xs font-semibold text-slate-700 hover:text-indigo-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'classic_admin' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600 shrink-0" />
-                          ) : (
-                            <Shield className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-600 transition-colors shrink-0" />
-                          )}
-                          <span>Admin</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('classic_teacher', 'teacher@dps.edu.in', 'Teacher@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-emerald-50/80 border border-slate-200/80 hover:border-emerald-300 text-xs font-semibold text-slate-700 hover:text-emerald-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'classic_teacher' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 shrink-0" />
-                          ) : (
-                            <GraduationCap className="w-3.5 h-3.5 text-slate-400 group-hover:text-emerald-600 transition-colors shrink-0" />
-                          )}
-                          <span>Teacher</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('classic_student', 'student@dps.edu.in', 'Student@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-slate-50 hover:bg-sky-50/80 border border-slate-200/80 hover:border-sky-300 text-xs font-semibold text-slate-700 hover:text-sky-700 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'classic_student' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-sky-600 shrink-0" />
-                          ) : (
-                            <User className="w-3.5 h-3.5 text-slate-400 group-hover:text-sky-600 transition-colors shrink-0" />
-                          )}
-                          <span>Student</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* New Institutional Structure Logins */}
-                    <div>
-                      <div className="flex items-center justify-between text-xs text-slate-400 mb-2">
-                        <span className="font-semibold text-purple-700 flex items-center gap-1.5 text-[11px] tracking-wide">
-                          <Building2 className="w-3.5 h-3.5 text-purple-600" />
-                          New Institutional Structure
-                        </span>
-                        <span className="text-[10px] font-medium text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full border border-purple-100">
-                          Apex Academy
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 sm:gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('inst_superadmin', 'newsuperadmin@schoolerp.in', 'SuperAdmin@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-purple-50/70 hover:bg-purple-100/80 border border-purple-200/90 hover:border-purple-400 text-xs font-semibold text-purple-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'inst_superadmin' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-purple-600 shrink-0" />
-                          ) : (
-                            <Sparkles className="w-3.5 h-3.5 text-purple-600 shrink-0" />
-                          )}
-                          <span>New Super Admin</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('inst_admin', 'newadmin@schoolerp.in', 'Admin@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-blue-50/70 hover:bg-blue-100/80 border border-blue-200/90 hover:border-blue-400 text-xs font-semibold text-blue-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'inst_admin' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600 shrink-0" />
-                          ) : (
-                            <ShieldCheck className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                          )}
-                          <span>New Admin</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('inst_teacher', 'newteacher@schoolerp.in', 'Teacher@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 border border-emerald-200/90 hover:border-emerald-400 text-xs font-semibold text-emerald-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'inst_teacher' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-600 shrink-0" />
-                          ) : (
-                            <GraduationCap className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          )}
-                          <span>New Teacher</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDemoClick('inst_student', 'newstudent@schoolerp.in', 'Student@123')}
-                          disabled={isPending}
-                          className="px-2.5 py-2.5 rounded-xl bg-amber-50/70 hover:bg-amber-100/80 border border-amber-200/90 hover:border-amber-400 text-xs font-semibold text-amber-900 transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs hover:shadow-xs active:scale-[0.98] group disabled:opacity-60 whitespace-nowrap"
-                        >
-                          {loadingDemoKey === 'inst_student' ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-600 shrink-0" />
-                          ) : (
-                            <User className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                          )}
-                          <span>New Student</span>
-                        </button>
-                      </div>
-                    </div>
-                </div>
-              </form>
+                </form>
               </motion.div>
             ) : (
               /* ────────────────────────────────────────────────────────

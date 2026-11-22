@@ -5,13 +5,9 @@ import Link from 'next/link';
 import {
   Menu,
   Database,
-  ExternalLink,
   Plus,
   ShieldAlert,
   Server,
-  Sparkles,
-  Building2,
-  GraduationCap,
 } from 'lucide-react';
 
 interface SuperAdminHeaderProps {
@@ -40,35 +36,8 @@ export default function SuperAdminHeader({
         </div>
       </div>
 
-      {/* Right: Quick Portals & Onboard Action */}
+      {/* Right: Primary Platform Action */}
       <div className="flex items-center gap-2 sm:gap-3">
-        <Link
-          href="/new-superadmin"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200/80 px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
-          title="Open New Super Admin Operations Console"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-purple-600" />
-          <span className="hidden md:inline">New Super Admin</span>
-        </Link>
-
-        <Link
-          href="/institution"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200/80 px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
-          title="Open Institutional Admin Dashboard"
-        >
-          <Building2 className="w-3.5 h-3.5 text-blue-600" />
-          <span className="hidden md:inline">Institution Admin</span>
-        </Link>
-
-        <Link
-          href="/new-teacher"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 px-3 py-1.5 rounded-lg transition-colors shadow-2xs"
-          title="Open Faculty Workspace"
-        >
-          <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-          <span className="hidden md:inline">Teacher Workspace</span>
-        </Link>
-
         <Link
           href="/superadmin/tenants?action=new"
           className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-purple-700 hover:bg-purple-800 text-white font-semibold text-xs rounded-lg shadow-xs transition-colors"

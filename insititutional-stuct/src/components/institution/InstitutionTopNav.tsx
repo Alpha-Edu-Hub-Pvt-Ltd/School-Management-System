@@ -5,7 +5,6 @@ import Link from 'next/link';
 import {
   Search,
   Bell,
-  ArrowLeftRight,
   Settings,
   Building2,
   CheckCircle2,
@@ -25,7 +24,7 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
   onSearchChange,
 }) => {
   const { institution } = useInstitution();
-  const { user, switchRole } = useRoleAuth();
+  const { user } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
@@ -122,16 +121,6 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
           <span className="truncate max-w-[150px]">{instName}</span>
         </div>
 
-        {/* Switch to Super Admin Portal CTA */}
-        <Link
-          href="/new-superadmin"
-          className="flex items-center gap-1.5 h-10 px-4 text-xs font-semibold text-purple-700 bg-purple-50/80 hover:bg-purple-100 rounded-xl transition-colors border border-purple-200/80 shadow-2xs"
-          title="Switch to New Super Admin Console"
-        >
-          <ArrowLeftRight className="w-3.5 h-3.5 text-purple-600" />
-          <span>New Super Admin</span>
-        </Link>
-
         {/* Notifications Bell */}
         <div className="relative" ref={notificationsRef}>
           <button
@@ -214,38 +203,6 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
               </div>
 
               <div className="py-1">
-                <div className="px-3 py-1 text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-                  Isolated Role Switcher
-                </div>
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false);
-                    switchRole('super_admin');
-                  }}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-                    <span>Super Admin Console</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono">Root Access</span>
-                </button>
-                <button
-                  onClick={() => {
-                    setShowProfileMenu(false);
-                    switchRole('faculty');
-                  }}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between transition-colors"
-                >
-                  <div className="flex items-center gap-2">
-                    <Building2 className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Faculty Workspace</span>
-                  </div>
-                  <span className="text-[10px] text-slate-400 font-mono">Manoj Tiwari</span>
-                </button>
-
-                <div className="border-t border-slate-100 my-1" />
-
                 <Link
                   href="/institution/settings"
                   onClick={() => setShowProfileMenu(false)}
