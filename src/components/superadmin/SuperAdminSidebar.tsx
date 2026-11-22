@@ -13,12 +13,9 @@ import {
   X,
   LogOut,
   ChevronRight,
-  Sparkles,
   Server,
   Loader2,
   ClipboardList,
-  GraduationCap,
-  ExternalLink,
 } from 'lucide-react';
 import { performInstantLogout } from '@/lib/auth-client';
 
@@ -195,42 +192,7 @@ export default function SuperAdminSidebar({
           })}
         </div>
 
-        {/* Connected Portals Navigation */}
-        <div className="px-4 pt-3 pb-1 text-[10px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-          Connected Portals
-        </div>
-        <div className="px-3 space-y-1">
-          <Link
-            href="/new-superadmin"
-            className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:text-white hover:bg-slate-800/80 transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <Sparkles className="w-4 h-4 text-purple-400" />
-              <span>New Super Admin</span>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-          </Link>
-          <Link
-            href="/institution"
-            className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <Building2 className="w-4 h-4 text-blue-400" />
-              <span>Institutional Admin</span>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-          </Link>
-          <Link
-            href="/new-teacher"
-            className="flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition-colors"
-          >
-            <div className="flex items-center gap-2.5">
-              <GraduationCap className="w-4 h-4 text-emerald-400" />
-              <span>Teacher Workspace</span>
-            </div>
-            <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-          </Link>
-        </div>
+
 
 
         {/* Architecture & Multi-Tenant Status Badge */}

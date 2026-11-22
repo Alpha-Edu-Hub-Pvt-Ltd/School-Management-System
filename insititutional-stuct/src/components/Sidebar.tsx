@@ -1,20 +1,18 @@
 'use client';
 
 import React from 'react';
-import Link from 'next/link';
 import {
   LayoutDashboard,
   Building2,
   UserCheck,
-  GraduationCap,
   CreditCard,
   BarChart3,
   Users2,
   Settings,
   ShieldCheck,
   Headphones,
-  ArrowUpRight,
   Server,
+  GraduationCap,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Institution } from '@/types';
@@ -176,27 +174,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* Clean Flat 2-D Footer */}
-      <div className="p-4 border-t border-slate-800/80 space-y-1">
-        <Link
-          href="/institution"
-          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <Building2 className="w-4 h-4 text-blue-400" />
-            <span>Switch to School Portal</span>
-          </div>
-          <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
-        </Link>
-        <Link
-          href="/new-teacher"
-          className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800/60 transition-colors"
-        >
-          <div className="flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-emerald-400" />
-            <span>Switch to Teacher Workspace</span>
-          </div>
-          <ArrowUpRight className="w-3.5 h-3.5 text-slate-500" />
-        </Link>
+      <div className="p-4 border-t border-slate-800/80">
+        <div className="px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-[11px] text-slate-400 flex items-center gap-2">
+          <span className="w-2 h-2 rounded-full bg-emerald-500" />
+          <span className="font-medium text-slate-300">Root Governance Active</span>
+        </div>
       </div>
     </aside>
   );

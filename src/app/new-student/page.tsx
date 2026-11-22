@@ -161,14 +161,7 @@ export default function NewStudentPage() {
             className="px-6 py-2.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-xs sm:text-sm shadow-2xs hover:shadow-xs transition-all flex items-center gap-2 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Switch to Another Demo Account</span>
-          </Link>
-          <Link
-            href="/institution"
-            className="px-6 py-2.5 rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold text-xs sm:text-sm shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all flex items-center gap-2 cursor-pointer"
-          >
-            <span>Preview Institutional Admin</span>
-            <ArrowRight className="w-4 h-4" />
+            <span>Return to Login</span>
           </Link>
         </motion.div>
       </main>

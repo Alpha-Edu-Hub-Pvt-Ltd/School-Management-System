@@ -48,7 +48,7 @@ import {
   CheckCheck,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useRoleAuth } from '@/context/RoleAuthContext';
+
 import { TeacherAssignmentsView } from '@/components/teacher/TeacherAssignmentsView';
 
 interface TeacherEntity {
@@ -129,7 +129,7 @@ function formatRoomBadge(roomStr?: string): string {
 }
 
 export default function TeacherLandingPage() {
-  const { switchRole } = useRoleAuth();
+
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
@@ -1067,30 +1067,11 @@ export default function TeacherLandingPage() {
         </div>
 
         {/* Sidebar Footer Portal Links (Flat 2-D) */}
-        <div className="p-3 border-t border-emerald-950 bg-emerald-950/40 space-y-1">
-          <div className="text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-400/80 px-2 pb-1">
-            Connected Portals
+        <div className="p-3 border-t border-emerald-950 bg-emerald-950/40">
+          <div className="px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-900/60 text-[11px] text-emerald-300 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500" />
+            <span className="font-semibold text-white">Pedagogical Suite Active</span>
           </div>
-          <Link
-            href="/institution"
-            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-emerald-200 hover:text-white hover:bg-emerald-900/40 border border-emerald-900/60 transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <Building2 className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Institutional Admin</span>
-            </div>
-            <ExternalLink className="w-3 h-3 text-emerald-300/80" />
-          </Link>
-          <Link
-            href="/new-superadmin"
-            className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:text-white hover:bg-emerald-900/30 border border-transparent transition-colors"
-          >
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-3.5 h-3.5 text-purple-400" />
-              <span>New Super Admin Portal</span>
-            </div>
-            <ExternalLink className="w-3 h-3 text-purple-400" />
-          </Link>
         </div>
       </aside>
 
@@ -1172,36 +1153,7 @@ export default function TeacherLandingPage() {
                       {teacher?.id === t.id && <Check className="w-3 h-3 text-indigo-600 flex-shrink-0" />}
                     </button>
                   ))}
-                  <div className="border-t border-slate-100 my-1" />
-                  <div className="px-3 py-1 text-[9px] font-mono font-bold text-slate-400 uppercase tracking-wider">
-                    Isolated Role Switcher
-                  </div>
-                  <button
-                    onClick={() => {
-                      setShowTeacherDropdown(false);
-                      switchRole('institution_admin');
-                    }}
-                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-2">
-                      <Building2 className="w-3.5 h-3.5 text-blue-600" />
-                      <span>Institution Admin</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-mono">Apex Academy</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      setShowTeacherDropdown(false);
-                      switchRole('super_admin');
-                    }}
-                    className="w-full px-3 py-1.5 text-left text-slate-700 hover:bg-slate-50 flex items-center justify-between"
-                  >
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>Super Admin</span>
-                    </div>
-                    <span className="text-[10px] text-slate-400 font-mono">Root</span>
-                  </button>
+
 
                   <div className="border-t border-slate-100 my-1" />
                   <button
@@ -3032,18 +2984,7 @@ export default function TeacherLandingPage() {
                     </div>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-indigo-600 rounded" />
                   </div>
-                  <div className="py-2.5 flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-slate-900">Institutional Administration Portal</div>
-                      <div className="text-[10px] text-slate-500">Switch to school-level infrastructure, students, and staff</div>
-                    </div>
-                    <Link
-                      href="/institution"
-                      className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-semibold text-slate-700 text-xs"
-                    >
-                      Open Admin
-                    </Link>
-                  </div>
+
                 </div>
               </div>
             )}
