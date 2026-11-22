@@ -18,3 +18,6 @@ export { default as FileUpload, type FileUploadProps } from './FileUpload';
 
 // Data Components
 export { default as DataTable, type DataTableProps, type Column, type PaginationConfig } from './DataTable';
+
+// Feedback & Toast Components
+export { default as SilverGlassToast, type SilverGlassToastProps, type ToastType } from './SilverGlassToast';

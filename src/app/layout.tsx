@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
 import { ClerkProvider } from '@clerk/nextjs';
+import { ToastProvider } from '@/context/ToastContext';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -216,7 +217,9 @@ export default function RootLayout({
           <RouteProgressBar />
         </Suspense>
         <OfflineProvider>
-          {children}
+          <ToastProvider>
+            {children}
+          </ToastProvider>
         </OfflineProvider>
       </body>
     </html>
