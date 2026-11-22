@@ -1,85 +1,137 @@
 'use client';
 
-import React, { createContext, useContext, useState, useCallback } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import React, { createContext, useContext, useState, useCallback, useRef } from 'react';
+import { SilverGlassToast, ToastType, ToastItem } from '@/components/SilverGlassToast';
 
-type ToastType = 'success' | 'error' | 'info';
+export type { ToastType, ToastItem };
 
-interface ToastItem {
-  id: string;
-  type: ToastType;
-  message: string;
+export interface ToastOptions {
+  title?: string;
+  duration?: number;
 }
 
 interface ToastContextType {
-  showToast: (message: string, type?: ToastType) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
+  showToast: (message: string, type?: ToastType, options?: ToastOptions) => void;
+  success: (message: string, title?: string) => void;
+  error: (message: string, title?: string) => void;
+  info: (message: string, title?: string) => void;
+  warning: (message: string, title?: string) => void;
+  removeToast: (id: string) => void;
+  clearAll: () => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
 export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const timersRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
 
   const removeToast = useCallback((id: string) => {
+    // Clear any active timer
+    const existingTimer = timersRef.current.get(id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const showToast = useCallback((message: string, type: ToastType = 'info') => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-    setToasts((prev) => [...prev, { id, type, message }]);
+  const clearAll = useCallback(() => {
+    timersRef.current.forEach((timer) => clearTimeout(timer));
+    timersRef.current.clear();
+    setToasts([]);
+  }, []);
 
-    // Auto dismiss after 3.5 seconds
-    setTimeout(() => {
-      removeToast(id);
-    }, 3500);
-  }, [removeToast]);
+  const showToast = useCallback(
+    (message: string, type: ToastType = 'info', options?: ToastOptions) => {
+      const duration = options?.duration ?? 3500;
+      const title = options?.title;
 
-  const success = useCallback((message: string) => showToast(message, 'success'), [showToast]);
-  const error = useCallback((message: string) => showToast(message, 'error'), [showToast]);
-  const info = useCallback((message: string) => showToast(message, 'info'), [showToast]);
+      setToasts((prev) => {
+        // Smart Deduplication: If identical message & type is already showing, update its timer instead of duplicate spam
+        const existingIndex = prev.findIndex((t) => t.message === message && t.type === type);
+
+        if (existingIndex !== -1) {
+          const existingToast = prev[existingIndex];
+          const existingTimer = timersRef.current.get(existingToast.id);
+          if (existingTimer) {
+            clearTimeout(existingTimer);
+          }
+
+          const newTimer = setTimeout(() => {
+            removeToast(existingToast.id);
+          }, duration);
+          timersRef.current.set(existingToast.id, newTimer);
+
+          // Return array with existing toast moved to front
+          const updated = [...prev];
+          const [moved] = updated.splice(existingIndex, 1);
+          return [moved, ...updated];
+        }
+
+        const id = `toast-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+        const newToast: ToastItem = {
+          id,
+          type,
+          message,
+          title,
+          duration,
+        };
+
+        const timer = setTimeout(() => {
+          removeToast(id);
+        }, duration);
+        timersRef.current.set(id, timer);
+
+        // Cap at 3 maximum visible toasts (newest on top)
+        return [newToast, ...prev].slice(0, 3);
+      });
+    },
+    [removeToast]
+  );
+
+  const success = useCallback(
+    (message: string, title?: string) => showToast(message, 'success', { title }),
+    [showToast]
+  );
+
+  const error = useCallback(
+    (message: string, title?: string) => showToast(message, 'error', { title }),
+    [showToast]
+  );
+
+  const info = useCallback(
+    (message: string, title?: string) => showToast(message, 'info', { title }),
+    [showToast]
+  );
+
+  const warning = useCallback(
+    (message: string, title?: string) => showToast(message, 'warning', { title }),
+    [showToast]
+  );
 
   return (
-    <ToastContext.Provider value={{ showToast, success, error, info }}>
+    <ToastContext.Provider
+      value={{ showToast, success, error, info, warning, removeToast, clearAll }}
+    >
       {children}
 
-      {/* Floating Toast Notification Stack (Pinned Bottom-Left to avoid AI pill conflict) */}
-      <div className="fixed bottom-6 left-6 z-50 flex flex-col gap-2 pointer-events-none select-none max-w-sm w-full">
-        {toasts.map((toast) => {
-          const isSuccess = toast.type === 'success';
-          const isError = toast.type === 'error';
-
-          return (
-            <div
-              key={toast.id}
-              className={`pointer-events-auto flex items-center justify-between gap-3 p-3.5 rounded-2xl shadow-xl border backdrop-blur-md transition-all duration-300 animate-in slide-in-from-bottom-3 fade-in ${
-                isSuccess
-                  ? 'bg-slate-900/95 text-white border-emerald-500/30'
-                  : isError
-                  ? 'bg-slate-900/95 text-white border-rose-500/30'
-                  : 'bg-slate-900/95 text-white border-indigo-500/30'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {isSuccess && <CheckCircle2 className="w-4 h-4 text-emerald-400 flex-shrink-0" />}
-                {isError && <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />}
-                {!isSuccess && !isError && <Info className="w-4 h-4 text-indigo-400 flex-shrink-0" />}
-                <p className="text-xs font-medium text-slate-100 leading-tight truncate">
-                  {toast.message}
-                </p>
-              </div>
-
-              <button
-                onClick={() => removeToast(toast.id)}
-                className="text-slate-400 hover:text-white p-1 rounded-lg transition-colors flex-shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          );
-        })}
+      {/* Silver Glassmorphic Toast Notification Container — Anchored Top-Center */}
+      <div
+        aria-live="polite"
+        className="fixed top-6 left-1/2 -translate-x-1/2 z-[99999] flex flex-col items-center gap-2.5 pointer-events-none select-none max-w-lg w-full px-4"
+      >
+        {toasts.map((toast) => (
+          <SilverGlassToast
+            key={toast.id}
+            id={toast.id}
+            type={toast.type}
+            message={toast.message}
+            title={toast.title}
+            duration={toast.duration}
+            onClose={() => removeToast(toast.id)}
+          />
+        ))}
       </div>
     </ToastContext.Provider>
   );
@@ -92,3 +144,5 @@ export const useToast = () => {
   }
   return context;
 };
+
+export default ToastContext;
