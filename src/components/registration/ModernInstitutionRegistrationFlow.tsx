@@ -294,19 +294,67 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
 
     setServerError(null);
     startTransition(async () => {
-      const result = await submitInstitutionRegistrationAction(formData);
-      if (result.success && result.applicationId) {
+      let isSuccess = false;
+      let finalAppId: string | null = null;
+      let errorMsg: string | null = null;
+
+      // 1. Direct API call to /api/onboarding/register for immediate PostgreSQL presence
+      try {
+        const apiRes = await fetch('/api/onboarding/register', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: formData.institutionName,
+            slug: slug || undefined,
+            location: `${formData.city}, ${formData.state}`,
+            city: formData.city,
+            state: formData.state,
+            contact_email: formData.officialEmail,
+            contact_phone: formData.officialPhone,
+            institution_type: formData.institutionType,
+            admin_name: formData.administratorName,
+            website: formData.website,
+            academic_levels: formData.academicLevels,
+            max_student_capacity: formData.studentCount || 1200,
+            max_staff_capacity: formData.teacherCount ? formData.teacherCount + (formData.staffCount || 20) : 90,
+          }),
+        });
+        const apiData = await apiRes.json();
+        if (apiData.success && apiData.institution?.id) {
+          isSuccess = true;
+          finalAppId = apiData.institution.id;
+        } else if (!apiData.success && apiData.error) {
+          errorMsg = apiData.error;
+        }
+      } catch (syncErr) {
+        console.warn('Direct PostgreSQL registration sync notice:', syncErr);
+      }
+
+      // 2. Submit through Server Action (Validation & email confirmation)
+      try {
+        const result = await submitInstitutionRegistrationAction(formData);
+        if (result.success && result.applicationId) {
+          isSuccess = true;
+          if (!finalAppId) finalAppId = result.applicationId;
+        } else if (!isSuccess && result.error) {
+          errorMsg = result.error;
+          if (result.fieldErrors) {
+            setFieldErrors(result.fieldErrors);
+          }
+        }
+      } catch (actErr) {
+        console.warn('Server action submit fallback notice:', actErr);
+      }
+
+      if (isSuccess && finalAppId) {
         try {
           localStorage.removeItem(DRAFT_KEY);
         } catch {
           // ignore
         }
-        router.push(`/register/institution/status/${result.applicationId}`);
+        router.push(`/register/institution/status/${finalAppId}`);
       } else {
-        setServerError(result.error || 'Failed to submit application. Please review errors.');
-        if (result.fieldErrors) {
-          setFieldErrors(result.fieldErrors);
-        }
+        setServerError(errorMsg || 'Failed to submit application. Please review errors and try again.');
       }
     });
   };
@@ -391,106 +439,9 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
         />
       </div>
 
-      {/* ── MAIN BODY: SPLIT VIEW (LIVE CARD ON LEFT + FORM ON RIGHT) ── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[580px]">
-        {/* ── LEFT COLUMN: LIVE CAMPUS PREVIEW CARD (TACTILE REWARD) ── */}
-        <div className="lg:col-span-5 bg-gradient-to-br from-slate-900 via-slate-900 to-[#1e1b4b] text-white p-6 sm:p-8 flex flex-col justify-between border-r border-slate-800">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-indigo-200 mb-6">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
-              <span>Live Campus Console Preview</span>
-            </div>
-
-            {/* Glowing Live Digital Badge */}
-            <div className="relative bg-white/5 backdrop-blur-md rounded-2xl border border-white/15 p-6 shadow-xl space-y-5">
-              {/* Header inside card */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-extrabold text-lg shadow-md shadow-indigo-600/30">
-                    {formData.institutionName ? formData.institutionName.charAt(0).toUpperCase() : 'α'}
-                  </div>
-                  <div>
-                    <h4 className="font-extrabold text-sm sm:text-base text-white tracking-tight leading-snug line-clamp-1">
-                      {formData.institutionName || 'Your Institution Name'}
-                    </h4>
-                    <span className="text-[11px] font-medium text-slate-400 capitalize">
-                      {formData.institutionType}
-                    </span>
-                  </div>
-                </div>
-                <div className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
-                  Active Setup
-                </div>
-              </div>
-
-              {/* Subdomain Pill */}
-              <div className="bg-slate-950/60 rounded-xl p-3 border border-white/10 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-mono text-indigo-300">
-                  <Globe className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span className="truncate">{slug}.alphaeduhub.in</span>
-                </div>
-                <span className="text-[9px] font-bold tracking-wider text-slate-400 uppercase">
-                  Reserved
-                </span>
-              </div>
-
-              {/* Live Meta Tags */}
-              <div className="grid grid-cols-2 gap-3 pt-1 text-xs">
-                <div className="bg-white/5 rounded-lg p-2.5 border border-white/5">
-                  <span className="text-[10px] font-semibold text-slate-400 block mb-0.5">Location</span>
-                  <p className="font-bold text-slate-200 truncate">
-                    {formData.city && formData.state ? `${formData.city}, ${formData.state}` : 'City, State'}
-                  </p>
-                </div>
-                <div className="bg-white/5 rounded-lg p-2.5 border border-white/5">
-                  <span className="text-[10px] font-semibold text-slate-400 block mb-0.5">Student Body</span>
-                  <p className="font-bold text-slate-200">
-                    ~{formData.studentCount?.toLocaleString() || '1,000'} Students
-                  </p>
-                </div>
-              </div>
-
-              {/* Scope Pills */}
-              <div className="pt-1">
-                <span className="text-[10px] font-semibold text-slate-400 block mb-1.5">Configured Scope</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(formData.academicLevels || []).slice(0, 3).map((lvl) => (
-                    <span
-                      key={lvl}
-                      className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-[10px] font-medium"
-                    >
-                      {lvl}
-                    </span>
-                  ))}
-                  {(formData.academicLevels || []).length > 3 && (
-                    <span className="px-2 py-0.5 rounded-md bg-white/10 text-slate-300 text-[10px]">
-                      +{formData.academicLevels.length - 3} more
-                    </span>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Value Props at the bottom of the left panel */}
-          <div className="mt-8 pt-6 border-t border-white/10 space-y-3 text-xs text-slate-300">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span><strong>Zero Setup Fees</strong>: Full white-glove migration included.</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span><strong>Pre-Configured Boards</strong>: CBSE, ICSE, and State Boards ready.</span>
-            </div>
-            <div className="flex items-center gap-2.5">
-              <Lock className="w-4 h-4 text-emerald-400 shrink-0" />
-              <span><strong>Multi-Tenant Isolation</strong>: Dedicated secure institutional database.</span>
-            </div>
-          </div>
-        </div>
-
-        {/* ── RIGHT COLUMN: FAST & ENGAGING STEP FORM ── */}
-        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between bg-white">
+      {/* ── EXPANSIVE HIGH-CONTRAST ENTERPRISE FORM SURFACE ── */}
+      <div className="w-full max-w-4xl mx-auto p-6 sm:p-10 flex flex-col justify-between bg-white">
+        <div>
           {serverError && (
             <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" />
@@ -587,6 +538,20 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                         {fieldErrors.institutionName}
                       </p>
                     )}
+                  </div>
+
+                  {/* Live Interactive Subdomain Reservation Bar */}
+                  <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs font-mono text-indigo-700">
+                      <Globe className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <span className="font-bold">https://{slug || 'your-school'}.alphaeduhub.in</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/70 border border-emerald-200 text-emerald-800 text-[10.5px] font-bold">
+                        <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                        Available for Instant Provisioning
+                      </span>
+                    </div>
                   </div>
 
                   {/* Official Email & Phone */}
@@ -936,6 +901,22 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Enterprise Assurance Strip */}
+          <div className="mt-8 pt-6 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-slate-500 font-medium">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>Zero Setup Fees &bull; Free Data Migration</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Multi-Tenant Row-Level Security</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Lock className="w-4 h-4 text-indigo-600 shrink-0" />
+              <span>Instant Super Admin Approval Queue</span>
+            </div>
+          </div>
 
           {/* ── BOTTOM CONTROLS & NAVIGATION ── */}
           <div className="pt-8 mt-6 border-t border-slate-100 flex items-center justify-between">

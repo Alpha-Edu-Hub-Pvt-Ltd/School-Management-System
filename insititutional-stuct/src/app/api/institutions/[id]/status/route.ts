@@ -1,0 +1,138 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import bcrypt from 'bcryptjs';
+import {
+  generateRandomPassword,
+  sendInstitutionApprovedEmail,
+} from '@/lib/emailjs';
+
+export async function POST(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const { id } = params;
+    const body = await request.json();
+    const { status } = body; // 'active', 'pending', 'inactive', 'suspended'
+
+    if (!['active', 'pending', 'inactive', 'suspended'].includes(status)) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid status' },
+        { status: 400 }
+      );
+    }
+
+    const currentRes = await query(
+      'SELECT name, status, contact_email, domain, notes FROM institutions WHERE id = $1',
+      [id]
+    );
+    if (!currentRes.length) {
+      return NextResponse.json(
+        { success: false, error: 'Institution not found' },
+        { status: 404 }
+      );
+    }
+
+    const currentInst = currentRes[0];
+    const updated = await query(
+      `
+      UPDATE institutions 
+      SET status = $1, updated_at = NOW()
+      WHERE id = $2
+      RETURNING *;
+    `,
+      [status, id]
+    );
+
+    // If transitioned to active, dispatch Institutional Admin Dashboard credentials
+    let emailStatus = null;
+    let generatedAdminPassword = null;
+
+    if (status === 'active' && currentInst.status !== 'active') {
+      generatedAdminPassword = generateRandomPassword(10);
+      const passwordHash = await bcrypt.hash(generatedAdminPassword, 12);
+
+      const targetEmail = currentInst.contact_email || updated[0].contact_email;
+
+      let existingNotes: any = {};
+      try {
+        existingNotes = typeof currentInst.notes === 'string' ? JSON.parse(currentInst.notes) : (currentInst.notes || {});
+      } catch {}
+
+      const adminCreds = {
+        ...existingNotes,
+        admin_email: targetEmail,
+        temporary_password: generatedAdminPassword,
+        password_hash: passwordHash,
+        approved_at: new Date().toISOString(),
+      };
+
+      await query(`UPDATE institutions SET notes = $1 WHERE id = $2;`, [
+        JSON.stringify(adminCreds),
+        id,
+      ]);
+
+      emailStatus = await sendInstitutionApprovedEmail({
+        adminName: `${currentInst.name} Administrator`,
+        adminEmail: targetEmail,
+        institutionName: currentInst.name,
+        username: targetEmail,
+        password: generatedAdminPassword,
+        domain: updated[0].domain,
+      });
+    }
+
+    // Activity color and text
+    const color = status === 'active' ? 'green' : status === 'pending' ? 'amber' : 'rose';
+    const title =
+      status === 'active'
+        ? 'Institution activated'
+        : status === 'pending'
+        ? 'Institution placed under review'
+        : 'Institution deactivated';
+
+    await query(
+      `
+      INSERT INTO platform_activities (type, title, description, color, institution_id)
+      VALUES ($1, $2, $3, $4, $5);
+    `,
+      [
+        `institution_${status}`,
+        title,
+        `${currentInst.name} status updated to ${status}${status === 'active' ? ' and admin credentials dispatched' : ''}`,
+        color,
+        id,
+      ]
+    );
+
+    // Audit log
+    await query(
+      `
+      INSERT INTO audit_logs (actor_name, actor_email, action, entity, entity_id, details, severity)
+      VALUES ($1, $2, $3, $4, $5, $6, $7);
+    `,
+      [
+        'System Administrator',
+        'admin@alphaeduhub.com',
+        'STATUS_CHANGE',
+        `Institution: ${currentInst.name}`,
+        id,
+        `Status transitioned from ${currentInst.status} to ${status}`,
+        status === 'suspended' ? 'warning' : 'info',
+      ]
+    );
+
+    return NextResponse.json({
+      success: true,
+      institution: updated[0],
+      emailStatus,
+      temporary_password: generatedAdminPassword,
+    });
+  } catch (error: any) {
+    console.error('Error updating status:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to update status' },
+      { status: 500 }
+    );
+  }
+}

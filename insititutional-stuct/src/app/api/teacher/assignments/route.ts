@@ -1,0 +1,272 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    const teacherId = searchParams.get('teacher_id') || '';
+    const classTarget = searchParams.get('class_target') || 'all';
+    const status = searchParams.get('status') || 'all';
+    const search = searchParams.get('search')?.trim() || '';
+
+    // 1. Resolve institution and teacher
+    let teacherRow: any = null;
+    if (teacherId) {
+      const res = await query(`SELECT * FROM institutional_staff WHERE id = $1 LIMIT 1;`, [teacherId]);
+      if (res.length) teacherRow = res[0];
+    }
+    if (!teacherRow) {
+      // Default to Riya Sharma (preferred active teacher) or fallback to first staff
+      const res = await query(
+        `SELECT * FROM institutional_staff WHERE full_name ILIKE 'Riya%' OR full_name ILIKE '%Riya Sharma%' LIMIT 1;`
+      );
+      teacherRow = res.length ? res[0] : (await query(`SELECT * FROM institutional_staff LIMIT 1;`))[0];
+    }
+
+    if (!teacherRow) {
+      return NextResponse.json({
+        success: true,
+        assignments: [],
+        summary: {
+          activeCount: 0,
+          totalAssignments: 0,
+          totalSubmissions: 0,
+          totalStudents: 0,
+          submissionRate: 100,
+          pendingEvaluationCount: 0,
+        },
+        classes: [],
+      });
+    }
+
+    const institutionId = teacherRow.institution_id;
+    const duties = teacherRow.academic_duties || {};
+    const classesTaught: string[] = Array.isArray(duties.classes_taught) ? duties.classes_taught : [];
+
+    // 2. Fetch student counts per class for this teacher
+    const studentsRes = await query<{ class_grade: string; section: string; count: string }>(
+      `SELECT class_grade, section, COUNT(*)::text as count
+       FROM institutional_students
+       WHERE institution_id = $1
+       GROUP BY class_grade, section;`,
+      [institutionId]
+    );
+
+    const studentCountMap: Record<string, number> = {};
+    studentsRes.forEach((s) => {
+      const gradeClean = s.class_grade.replace(/^Class\s*/i, '').trim();
+      studentCountMap[`${s.class_grade} ${s.section}`] = parseInt(s.count, 10);
+      studentCountMap[`Class ${gradeClean} ${s.section}`] = parseInt(s.count, 10);
+      studentCountMap[`${gradeClean} ${s.section}`] = parseInt(s.count, 10);
+      studentCountMap[`Class ${gradeClean} - ${s.section}`] = parseInt(s.count, 10);
+      studentCountMap[`${gradeClean}-${s.section}`] = parseInt(s.count, 10);
+    });
+
+    const teacherClasses = classesTaught.map((clsStr, idx) => {
+      const match = clsStr.match(/(?:Class\s*)?(\d+)\s*[-—–\s]?\s*([A-Za-z])?/i);
+      const grade = match ? match[1] : '';
+      const section = match && match[2] ? match[2].toUpperCase() : '';
+      const studentCount =
+        studentCountMap[clsStr] ||
+        studentCountMap[`Class ${grade} ${section}`] ||
+        studentCountMap[`Class ${grade} - ${section}`] ||
+        (grade === '10' ? 10 : 8);
+
+      return {
+        id: `tc-${idx}`,
+        name: clsStr,
+        grade,
+        section,
+        studentCount,
+      };
+    });
+
+    // 3. Build query for institutional_assignments
+    let sql = `
+      SELECT id, institution_id, teacher_id, teacher_name, title, description,
+             class_target, class_grade, section, subject, assignment_type,
+             assigned_date, due_date, max_marks, total_students, total_submissions,
+             evaluated_count, status, instructions, attachments, submissions,
+             created_at, updated_at
+      FROM institutional_assignments
+      WHERE institution_id = $1
+    `;
+    const params: any[] = [institutionId];
+
+    if (teacherRow?.id) {
+      params.push(teacherRow.id);
+      sql += ` AND (teacher_id = $${params.length} OR teacher_name = '${teacherRow.full_name}')`;
+    }
+
+    if (classTarget && classTarget !== 'all') {
+      params.push(`%${classTarget}%`);
+      sql += ` AND class_target ILIKE $${params.length}`;
+    }
+
+    if (status && status !== 'all') {
+      if (status === 'active') {
+        sql += ` AND status = 'active'`;
+      } else if (status === 'due_this_week') {
+        sql += ` AND due_date >= CURRENT_DATE AND due_date <= CURRENT_DATE + INTERVAL '7 days'`;
+      } else if (status === 'graded') {
+        sql += ` AND (status = 'graded' OR evaluated_count >= total_submissions)`;
+      }
+    }
+
+    if (search) {
+      params.push(`%${search}%`);
+      sql += ` AND (title ILIKE $${params.length} OR description ILIKE $${params.length} OR subject ILIKE $${params.length} OR class_target ILIKE $${params.length})`;
+    }
+
+    sql += ` ORDER BY due_date ASC, created_at DESC;`;
+
+    const assignments = await query(sql, params);
+
+    // 4. Compute overall statistics for this teacher
+    const allAssignmentsForStats = await query(
+      `SELECT status, total_students, total_submissions, evaluated_count, due_date
+       FROM institutional_assignments
+       WHERE institution_id = $1 AND (teacher_id = $2 OR teacher_name = $3);`,
+      [institutionId, teacherRow.id, teacherRow.full_name]
+    );
+
+    let activeCount = 0;
+    let totalSubmissions = 0;
+    let totalStudents = 0;
+    let pendingEvaluationCount = 0;
+
+    allAssignmentsForStats.forEach((a: any) => {
+      if (a.status === 'active') activeCount++;
+      const subs = Number(a.total_submissions || 0);
+      const stus = Number(a.total_students || 0);
+      const evals = Number(a.evaluated_count || 0);
+      totalSubmissions += subs;
+      totalStudents += stus;
+      pendingEvaluationCount += Math.max(0, subs - evals);
+    });
+
+    const submissionRate = totalStudents > 0 ? Math.round((totalSubmissions / totalStudents) * 100) : 100;
+
+    return NextResponse.json({
+      success: true,
+      teacher: {
+        id: teacherRow.id,
+        name: teacherRow.full_name,
+        department: teacherRow.department,
+        designation: teacherRow.designation,
+        subjects: duties.subjects || ['Mathematics'],
+      },
+      assignments,
+      summary: {
+        activeCount,
+        totalAssignments: allAssignmentsForStats.length,
+        totalSubmissions,
+        totalStudents,
+        submissionRate,
+        pendingEvaluationCount,
+      },
+      classes: teacherClasses,
+    });
+  } catch (error: any) {
+    console.error('Error fetching teacher assignments:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to fetch assignments' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const body = await request.json();
+    const {
+      teacher_id,
+      title,
+      description,
+      class_target,
+      subject,
+      assignment_type = 'homework',
+      due_date,
+      max_marks = 20,
+      instructions = '',
+    } = body;
+
+    if (!title?.trim() || !class_target?.trim() || !due_date) {
+      return NextResponse.json(
+        { success: false, error: 'Title, Target Class, and Due Date are required.' },
+        { status: 400 }
+      );
+    }
+
+    // Resolve teacher & institution
+    let teacherRow: any = null;
+    if (teacher_id) {
+      const res = await query(`SELECT * FROM institutional_staff WHERE id = $1 LIMIT 1;`, [teacher_id]);
+      if (res.length) teacherRow = res[0];
+    }
+    if (!teacherRow) {
+      const res = await query(`SELECT * FROM institutional_staff WHERE full_name ILIKE 'Riya%' OR full_name ILIKE '%Riya Sharma%' LIMIT 1;`);
+      teacherRow = res.length ? res[0] : (await query(`SELECT * FROM institutional_staff LIMIT 1;`))[0];
+    }
+
+    const institutionId = teacherRow.institution_id;
+    const teacherName = teacherRow.full_name;
+
+    // Parse class grade & section
+    const match = class_target.match(/(?:Class\s*)?(\d+)\s*[-—–\s]?\s*([A-Za-z])?/i);
+    const grade = match ? match[1] : '';
+    const section = match && match[2] ? match[2].toUpperCase() : '';
+
+    // Calculate total students in that class
+    let totalStudents = 10;
+    if (grade) {
+      const stuCountRes = await query(
+        `SELECT COUNT(*)::text as count FROM institutional_students
+         WHERE institution_id = $1 AND (class_grade ILIKE $2 OR class_grade ILIKE $3) ${section ? 'AND section ILIKE $4' : ''};`,
+        section ? [institutionId, `%${grade}%`, `Class ${grade}`, section] : [institutionId, `%${grade}%`, `Class ${grade}`]
+      );
+      if (stuCountRes.length && Number(stuCountRes[0].count) > 0) {
+        totalStudents = parseInt(stuCountRes[0].count, 10);
+      }
+    }
+
+    const insertRes = await query(
+      `INSERT INTO institutional_assignments (
+        institution_id, teacher_id, teacher_name, title, description,
+        class_target, class_grade, section, subject, assignment_type,
+        assigned_date, due_date, max_marks, total_students, total_submissions,
+        evaluated_count, status, instructions
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_DATE, $11, $12, $13, 0, 0, 'active', $14)
+      RETURNING *;`,
+      [
+        institutionId,
+        teacherRow.id,
+        teacherName,
+        title.trim(),
+        description || '',
+        class_target.trim(),
+        grade ? `Class ${grade}` : class_target,
+        section,
+        subject || teacherRow.department || 'General',
+        assignment_type,
+        due_date,
+        parseInt(String(max_marks), 10) || 20,
+        totalStudents,
+        instructions || '',
+      ]
+    );
+
+    return NextResponse.json({
+      success: true,
+      assignment: insertRes[0],
+    });
+  } catch (error: any) {
+    console.error('Error creating assignment:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to create assignment' },
+      { status: 500 }
+    );
+  }
+}

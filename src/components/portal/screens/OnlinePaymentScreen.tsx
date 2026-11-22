@@ -324,7 +324,7 @@ export default function OnlinePaymentScreen({
         key: orderRes.keyId,
         amount: orderRes.amountInPaise,
         currency: 'INR',
-        name: 'Delhi Public School',
+        name: 'Apex International Academy',
         description: `${selectedFeeHead} • ${student.name}`,
         image: '/images/dashboard/ref_avatar.png',
         order_id: orderRes.orderId,
@@ -484,10 +484,10 @@ export default function OnlinePaymentScreen({
               <div className="flex flex-col sm:flex-row sm:items-center justify-between border-b border-slate-200 pb-4 gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-11 h-11 rounded-xl bg-blue-600 text-white font-black flex items-center justify-center text-sm shadow-sm">
-                    DPS
+                    AI
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-slate-900">Delhi Public School</h3>
+                    <h3 className="font-bold text-sm text-slate-900">Apex International Academy</h3>
                     <p className="text-[11px] text-slate-500">
                       Affiliated to CBSE, New Delhi • Affiliation No. 2730017 • UDISE 07040100123
                     </p>
@@ -1190,7 +1190,7 @@ export default function OnlinePaymentScreen({
                   <span className="font-black tracking-wider text-[#3395FF] text-sm">RAZORPAY</span>
                   <span className="text-[10px] text-slate-300 font-mono">SECURE GATEWAY</span>
                 </div>
-                <h3 className="text-sm font-bold text-white mt-1">Delhi Public School</h3>
+                <h3 className="text-sm font-bold text-white mt-1">Apex International Academy</h3>
                 <p className="text-[11px] text-slate-300 truncate max-w-xs">{selectedFeeHead}</p>
               </div>
               <div className="text-right">

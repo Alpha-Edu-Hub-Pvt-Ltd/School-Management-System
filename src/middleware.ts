@@ -36,7 +36,7 @@ const isPublicRoute = createRouteMatcher([
 
 const isAdminRoute = createRouteMatcher(['/admin(.*)', '/api/admin(.*)']);
 const isTeacherRoute = createRouteMatcher(['/teacher(.*)', '/api/teacher(.*)']);
-const isSuperAdminRoute = createRouteMatcher(['/superadmin(.*)', '/api/superadmin(.*)']);
+const isSuperAdminRoute = createRouteMatcher(['/superadmin(.*)', '/api/superadmin(.*)', '/new-superadmin(.*)']);
 const isPortalRoute = createRouteMatcher(['/portal(.*)', '/api/portal(.*)', '/student(.*)']);
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {

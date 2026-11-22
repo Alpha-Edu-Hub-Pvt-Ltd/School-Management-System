@@ -54,7 +54,7 @@ export default async function AdminAuditPage() {
   return (
     <AdminAuditClient
       logs={formattedLogs}
-      schoolName={tenant?.name || 'Delhi Public School'}
+      schoolName={tenant?.name || 'Apex International Academy'}
     />
   );
 }

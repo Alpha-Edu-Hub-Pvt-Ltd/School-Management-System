@@ -1,0 +1,542 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  FileCheck2,
+  CheckCircle,
+  XCircle,
+  MapPin,
+  Users,
+  Mail,
+  Phone,
+  Clock,
+  Plus,
+  Loader2,
+  ShieldCheck,
+  Building2,
+  CalendarDays,
+  Video,
+  ExternalLink,
+  CalendarCheck,
+  Sparkles,
+  ArrowRight,
+  Filter,
+  CheckCircle2,
+  AlertCircle
+} from 'lucide-react';
+import { useToast } from '@/context/ToastContext';
+
+interface OnboardingViewProps {
+  onAddInstitution: () => void;
+  onRefreshDashboard: () => void;
+  onSelectForProvisioning?: (data: any) => void;
+}
+
+export const OnboardingView: React.FC<OnboardingViewProps> = ({
+  onAddInstitution,
+  onRefreshDashboard,
+  onSelectForProvisioning,
+}) => {
+  const { success, error: toastError } = useToast();
+  const [activeSubTab, setActiveSubTab] = useState<'applications' | 'meetings'>('applications');
+
+  const [pendingList, setPendingList] = useState<any[]>([]);
+  const [meetingsList, setMeetingsList] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState<string | null>(null);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch('/api/onboarding');
+      const data = await res.json();
+      if (data.success) {
+        setPendingList(data.pending || []);
+        setMeetingsList(data.meetings || []);
+      }
+    } catch (err) {
+      console.error('Failed to fetch onboarding data:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchData();
+  }, []);
+
+  // Handle Approve / Reject for applications
+  const handleApplicationAction = async (institutionId: string, action: 'approve' | 'reject') => {
+    setProcessingId(institutionId);
+    try {
+      const res = await fetch('/api/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ institution_id: institutionId, action }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPendingList((prev) => prev.filter((item) => item.id !== institutionId));
+        success(
+          action === 'approve'
+            ? 'Institution approved & credentials automatically emailed to campus admin!'
+            : 'Institution application declined.'
+        );
+        onRefreshDashboard();
+      } else {
+        toastError(data.error || 'Failed to update application');
+      }
+    } catch (err: any) {
+      console.error(err);
+      toastError(err.message || 'Error processing application action');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  // Handle Complete / Cancel for scheduled meetings
+  const handleMeetingAction = async (meetingId: string, action: 'complete_meeting' | 'cancel_meeting') => {
+    setProcessingId(meetingId);
+    try {
+      const res = await fetch('/api/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ meeting_id: meetingId, action }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setMeetingsList((prev) =>
+          prev.map((m) =>
+            m.id === meetingId
+              ? { ...m, status: action === 'complete_meeting' ? 'completed' : 'cancelled' }
+              : m
+          )
+        );
+        success(
+          action === 'complete_meeting'
+            ? 'Consultation marked as completed!'
+            : 'Meeting marked as cancelled.'
+        );
+        onRefreshDashboard();
+      } else {
+        toastError(data.error || 'Failed to update meeting status');
+      }
+    } catch (err: any) {
+      console.error(err);
+      toastError(err.message || 'Error updating meeting status');
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* ── TOP HEADER ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10.5px] font-mono font-semibold tracking-wider uppercase mb-1.5 shadow-2xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
+            Tenant Onboarding Hub
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Tenant Onboarding &amp; Consultation Pipeline
+          </h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Review live direct applications from schools or manage scheduled 1-on-1 migration consultations
+          </p>
+        </div>
+
+        {/* Action Button: Opens Full-Screen Provisioning Studio */}
+        <button
+          type="button"
+          onClick={onAddInstitution}
+          className="px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Provision Institution</span>
+        </button>
+      </div>
+
+      {/* ── KPI METRICS STRIP ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
+          <span className="text-[11px] font-medium text-slate-400 block">Pending Applications</span>
+          <span className="text-2xl font-bold text-slate-900 block mt-1">{pendingList.length}</span>
+          <span className="text-[10px] text-amber-600 font-medium mt-0.5 block">
+            {pendingList.length > 0 ? 'Requires Super Admin decision' : 'Queue cleared'}
+          </span>
+        </div>
+
+        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
+          <span className="text-[11px] font-medium text-slate-400 block">Scheduled Consultations</span>
+          <span className="text-2xl font-bold text-slate-900 block mt-1">
+            {meetingsList.filter((m) => m.status === 'scheduled').length}
+          </span>
+          <span className="text-[10px] text-indigo-600 font-medium mt-0.5 block">
+            Upcoming Google Meet sessions
+          </span>
+        </div>
+
+        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
+          <span className="text-[11px] font-medium text-slate-400 block">Provisioning SLA</span>
+          <span className="text-2xl font-bold text-slate-900 block mt-1">&lt; 2 hrs</span>
+          <span className="text-[10px] text-emerald-600 font-medium mt-0.5 block">
+            Automated sharding &amp; email
+          </span>
+        </div>
+
+        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
+          <span className="text-[11px] font-medium text-slate-400 block">Active Verified Tenants</span>
+          <span className="text-2xl font-bold text-slate-900 block mt-1">1</span>
+          <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">
+            Apex International Academy
+          </span>
+        </div>
+      </div>
+
+      {/* ── HIGH-CONTRAST DUAL TABS NAVIGATION ── */}
+      <div className="flex items-center gap-2 p-1 bg-slate-200/60 rounded-xl w-fit border border-slate-300/50">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('applications')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'applications'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          }`}
+        >
+          <FileCheck2 className="w-3.5 h-3.5 text-indigo-600" />
+          <span>Direct Form Applications</span>
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+              activeSubTab === 'applications' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-300/70 text-slate-700'
+            }`}
+          >
+            {pendingList.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('meetings')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+            activeSubTab === 'meetings'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
+          }`}
+        >
+          <CalendarDays className="w-3.5 h-3.5 text-indigo-600" />
+          <span>Scheduled Meetings &amp; Demos</span>
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+              activeSubTab === 'meetings' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-300/70 text-slate-700'
+            }`}
+          >
+            {meetingsList.filter((m) => m.status === 'scheduled').length}
+          </span>
+        </button>
+      </div>
+
+      {/* ── TAB CONTENT ── */}
+      <div className="bg-white/85 backdrop-blur-sm rounded-2xl border border-slate-200/70 shadow-2xs overflow-hidden p-6">
+        {loading ? (
+          <div className="py-20 text-center text-slate-400">
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
+            <p className="text-xs font-semibold">Synchronizing onboarding pipeline...</p>
+          </div>
+        ) : activeSubTab === 'applications' ? (
+          /* ──────── TAB 1: DIRECT APPLICATIONS ──────── */
+          <div>
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Direct Institutional Registrations
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Applications submitted directly via the public onboarding portal
+                </p>
+              </div>
+              <span className="text-xs text-slate-500 font-medium">
+                {pendingList.length} applicant{pendingList.length === 1 ? '' : 's'} waiting
+              </span>
+            </div>
+
+            {pendingList.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 max-w-sm mx-auto space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
+                  <CheckCircle className="w-6 h-6" />
+                </div>
+                <h4 className="text-sm font-semibold text-slate-800">No Pending Applications</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  All direct form registrations have been reviewed. When a school completes the registration form on the public portal, it will show up here for one-click approval.
+                </p>
+                <button
+                  type="button"
+                  onClick={onAddInstitution}
+                  className="mt-3 px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Open Full Provisioning Studio</span>
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {pendingList.map((inst) => {
+                  let parsedNotes: any = {};
+                  try {
+                    if (inst.notes) parsedNotes = JSON.parse(inst.notes);
+                  } catch {}
+
+                  return (
+                    <div
+                      key={inst.id}
+                      className="p-5 rounded-2xl border border-slate-200/90 hover:border-indigo-300 bg-slate-50/50 hover:bg-white transition-all shadow-2xs hover:shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+                    >
+                      <div className="space-y-2.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
+                            {inst.name}
+                          </h4>
+                          <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-indigo-50 text-indigo-600 uppercase border border-indigo-100">
+                            {inst.plan_id || 'professional'}
+                          </span>
+                          <span className="px-2.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                            Awaiting Super Admin Decision
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-y-1.5 gap-x-5 text-xs text-slate-500">
+                          <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            {inst.location} ({inst.city || inst.state})
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Users className="w-3.5 h-3.5 text-slate-400" />
+                            ~{inst.max_student_capacity || 1000} Students &bull; {inst.max_staff_capacity || 80} Faculty
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Mail className="w-3.5 h-3.5 text-slate-400" />
+                            {inst.contact_email}
+                          </span>
+                          <span className="flex items-center gap-1.5">
+                            <Phone className="w-3.5 h-3.5 text-slate-400" />
+                            {inst.contact_phone}
+                          </span>
+                          {parsedNotes.admin_name && (
+                            <span className="text-slate-600 font-semibold">
+                              Admin: {parsedNotes.admin_name}
+                            </span>
+                          )}
+                        </div>
+
+                        {inst.domain && (
+                          <div className="text-[11px] font-mono text-indigo-600 bg-indigo-50/60 px-2.5 py-1 rounded-md w-fit border border-indigo-100/60">
+                            Domain reserved: {inst.domain}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex items-center gap-2 flex-shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-200">
+                        <button
+                          type="button"
+                          disabled={processingId === inst.id}
+                          onClick={() => handleApplicationAction(inst.id, 'reject')}
+                          className="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                          Decline
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={processingId === inst.id}
+                          onClick={() => handleApplicationAction(inst.id, 'approve')}
+                          className="px-5 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                        >
+                          {processingId === inst.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle className="w-3.5 h-3.5" />
+                          )}
+                          <span>Approve &amp; Activate</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* ──────── TAB 2: SCHEDULED MEETINGS & DEMOS ──────── */
+          <div>
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Scheduled Consultation Meetings
+                </h3>
+                <p className="text-xs text-slate-400">
+                  1-on-1 migration walkthroughs and platform demos booked by prospective schools
+                </p>
+              </div>
+              <span className="text-xs text-slate-500 font-medium">
+                {meetingsList.filter((m) => m.status === 'scheduled').length} upcoming session{meetingsList.filter((m) => m.status === 'scheduled').length === 1 ? '' : 's'}
+              </span>
+            </div>
+
+            {meetingsList.length === 0 ? (
+              <div className="py-16 text-center text-slate-400 max-w-sm mx-auto space-y-2">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                  <CalendarCheck className="w-6 h-6" />
+                </div>
+                <h4 className="text-sm font-semibold text-slate-800">No Consultation Meetings Booked</h4>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  When a school or college books a consultation on the public onboarding page, the session details and Google Meet link will appear here instantly.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {meetingsList.map((meeting) => {
+                  const isScheduled = meeting.status === 'scheduled';
+                  const dateFormatted = new Date(meeting.scheduled_date).toLocaleDateString('en-US', {
+                    weekday: 'short',
+                    month: 'short',
+                    day: 'numeric',
+                    year: 'numeric',
+                  });
+
+                  return (
+                    <div
+                      key={meeting.id}
+                      className={`p-5 rounded-2xl border transition-all shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${
+                        isScheduled
+                          ? 'border-indigo-200 bg-indigo-50/20 hover:bg-white'
+                          : 'border-slate-200/70 bg-slate-50/40 opacity-75'
+                      }`}
+                    >
+                      <div className="space-y-2.5 min-w-0">
+                        {/* Time slot & status badges */}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-xs">
+                            <Clock className="w-3.5 h-3.5" />
+                            {dateFormatted} &bull; {meeting.time_slot}
+                          </span>
+
+                          <span
+                            className={`px-2.5 py-0.5 text-[10px] font-bold uppercase rounded-full ${
+                              isScheduled
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : meeting.status === 'completed'
+                                ? 'bg-slate-100 text-slate-600'
+                                : 'bg-rose-50 text-rose-600'
+                            }`}
+                          >
+                            {meeting.status}
+                          </span>
+
+                          {meeting.institution_type && (
+                            <span className="px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 bg-slate-100 rounded-full">
+                              {meeting.institution_type}
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Institution & Contact Info */}
+                        <div>
+                          <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
+                            {meeting.institution_name}
+                          </h4>
+                          <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600 mt-1">
+                            <span className="font-semibold text-slate-800">
+                              Contact: {meeting.contact_name}
+                            </span>
+                            <a
+                              href={`mailto:${meeting.contact_email}`}
+                              className="flex items-center gap-1 text-indigo-600 hover:underline"
+                            >
+                              <Mail className="w-3.5 h-3.5 text-slate-400" />
+                              {meeting.contact_email}
+                            </a>
+                            {meeting.contact_phone && (
+                              <a
+                                href={`tel:${meeting.contact_phone}`}
+                                className="flex items-center gap-1 text-slate-600 hover:text-slate-900"
+                              >
+                                <Phone className="w-3.5 h-3.5 text-slate-400" />
+                                {meeting.contact_phone}
+                              </a>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Meeting Notes / Agenda */}
+                        {meeting.notes && (
+                          <div className="p-2.5 bg-white/80 rounded-xl border border-slate-200/60 text-xs text-slate-600 leading-relaxed max-w-2xl">
+                            <strong className="text-slate-800">Meeting Notes:</strong> {meeting.notes}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Action Buttons */}
+                      <div className="flex flex-wrap items-center gap-2 flex-shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-200">
+                        {isScheduled ? (
+                          <>
+                            {meeting.meeting_link && (
+                              <a
+                                href={meeting.meeting_link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+                              >
+                                <Video className="w-3.5 h-3.5" />
+                                <span>Join Google Meet</span>
+                                <ExternalLink className="w-3 h-3 opacity-70" />
+                              </a>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={processingId === meeting.id}
+                              onClick={() => handleMeetingAction(meeting.id, 'complete_meeting')}
+                              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+                            >
+                              Mark Completed
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onSelectForProvisioning) {
+                                  onSelectForProvisioning({
+                                    name: meeting.institution_name,
+                                    contactEmail: meeting.contact_email,
+                                    contactPhone: meeting.contact_phone,
+                                    notes: meeting.notes,
+                                  });
+                                } else {
+                                  onAddInstitution();
+                                }
+                              }}
+                              className="px-3.5 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                              <span>Convert to Tenant</span>
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs text-slate-400 font-medium italic">
+                            Session {meeting.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

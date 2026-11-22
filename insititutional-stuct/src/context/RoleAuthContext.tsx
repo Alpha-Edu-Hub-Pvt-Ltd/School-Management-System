@@ -1,0 +1,114 @@
+'use client';
+
+import React, { createContext, useContext, useState, useEffect, Suspense } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { UserRole, Permission, ROLE_PERMISSIONS } from '@/lib/auth/rbac';
+import { UserSession, PRESET_USERS } from '@/lib/auth/session';
+import { useToast } from './ToastContext';
+
+interface RoleAuthContextType {
+  user: UserSession;
+  role: UserRole;
+  permissions: readonly Permission[];
+  hasPerm: (perm: Permission) => boolean;
+  switchRole: (role: UserRole) => Promise<void>;
+  isLoading: boolean;
+}
+
+const RoleAuthContext = createContext<RoleAuthContextType | undefined>(undefined);
+
+const UnauthorizedAlertHandler: React.FC = () => {
+  const searchParams = useSearchParams();
+  const { error } = useToast();
+
+  useEffect(() => {
+    if (searchParams.get('unauthorized') === '1') {
+      error('Access Restricted: Your active role does not possess permissions for that portal.');
+    }
+  }, [searchParams, error]);
+
+  return null;
+};
+
+export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<UserSession>(PRESET_USERS.institution_admin);
+  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
+  const { success, error: toastError } = useToast();
+
+  const fetchSession = async () => {
+    try {
+      const res = await fetch('/api/auth/session');
+      const data = await res.json();
+      if (data.success && data.user) {
+        setUser(data.user);
+      }
+    } catch (err) {
+      console.error('Failed to load role auth session:', err);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchSession();
+  }, []);
+
+  const permissions = ROLE_PERMISSIONS[user.role as UserRole] || [];
+
+  const hasPerm = (perm: Permission): boolean => {
+    return permissions.includes(perm);
+  };
+
+  const switchRole = async (targetRole: UserRole) => {
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/auth/switch-role', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: targetRole }),
+      });
+      const data = await res.json();
+
+      if (data.success && data.user) {
+        setUser(data.user);
+        success(`Active Security Context switched to: ${targetRole.replace('_', ' ').toUpperCase()}`);
+        if (data.destinationUrl) {
+          router.push(data.destinationUrl);
+        }
+      } else {
+        toastError(data.error || 'Failed to switch role');
+      }
+    } catch (err: any) {
+      toastError('Network error during role authentication transition');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <RoleAuthContext.Provider
+      value={{
+        user,
+        role: user.role,
+        permissions,
+        hasPerm,
+        switchRole,
+        isLoading,
+      }}
+    >
+      <Suspense fallback={null}>
+        <UnauthorizedAlertHandler />
+      </Suspense>
+      {children}
+    </RoleAuthContext.Provider>
+  );
+};
+
+export const useRoleAuth = (): RoleAuthContextType => {
+  const ctx = useContext(RoleAuthContext);
+  if (!ctx) {
+    throw new Error('useRoleAuth must be used within a RoleAuthProvider');
+  }
+  return ctx;
+};

@@ -1,0 +1,234 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { resolveTenant } from '@/lib/tenant';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const url = new URL(request.url);
+    const examId = url.searchParams.get('exam_id');
+    const classGrade = url.searchParams.get('class_grade');
+    const section = url.searchParams.get('section');
+    const subject = url.searchParams.get('subject');
+    const statusParam = url.searchParams.get('status');
+
+    // 1. Fetch available exams for the filter dropdown
+    const exams = await query(
+      `
+      SELECT id, title, academic_year, term, phase, target_grades, sections, subjects, status, published_at
+      FROM institutional_examinations
+      WHERE institution_id = $1
+      ORDER BY created_at DESC;
+      `,
+      [instId]
+    );
+
+    // 2. Fetch marks records with student & exam details
+    let sql = `
+      SELECT 
+        m.id,
+        m.exam_id,
+        m.student_id,
+        m.student_code,
+        m.student_name,
+        m.class_grade,
+        m.section,
+        m.roll_number,
+        m.subject,
+        m.marks_obtained,
+        m.max_marks,
+        m.passing_marks,
+        m.is_absent,
+        m.is_exempt,
+        m.grace_marks,
+        m.moderation_marks,
+        m.retest_requested,
+        m.retest_marks,
+        m.percentage,
+        m.grade,
+        m.grade_point,
+        m.is_pass,
+        m.evaluator_name,
+        m.remarks,
+        m.status,
+        m.updated_at,
+        e.title as exam_title,
+        e.academic_year,
+        e.term,
+        e.phase as exam_phase
+      FROM institutional_exam_marks m
+      JOIN institutional_examinations e ON e.id = m.exam_id
+      WHERE m.institution_id = $1
+    `;
+    const params: any[] = [instId];
+
+    if (examId && examId !== 'All') {
+      params.push(examId);
+      sql += ` AND m.exam_id = $${params.length}`;
+    }
+    if (classGrade && classGrade !== 'All') {
+      params.push(classGrade);
+      sql += ` AND m.class_grade = $${params.length}`;
+    }
+    if (section && section !== 'All') {
+      params.push(section);
+      sql += ` AND m.section = $${params.length}`;
+    }
+    if (subject && subject !== 'All') {
+      params.push(subject);
+      sql += ` AND m.subject = $${params.length}`;
+    }
+    if (statusParam && statusParam !== 'All') {
+      params.push(statusParam);
+      sql += ` AND m.status = $${params.length}`;
+    }
+
+    sql += ` ORDER BY m.class_grade ASC, m.section ASC, m.roll_number ASC, m.student_name ASC, m.subject ASC;`;
+
+    const marksRecords = await query(sql, params);
+
+    // 3. Total enrolled students count for eligibility baseline
+    const totalStudentsResult = await query(
+      `SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1;`,
+      [instId]
+    );
+    const totalEnrolled = totalStudentsResult[0]?.count || 0;
+
+    // 4. Compute Student-Level Cumulative Rollups (aggregate across subjects)
+    const studentMap: Record<string, any> = {};
+
+    marksRecords.forEach((rec) => {
+      const key = `${rec.student_id}_${rec.exam_id}`;
+      if (!studentMap[key]) {
+        studentMap[key] = {
+          student_id: rec.student_id,
+          student_code: rec.student_code,
+          student_name: rec.student_name,
+          class_grade: rec.class_grade,
+          section: rec.section,
+          roll_number: rec.roll_number || '01',
+          exam_id: rec.exam_id,
+          exam_title: rec.exam_title,
+          academic_year: rec.academic_year,
+          term: rec.term,
+          exam_phase: rec.exam_phase,
+          total_obtained: 0,
+          total_max: 0,
+          subjects_count: 0,
+          passed_subjects: 0,
+          failed_subjects: 0,
+          absent_subjects: 0,
+          is_all_passed: true,
+          status: rec.status,
+          subjects: [],
+        };
+      }
+
+      const score = rec.is_absent ? 0 : Number(rec.marks_obtained || 0) + Number(rec.grace_marks || 0) + Number(rec.moderation_marks || 0);
+      const maxScore = Number(rec.max_marks || 100);
+
+      studentMap[key].total_obtained += score;
+      studentMap[key].total_max += maxScore;
+      studentMap[key].subjects_count += 1;
+
+      if (rec.is_absent) {
+        studentMap[key].absent_subjects += 1;
+        studentMap[key].is_all_passed = false;
+      } else if (rec.is_pass) {
+        studentMap[key].passed_subjects += 1;
+      } else {
+        studentMap[key].failed_subjects += 1;
+        studentMap[key].is_all_passed = false;
+      }
+
+      studentMap[key].subjects.push({
+        subject: rec.subject,
+        marks_obtained: rec.marks_obtained,
+        max_marks: rec.max_marks,
+        percentage: rec.percentage,
+        grade: rec.grade,
+        grade_point: rec.grade_point,
+        is_pass: rec.is_pass,
+        is_absent: rec.is_absent,
+        is_exempt: rec.is_exempt,
+        grace_marks: rec.grace_marks,
+        moderation_marks: rec.moderation_marks,
+        evaluator_name: rec.evaluator_name,
+      });
+    });
+
+    const studentSummaries = Object.values(studentMap).map((stu: any) => {
+      const percentage = stu.total_max > 0 ? (stu.total_obtained / stu.total_max) * 100 : 0;
+      let grade = 'E';
+      let gradePoint = 0;
+
+      if (percentage >= 91) { grade = 'A1'; gradePoint = 10; }
+      else if (percentage >= 81) { grade = 'A2'; gradePoint = 9; }
+      else if (percentage >= 71) { grade = 'B1'; gradePoint = 8; }
+      else if (percentage >= 61) { grade = 'B2'; gradePoint = 7; }
+      else if (percentage >= 51) { grade = 'C1'; gradePoint = 6; }
+      else if (percentage >= 41) { grade = 'C2'; gradePoint = 5; }
+      else if (percentage >= 33) { grade = 'D'; gradePoint = 4; }
+      else if (percentage >= 21) { grade = 'E1'; gradePoint = 0; }
+      else { grade = 'E2'; gradePoint = 0; }
+
+      return {
+        ...stu,
+        total_obtained: Math.round(stu.total_obtained * 10) / 10,
+        percentage: Math.round(percentage * 10) / 10,
+        grade,
+        grade_point: gradePoint,
+        result_status: stu.is_all_passed ? 'Passed' : (stu.failed_subjects > 2 ? 'Essential Repeat' : 'Compartment'),
+      };
+    });
+
+    // Sort students by total percentage descending to assign class rank
+    studentSummaries.sort((a, b) => b.percentage - a.percentage);
+    studentSummaries.forEach((stu, idx) => {
+      stu.class_rank = idx + 1;
+    });
+
+    // 5. Compute Genuine KPIs from Actual Database Records (No hardcoded metrics)
+    const evaluatedCount = studentSummaries.length;
+    const passedCount = studentSummaries.filter((s) => s.is_all_passed).length;
+    const failedCount = evaluatedCount - passedCount;
+    const passPercentage = evaluatedCount > 0 ? Math.round((passedCount / evaluatedCount) * 1000) / 10 : 0;
+    const failPercentage = evaluatedCount > 0 ? Math.round((failedCount / evaluatedCount) * 1000) / 10 : 0;
+    const classAverage = evaluatedCount > 0 
+      ? Math.round((studentSummaries.reduce((sum, s) => sum + s.percentage, 0) / evaluatedCount) * 10) / 10 
+      : 0;
+    const highestMarks = evaluatedCount > 0 ? Math.max(...studentSummaries.map((s) => s.percentage)) : 0;
+    const lowestMarks = evaluatedCount > 0 ? Math.min(...studentSummaries.map((s) => s.percentage)) : 0;
+    const publishedCount = studentSummaries.filter((s) => s.status === 'published').length;
+    const pendingEvaluations = Math.max(0, totalEnrolled - evaluatedCount);
+
+    return NextResponse.json({
+      success: true,
+      institution: tenant,
+      exams,
+      records: marksRecords,
+      students: studentSummaries,
+      kpis: {
+        evaluatedCount,
+        pendingEvaluations,
+        passPercentage,
+        failPercentage,
+        classAverage,
+        highestMarks,
+        lowestMarks,
+        publishedCount,
+        totalEnrolled,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error fetching academic results:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to fetch academic results' },
+      { status: 500 }
+    );
+  }
+}
