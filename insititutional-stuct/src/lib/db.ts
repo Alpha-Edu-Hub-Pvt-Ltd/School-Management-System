@@ -32,9 +32,10 @@ export function getDbPool(): any {
         ssl: {
           rejectUnauthorized: false,
         },
-        max: 20,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 15000,
+        max: 15,
+        min: 2,
+        idleTimeoutMillis: 120000,
+        connectionTimeoutMillis: 5000,
       });
     } else {
       let host = process.env.DB_HOST || SUPABASE_IPV6_HOST;
@@ -50,15 +51,21 @@ export function getDbPool(): any {
         ssl: {
           rejectUnauthorized: false,
         },
-        max: 20,
-        idleTimeoutMillis: 30000,
-        connectionTimeoutMillis: 15000,
+        max: 15,
+        min: 2,
+        idleTimeoutMillis: 120000,
+        connectionTimeoutMillis: 5000,
       });
     }
 
     globalThis.__supabaseDbPool.on('error', (err: any) => {
       console.error('Unexpected error on idle PostgreSQL connection pool client:', err);
     });
+
+    // Non-blocking background warm-up to eliminate cold-start TCP/TLS latency
+    try {
+      globalThis.__supabaseDbPool.query('SELECT 1').catch(() => {});
+    } catch {}
   }
 
   return globalThis.__supabaseDbPool;

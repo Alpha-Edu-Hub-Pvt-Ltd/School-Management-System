@@ -201,8 +201,32 @@ export default function ClassesModule() {
     return true;
   });
 
+  if (!mounted) {
+    return (
+      <div className="space-y-6 animate-pulse" suppressHydrationWarning>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
+          <div>
+            <div className="h-4 w-48 bg-slate-200/60 rounded mb-2" />
+            <div className="h-7 w-64 bg-slate-200/80 rounded mb-1" />
+            <div className="h-3.5 w-96 bg-slate-200/50 rounded" />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="h-9 w-20 bg-slate-200/60 rounded-xl" />
+            <div className="h-9 w-28 bg-slate-200/70 rounded-xl" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-24 bg-white rounded-2xl border border-slate-200/80 p-4" />
+          ))}
+        </div>
+        <div className="h-96 bg-white rounded-2xl border border-slate-200/80" />
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" suppressHydrationWarning>
       {/* 1. Cohesive Header Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
         <div>

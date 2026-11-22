@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,9 +11,20 @@ export async function GET(request: Request) {
     const instId = tenant.id;
 
     const url = new URL(request.url);
-    const statusParam = url.searchParams.get('status');
-    const phaseParam = url.searchParams.get('phase');
-    const yearParam = url.searchParams.get('academic_year');
+    const statusParam = url.searchParams.get('status') || 'all';
+    const phaseParam = url.searchParams.get('phase') || 'all';
+    const yearParam = url.searchParams.get('academic_year') || 'all';
+
+    const cacheKey = `api_institution_exams_${instId}_${statusParam}_${phaseParam}_${yearParam}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     let sql = `
       SELECT 
@@ -64,11 +76,19 @@ export async function GET(request: Request) {
 
     const exams = await query(sql, params);
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       institution: tenant,
       examinations: exams,
       totalCount: exams.length,
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
     });
   } catch (error: any) {
     console.error('Error fetching examinations:', error);
@@ -148,6 +168,9 @@ export async function POST(request: Request) {
         `Examination "${exam.title}" created with phase ${phase} for ${JSON.stringify(target_grades)}`,
       ]
     );
+
+    invalidateCache('api_institution_exams_');
+    invalidateCache('api_institution_results_');
 
     return NextResponse.json({
       success: true,
@@ -240,6 +263,9 @@ export async function PATCH(request: Request) {
       ]
     );
 
+    invalidateCache('api_institution_exams_');
+    invalidateCache('api_institution_results_');
+
     return NextResponse.json({
       success: true,
       examination: updatedExam,
@@ -269,6 +295,9 @@ export async function DELETE(request: Request) {
       `DELETE FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`,
       [id, instId]
     );
+
+    invalidateCache('api_institution_exams_');
+    invalidateCache('api_institution_results_');
 
     return NextResponse.json({
       success: true,
