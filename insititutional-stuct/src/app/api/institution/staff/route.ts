@@ -1,0 +1,192 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { resolveTenant } from '@/lib/tenant';
+import bcrypt from 'bcryptjs';
+import {
+  generateRandomPassword,
+  formatTeacherUsername,
+  sendFacultyOnboardingEmail,
+} from '@/lib/emailjs';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const staffMembers = await query(
+      `
+      SELECT 
+        s.id, s.staff_code, s.full_name, s.email, s.phone, s.designation,
+        s.staff_type, s.department, s.employment_type, s.date_joined,
+        s.reporting_to, s.status, s.avatar_url, s.monthly_salary,
+        s.academic_duties, s.attendance_stats, s.leave_details, s.account_access,
+        s.created_at
+      FROM institutional_staff s
+      WHERE s.institution_id = $1
+      ORDER BY s.created_at ASC;
+      `,
+      [instId]
+    );
+
+    // Aggregate metrics
+    const totalFaculty = staffMembers.length;
+    const teachingStaff = staffMembers.filter((s: any) => s.staff_type === 'Teacher').length;
+    const adminSupport = staffMembers.filter((s: any) => s.staff_type !== 'Teacher').length;
+    const presentToday = staffMembers.filter((s: any) => s.status === 'active').length;
+
+    return NextResponse.json({
+      success: true,
+      institution: tenant,
+      staff: staffMembers,
+      stats: {
+        totalFaculty,
+        teachingStaff,
+        adminSupport,
+        presentToday,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error fetching staff list:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to fetch staff' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    const body = await request.json();
+    const {
+      full_name,
+      email, // Personal Gmail
+      phone,
+      designation = 'Teacher',
+      staff_type = 'Teacher',
+      department = 'General',
+      employment_type = 'Full-time',
+      monthly_salary = 45000,
+      reporting_to = 'Principal',
+      registration_number,
+    } = body;
+
+    if (!full_name || !email) {
+      return NextResponse.json(
+        { success: false, error: 'Full name and email (Gmail) are required.' },
+        { status: 400 }
+      );
+    }
+
+    // Determine registration number (staff_code)
+    let staff_code = (registration_number || '').trim();
+    if (!staff_code) {
+      const countRes = await query(
+        "SELECT COUNT(*)::int as count FROM institutional_staff WHERE institution_id = $1;",
+        [instId]
+      );
+      const nextNum = parseInt(countRes[0]?.count || 0, 10) + 1;
+      staff_code = `FAC-2026-${String(nextNum).padStart(3, '0')}`;
+    }
+
+    // Format login username: registration number + @alphaeduhub.in
+    const login_username = formatTeacherUsername(staff_code);
+
+    // Generate secure random password
+    const rawPassword = body.password || generateRandomPassword(10);
+    const passwordHash = await bcrypt.hash(rawPassword, 12);
+
+    const account_access: Record<string, any> = {
+      login_username,
+      password_hash: passwordHash,
+      temporary_password: rawPassword,
+      must_change_password: true,
+      email_dispatched: false,
+      email_dispatched_at: null,
+      email_status: 'pending',
+      created_at: new Date().toISOString(),
+    };
+
+    const res = await query(
+      `
+      INSERT INTO institutional_staff (
+        institution_id, staff_code, full_name, email, phone, designation,
+        staff_type, department, employment_type, reporting_to, monthly_salary,
+        account_access, status
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active')
+      RETURNING *;
+      `,
+      [
+        instId,
+        staff_code,
+        full_name,
+        email,
+        phone || '+91 98765 43210',
+        designation,
+        staff_type,
+        department,
+        employment_type,
+        reporting_to,
+        monthly_salary,
+        JSON.stringify(account_access),
+      ]
+    );
+
+    const insertedStaff = res[0];
+
+    // Update staff_count in institutions
+    await query(
+      `UPDATE institutions 
+       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1)
+       WHERE id = $1;`,
+      [instId]
+    );
+
+    // Send credentials via EmailJS to faculty's personal Gmail
+    const emailResult = await sendFacultyOnboardingEmail({
+      toName: full_name,
+      toEmail: email,
+      username: login_username,
+      password: rawPassword,
+      registrationNumber: staff_code,
+      institutionName: tenant.name,
+      designation,
+      department,
+    });
+
+    if (emailResult.success) {
+      account_access.email_dispatched = true;
+      account_access.email_dispatched_at = new Date().toISOString();
+      account_access.email_status = 'delivered';
+      await query(
+        `UPDATE institutional_staff SET account_access = $1 WHERE id = $2;`,
+        [JSON.stringify(account_access), insertedStaff.id]
+      );
+    } else {
+      account_access.email_status = emailResult.message;
+      await query(
+        `UPDATE institutional_staff SET account_access = $1 WHERE id = $2;`,
+        [JSON.stringify(account_access), insertedStaff.id]
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      staff: insertedStaff,
+      credentials: {
+        username: login_username,
+        temporary_password: rawPassword,
+        registration_number: staff_code,
+        email_dispatched: emailResult.success,
+        email_status: emailResult.message,
+      },
+    });
+  } catch (error: any) {
+    console.error('Error creating staff:', error);
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

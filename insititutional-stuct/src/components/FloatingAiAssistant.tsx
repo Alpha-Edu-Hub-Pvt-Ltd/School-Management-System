@@ -1,0 +1,552 @@
+'use client';
+
+import React, { useState, useRef, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
+import {
+  X,
+  Minimize2,
+  Maximize2,
+  Send,
+  Loader2,
+  CheckCircle2,
+  RefreshCw,
+  Copy,
+  Check,
+  Calendar,
+  Layers,
+  Users2,
+  GraduationCap,
+  BarChart3,
+  ArrowLeft,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { FormattedMessage } from './ai/FormattedMessage';
+
+/**
+ * 4-pointed radiant curved diamond sparkle star matching the reference UI
+ */
+export const AlphaCopilotSparkle: React.FC<{ className?: string }> = ({ className = 'w-7 h-7' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 0C12 6.627 6.627 12 0 12C6.627 12 12 17.373 12 24C12 17.373 17.373 12 24 12C17.373 12 12 6.627 12 0Z" />
+  </svg>
+);
+
+interface Message {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+  actionResult?: {
+    success: boolean;
+    action?: string;
+    message?: string;
+    details?: any;
+  } | null;
+}
+
+export const FloatingAiAssistant: React.FC = () => {
+  const pathname = usePathname();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [input, setInput] = useState('');
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  // Directly scroll the message container without shifting parent modal/ancestors
+  const chatScrollContainerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const scrollToBottom = () => {
+    if (chatScrollContainerRef.current) {
+      chatScrollContainerRef.current.scrollTo({
+        top: chatScrollContainerRef.current.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  useEffect(() => {
+    if (isOpen && messages.length > 0) {
+      scrollToBottom();
+    }
+  }, [messages, isOpen, loading]);
+
+  // Adjust contextual role and current view
+  const isSuperAdmin = pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/new-superadmin');
+  const isTeacher = pathname.startsWith('/teacher') || pathname.startsWith('/new-teacher');
+  const isStudent = pathname.startsWith('/portal') || pathname.startsWith('/student');
+
+  const currentRole = isSuperAdmin
+    ? 'Platform Super Administrator'
+    : isTeacher
+    ? 'Faculty Pedagogical Assistant'
+    : isStudent
+    ? 'Student & Parent Academic Portal'
+    : 'Academic Governance Copilot';
+
+  const roleCode = isSuperAdmin
+    ? 'superadmin'
+    : isTeacher
+    ? 'teacher'
+    : isStudent
+    ? 'student'
+    : 'institution_admin';
+
+  const currentContextPath = pathname || '/';
+
+  const chatStarted = messages.length > 0;
+
+  const handleCopyMessage = (id: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
+
+  const handleResetChat = () => {
+    setMessages([]);
+    setInput('');
+  };
+
+  const handleSend = async (userText?: string) => {
+    const textToSend = (userText || input).trim();
+    if (!textToSend || loading) return;
+
+    const userMessage: Message = {
+      id: `usr-${Date.now()}`,
+      role: 'user',
+      content: textToSend,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    };
+
+    const updatedMessages = [...messages, userMessage];
+    setMessages(updatedMessages);
+    setInput('');
+    setLoading(true);
+
+    try {
+      const res = await fetch('/api/ai/assistant', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          messages: updatedMessages.map((m) => ({ role: m.role, content: m.content })),
+          context: {
+            role: roleCode,
+            roleTitle: currentRole,
+            currentPath: currentContextPath,
+          },
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success && data.message) {
+        const assistantMsg: Message = {
+          id: `ast-${Date.now()}`,
+          role: 'assistant',
+          content: data.message,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          actionResult: data.actionResult || null,
+        };
+
+        setMessages((prev) => [...prev, assistantMsg]);
+
+        // If an action was executed on Supabase, broadcast sync event to refresh live views!
+        if (data.actionResult?.success) {
+          window.dispatchEvent(
+            new CustomEvent('platform-data-changed', {
+              detail: data.actionResult,
+            })
+          );
+        }
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            content: `**Request Error:** ${data.error || 'The platform engine encountered an issue processing this command.'}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+      }
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `net-err-${Date.now()}`,
+          role: 'assistant',
+          content: `**Network Error:** Could not contact database engine (${err.message || 'Check network connection'}).`,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        },
+      ]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // 5 Signature Capabilities matching the reference screenshot exactly
+  const capabilities = [
+    {
+      id: 'timetable',
+      title: 'Timetable Design',
+      subtitle: 'Batch-design daily schedules or modify existing class timings.',
+      icon: Calendar,
+      prompt: 'Design a complete 5-period academic daily schedule with Assembly, Maths, Science, Lunch, and Physics',
+    },
+    {
+      id: 'plans',
+      title: 'Subscription Plans',
+      subtitle: 'Create, update pricing, quotas, or delete subscription tiers.',
+      icon: Layers,
+      prompt: 'List all subscription plans with student limits, faculty limits, and current pricing',
+    },
+    {
+      id: 'roster',
+      title: 'Student Roster',
+      subtitle: 'Automate student enrolment, fee status updates, and class allocations.',
+      icon: Users2,
+      prompt: 'Show student enrolment breakdown, class sections, and fee payment status',
+    },
+    {
+      id: 'staff',
+      title: 'Faculty & Staff',
+      subtitle: 'Onboard teachers, update designations, and manage payroll.',
+      icon: GraduationCap,
+      prompt: 'Show active faculty members, department designations, and workload hours',
+    },
+    {
+      id: 'operations',
+      title: 'Platform Operations',
+      subtitle: 'Adjust tenant quotas, publish notices, and inspect live metrics.',
+      icon: BarChart3,
+      prompt: 'Inspect live database metrics, tenant quotas, and system health status',
+    },
+  ];
+
+  return (
+    <div className="fixed bottom-6 right-6 z-50 select-none">
+      {/* 1. COLLAPSED FLOATING TRIGGER PILL */}
+      {!isOpen && (
+        <button
+          onClick={() => setIsOpen(true)}
+          className="group flex items-center gap-2.5 px-4 py-2.5 bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-slate-200/90 hover:border-indigo-400 hover:shadow-indigo-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
+        >
+          <div className="relative flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#6366F1] to-[#4338CA] flex items-center justify-center text-white shadow-xs">
+              <AlphaCopilotSparkle className="w-3.5 h-3.5 text-white" />
+            </div>
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+          </div>
+          <span className="text-xs font-bold text-slate-900 tracking-tight">
+            Alpha AI
+          </span>
+          <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 hidden sm:inline">
+            Copilot
+          </span>
+        </button>
+      )}
+
+      {/* 2. EXPANDED MODAL INTERFACE (Anchored 3-Part Solid Layout) */}
+      {isOpen && (
+        <div
+          className={cn(
+            'relative flex flex-col rounded-[32px] overflow-hidden transition-all duration-300 ease-out animate-fade-in-up',
+            'bg-white/90 backdrop-blur-2xl border border-white/80',
+            'shadow-[0_25px_70px_-15px_rgba(79,70,229,0.22),0_0_0_1px_rgba(255,255,255,0.7)]',
+            isExpanded
+              ? 'w-[95vw] max-w-[820px] h-[780px]'
+              : 'w-[94vw] max-w-[490px] h-[670px]'
+          )}
+        >
+          {/* Luminous Ambient Glow Background Accents */}
+          <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-gradient-to-br from-indigo-300/25 via-purple-300/20 to-transparent blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-gradient-to-tr from-blue-300/25 via-indigo-200/20 to-transparent blur-3xl pointer-events-none" />
+
+          {/* 1. TOP macOS WINDOW TITLEBAR (Permanently Fixed at Top, flex-shrink-0) */}
+          <div className="flex-shrink-0 relative z-20 px-5 pt-4 pb-3 border-b border-slate-100/80 bg-white/50 backdrop-blur-md flex items-center justify-between select-none">
+            {/* Window Traffic Lights */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setIsOpen(false)}
+                className="w-3 h-3 rounded-full bg-[#FF5F56] border border-[#E0443E] hover:opacity-80 transition-opacity"
+                title="Close"
+              />
+              <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="w-3 h-3 rounded-full bg-[#FFBD2E] border border-[#DEA123] hover:opacity-80 transition-opacity"
+                title="Minimize / Restore"
+              />
+              <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                className="w-3 h-3 rounded-full bg-[#27C93F] border border-[#1AAB29] hover:opacity-80 transition-opacity"
+                title="Toggle Maximize"
+              />
+            </div>
+
+            {/* Header Identity */}
+            <div className="flex items-center gap-2 min-w-0 px-2">
+              <div className="w-6 h-6 rounded-lg bg-gradient-to-b from-[#6366F1] to-[#4338CA] flex items-center justify-center text-white shadow-2xs flex-shrink-0">
+                <AlphaCopilotSparkle className="w-3 h-3" />
+              </div>
+              <span className="text-xs font-bold text-slate-900 tracking-tight truncate">
+                Alpha AI Copilot
+              </span>
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0" />
+            </div>
+
+            {/* Window Controls (Header Action Buttons) */}
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {chatStarted && (
+                <button
+                  onClick={handleResetChat}
+                  title="Return to Capabilities"
+                  className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-semibold flex items-center gap-1 transition-colors border border-indigo-200/60 shadow-2xs"
+                >
+                  <ArrowLeft className="w-3 h-3" />
+                  <span className="hidden sm:inline">Capabilities</span>
+                </button>
+              )}
+              <button
+                onClick={() => setIsExpanded(!isExpanded)}
+                title={isExpanded ? 'Standard Window' : 'Expand Window'}
+                className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white border border-slate-200/60 shadow-2xs text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all"
+              >
+                {isExpanded ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={handleResetChat}
+                title="New Chat / Reset"
+                className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white border border-slate-200/60 shadow-2xs text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                onClick={() => setIsOpen(false)}
+                title="Close Window"
+                className="w-7 h-7 rounded-lg bg-white/80 hover:bg-white border border-slate-200/60 shadow-2xs text-slate-500 hover:text-slate-800 flex items-center justify-center transition-all"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          {/* 2. MIDDLE CONTENT AREA (Exclusively Scrolls Internally, flex-1 min-h-0) */}
+          <div
+            ref={chatScrollContainerRef}
+            className="flex-1 min-h-0 overflow-y-auto px-5 py-3 relative z-10 no-scrollbar space-y-4"
+          >
+            {!chatStarted ? (
+              /* VIEW A: INITIAL CAPABILITIES OVERVIEW (Exact Screenshot UI) */
+              <div className="flex flex-col justify-between min-h-full py-1 animate-fade-in-up">
+                {/* Hero Center Brand */}
+                <div className="flex flex-col items-center text-center pt-2 pb-3 flex-shrink-0">
+                  {/* Glowing 3D Glass Squircle App Icon */}
+                  <div className="w-16 h-16 rounded-[22px] bg-gradient-to-b from-[#6366F1] via-[#4F46E5] to-[#3730A3] flex items-center justify-center shadow-[0_12px_32px_-6px_rgba(79,70,229,0.5),0_0_0_1px_rgba(255,255,255,0.4)] relative overflow-hidden group">
+                    <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/35 to-transparent rounded-t-[22px] pointer-events-none" />
+                    <div className="absolute inset-0 bg-white/20 blur-md rounded-full transform scale-75 pointer-events-none" />
+                    <AlphaCopilotSparkle className="w-8 h-8 text-white relative z-10 filter drop-shadow-[0_2px_8px_rgba(255,255,255,0.7)]" />
+                  </div>
+
+                  <h2 className="text-[22px] font-bold text-slate-900 tracking-tight mt-3">
+                    Alpha AI Copilot
+                  </h2>
+                  <p className="text-xs text-slate-500 font-medium mt-0.5">
+                    {currentRole}
+                  </p>
+                </div>
+
+                {/* Central Featured Capabilities Card */}
+                <div className="rounded-[24px] bg-white/90 border border-slate-200/60 shadow-[0_4px_24px_rgba(0,0,0,0.03)] p-4 space-y-3">
+                  {/* Platform Engine Initialized Header */}
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-300/40 flex-shrink-0">
+                        <Layers className="w-5 h-5 text-white" />
+                      </div>
+                      <div className="min-w-0">
+                        <h3 className="text-xs font-bold text-slate-900 tracking-tight">
+                          Platform Engine Initialized
+                        </h3>
+                        <p className="text-[10px] text-slate-500 leading-relaxed mt-0.5 line-clamp-2">
+                          Autonomous execution is active. You can now manage the platform, data, and operations in natural language.
+                        </p>
+                      </div>
+                    </div>
+                    <div className="w-5 h-5 rounded-full bg-emerald-50 border border-emerald-200/80 flex items-center justify-center flex-shrink-0">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-100 my-1" />
+
+                  {/* 5 Capability Rows */}
+                  <div className="space-y-0.5">
+                    {capabilities.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <button
+                          key={item.id}
+                          onClick={() => handleSend(item.prompt)}
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-indigo-50/60 transition-all text-left group"
+                        >
+                          <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100/80 flex items-center justify-center flex-shrink-0 transition-colors">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs font-bold text-slate-900 group-hover:text-indigo-950 transition-colors">
+                              {item.title}
+                            </div>
+                            <div className="text-[10px] text-slate-500 group-hover:text-slate-600 transition-colors line-clamp-1">
+                              {item.subtitle}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              /* VIEW B: CHAT CONVERSATION VIEW */
+              <div className="space-y-3.5 animate-fade-in-up">
+                {messages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={cn(
+                      'flex flex-col',
+                      m.role === 'user' ? 'items-end' : 'items-start'
+                    )}
+                  >
+                    {/* Role Header */}
+                    <div className="flex items-center gap-1.5 mb-1 text-[10px] text-slate-400 px-1">
+                      <span className="font-medium">{m.role === 'user' ? 'You' : 'Alpha AI'}</span>
+                      <span>•</span>
+                      <span>{m.timestamp}</span>
+                    </div>
+
+                    {/* Message Bubble */}
+                    <div
+                      className={cn(
+                        'rounded-2xl text-xs leading-relaxed transition-all',
+                        m.role === 'user'
+                          ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 text-white px-4 py-2.5 max-w-[85%] rounded-br-xs shadow-xs font-medium'
+                          : 'bg-white/95 text-slate-800 p-4 max-w-[96%] rounded-bl-xs border border-slate-200/80 shadow-2xs w-full'
+                      )}
+                    >
+                      {m.role === 'user' ? (
+                        <div className="whitespace-pre-wrap">{m.content}</div>
+                      ) : (
+                        <div>
+                          {/* Rich Markdown Formatter */}
+                          <FormattedMessage content={m.content} />
+
+                          {/* Database Transaction Execution Card */}
+                          {m.actionResult && (
+                            <div className="mt-3.5 pt-3 border-t border-slate-100">
+                              <div className="rounded-xl border border-emerald-200 bg-emerald-50/60 p-3">
+                                <div className="flex items-center justify-between gap-2 mb-1.5">
+                                  <span className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-900">
+                                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                    <span>Database Transaction Executed</span>
+                                  </span>
+                                  {m.actionResult.action && (
+                                    <span className="px-2 py-0.5 rounded text-[9px] font-mono font-bold bg-emerald-200/60 text-emerald-900 border border-emerald-300">
+                                      {m.actionResult.action}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-emerald-950 font-medium">
+                                  {m.actionResult.message}
+                                </p>
+                                <div className="mt-2 flex items-center justify-between text-[10px] text-emerald-700">
+                                  <span>Live Supabase Commit</span>
+                                  <button
+                                    onClick={() =>
+                                      window.dispatchEvent(
+                                        new CustomEvent('platform-data-changed', {
+                                          detail: m.actionResult,
+                                        })
+                                      )
+                                    }
+                                    className="font-semibold text-emerald-800 hover:underline flex items-center gap-1"
+                                  >
+                                    <RefreshCw className="w-2.5 h-2.5" />
+                                    Refresh Views
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Message Actions */}
+                          <div className="mt-2.5 flex items-center justify-end gap-2 text-[10px] text-slate-400">
+                            <button
+                              onClick={() => handleCopyMessage(m.id, m.content)}
+                              className="flex items-center gap-1 hover:text-slate-700 transition-colors"
+                            >
+                              {copiedId === m.id ? (
+                                <>
+                                  <Check className="w-3 h-3 text-emerald-600" />
+                                  <span className="text-emerald-600 font-medium">Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-3 h-3" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+
+                {/* Loading Pulse Shimmer */}
+                {loading && (
+                  <div className="flex items-center gap-2.5 text-slate-500 text-xs py-3 px-3 bg-white/90 rounded-2xl border border-slate-200/80 w-fit shadow-2xs animate-fade-in-up">
+                    <div className="w-5 h-5 rounded-lg bg-indigo-600 text-white flex items-center justify-center animate-spin">
+                      <AlphaCopilotSparkle className="w-3 h-3" />
+                    </div>
+                    <span className="font-medium text-slate-700">
+                      Alpha AI is querying PostgreSQL & computing response...
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3. PERMANENT BOTTOM PILL INPUT BAR (Permanently Fixed at Bottom, flex-shrink-0) */}
+          <div className="flex-shrink-0 relative z-20 px-5 pt-2 pb-4 bg-white/60 border-t border-slate-100/80 backdrop-blur-md">
+            <div className="rounded-full bg-white/95 border border-slate-200/90 shadow-[0_4px_24px_rgba(0,0,0,0.06)] px-4 py-1.5 flex items-center gap-3 backdrop-blur-md focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all">
+              <AlphaCopilotSparkle className="w-4 h-4 text-indigo-500 flex-shrink-0 animate-pulse" />
+              <input
+                ref={inputRef}
+                type="text"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+                placeholder="Ask Alpha AI anything..."
+                className="flex-1 bg-transparent text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none border-none ring-0 font-normal min-w-0"
+              />
+              <button
+                onClick={() => handleSend()}
+                disabled={!input.trim() || loading}
+                className="w-8 h-8 rounded-full bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white flex items-center justify-center shadow-md shadow-indigo-300/50 flex-shrink-0 transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                <Send className="w-3.5 h-3.5 text-white -rotate-12 translate-x-px" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
