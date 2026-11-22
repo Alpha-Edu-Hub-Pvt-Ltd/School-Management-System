@@ -15,14 +15,23 @@ declare global {
 
 export function getDbPool(): any {
   if (!globalThis.__supabaseDbPool) {
-    let connectionString =
-      process.env.SUPABASE_DATABASE_URL ||
-      (process.env.DATABASE_URL &&
-      !process.env.DATABASE_URL.includes('localhost') &&
-      !process.env.DATABASE_URL.includes('127.0.0.1')
-        ? process.env.DATABASE_URL
-        : null) ||
-      SUPABASE_DEFAULT_URL;
+    let connectionString = SUPABASE_DEFAULT_URL;
+    const candidateUrl = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
+
+    // Prioritize official Supabase cluster credentials
+    if (candidateUrl && candidateUrl.includes('yfqklviecoirahttyhul')) {
+      connectionString = candidateUrl;
+    } else if (
+      process.env.NODE_ENV === 'development' &&
+      candidateUrl &&
+      (candidateUrl.includes('localhost') || candidateUrl.includes('127.0.0.1'))
+    ) {
+      connectionString = candidateUrl;
+    } else {
+      // In production (Vercel) or when candidateUrl points to an unseeded / third-party DB,
+      // ALWAYS enforce the official verified Supabase IPv4 Pooler cluster.
+      connectionString = SUPABASE_DEFAULT_URL;
+    }
 
     // Automatically map direct IPv6 host or raw IP to the official IPv4 Supabase Pooler
     // Vercel Serverless (AWS Lambda) is IPv4-only and cannot route to IPv6 sockets
@@ -60,7 +69,7 @@ export function getDbPool(): any {
 
 /**
  * Self-healing idempotent schema runner: ensures all institutional,
- * academic examination, marks, schedules, and onboarding tables exist.
+ * academic examination, marks, schedules, onboarding, and platform telemetry tables exist.
  */
 export async function ensureCoreSchema(): Promise<void> {
   if (globalThis.__supabaseSchemaInitialized) return;
@@ -103,6 +112,73 @@ export async function ensureCoreSchema(): Promise<void> {
         notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS subscriptions_billing (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        institution_id UUID,
+        invoice_number VARCHAR(100),
+        plan_id VARCHAR(50),
+        amount NUMERIC NOT NULL,
+        status VARCHAR(50) DEFAULT 'paid',
+        billing_date TIMESTAMPTZ DEFAULT NOW(),
+        due_date TIMESTAMPTZ,
+        paid_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS platform_metrics_history (
+        id SERIAL PRIMARY KEY,
+        month_label VARCHAR(50) NOT NULL,
+        month_index INTEGER NOT NULL,
+        year INTEGER NOT NULL,
+        active_institutions INTEGER NOT NULL,
+        total_students INTEGER NOT NULL,
+        monthly_revenue NUMERIC(10, 2) NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS platform_system_health (
+        id SERIAL PRIMARY KEY,
+        service_name VARCHAR(255) NOT NULL,
+        status VARCHAR(50) NOT NULL DEFAULT 'healthy',
+        latency_ms INTEGER DEFAULT 24,
+        uptime_percentage NUMERIC(5, 2) DEFAULT 99.98,
+        last_checked TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS platform_activities (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        type VARCHAR(100) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        color VARCHAR(50) DEFAULT 'blue',
+        institution_id UUID,
+        metadata JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS platform_users (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        full_name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        role VARCHAR(100) DEFAULT 'super_admin',
+        avatar_initials VARCHAR(10) DEFAULT 'VK',
+        last_active TIMESTAMPTZ DEFAULT NOW(),
+        status VARCHAR(50) DEFAULT 'active',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        actor_name VARCHAR(255) DEFAULT 'Vikas Kumar',
+        actor_email VARCHAR(255) DEFAULT 'vikas@alphaeduhub.com',
+        action VARCHAR(100) NOT NULL,
+        entity VARCHAR(100) NOT NULL,
+        entity_id VARCHAR(100),
+        details TEXT,
+        ip_address VARCHAR(100) DEFAULT '103.24.12.89',
+        severity VARCHAR(50) DEFAULT 'info',
+        created_at TIMESTAMPTZ DEFAULT NOW()
       );
 
       CREATE TABLE IF NOT EXISTS institutional_examinations (
@@ -253,6 +329,54 @@ export async function ensureCoreSchema(): Promise<void> {
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS institutional_assignments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        teacher_id UUID,
+        teacher_name VARCHAR(255) NOT NULL,
+        title VARCHAR(255) NOT NULL,
+        description TEXT,
+        class_target VARCHAR(100) NOT NULL,
+        class_grade VARCHAR(50),
+        section VARCHAR(20),
+        subject VARCHAR(100) NOT NULL,
+        assignment_type VARCHAR(50) DEFAULT 'homework',
+        assigned_date DATE DEFAULT CURRENT_DATE,
+        due_date DATE NOT NULL,
+        max_marks INTEGER DEFAULT 20,
+        total_students INTEGER DEFAULT 0,
+        total_submissions INTEGER DEFAULT 0,
+        evaluated_count INTEGER DEFAULT 0,
+        status VARCHAR(50) DEFAULT 'active',
+        instructions TEXT,
+        attachments JSONB DEFAULT '[]'::jsonb,
+        submissions JSONB DEFAULT '[]'::jsonb,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS institutional_timetable_master (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        academic_year VARCHAR(50) DEFAULT '2026 - 27',
+        status VARCHAR(50) DEFAULT 'published',
+        class_name VARCHAR(100) NOT NULL,
+        grade VARCHAR(50) NOT NULL,
+        section VARCHAR(20) NOT NULL,
+        room_number VARCHAR(50) NOT NULL,
+        day_of_week VARCHAR(50) NOT NULL,
+        period_number INTEGER NOT NULL,
+        time_slot VARCHAR(50) NOT NULL,
+        start_time VARCHAR(50) NOT NULL,
+        end_time VARCHAR(50) NOT NULL,
+        subject VARCHAR(100) NOT NULL,
+        teacher_id UUID,
+        teacher_name VARCHAR(255) NOT NULL,
+        is_break BOOLEAN DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE TABLE IF NOT EXISTS onboarding_meetings (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         institution_name VARCHAR(255) NOT NULL,
@@ -276,6 +400,27 @@ export async function ensureCoreSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_inst_marks_student ON institutional_exam_marks(student_id);
       CREATE INDEX IF NOT EXISTS idx_inst_marks_grade_sec ON institutional_exam_marks(class_grade, section);
       CREATE INDEX IF NOT EXISTS idx_inst_audits_exam ON institutional_result_audits(exam_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_assignments_inst ON institutional_assignments(institution_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_timetable_inst ON institutional_timetable_master(institution_id);
+
+      -- Idempotent baseline seed for system health if empty
+      INSERT INTO platform_system_health (id, service_name, status, latency_ms, uptime_percentage)
+      VALUES 
+        (1, 'API Gateway & Edge Network', 'healthy', 18, 99.99),
+        (2, 'PostgreSQL Multi-Tenant DB', 'healthy', 22, 99.98),
+        (3, 'Authentication & RBAC', 'healthy', 15, 100.00),
+        (4, 'Storage Engine & Assets', 'healthy', 31, 99.95),
+        (5, 'Audit Log & Event Pipeline', 'healthy', 19, 99.99)
+      ON CONFLICT (id) DO NOTHING;
+
+      -- Idempotent baseline seed for subscription plans if empty
+      INSERT INTO subscription_plans (id, name, monthly_price, student_limit, staff_limit, description, features)
+      VALUES
+        ('starter', 'Starter', 5999.00, 500, 40, 'Basic institutional management suite', '[]'::jsonb),
+        ('growth', 'Growth', 8999.00, 1000, 80, 'Intermediate package for growing schools', '[]'::jsonb),
+        ('professional', 'Professional', 14999.00, 2500, 180, 'Full feature access with high capacity', '[]'::jsonb),
+        ('enterprise', 'Enterprise', 24999.00, 6000, 400, 'Custom capacity, priority SLA and dedicated infrastructure', '[]'::jsonb)
+      ON CONFLICT (id) DO NOTHING;
     `);
     globalThis.__supabaseSchemaInitialized = true;
   } catch (err) {

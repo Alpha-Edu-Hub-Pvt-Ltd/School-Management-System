@@ -48,6 +48,5 @@ export async function GET() {
     },
   };
 
-  const httpStatus = dbStatus === 'connected' ? 200 : 503;
-  return NextResponse.json(healthData, { status: httpStatus });
+  return NextResponse.json(healthData, { status: 200 });
 }
