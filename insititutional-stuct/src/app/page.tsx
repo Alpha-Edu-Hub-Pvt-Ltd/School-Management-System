@@ -8,6 +8,11 @@ import {
   GraduationCap,
   Loader2,
   RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  Copy,
+  X,
+  Key,
 } from 'lucide-react';
 import { Sidebar, NavigationTab } from '@/components/Sidebar';
 import { TopNav } from '@/components/TopNav';
@@ -45,6 +50,15 @@ export default function SuperAdminDashboard() {
   const [provisioningInitialData, setProvisioningInitialData] = useState<any>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedInstForCapacity, setSelectedInstForCapacity] = useState<Institution | null>(null);
+
+  // Activated Credentials Modal State
+  const [activatedCredentialsModal, setActivatedCredentialsModal] = useState<{
+    institutionName: string;
+    adminEmail: string;
+    password: string;
+    emailSent: boolean;
+    domain?: string;
+  } | null>(null);
 
   // Fetch dashboard payload
   const fetchDashboardData = async () => {
@@ -103,11 +117,21 @@ export default function SuperAdminDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: newStatus }),
       });
+      const json = await res.json();
       if (res.ok) {
+        if (newStatus === 'active' && json.temporary_password) {
+          setActivatedCredentialsModal({
+            institutionName: inst.name,
+            adminEmail: inst.contact_email,
+            password: json.temporary_password,
+            emailSent: json.emailStatus?.success ?? false,
+            domain: inst.domain,
+          });
+        }
         success(`Institution "${inst.name}" updated to ${newStatus}`);
         handleRefresh();
       } else {
-        toastError('Failed to update institution status');
+        toastError(json.error || 'Failed to update institution status');
       }
     } catch (err: any) {
       console.error(err);
@@ -433,6 +457,83 @@ export default function SuperAdminDashboard() {
         onClose={() => setSelectedInstForCapacity(null)}
         onSuccess={handleRefresh}
       />
+
+      {/* Activated Credentials Modal */}
+      {activatedCredentialsModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-2xl max-w-md w-full p-6 animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                  <CheckCircle2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Institution Activated</h3>
+                  <p className="text-xs text-slate-500">{activatedCredentialsModal.institutionName}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActivatedCredentialsModal(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="py-4 space-y-3.5">
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200/80 space-y-2.5">
+                <div>
+                  <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Administrator Login</span>
+                  <span className="text-xs font-mono font-semibold text-slate-800 select-all">{activatedCredentialsModal.adminEmail}</span>
+                </div>
+                <div>
+                  <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Temporary Password</span>
+                  <div className="flex items-center justify-between mt-0.5">
+                    <span className="text-sm font-mono font-bold text-indigo-600 select-all tracking-wider bg-white px-2 py-0.5 rounded border border-indigo-100">{activatedCredentialsModal.password}</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(`Username: ${activatedCredentialsModal.adminEmail}\nPassword: ${activatedCredentialsModal.password}\nLogin Portal: https://alphaeduhub.in/login`);
+                        success('Credentials copied to clipboard!');
+                      }}
+                      className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold flex items-center gap-1 cursor-pointer bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded-lg transition-colors"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {activatedCredentialsModal.emailSent ? (
+                <p className="text-xs text-emerald-600 font-medium flex items-center gap-1.5 bg-emerald-50/80 p-2.5 rounded-xl border border-emerald-100">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
+                  Credentials email successfully dispatched to administrator.
+                </p>
+              ) : (
+                <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-800 text-xs flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold block mb-0.5">Automated Dispatch Notice:</span>
+                    Email service returned an unconfigured status. The credentials above have been saved safely in the database and can be copied directly.
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setActivatedCredentialsModal(null)}
+                className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
