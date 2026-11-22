@@ -1,7 +1,15 @@
 import { createClient } from '@supabase/supabase-js';
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://kxtdvzyftfhryvbpbohb.supabase.co';
-const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+const supabaseUrl =
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  'https://yfqklviecoirahttyhul.supabase.co';
+
+const supabaseAnonKey =
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
+  'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
@@ -11,17 +19,16 @@ export const isSupabaseConfigured = Boolean(
 );
 
 // Client-side / public Supabase instance
-export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    flowType: 'pkce',
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: true,
+  },
+});
 
-// Server-side admin client using service role key (for privileged operations if configured)
+// Server-side admin client using service role key (if configured)
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 export const isSupabaseAdminConfigured = Boolean(
@@ -40,18 +47,20 @@ export const supabaseAdmin = isSupabaseAdminConfigured
   : null;
 
 /**
- * Initiates Google OAuth via Supabase if configured.
+ * Initiates Google OAuth via Supabase for Super Admin login.
  */
 export async function signInWithGoogleSupabase(redirectTo?: string) {
   if (!supabase) {
-    throw new Error('Supabase client is not configured with valid public keys.');
+    throw new Error('Supabase client is not configured.');
   }
 
-  const callbackUrl =
-    redirectTo ||
-    (typeof window !== 'undefined'
-      ? `${window.location.origin}/api/auth/callback/supabase`
-      : '/api/auth/callback/supabase');
+  const origin =
+    typeof window !== 'undefined' && window.location.origin
+      ? window.location.origin
+      : 'https://alphaeduhub.in';
+
+  const targetNext = redirectTo || '/new-superadmin';
+  const callbackUrl = `${origin}/api/auth/callback/supabase?role=SUPER_ADMIN&next=${encodeURIComponent(targetNext)}`;
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
@@ -59,12 +68,14 @@ export async function signInWithGoogleSupabase(redirectTo?: string) {
       redirectTo: callbackUrl,
       queryParams: {
         access_type: 'offline',
-        prompt: 'consent',
+        prompt: 'select_account',
       },
     },
   });
 
   if (error) throw error;
+  if (data?.url && typeof window !== 'undefined') {
+    window.location.href = data.url;
+  }
   return data;
 }
-

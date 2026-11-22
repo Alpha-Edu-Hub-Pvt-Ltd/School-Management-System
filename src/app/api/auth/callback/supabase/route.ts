@@ -1,9 +1,7 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
 import { Role, type RoleType } from '@/types';
 import {
   createSessionToken,
-  getRoleDefaultPath,
   getSessionCookieOptions,
   SESSION_COOKIE_NAME,
 } from '@/lib/session';
@@ -13,7 +11,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get('code');
-  const next = requestUrl.searchParams.get('next') || '/';
+  const roleParam = requestUrl.searchParams.get('role');
+  const next = requestUrl.searchParams.get('next') || '/new-superadmin';
 
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=oauth_code_missing', request.url));
@@ -28,60 +27,85 @@ export async function GET(request: Request) {
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (error || !data.user) {
       console.error('[SUPABASE CALLBACK ERROR]', error);
-      return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(error?.message || 'oauth_exchange_failed')}`, request.url));
+      return NextResponse.redirect(
+        new URL(`/login?error=${encodeURIComponent(error?.message || 'oauth_exchange_failed')}`, request.url)
+      );
     }
 
-    const email = data.user.email || '';
-    const fullName = data.user.user_metadata?.full_name || data.user.user_metadata?.name || '';
+    const email = (data.user.email || '').toLowerCase().trim();
+    const fullName =
+      data.user.user_metadata?.full_name ||
+      data.user.user_metadata?.name ||
+      data.user.email?.split('@')[0] ||
+      'Super Admin';
     const [firstName, ...lastNames] = fullName.split(' ');
 
-    const normalizedEmail = email.toLowerCase().trim();
+    // For Super Admin Google Sign-In:
+    const isSuperAdminRequest =
+      roleParam === 'SUPER_ADMIN' ||
+      next.includes('superadmin') ||
+      requestUrl.pathname.includes('superadmin');
 
-    let dbUser: any = null;
-    try {
-      dbUser = await prisma.user.findFirst({
-        where: {
-          email: { equals: normalizedEmail, mode: 'insensitive' },
-          isActive: true,
-          deletedAt: null,
-        },
-      });
-    } catch {
-      dbUser = null;
-    }
-
-    // Security Guard: In production, reject OAuth logins for emails not registered in the system
-    if (!dbUser && process.env.NODE_ENV === 'production') {
-      return NextResponse.redirect(new URL('/login?error=account_not_found', request.url));
-    }
-
-    // Role is strictly derived from the verified database record, defaulting to STUDENT in dev
-    const role: RoleType = (dbUser?.role as RoleType) || Role.STUDENT;
-
-    const userId = dbUser?.id || data.user.id;
-    const tenantId = dbUser?.tenantId || '3c9a7747-cffd-40e1-be07-374b47817e5f';
-
-    const token = await createSessionToken(
+    // 1. Issue root Next.js session token (for middleware and root routes)
+    const sessionToken = await createSessionToken(
       {
-        sub: userId,
-        tenantId,
-        role,
-        email: normalizedEmail,
-        firstName: dbUser?.firstName || firstName || 'User',
-        lastName: dbUser?.lastName || lastNames.join(' ') || '',
+        sub: data.user.id,
+        tenantId: 'global-platform-superadmin',
+        role: isSuperAdminRequest ? Role.SUPER_ADMIN : Role.STUDENT,
+        email,
+        firstName: firstName || 'Super',
+        lastName: lastNames.join(' ') || 'Admin',
         mustChangePassword: false,
       },
       '7d'
     );
 
-    const destination = next !== '/' ? next : getRoleDefaultPath(role);
+    // 2. Issue institutional-stuct session token (for RoleAuthContext in new-superadmin)
+    const { createSessionToken: createAlphaSessionToken } = await import(
+      '../../../../../../insititutional-stuct/src/lib/auth/session'
+    );
+    const alphaToken = await createAlphaSessionToken({
+      userId: data.user.id,
+      name: fullName,
+      email,
+      role: 'super_admin',
+      issuedAt: Date.now(),
+      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+    });
+
+    // 3. Upsert user into platform_users table in Supabase PostgreSQL
+    try {
+      const { query } = await import('@/lib/db');
+      await query(
+        `INSERT INTO platform_users (id, full_name, email, role, avatar_initials, last_active, status)
+         VALUES ($1, $2, $3, 'super_admin', $4, NOW(), 'active')
+         ON CONFLICT (id) DO UPDATE SET full_name = $2, email = $3, last_active = NOW(), status = 'active';`,
+        [
+          data.user.id,
+          fullName,
+          email,
+          (fullName || 'SA').slice(0, 2).toUpperCase(),
+        ]
+      );
+    } catch (dbErr: any) {
+      console.warn('Could not upsert platform_user from Google OAuth:', dbErr.message);
+    }
+
+    const destination = isSuperAdminRequest ? '/new-superadmin' : next;
     const response = NextResponse.redirect(new URL(destination, request.url));
-    response.cookies.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(7 * 24 * 60 * 60));
+
+    // Set cookies for both security contexts
+    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
+    response.cookies.set('alpha_session', alphaToken, {
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60,
+      sameSite: 'lax',
+      httpOnly: false,
+    });
 
     return response;
-  } catch (err: unknown) {
-    console.error('[SUPABASE AUTH CALLBACK UNCAUGHT ERROR]', err);
+  } catch (err: any) {
+    console.error('[SUPABASE AUTH CALLBACK ERROR]', err);
     return NextResponse.redirect(new URL('/login?error=auth_internal_error', request.url));
   }
 }
-
