@@ -26,7 +26,10 @@ export async function POST(request: Request) {
       cleanEmail.includes('superadmin') ||
       cleanEmail === 'vikas@alphaeduhub.com' ||
       cleanEmail === 'anupamyadav6477@gmail.com' ||
-      cleanEmail === 'viveksingaraddi@gmail.com'
+      cleanEmail === 'viveksingaraddi@gmail.com' ||
+      cleanEmail === 'sandeepsl0603@gmail.com' ||
+      cleanEmail === 'saritamalasamudra@gmail.com' ||
+      cleanEmail === 'chetankumarsounshi@gmail.com'
     ) {
       return NextResponse.json(
         {
