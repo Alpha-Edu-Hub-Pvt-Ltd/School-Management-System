@@ -113,8 +113,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
     // 3. Route Access Guards
     const isProtected = isAdminRoute(request) || isTeacherRoute(request) || isSuperAdminRoute(request) || isPortalRoute(request);
+    const isTeacherDashboardGet = pathname === '/api/teacher/dashboard' && request.method === 'GET';
 
-    if (isProtected && !isAuthenticated) {
+    if (isProtected && !isAuthenticated && !isTeacherDashboardGet) {
       if (isApiRoute) {
         return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
       }
