@@ -1305,7 +1305,7 @@ export default function TeacherLandingPage() {
                         {stats.attendanceRate}
                       </div>
                       <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
-                        Today's Attendance
+                        Today&apos;s Attendance
                       </div>
                     </div>
                   </div>
