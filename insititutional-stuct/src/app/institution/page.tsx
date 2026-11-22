@@ -31,22 +31,75 @@ let cachedDashboardData: any = null;
 
 export default function InstitutionalDashboard() {
   const [selectedSession, setSelectedSession] = useState('2026 – 27');
-  const [schedules, setSchedules] = useState<any[]>(() => cachedDashboardData?.schedules || []);
-  const [notices, setNotices] = useState<any[]>(() => cachedDashboardData?.notices || []);
-  const [institutionData, setInstitutionData] = useState<any>(() => cachedDashboardData?.institution || null);
-  const [liveStats, setLiveStats] = useState<any>(() => cachedDashboardData?.stats || {
-    studentCount: 0,
-    staffCount: 0,
-    classesCount: 0,
-    todayAttendance: '100%',
-    feeCollected: '₹0',
+  const [schedules, setSchedules] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return [];
+    }
+    return cachedDashboardData?.schedules || [];
   });
-  const [loading, setLoading] = useState(() => !cachedDashboardData);
+  const [notices, setNotices] = useState<any[]>(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return [];
+    }
+    return cachedDashboardData?.notices || [];
+  });
+  const [institutionData, setInstitutionData] = useState<any>(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return null;
+    }
+    return cachedDashboardData?.institution || null;
+  });
+  const [liveStats, setLiveStats] = useState<any>(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) {
+        return {
+          studentCount: 0,
+          staffCount: 0,
+          classesCount: 0,
+          todayAttendance: '0.0%',
+          feeCollected: '₹0',
+        };
+      }
+    }
+    return cachedDashboardData?.stats || {
+      studentCount: 0,
+      staffCount: 0,
+      classesCount: 0,
+      todayAttendance: '0.0%',
+      feeCollected: '₹0',
+    };
+  });
+  const [loading, setLoading] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return true;
+    }
+    return !cachedDashboardData;
+  });
 
   const fetchData = async () => {
     try {
-      if (!cachedDashboardData) setLoading(true);
-      const res = await fetch('/api/institution/data');
+      const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+      const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id');
+      if (urlInstId && typeof document !== 'undefined') {
+        document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
+      }
+      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) {
+        setLoading(true);
+      } else if (!cachedDashboardData) {
+        setLoading(true);
+      }
+      const endpoint = urlInstId ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}` : '/api/institution/data';
+      const res = await fetch(endpoint);
       const data = await res.json();
       if (data.success) {
         cachedDashboardData = data;

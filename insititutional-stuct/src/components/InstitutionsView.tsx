@@ -73,6 +73,20 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedInstForDetails, setSelectedInstForDetails] = useState<Institution | null>(null);
 
+  const handleLaunchInstitution = async (instId: string) => {
+    if (typeof document !== 'undefined') {
+      document.cookie = `alpha_active_institution_id=${instId}; path=/; max-age=2592000; SameSite=Lax`;
+    }
+    try {
+      await fetch('/api/institution/switch', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ institutionId: instId }),
+      });
+    } catch {}
+    window.location.href = `/institution?institutionId=${instId}`;
+  };
+
   // Copy helper
   const handleCopy = (text: string, type: 'domain' | 'id') => {
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
@@ -722,14 +736,15 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                         <div className="inline-flex items-center gap-1.5">
                           {/* Launch Campus Console */}
                           {inst.status === 'active' && (
-                            <Link
-                              href="/institution"
+                            <button
+                              type="button"
+                              onClick={() => handleLaunchInstitution(inst.id)}
                               title="Launch Campus Management Console"
                               className="px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 font-bold text-xs hover:bg-indigo-100 hover:text-indigo-800 transition-colors flex items-center gap-1 cursor-pointer"
                             >
                               <span>Launch</span>
                               <ExternalLink className="w-3 h-3" />
-                            </Link>
+                            </button>
                           )}
 
                           {/* Quick Details View */}
@@ -907,13 +922,14 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
 
               <div className="flex items-center gap-2">
                 {selectedInstForDetails.status === 'active' && (
-                  <Link
-                    href="/institution"
-                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all flex items-center gap-1.5 shadow-xs"
+                  <button
+                    type="button"
+                    onClick={() => handleLaunchInstitution(selectedInstForDetails.id)}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
                   >
                     <span>Launch Portal</span>
                     <ExternalLink className="w-3.5 h-3.5" />
-                  </Link>
+                  </button>
                 )}
                 <button
                   type="button"

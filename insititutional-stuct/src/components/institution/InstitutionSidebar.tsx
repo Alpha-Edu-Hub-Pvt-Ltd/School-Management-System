@@ -73,6 +73,9 @@ export const InstitutionSidebar: React.FC = () => {
     try {
       setSwitching(true);
       setShowInstitutionSelector(false);
+      if (typeof document !== 'undefined') {
+        document.cookie = `alpha_active_institution_id=${instId}; path=/; max-age=2592000; SameSite=Lax`;
+      }
       const res = await fetch('/api/institution/switch', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -80,9 +83,7 @@ export const InstitutionSidebar: React.FC = () => {
       });
       const data = await res.json();
       if (data.success) {
-        await refresh();
-        window.dispatchEvent(new CustomEvent('platform-data-changed'));
-        window.location.reload();
+        window.location.href = `/institution?institutionId=${instId}`;
       }
     } catch (err) {
       console.error('Error switching institution:', err);
@@ -158,7 +159,7 @@ export const InstitutionSidebar: React.FC = () => {
     },
   ];
 
-  const currentSchoolName = institution?.name || 'Apex International Academy';
+  const currentSchoolName = institution?.name || 'Loading Campus...';
 
   return (
     <aside className="w-[316px] flex-shrink-0 bg-[#071328] text-slate-300 border-r border-blue-950 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none">
@@ -230,7 +231,7 @@ export const InstitutionSidebar: React.FC = () => {
               </button>
               <div className="border-t border-blue-900/80 my-1" />
               <Link
-                href="/"
+                href="/new-superadmin"
                 className="w-full px-3.5 py-2 text-left text-blue-300 hover:text-white hover:bg-blue-900/50 flex items-center gap-1.5 text-xs font-medium"
               >
                 <Building2 className="w-3.5 h-3.5" /> Return to Super Admin

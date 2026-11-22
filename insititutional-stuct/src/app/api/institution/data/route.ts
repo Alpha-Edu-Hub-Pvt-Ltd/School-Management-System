@@ -107,12 +107,23 @@ export async function GET(request: Request) {
 
     setCached(cacheKey, payload, 30);
 
-    return NextResponse.json(payload, {
+    const response = NextResponse.json(payload, {
       headers: {
         'X-Cache': 'MISS',
         'Server-Timing': 'db;desc="Database Query Roundtrip"',
       },
     });
+
+    if (instId) {
+      response.cookies.set('alpha_active_institution_id', instId, {
+        path: '/',
+        maxAge: 30 * 24 * 60 * 60,
+        sameSite: 'lax',
+        httpOnly: false,
+      });
+    }
+
+    return response;
   } catch (error: any) {
     console.error('[INSTITUTION DATA API ERROR]:', error);
     return NextResponse.json(
