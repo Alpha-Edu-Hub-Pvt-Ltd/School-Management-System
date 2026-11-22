@@ -46,64 +46,113 @@ export async function GET(request: Request) {
       next.includes('superadmin') ||
       requestUrl.pathname.includes('superadmin');
 
-    // 1. Issue root Next.js session token (for middleware and root routes)
-    const sessionToken = await createSessionToken(
-      {
-        sub: data.user.id,
-        tenantId: 'global-platform-superadmin',
-        role: isSuperAdminRequest ? Role.SUPER_ADMIN : Role.STUDENT,
-        email,
-        firstName: firstName || 'Super',
-        lastName: lastNames.join(' ') || 'Admin',
-        mustChangePassword: false,
-      },
-      '7d'
-    );
+    if (isSuperAdminRequest) {
+      // 1. Authorized Super Admin Security Verification
+      let isAuthorizedSuperAdmin = false;
 
-    // 2. Issue institutional-stuct session token (for RoleAuthContext in new-superadmin)
-    const { createSessionToken: createAlphaSessionToken } = await import(
-      '../../../../../../insititutional-stuct/src/lib/auth/session'
-    );
-    const alphaToken = await createAlphaSessionToken({
-      userId: data.user.id,
-      name: fullName,
-      email,
-      role: 'super_admin',
-      issuedAt: Date.now(),
-      expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-    });
+      // Check pre-configured root super admin emails
+      const envSuperAdmins = (process.env.SUPERADMIN_GOOGLE_EMAILS || '')
+        .split(',')
+        .map((e) => e.trim().toLowerCase())
+        .filter(Boolean);
+      const knownSuperAdmins = new Set([
+        'vikas@alphaeduhub.com',
+        'anupamyadav6477@gmail.com',
+        ...envSuperAdmins,
+      ]);
 
-    // 3. Upsert user into platform_users table in Supabase PostgreSQL
-    try {
-      const { query } = await import('@/lib/db');
-      await query(
-        `INSERT INTO platform_users (id, full_name, email, role, avatar_initials, last_active, status)
-         VALUES ($1, $2, $3, 'super_admin', $4, NOW(), 'active')
-         ON CONFLICT (id) DO UPDATE SET full_name = $2, email = $3, last_active = NOW(), status = 'active';`,
-        [
-          data.user.id,
-          fullName,
+      if (knownSuperAdmins.has(email)) {
+        isAuthorizedSuperAdmin = true;
+      }
+
+      // Check Supabase PostgreSQL platform_users table for active super_admin role
+      try {
+        const { query } = await import('@/lib/db');
+        const rows = await query<{ id: string; role: string; status: string }>(
+          `SELECT id, role, status FROM platform_users WHERE LOWER(email) = $1 LIMIT 1;`,
+          [email]
+        );
+        if (rows.length > 0 && rows[0].role === 'super_admin' && rows[0].status === 'active') {
+          isAuthorizedSuperAdmin = true;
+        }
+      } catch (dbErr: any) {
+        console.warn('Could not query platform_users during auth check:', dbErr.message);
+      }
+
+      // Security Block: Reject any unauthorized Google account
+      if (!isAuthorizedSuperAdmin) {
+        console.warn(`[SECURITY] Blocked unauthorized Google OAuth attempt for Super Admin: ${email}`);
+        return NextResponse.redirect(
+          new URL(
+            `/login?error=${encodeURIComponent(
+              `Access denied: Google account "${email}" is not authorized for Super Admin privileges.`
+            )}`,
+            request.url
+          )
+        );
+      }
+
+      // 2. Issue Root Next.js session token (for middleware and root routes)
+      const sessionToken = await createSessionToken(
+        {
+          sub: data.user.id,
+          tenantId: 'global-platform-superadmin',
+          role: Role.SUPER_ADMIN,
           email,
-          (fullName || 'SA').slice(0, 2).toUpperCase(),
-        ]
+          firstName: firstName || 'Super',
+          lastName: lastNames.join(' ') || 'Admin',
+          mustChangePassword: false,
+        },
+        '7d'
       );
-    } catch (dbErr: any) {
-      console.warn('Could not upsert platform_user from Google OAuth:', dbErr.message);
+
+      // 3. Issue institutional-stuct session token (for RoleAuthContext in new-superadmin)
+      const { createSessionToken: createAlphaSessionToken } = await import(
+        '../../../../../../insititutional-stuct/src/lib/auth/session'
+      );
+      const alphaToken = await createAlphaSessionToken({
+        userId: data.user.id,
+        name: fullName,
+        email,
+        role: 'super_admin',
+        issuedAt: Date.now(),
+        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
+      });
+
+      // 4. Upsert user into platform_users table in Supabase PostgreSQL
+      try {
+        const { query } = await import('@/lib/db');
+        await query(
+          `INSERT INTO platform_users (id, full_name, email, role, avatar_initials, last_active, status)
+           VALUES ($1, $2, $3, 'super_admin', $4, NOW(), 'active')
+           ON CONFLICT (id) DO UPDATE SET full_name = $2, email = $3, last_active = NOW(), status = 'active';`,
+          [
+            data.user.id,
+            fullName,
+            email,
+            (fullName || 'SA').slice(0, 2).toUpperCase(),
+          ]
+        );
+      } catch (dbErr: any) {
+        console.warn('Could not upsert platform_user from Google OAuth:', dbErr.message);
+      }
+
+      const response = NextResponse.redirect(new URL('/new-superadmin', request.url));
+
+      // Set cookies for both security contexts
+      response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
+      response.cookies.set('alpha_session', alphaToken, {
+        path: '/',
+        maxAge: 7 * 24 * 60 * 60,
+        sameSite: 'lax',
+        httpOnly: false,
+      });
+
+      return response;
     }
 
-    const destination = isSuperAdminRequest ? '/new-superadmin' : next;
-    const response = NextResponse.redirect(new URL(destination, request.url));
-
-    // Set cookies for both security contexts
-    response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
-    response.cookies.set('alpha_session', alphaToken, {
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60,
-      sameSite: 'lax',
-      httpOnly: false,
-    });
-
-    return response;
+    // Standard redirect for non-superadmin OAuth users
+    return NextResponse.redirect(new URL(next || '/', request.url));
   } catch (err: any) {
     console.error('[SUPABASE AUTH CALLBACK ERROR]', err);
     return NextResponse.redirect(new URL('/login?error=auth_internal_error', request.url));

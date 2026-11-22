@@ -377,7 +377,7 @@ function LoginForm() {
                   </button>
 
                   {/* Sign up Row */}
-                  <div className="text-center pt-4">
+                  <div className="text-center pt-5 space-y-2.5">
                     <p className="text-xs sm:text-sm text-slate-500 font-medium">
                       Don&apos;t have an institutional account?{' '}
                       <Link
@@ -387,30 +387,21 @@ function LoginForm() {
                         Sign up
                       </Link>
                     </p>
-                  </div>
 
-                  {/* Super Admin Google Sign-In Card */}
-                  <div className="pt-4 mt-4 border-t border-slate-200/80">
-                    <div className="flex items-center justify-between p-3.5 px-4 rounded-2xl bg-slate-50/70 border border-slate-200/80 hover:bg-slate-50 transition-all">
-                      <div className="flex flex-col">
-                        <span className="text-xs font-bold text-slate-800 tracking-tight">Super admin?</span>
-                        <span className="text-[11px] text-slate-500 font-medium">
-                          Sign in with authorized Google account
-                        </span>
-                      </div>
-
+                    <div className="flex items-center justify-center gap-2 pt-0.5">
+                      <span className="text-xs text-slate-400 font-normal">Super admin?</span>
                       <button
                         type="button"
                         onClick={handleSuperAdminGoogleLogin}
                         disabled={isGoogleLoading || isPending}
-                        className="w-10 h-10 rounded-full bg-white hover:bg-slate-50 border border-slate-200/90 shadow-2xs hover:shadow-xs flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer disabled:opacity-50 shrink-0"
-                        title="Sign in with Google (Super Admin)"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-xs font-semibold text-slate-700 hover:text-slate-900 transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-98 disabled:opacity-50"
+                        title="Authorized Google Login for Super Admin"
                         aria-label="Super admin Google sign-in"
                       >
                         {isGoogleLoading ? (
-                          <Loader2 className="w-4 h-4 animate-spin text-slate-600" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-600" />
                         ) : (
-                          <svg className="w-4.5 h-4.5" viewBox="0 0 24 24">
+                          <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
                             <path
                               fill="#4285F4"
                               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -429,6 +420,7 @@ function LoginForm() {
                             />
                           </svg>
                         )}
+                        <span>Sign in with Google</span>
                       </button>
                     </div>
                   </div>
