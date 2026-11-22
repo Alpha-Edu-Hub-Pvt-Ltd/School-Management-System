@@ -50,6 +50,7 @@ export default function SuperAdminDashboard() {
   const [provisioningInitialData, setProvisioningInitialData] = useState<any>(null);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedInstForCapacity, setSelectedInstForCapacity] = useState<Institution | null>(null);
+  const [isRetrying, setIsRetrying] = useState(false);
 
   // Activated Credentials Modal State
   const [activatedCredentialsModal, setActivatedCredentialsModal] = useState<{
@@ -60,30 +61,52 @@ export default function SuperAdminDashboard() {
     domain?: string;
   } | null>(null);
 
-  // Fetch dashboard payload
-  const fetchDashboardData = async () => {
+  // Fetch dashboard payload with resilient retry on cold-start
+  const fetchDashboardData = async (retryCount = 0) => {
     try {
       const res = await fetch('/api/dashboard');
+      if (!res.ok && retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchDashboardData(retryCount + 1);
+      }
       const json = await res.json();
       if (json.success) {
         setData(json.data);
+      } else if (retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchDashboardData(retryCount + 1);
       }
     } catch (err) {
+      if (retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchDashboardData(retryCount + 1);
+      }
       console.error('Failed to load dashboard:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  // Fetch institutions
-  const fetchAllInstitutions = async () => {
+  // Fetch institutions with resilient retry on cold-start
+  const fetchAllInstitutions = async (retryCount = 0) => {
     try {
       const res = await fetch('/api/institutions');
+      if (!res.ok && retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchAllInstitutions(retryCount + 1);
+      }
       const json = await res.json();
       if (json.success) {
         setAllInstitutions(json.institutions || []);
+      } else if (retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchAllInstitutions(retryCount + 1);
       }
     } catch (err) {
+      if (retryCount < 2) {
+        await new Promise((r) => setTimeout(r, 1200));
+        return fetchAllInstitutions(retryCount + 1);
+      }
       console.error('Failed to load all institutions:', err);
     }
   };
@@ -103,10 +126,14 @@ export default function SuperAdminDashboard() {
     };
   }, []);
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
+    setIsRetrying(true);
     info('Synchronizing platform telemetry with Supabase...');
-    fetchDashboardData();
-    fetchAllInstitutions();
+    try {
+      await Promise.all([fetchDashboardData(0), fetchAllInstitutions(0)]);
+    } finally {
+      setIsRetrying(false);
+    }
   };
 
   // Status toggle handler
@@ -257,10 +284,11 @@ export default function SuperAdminDashboard() {
               </p>
               <button
                 onClick={handleRefresh}
-                className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 shadow-xs"
+                disabled={isRetrying}
+                className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 shadow-xs disabled:opacity-60 cursor-pointer"
               >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Retry Connection
+                <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
+                {isRetrying ? 'Connecting to Supabase...' : 'Retry Connection'}
               </button>
             </div>
           ) : currentTab === 'institutions' ? (
