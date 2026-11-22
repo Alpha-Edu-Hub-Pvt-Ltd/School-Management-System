@@ -42,11 +42,14 @@ interface StudentRecord {
   updated_at?: string;
 }
 
+let cachedStudentsList: StudentRecord[] | null = null;
+let cachedStudentsStats: any = null;
+
 export default function StudentsModule() {
   const router = useRouter();
   const { institution } = useInstitution();
-  const [students, setStudents] = useState<StudentRecord[]>([]);
-  const [stats, setStats] = useState({
+  const [students, setStudents] = useState<StudentRecord[]>(() => cachedStudentsList || []);
+  const [stats, setStats] = useState(() => cachedStudentsStats || {
     totalStudents: 0,
     boysCount: 0,
     girlsCount: 0,
@@ -57,7 +60,7 @@ export default function StudentsModule() {
     openGrievances: 0,
     avgAttendance: '0.0%',
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedStudentsList);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'All' | 'Active' | 'Fee Paid' | 'Due' | 'Flagged'>('All');
   const [classFilter, setClassFilter] = useState<string>('All');
@@ -96,12 +99,14 @@ export default function StudentsModule() {
 
   const fetchStudents = async () => {
     try {
-      setLoading(true);
+      if (!cachedStudentsList) setLoading(true);
       const res = await fetch('/api/institution/students');
       const data = await res.json();
       if (data.success) {
-        setStudents(data.students || []);
+        cachedStudentsList = data.students || [];
+        setStudents(cachedStudentsList || []);
         if (data.stats) {
+          cachedStudentsStats = data.stats;
           setStats(data.stats);
         }
       }

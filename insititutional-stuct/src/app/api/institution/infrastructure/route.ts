@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { InfrastructureSpace, InfrastructureSummary } from '@/types';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,6 +17,17 @@ export async function GET(request: Request) {
     // 1. Resolve active institution
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    const cacheKey = `api_institution_infra_${instId}_${search}_${spaceType}_${block}_${floor}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     // 2. Build filtered SQL query
     let sql = `
@@ -98,12 +110,20 @@ export async function GET(request: Request) {
       smartSpacesCount: parseInt(s?.smart_spaces || '0', 10),
     };
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       spaces,
       summary,
       distinctBlocks: blocksRes.map((b) => b.building_block),
       distinctFloors: floorsRes.map((f) => f.floor_number),
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
     });
   } catch (error: any) {
     console.error('Error fetching institutional infrastructure:', error);
@@ -204,6 +224,9 @@ export async function POST(request: Request) {
         'info',
       ]
     );
+
+    // Invalidate infrastructure cache
+    invalidateCache('api_institution_infra_');
 
     return NextResponse.json({ success: true, space: res[0] });
   } catch (error: any) {

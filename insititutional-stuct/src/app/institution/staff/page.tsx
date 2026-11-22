@@ -44,17 +44,20 @@ interface NewlyCreatedCredentials {
   emailStatus?: string;
 }
 
+let cachedStaffList: StaffRecord[] | null = null;
+let cachedStaffStats: any = null;
+
 export default function StaffDirectoryPage() {
   const { institution } = useInstitution();
   const router = useRouter();
-  const [staffList, setStaffList] = useState<StaffRecord[]>([]);
-  const [stats, setStats] = useState({
+  const [staffList, setStaffList] = useState<StaffRecord[]>(() => cachedStaffList || []);
+  const [stats, setStats] = useState(() => cachedStaffStats || {
     totalFaculty: 0,
     teachingStaff: 0,
     adminSupport: 0,
     presentToday: 0,
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedStaffList);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'All' | 'Teaching' | 'Administrative' | 'On Leave'>('All');
 
@@ -89,12 +92,14 @@ export default function StaffDirectoryPage() {
 
   const fetchStaff = async () => {
     try {
-      setLoading(true);
+      if (!cachedStaffList) setLoading(true);
       const res = await fetch('/api/institution/staff');
       const data = await res.json();
       if (data.success) {
-        setStaffList(data.staff || []);
+        cachedStaffList = data.staff || [];
+        setStaffList(cachedStaffList || []);
         if (data.stats) {
+          cachedStaffStats = data.stats;
           setStats(data.stats);
         }
       }

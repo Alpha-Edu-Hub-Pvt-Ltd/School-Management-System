@@ -42,11 +42,13 @@ interface NavSection {
   items: NavItem[];
 }
 
+let cachedClientInstitutions: Institution[] | null = null;
+
 export const InstitutionSidebar: React.FC = () => {
   const pathname = usePathname();
   const { institution, stats, refresh } = useInstitution();
   const [showInstitutionSelector, setShowInstitutionSelector] = useState(false);
-  const [availableInstitutions, setAvailableInstitutions] = useState<Institution[]>([]);
+  const [availableInstitutions, setAvailableInstitutions] = useState<Institution[]>(() => cachedClientInstitutions || []);
   const [switching, setSwitching] = useState(false);
   const selectorRef = useRef<HTMLDivElement>(null);
 
@@ -55,6 +57,7 @@ export const InstitutionSidebar: React.FC = () => {
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.institutions) {
+          cachedClientInstitutions = data.institutions;
           setAvailableInstitutions(data.institutions);
         }
       })
@@ -62,7 +65,9 @@ export const InstitutionSidebar: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchInstitutionsList();
+    if (!cachedClientInstitutions || cachedClientInstitutions.length === 0) {
+      fetchInstitutionsList();
+    }
   }, []);
 
   const handleSelectInstitution = async (instId: string) => {

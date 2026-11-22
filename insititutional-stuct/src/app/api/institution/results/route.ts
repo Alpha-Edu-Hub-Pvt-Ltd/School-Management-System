@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { getCached, setCached } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,17 @@ export async function GET(request: Request) {
     const section = url.searchParams.get('section');
     const subject = url.searchParams.get('subject');
     const statusParam = url.searchParams.get('status');
+
+    const cacheKey = `api_institution_results_${instId}_${examId || 'all'}_${classGrade || 'all'}_${section || 'all'}_${subject || 'all'}_${statusParam || 'all'}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     // 1. Fetch available exams for the filter dropdown
     const exams = await query(
@@ -66,23 +78,23 @@ export async function GET(request: Request) {
     `;
     const params: any[] = [instId];
 
-    if (examId && examId !== 'All') {
+    if (examId && examId !== 'All' && examId !== 'all') {
       params.push(examId);
       sql += ` AND m.exam_id = $${params.length}`;
     }
-    if (classGrade && classGrade !== 'All') {
+    if (classGrade && classGrade !== 'All' && classGrade !== 'all') {
       params.push(classGrade);
       sql += ` AND m.class_grade = $${params.length}`;
     }
-    if (section && section !== 'All') {
+    if (section && section !== 'All' && section !== 'all') {
       params.push(section);
       sql += ` AND m.section = $${params.length}`;
     }
-    if (subject && subject !== 'All') {
+    if (subject && subject !== 'All' && subject !== 'all') {
       params.push(subject);
       sql += ` AND m.subject = $${params.length}`;
     }
-    if (statusParam && statusParam !== 'All') {
+    if (statusParam && statusParam !== 'All' && statusParam !== 'all') {
       params.push(statusParam);
       sql += ` AND m.status = $${params.length}`;
     }
@@ -206,7 +218,7 @@ export async function GET(request: Request) {
     const publishedCount = studentSummaries.filter((s) => s.status === 'published').length;
     const pendingEvaluations = Math.max(0, totalEnrolled - evaluatedCount);
 
-    return NextResponse.json({
+    const payload = {
       success: true,
       institution: tenant,
       exams,
@@ -222,6 +234,14 @@ export async function GET(request: Request) {
         lowestMarks,
         publishedCount,
         totalEnrolled,
+      },
+    };
+
+    setCached(cacheKey, payload, 30);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
       },
     });
   } catch (error: any) {

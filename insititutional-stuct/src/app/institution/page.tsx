@@ -27,26 +27,29 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+let cachedDashboardData: any = null;
+
 export default function InstitutionalDashboard() {
   const [selectedSession, setSelectedSession] = useState('2026 – 27');
-  const [schedules, setSchedules] = useState<any[]>([]);
-  const [notices, setNotices] = useState<any[]>([]);
-  const [institutionData, setInstitutionData] = useState<any>(null);
-  const [liveStats, setLiveStats] = useState<any>({
+  const [schedules, setSchedules] = useState<any[]>(() => cachedDashboardData?.schedules || []);
+  const [notices, setNotices] = useState<any[]>(() => cachedDashboardData?.notices || []);
+  const [institutionData, setInstitutionData] = useState<any>(() => cachedDashboardData?.institution || null);
+  const [liveStats, setLiveStats] = useState<any>(() => cachedDashboardData?.stats || {
     studentCount: 0,
     staffCount: 0,
     classesCount: 0,
     todayAttendance: '100%',
     feeCollected: '₹0',
   });
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !cachedDashboardData);
 
   const fetchData = async () => {
     try {
-      setLoading(true);
+      if (!cachedDashboardData) setLoading(true);
       const res = await fetch('/api/institution/data');
       const data = await res.json();
       if (data.success) {
+        cachedDashboardData = data;
         setSchedules(data.schedules || []);
         setNotices(data.notices || []);
         setInstitutionData(data.institution);

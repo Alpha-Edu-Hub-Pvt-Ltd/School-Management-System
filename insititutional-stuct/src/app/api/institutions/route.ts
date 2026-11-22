@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,17 @@ export async function GET(request: Request) {
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
     const plan = searchParams.get('plan') || '';
+
+    const cacheKey = `api_institutions_${search}_${status}_${plan}`;
+    const cached = getCached<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, {
+        headers: {
+          'X-Cache': 'HIT',
+          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
+        },
+      });
+    }
 
     let sql = `
       SELECT 
@@ -41,7 +53,14 @@ export async function GET(request: Request) {
     sql += ` ORDER BY created_at DESC;`;
 
     const institutions = await query(sql, params);
-    return NextResponse.json({ success: true, institutions });
+    const payload = { success: true, institutions };
+    setCached(cacheKey, payload, 60);
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': 'MISS',
+      },
+    });
   } catch (error: any) {
     console.error('Error fetching institutions:', error);
     return NextResponse.json(
@@ -153,6 +172,11 @@ export async function POST(request: Request) {
         'info',
       ]
     );
+
+    // Invalidate platform cache
+    invalidateCache('api_institutions');
+    invalidateCache('api_dashboard');
+    invalidateCache('tenant_ctx_');
 
     return NextResponse.json({ success: true, institution: newInst });
   } catch (error: any) {

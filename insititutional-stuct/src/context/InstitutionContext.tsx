@@ -33,18 +33,23 @@ const InstitutionContext = createContext<InstitutionContextValue>({
   refresh: async () => {},
 });
 
+let cachedClientInstitution: Institution | null = null;
+let cachedClientStats: InstitutionStats | null = null;
+
 export const InstitutionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [institution, setInstitution] = useState<Institution | null>(null);
-  const [stats, setStats] = useState<InstitutionStats>(defaultStats);
-  const [loading, setLoading] = useState(true);
+  const [institution, setInstitution] = useState<Institution | null>(() => cachedClientInstitution);
+  const [stats, setStats] = useState<InstitutionStats>(() => cachedClientStats || defaultStats);
+  const [loading, setLoading] = useState<boolean>(() => !cachedClientInstitution);
 
   const fetchInstitutionData = async () => {
     try {
       const res = await fetch('/api/institution/data');
       const data = await res.json();
       if (data.success && data.institution) {
+        cachedClientInstitution = data.institution;
         setInstitution(data.institution);
         if (data.stats) {
+          cachedClientStats = data.stats;
           setStats(data.stats);
         }
       }
