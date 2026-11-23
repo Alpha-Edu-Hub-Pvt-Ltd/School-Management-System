@@ -28,6 +28,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { performSecureLogout } from '@/lib/logout';
+import { SupportAndPaymentModal } from './SupportAndPaymentModal';
 
 interface NavItem {
   label: string;
@@ -45,12 +46,31 @@ export const InstitutionSidebar: React.FC = () => {
   const pathname = usePathname();
   const { institution, stats } = useInstitution();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isSupportPaymentOpen, setIsSupportPaymentOpen] = useState(false);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
     await performSecureLogout('/login');
   };
+
+  // Determine payment status satisfaction
+  const studentCount = institution?.student_count ?? stats?.studentCount ?? 0;
+  const perStudentCharge = parseFloat(institution?.per_student_fee?.toString() || '0');
+  const baseFee = parseFloat(institution?.base_fee?.toString() || '0');
+  const monthlyFallback = parseFloat(institution?.monthly_fee?.toString() || '0');
+  const calculatedCharge = studentCount * perStudentCharge + baseFee > 0
+    ? studentCount * perStudentCharge + baseFee
+    : perStudentCharge === 0 && baseFee === 0 && monthlyFallback > 0
+    ? monthlyFallback
+    : studentCount * perStudentCharge + baseFee;
+
+  const isPaymentPaid =
+    institution?.payment_status === 'paid' ||
+    calculatedCharge === 0 ||
+    (institution?.next_due_date &&
+      new Date(institution.next_due_date).getTime() > Date.now() &&
+      institution?.payment_status !== 'overdue');
 
   const navSections: NavSection[] = [
     {
@@ -182,10 +202,46 @@ export const InstitutionSidebar: React.FC = () => {
 
       {/* Footer Status Card & Log Out */}
       <div className="p-3 border-t border-blue-950 bg-blue-950/40 space-y-2">
-        <div className="px-3 py-2 rounded-xl bg-blue-950/60 border border-blue-900/60 text-[11px] text-blue-300 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="font-semibold text-white">Campus Engine Online</span>
-        </div>
+        {/* Support & Payment Button (Turns light green signalling satisfaction) */}
+        <button
+          type="button"
+          onClick={() => setIsSupportPaymentOpen(true)}
+          className={cn(
+            'w-full px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all shadow-xs cursor-pointer group',
+            isPaymentPaid
+              ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-300 hover:text-emerald-100'
+              : 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-300 hover:text-amber-100'
+          )}
+          title="Open Support & Payment Center"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={cn(
+                'w-2 h-2 rounded-full shrink-0',
+                isPaymentPaid ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 animate-ping'
+              )}
+            />
+            <span
+              className={cn(
+                'truncate font-bold',
+                isPaymentPaid ? 'text-emerald-100' : 'text-amber-100'
+              )}
+            >
+              Support &amp; Payment
+            </span>
+          </div>
+
+          <span
+            className={cn(
+              'text-[10px] font-mono px-1.5 py-0.5 rounded font-bold shrink-0',
+              isPaymentPaid
+                ? 'bg-emerald-900/80 text-emerald-300 border border-emerald-700/60'
+                : 'bg-amber-900/80 text-amber-300 border border-amber-700/60'
+            )}
+          >
+            {isPaymentPaid ? 'Satisfied' : 'Due'}
+          </span>
+        </button>
 
         <button
           onClick={handleLogout}
@@ -206,6 +262,12 @@ export const InstitutionSidebar: React.FC = () => {
           )}
         </button>
       </div>
+
+      {/* Support & Payment Center Modal */}
+      <SupportAndPaymentModal
+        isOpen={isSupportPaymentOpen}
+        onClose={() => setIsSupportPaymentOpen(false)}
+      />
     </aside>
   );
 };

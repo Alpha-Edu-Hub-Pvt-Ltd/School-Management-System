@@ -19,7 +19,31 @@ export interface Institution {
   max_staff_capacity: number;
   logo_icon?: string;
   monthly_fee: number;
+  per_student_fee?: number;
+  base_fee?: number;
+  payment_status?: 'paid' | 'pending' | 'overdue';
+  next_due_date?: string;
+  last_paid_at?: string;
+  last_paid_amount?: number;
+  billing_cycle?: string;
   notes?: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface SupportQuery {
+  id: string;
+  ticket_number: string;
+  institution_id: string;
+  institution_name: string;
+  contact_email?: string;
+  contact_phone?: string;
+  subject: string;
+  category: string;
+  priority: 'low' | 'normal' | 'high' | 'urgent';
+  status: 'open' | 'in_progress' | 'resolved' | 'closed';
+  message: string;
+  resolution?: string;
   created_at: string;
   updated_at?: string;
 }

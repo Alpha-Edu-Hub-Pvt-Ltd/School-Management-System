@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 
 export async function GET(
   request: Request,
@@ -40,6 +41,13 @@ export async function PUT(
       plan_id,
       max_student_capacity,
       max_staff_capacity,
+      monthly_fee,
+      per_student_fee,
+      base_fee,
+      payment_status,
+      next_due_date,
+      billing_cycle,
+      status,
       notes,
     } = body;
 
@@ -57,24 +65,43 @@ export async function PUT(
         max_student_capacity = COALESCE($8, max_student_capacity),
         max_staff_capacity = COALESCE($9, max_staff_capacity),
         notes = COALESCE($10, notes),
+        monthly_fee = COALESCE($11, monthly_fee),
+        per_student_fee = COALESCE($12, per_student_fee),
+        base_fee = COALESCE($13, base_fee),
+        payment_status = COALESCE($14, payment_status),
+        next_due_date = COALESCE($15, next_due_date),
+        billing_cycle = COALESCE($16, billing_cycle),
+        status = COALESCE($17, status),
         updated_at = NOW()
-      WHERE id = $11
+      WHERE id = $18
       RETURNING *;
     `,
       [
-        name,
-        location,
-        city,
-        state,
-        contact_email,
-        contact_phone,
-        plan_id,
-        max_student_capacity,
-        max_staff_capacity,
-        notes,
+        name ?? null,
+        location ?? null,
+        city ?? null,
+        state ?? null,
+        contact_email ?? null,
+        contact_phone ?? null,
+        plan_id ?? null,
+        max_student_capacity !== undefined ? parseInt(max_student_capacity.toString(), 10) : null,
+        max_staff_capacity !== undefined ? parseInt(max_staff_capacity.toString(), 10) : null,
+        notes ?? null,
+        monthly_fee !== undefined ? parseFloat(monthly_fee.toString()) : null,
+        per_student_fee !== undefined ? parseFloat(per_student_fee.toString()) : null,
+        base_fee !== undefined ? parseFloat(base_fee.toString()) : null,
+        payment_status ?? null,
+        next_due_date ? new Date(next_due_date).toISOString().split('T')[0] : null,
+        billing_cycle ?? null,
+        status ?? null,
         id,
       ]
     );
+
+    invalidateCache('api_institutions');
+    invalidateCache('api_dashboard');
+    invalidateCache(`api_institution_data_${id}`);
+    invalidateCache('tenant_ctx_');
 
     return NextResponse.json({ success: true, institution: res[0] });
   } catch (error: any) {
