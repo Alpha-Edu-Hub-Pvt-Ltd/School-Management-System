@@ -116,6 +116,18 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
   const [serverError, setServerError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [copiedContact, setCopiedContact] = useState(false);
+  const [showReferenceModal, setShowReferenceModal] = useState(false);
+  const [referenceInput, setReferenceInput] = useState('');
+  const [referenceError, setReferenceError] = useState('');
+
+  const handleTrackReference = () => {
+    const clean = referenceInput.trim();
+    if (!clean) {
+      setReferenceError('Please enter your reference number.');
+      return;
+    }
+    router.push(`/register/institution/status/${encodeURIComponent(clean)}`);
+  };
 
   const [formData, setFormData] = useState<InstitutionRegistrationInput>({
     institutionType: 'School',
@@ -382,8 +394,19 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
           </div>
         </div>
 
-        {/* 3-Step Pill Tracker */}
+        {/* 3-Step Pill Tracker & Having Reference Number */}
         <div className="flex items-center gap-2 sm:gap-3">
+          <button
+            type="button"
+            onClick={() => setShowReferenceModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-indigo-700 bg-indigo-50/80 hover:bg-indigo-100 border border-indigo-200 transition-all active:scale-95 cursor-pointer shadow-2xs"
+            title="Check application review status with reference number"
+          >
+            <FileCheck2 className="w-3.5 h-3.5 text-indigo-600" />
+            <span className="hidden sm:inline">Having reference number? <span className="underline font-bold">Enter here</span></span>
+            <span className="sm:hidden font-bold">Track Status</span>
+          </button>
+
           {[
             { num: 1, label: 'Identity' },
             { num: 2, label: 'Scope' },
@@ -965,6 +988,96 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
           </div>
         </div>
       </div>
+
+      {/* Reference Number Lookup Modal */}
+      <AnimatePresence>
+        {showReferenceModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-slate-200 overflow-hidden p-6"
+            >
+              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-indigo-100 flex items-center justify-center text-indigo-600">
+                    <FileCheck2 className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Track Application Status</h3>
+                    <p className="text-[11px] text-slate-500">Enter your institution reference number</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReferenceModal(false);
+                    setReferenceError('');
+                  }}
+                  className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Application Reference Number
+                  </label>
+                  <input
+                    type="text"
+                    value={referenceInput}
+                    onChange={(e) => {
+                      setReferenceInput(e.target.value);
+                      if (referenceError) setReferenceError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleTrackReference();
+                      }
+                    }}
+                    placeholder="e.g. APP-202611-ABCD or UUID"
+                    autoFocus
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-indigo-600 focus:ring-2 focus:ring-indigo-100 text-sm font-medium outline-hidden"
+                  />
+                  {referenceError && (
+                    <p className="text-xs text-rose-600 mt-1 flex items-center gap-1 font-medium">
+                      <AlertCircle className="w-3 h-3 flex-shrink-0" /> {referenceError}
+                    </p>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Your reference number was generated when you submitted your institution registration form.
+                </p>
+              </div>
+
+              <div className="mt-6 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowReferenceModal(false);
+                    setReferenceError('');
+                  }}
+                  className="flex-1 py-2.5 px-3 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleTrackReference}
+                  className="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-xs font-bold text-white shadow-xs transition-colors flex items-center justify-center gap-1.5"
+                >
+                  <span>View Status</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
