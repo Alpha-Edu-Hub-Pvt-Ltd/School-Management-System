@@ -43,6 +43,23 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   const credentials = validationResult.data;
+  const cleanEmail = credentials.email.toLowerCase().trim();
+
+  // Enforce Google OAuth only for Super Admin — no password login allowed
+  if (
+    cleanEmail.includes('superadmin') ||
+    cleanEmail === 'vikas@alphaeduhub.com' ||
+    cleanEmail === 'anupamyadav6477@gmail.com' ||
+    cleanEmail === 'viveksingaraddi@gmail.com' ||
+    cleanEmail === 'sandeepsl0603@gmail.com' ||
+    cleanEmail === 'saritamalasamudra@gmail.com' ||
+    cleanEmail === 'chetankumarsounshi@gmail.com'
+  ) {
+    return {
+      success: false,
+      error: 'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
+    };
+  }
 
   // 2. Resolve Tenant Context server-side from request headers or verified host
   const headerList = headers();
@@ -92,37 +109,13 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   // 6. Direct routine login for Students / Parents (7-day session)
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
-  const cleanEmail = credentials.email.toLowerCase().trim();
-  const isNewSuperAdmin =
-    cleanEmail === 'newsuperadmin@schoolerp.in' ||
-    cleanEmail === 'vikas@alphaeduhub.com';
-  const isClassicSuperAdmin =
-    cleanEmail === 'superadmin@schoolerp.in';
-
-  const isInstitutionalAdmin =
-    cleanEmail === 'newadmin@schoolerp.in' ||
-    cleanEmail === 'ananya@greenvalleyschool.edu.in' ||
-    cleanEmail === 'ananya@apex-international-academy.edu.in' ||
-    cleanEmail === 'admin@apex-international-academy.edu.in' ||
-    (result.user.role === 'ADMIN' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
+  const isInstitutionalAdmin = result.user.role === 'ADMIN';
   const isInstitutionalTeacher =
-    cleanEmail === 'newteacher@schoolerp.in' ||
-    cleanEmail.endsWith('@alphaeduhub.in') ||
-    cleanEmail === 'manoj.tiwari@greenvalleyschool.edu.in' ||
-    cleanEmail === 'manoj.tiwari@apex-international-academy.edu.in' ||
-    (result.user.role === 'TEACHER' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
-  const isInstitutionalStudent =
-    cleanEmail === 'newstudent@schoolerp.in' ||
-    cleanEmail === 'student@greenvalleyschool.edu.in' ||
-    cleanEmail === 'student@apex-international-academy.edu.in' ||
-    (result.user.role === 'STUDENT' && result.user.tenantId !== '3c9a7747-cffd-40e1-be07-374b47817e5f');
+    result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
+  const isInstitutionalStudent = result.user.role === 'STUDENT';
 
   let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
-  if (isNewSuperAdmin) {
-    redirectUrl = '/new-superadmin';
-  } else if (isClassicSuperAdmin) {
-    redirectUrl = '/superadmin';
-  } else if (isInstitutionalAdmin) {
+  if (isInstitutionalAdmin) {
     redirectUrl = '/institution';
   } else if (isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
@@ -134,56 +127,40 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     const { cookies: getCookies } = await import('next/headers');
     const cookieStore = getCookies();
 
-    if (isNewSuperAdmin) {
-      const { createSessionToken: createInstitutionalToken, PRESET_USERS } = await import(
-        '../../insititutional-stuct/src/lib/auth/session'
-      );
-      const instToken = await createInstitutionalToken(PRESET_USERS.super_admin);
-      cookieStore.set('alpha_session', instToken, {
-        path: '/',
-        httpOnly: false,
-        sameSite: 'lax',
-        maxAge: result.maxAgeSeconds || 86400,
-      });
-      cookieStore.set('alpha_active_institution_id', '1d3f0120-3bc2-4e42-92a2-fa67f86ae760', {
-        path: '/',
-        httpOnly: false,
-        sameSite: 'lax',
-        maxAge: result.maxAgeSeconds || 86400,
-      });
-    } else if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
-      cookieStore.set('alpha_active_institution_id', result.user.tenantId || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760', {
-        path: '/',
-        httpOnly: false,
-        sameSite: 'lax',
-        maxAge: result.maxAgeSeconds || 86400,
-      });
+    if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
+      const activeInstId = result.user.tenantId || '';
+      if (activeInstId) {
+        cookieStore.set('alpha_active_institution_id', activeInstId, {
+          path: '/',
+          httpOnly: false,
+          sameSite: 'lax',
+          maxAge: result.maxAgeSeconds || 86400,
+        });
+      }
 
-      const { createSessionToken: createInstitutionalToken, PRESET_USERS } = await import(
+      const { createSessionToken: createInstitutionalToken } = await import(
         '../../insititutional-stuct/src/lib/auth/session'
       );
-      let sessionPayload = PRESET_USERS.institution_admin;
+      let sessionPayload: any = {
+        userId: result.user.userId,
+        name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Institution Admin',
+        email: result.user.email,
+        role: 'institution_admin',
+        institutionId: activeInstId,
+        institutionName: result.user.firstName || 'Institution',
+        issuedAt: Date.now(),
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+      };
       if (isInstitutionalTeacher) {
         sessionPayload = {
-          userId: result.user.userId,
+          ...sessionPayload,
           name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
-          email: result.user.email,
           role: 'faculty',
-          institutionId: result.user.tenantId || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-          institutionName: 'Apex International Academy',
-          issuedAt: Date.now(),
-          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
         };
       } else if (isInstitutionalStudent) {
         sessionPayload = {
-          userId: 'a0000000-0000-0000-0000-000000000006',
-          name: 'Aarav Mehta',
-          email: cleanEmail,
-          role: 'student' as any,
-          institutionId: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-          institutionName: 'Apex International Academy',
-          issuedAt: Date.now(),
-          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+          ...sessionPayload,
+          role: 'student',
         };
       }
       const instToken = await createInstitutionalToken(sessionPayload);
@@ -193,9 +170,6 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
         sameSite: 'lax',
         maxAge: result.maxAgeSeconds || 86400,
       });
-    } else if (isClassicSuperAdmin || result.user.tenantId === '3c9a7747-cffd-40e1-be07-374b47817e5f') {
-      cookieStore.set('alpha_session', '', { path: '/', maxAge: 0 });
-      cookieStore.set('alpha_active_institution_id', '', { path: '/', maxAge: 0 });
     }
   } catch (err) {
     console.error('[Institutional Session Error]:', err);

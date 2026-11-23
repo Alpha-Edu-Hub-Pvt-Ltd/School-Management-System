@@ -159,7 +159,7 @@ export async function POST(request: Request) {
           };
         }
 
-        const instToken = await createInstitutionalToken(sessionPayload);
+        const instToken = await createInstitutionalToken(sessionPayload as any);
         response.cookies.set('alpha_session', instToken, {
           path: '/',
           httpOnly: true,
