@@ -3,6 +3,13 @@ import { prisma } from '@/lib/db';
 import { redis } from '@/lib/redis';
 import type { TenantContext } from '@/types';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidUUID(id: unknown): boolean {
+  if (typeof id !== 'string') return false;
+  return UUID_REGEX.test(id.trim());
+}
+
 /**
  * Reads verified tenant context injected by Next.js middleware into request headers.
  * NEVER trusts client-supplied query/body parameters.

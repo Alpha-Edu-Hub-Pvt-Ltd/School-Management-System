@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCached, setCached } from '@/lib/cache';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +9,30 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        institution: null,
+        stats: {
+          studentCount: 0,
+          staffCount: 0,
+          classesCount: 0,
+          classNames: 'No Active Classes',
+          todayAttendance: '0.0%',
+          attendanceContext: 'No Active Records',
+          feeCollected: '₹0',
+          feeContext: 'No Billing Records',
+        },
+        schedules: [],
+        notices: [],
+      }, {
+        headers: {
+          'X-Cache': 'EMPTY-TENANT',
+          'Server-Timing': 'tenant;desc="No Active Institution"',
+        },
+      });
+    }
 
     const cacheKey = `api_institution_data_${instId}`;
     const cached = getCached<any>(cacheKey);

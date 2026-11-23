@@ -12,6 +12,7 @@ import {
 import * as XLSX from 'xlsx';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface StaffRecord {
   id: string;
@@ -90,16 +91,30 @@ export default function StaffDirectoryPage() {
   const [bulkResults, setBulkResults] = useState<any[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchStaff = async () => {
+  const cacheKey = `staff_${institution?.id || 'default'}`;
+
+  const fetchStaff = async (force = false) => {
     try {
-      if (!cachedStaffList) setLoading(true);
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<{ staff: StaffRecord[]; stats: any }>(cacheKey);
+        if (cached) {
+          cachedStaffList = cached.staff;
+          cachedStaffStats = cached.stats;
+          setStaffList(cached.staff);
+          setStats(cached.stats);
+          setLoading(false);
+          return;
+        }
+      }
+      if (!staffList.length && !cachedStaffList) setLoading(true);
       const res = await fetch('/api/institution/staff');
       const data = await res.json();
       if (data.success) {
         cachedStaffList = data.staff || [];
+        cachedStaffStats = data.stats || null;
+        setClientNavCache(cacheKey, { staff: cachedStaffList, stats: cachedStaffStats });
         setStaffList(cachedStaffList || []);
         if (data.stats) {
-          cachedStaffStats = data.stats;
           setStats(data.stats);
         }
       }
@@ -111,8 +126,19 @@ export default function StaffDirectoryPage() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ staff: StaffRecord[]; stats: any }>(cacheKey);
+      if (cached) {
+        cachedStaffList = cached.staff;
+        cachedStaffStats = cached.stats;
+        setStaffList(cached.staff);
+        setStats(cached.stats);
+        setLoading(false);
+        return;
+      }
+    }
     fetchStaff();
-  }, []);
+  }, [institution?.id]);
 
   // Compute live preview registration number
   const nextSequentialCode = `FAC-2026-${String(staffList.length + 1).padStart(3, '0')}`;
@@ -155,7 +181,8 @@ export default function StaffDirectoryPage() {
           monthly_salary: 45000,
           reporting_to: 'Principal',
         });
-        await fetchStaff();
+        invalidateClientNavCache('staff_');
+        await fetchStaff(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
       } else {
         alert(data.error || 'Failed to onboard staff.');
@@ -275,7 +302,8 @@ export default function StaffDirectoryPage() {
           `Successfully onboarded ${data.insertedCount} faculty members! ${data.emailsSentCount} onboarding credentials dispatched via EmailJS.`
         );
         setBulkResults(data.results || []);
-        await fetchStaff();
+        invalidateClientNavCache('staff_');
+        await fetchStaff(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
       } else {
         setBulkError(data.error || 'Bulk onboarding failed. Check column headers.');
@@ -328,7 +356,7 @@ export default function StaffDirectoryPage() {
 
         <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
           <button
-            onClick={() => fetchStaff()}
+            onClick={() => fetchStaff(true)}
             title="Refresh Directory"
             className="p-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-xs hover:bg-slate-50 transition-colors"
           >

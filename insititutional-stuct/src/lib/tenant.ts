@@ -4,6 +4,13 @@ import { getCached, setCached } from '@/lib/cache';
 
 export const TENANT_COOKIE_NAME = 'alpha_active_institution_id';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isValidUUID(id: unknown): boolean {
+  if (typeof id !== 'string') return false;
+  return UUID_REGEX.test(id.trim());
+}
+
 export interface TenantContext {
   id: string;
   name: string;
@@ -86,14 +93,15 @@ export async function resolveTenant(request?: Request | null): Promise<TenantCon
 
   // Check cache first if targetId is known
   if (targetId) {
+    targetId = targetId.trim();
+    if (!isValidUUID(targetId)) {
+      return DEFAULT_FALLBACK_TENANT;
+    }
+
     const cacheKey = `tenant_ctx_${targetId}`;
     const cached = getCached<TenantContext>(cacheKey);
     if (cached) {
       return cached;
-    }
-
-    if (!targetId) {
-      return DEFAULT_FALLBACK_TENANT;
     }
 
     try {

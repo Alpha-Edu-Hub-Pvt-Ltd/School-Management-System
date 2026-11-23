@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import bcrypt from 'bcryptjs';
 import {
@@ -15,6 +15,28 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        institution: tenant,
+        staff: [],
+        stats: {
+          totalFaculty: 0,
+          teachingStaff: 0,
+          adminSupport: 0,
+          presentToday: 0,
+          avgAttendance: '0.0%',
+          monthlyPayroll: '₹0',
+          onLeave: 0,
+          pendingLeaveRequests: 0,
+        },
+      }, {
+        headers: {
+          'X-Cache': 'EMPTY-TENANT',
+        },
+      });
+    }
 
     const cacheKey = `api_institution_staff_${instId}`;
     const cached = getCached<any>(cacheKey);

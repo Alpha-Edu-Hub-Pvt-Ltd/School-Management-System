@@ -13,6 +13,7 @@ import {
 import * as XLSX from 'xlsx';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 // Standard CBSE 9-Point Scale
 const DEFAULT_GRADING_SCALE = [
@@ -126,8 +127,23 @@ export default function ResultsModule() {
   }, []);
 
   // 1. Fetch Main Academic Results
-  const fetchResultsData = async () => {
+  const fetchResultsData = async (force = false) => {
     try {
+      const cacheKey = `results_${institution?.id || 'default'}_${selectedExamId}_${selectedGrade}_${selectedSection}_${selectedSubject}`;
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          setExams(cached.exams || []);
+          setStudents(cached.students || []);
+          setRecords(cached.records || []);
+          if (cached.kpis) setKpis(cached.kpis);
+          if (cached.exams && cached.exams.length > 0 && !entryExamId) {
+            setEntryExamId(cached.exams[0].id);
+          }
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const params = new URLSearchParams();
       if (selectedExamId !== 'All') params.set('exam_id', selectedExamId);
@@ -139,6 +155,7 @@ export default function ResultsModule() {
       const data = await res.json();
 
       if (data.success) {
+        setClientNavCache(cacheKey, data);
         setExams(data.exams || []);
         setStudents(data.students || []);
         setRecords(data.records || []);
@@ -156,8 +173,23 @@ export default function ResultsModule() {
   };
 
   useEffect(() => {
+    const cacheKey = `results_${institution?.id || 'default'}_${selectedExamId}_${selectedGrade}_${selectedSection}_${selectedSubject}`;
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached) {
+        setExams(cached.exams || []);
+        setStudents(cached.students || []);
+        setRecords(cached.records || []);
+        if (cached.kpis) setKpis(cached.kpis);
+        if (cached.exams && cached.exams.length > 0 && !entryExamId) {
+          setEntryExamId(cached.exams[0].id);
+        }
+        setLoading(false);
+        return;
+      }
+    }
     fetchResultsData();
-  }, [selectedExamId, selectedGrade, selectedSection, selectedSubject]);
+  }, [institution?.id, selectedExamId, selectedGrade, selectedSection, selectedSubject]);
 
   // 2. Fetch Marks Entry Roster
   const fetchMarksRoster = async () => {
@@ -241,7 +273,8 @@ export default function ResultsModule() {
       if (data.success) {
         setActionSuccessMsg(`Successfully saved ${data.savedCount} student marks.`);
         fetchMarksRoster();
-        fetchResultsData();
+        invalidateClientNavCache('results_');
+        fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -262,7 +295,8 @@ export default function ResultsModule() {
       const data = await res.json();
       if (data.success) {
         setActionSuccessMsg(data.message);
-        fetchResultsData();
+        invalidateClientNavCache('results_');
+        fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -281,7 +315,8 @@ export default function ResultsModule() {
       const data = await res.json();
       if (data.success) {
         setActionSuccessMsg(data.message);
-        fetchResultsData();
+        invalidateClientNavCache('results_');
+        fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -320,7 +355,8 @@ export default function ResultsModule() {
           start_date: '2026-11-25',
           end_date: '2026-12-05',
         });
-        fetchResultsData();
+        invalidateClientNavCache('results_');
+        fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -503,7 +539,7 @@ export default function ResultsModule() {
           <div className="flex items-center gap-2 flex-wrap">
             {/* Refresh Database */}
             <button
-              onClick={() => fetchResultsData()}
+              onClick={() => fetchResultsData(true)}
               title="Refresh database records"
               className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
             >

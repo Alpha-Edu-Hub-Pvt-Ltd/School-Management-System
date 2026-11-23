@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface DutyItem {
   id: string;
@@ -35,7 +36,22 @@ export default function DutiesModule() {
     frequency: 'Daily (Mon – Fri)',
   });
 
-  useEffect(() => {
+  const cacheKey = `duties_${institution?.id || 'default'}`;
+
+  const fetchDutiesData = (force = false) => {
+    if (!force && hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ staff: any[]; duties: DutyItem[] }>(cacheKey);
+      if (cached) {
+        setStaff(cached.staff);
+        setDuties(cached.duties);
+        if (cached.staff.length > 0) {
+          setNewDuty((prev) => ({ ...prev, staff_id: cached.staff[0].id }));
+        }
+        setLoading(false);
+        return;
+      }
+    }
+    setLoading(true);
     fetch('/api/institution/staff')
       .then((res) => res.json())
       .then((data) => {
@@ -45,11 +61,16 @@ export default function DutiesModule() {
             setNewDuty((prev) => ({ ...prev, staff_id: data.staff[0].id }));
           }
           setDuties([]);
+          setClientNavCache(cacheKey, { staff: data.staff, duties: [] });
         }
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(() => {
+    fetchDutiesData();
+  }, [institution?.id]);
 
   const handleAssignDuty = (e: React.FormEvent) => {
     e.preventDefault();

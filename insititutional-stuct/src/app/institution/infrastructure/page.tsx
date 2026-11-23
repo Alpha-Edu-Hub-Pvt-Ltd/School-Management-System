@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { InfrastructureSpace, InfrastructureSummary, SpaceType } from '@/types';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 export default function InfrastructurePage() {
   const { institution } = useInstitution();
@@ -93,9 +94,22 @@ export default function InfrastructurePage() {
 
   const [formData, setFormData] = useState(initialFormState);
 
+  const cacheKey = `infra_${institution?.id || 'default'}_${searchQuery}_${selectedType}_${selectedBlock}_${selectedFloor}`;
+
   // Fetch Infrastructure Data from Supabase
-  const fetchInfrastructure = async () => {
+  const fetchInfrastructure = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          setSpaces(cached.spaces || []);
+          if (cached.summary) setSummary(cached.summary);
+          if (cached.distinctBlocks) setDistinctBlocks(cached.distinctBlocks);
+          if (cached.distinctFloors) setDistinctFloors(cached.distinctFloors);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const params = new URLSearchParams();
       if (searchQuery) params.append('search', searchQuery);
@@ -106,6 +120,7 @@ export default function InfrastructurePage() {
       const res = await fetch(`/api/institution/infrastructure?${params.toString()}`);
       const data = await res.json();
       if (data.success) {
+        setClientNavCache(cacheKey, data);
         setSpaces(data.spaces || []);
         if (data.summary) setSummary(data.summary);
         if (data.distinctBlocks) setDistinctBlocks(data.distinctBlocks);
@@ -119,12 +134,26 @@ export default function InfrastructurePage() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached) {
+        setSpaces(cached.spaces || []);
+        if (cached.summary) setSummary(cached.summary);
+        if (cached.distinctBlocks) setDistinctBlocks(cached.distinctBlocks);
+        if (cached.distinctFloors) setDistinctFloors(cached.distinctFloors);
+        setLoading(false);
+        return;
+      }
+    }
     fetchInfrastructure();
 
-    const handleDataChanged = () => fetchInfrastructure();
+    const handleDataChanged = () => {
+      invalidateClientNavCache('infra_');
+      fetchInfrastructure(true);
+    };
     window.addEventListener('platform-data-changed', handleDataChanged);
     return () => window.removeEventListener('platform-data-changed', handleDataChanged);
-  }, [searchQuery, selectedType, selectedBlock, selectedFloor]);
+  }, [institution?.id, searchQuery, selectedType, selectedBlock, selectedFloor]);
 
   // Open Add Modal
   const handleOpenAddModal = () => {

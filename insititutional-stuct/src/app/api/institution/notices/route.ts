@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
@@ -9,6 +9,17 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        notices: [],
+      }, {
+        headers: {
+          'X-Cache': 'EMPTY-TENANT',
+        },
+      });
+    }
 
     const cacheKey = `api_institution_notices_${instId}`;
     const cached = getCached<any>(cacheKey);
