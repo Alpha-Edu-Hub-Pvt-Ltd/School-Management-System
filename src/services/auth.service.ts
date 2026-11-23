@@ -141,7 +141,7 @@ export class AuthService {
           const token = await createSessionToken(
             {
               sub: staff.id,
-              tenantId: staff.institution_id || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
+              tenantId: staff.institution_id || '',
               role: 'TEACHER' as RoleType,
               email: loginEmail,
               firstName,
@@ -153,7 +153,7 @@ export class AuthService {
 
           const sessionUser: UserSession = {
             userId: staff.id,
-            tenantId: staff.institution_id || '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
+            tenantId: staff.institution_id || '',
             role: 'TEACHER' as RoleType,
             email: loginEmail,
             firstName,

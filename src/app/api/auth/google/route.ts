@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     }
 
     const userId = dbUser?.id || `usr-google-${Date.now()}`;
-    const tenantId = dbUser?.tenantId || '3c9a7747-cffd-40e1-be07-374b47817e5f'; // Default DPS Delhi Tenant
+    const tenantId = dbUser?.tenantId || null;
 
     const [firstName, ...lastNames] = name.split(' ');
     const userFirstName = dbUser?.firstName || firstName || 'Google';

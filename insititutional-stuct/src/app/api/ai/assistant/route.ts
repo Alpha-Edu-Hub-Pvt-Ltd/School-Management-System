@@ -1350,7 +1350,7 @@ export async function POST(request: Request) {
     const liveContext = `
 ACTIVE CALLER SESSION CONTEXT:
 - Role Level: ${userRole.toUpperCase()} (${context.roleTitle || context.role || userRole})
-- Active Institution: ${callerTenant?.name || institutions[0]?.name || 'Apex International Academy'} (ID: ${callerInstId || 'default'})
+- Active Institution: ${callerTenant?.name || institutions[0]?.name || 'Educational Institution'} (ID: ${callerInstId || 'default'})
 - Current Page Path: ${context.currentPath || '/'}
 
 CURRENT DATABASE RECORDS:

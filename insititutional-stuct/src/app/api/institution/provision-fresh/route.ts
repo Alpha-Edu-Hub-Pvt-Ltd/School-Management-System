@@ -7,8 +7,8 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    let name = 'Apex International Academy';
-    let city = 'Ludhiana';
+    let name = 'New Institution';
+    let city = 'Campus';
 
     try {
       const body = await request.json();

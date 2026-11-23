@@ -95,18 +95,7 @@ export async function getCachedTenantMeta(tenantId: string) {
     }
   } catch {}
 
-  const demoTenant = {
-    id: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-    name: 'Apex International Academy',
-    board: 'CBSE',
-    slug: 'apex-international-academy',
-    isActive: true,
-  };
-  tenantMetadataCache.set(tenantId, {
-    data: demoTenant,
-    expiresAt: now + TENANT_CACHE_TTL_MS,
-  });
-  return demoTenant;
+  return null;
 }
 
 export async function getCachedAcademicYear(tenantId: string) {
@@ -171,98 +160,7 @@ export async function getCachedUserProfile(userId: string) {
     }
   } catch {}
 
-  const DEMO_FALLBACKS: Record<string, any> = {
-    'a0000000-0000-0000-0000-000000000000': {
-      id: 'a0000000-0000-0000-0000-000000000000',
-      firstName: 'Super',
-      lastName: 'Admin',
-      email: 'superadmin@schoolerp.in',
-      role: 'SUPER_ADMIN' as RoleType,
-      avatarUrl: null,
-      tenantId: null,
-    },
-    'a0000000-0000-0000-0000-000000000001': {
-      id: 'a0000000-0000-0000-0000-000000000001',
-      firstName: 'Virendra',
-      lastName: 'Kapoor',
-      email: 'admin@dps.edu.in',
-      role: 'ADMIN' as RoleType,
-      avatarUrl: null,
-      tenantId: '3c9a7747-cffd-40e1-be07-374b47817e5f',
-    },
-    'a0000000-0000-0000-0000-000000000002': {
-      id: 'a0000000-0000-0000-0000-000000000002',
-      firstName: 'Anandita',
-      lastName: 'Sen',
-      email: 'teacher@dps.edu.in',
-      role: 'TEACHER' as RoleType,
-      avatarUrl: null,
-      tenantId: '3c9a7747-cffd-40e1-be07-374b47817e5f',
-    },
-    'a0000000-0000-0000-0000-000000000003': {
-      id: 'a0000000-0000-0000-0000-000000000003',
-      firstName: 'Rohan',
-      lastName: 'Sharma',
-      email: 'student@dps.edu.in',
-      role: 'STUDENT' as RoleType,
-      avatarUrl: null,
-      tenantId: '3c9a7747-cffd-40e1-be07-374b47817e5f',
-    },
-    'a0000000-0000-0000-0000-000000000004': {
-      id: 'a0000000-0000-0000-0000-000000000004',
-      firstName: 'Rajesh',
-      lastName: 'Gupta',
-      email: 'accountant@dps.edu.in',
-      role: 'ACCOUNTANT' as RoleType,
-      avatarUrl: null,
-      tenantId: '3c9a7747-cffd-40e1-be07-374b47817e5f',
-    },
-    'a0000000-0000-0000-0000-000000000005': {
-      id: 'a0000000-0000-0000-0000-000000000005',
-      firstName: 'Sunil',
-      lastName: 'Sharma',
-      email: 'parent@dps.edu.in',
-      role: 'PARENT' as RoleType,
-      avatarUrl: null,
-      tenantId: '3c9a7747-cffd-40e1-be07-374b47817e5f',
-    },
-    '723d7241-0555-422e-8838-0e42543e64b2': {
-      id: '723d7241-0555-422e-8838-0e42543e64b2',
-      firstName: 'Ananya',
-      lastName: 'Sharma',
-      email: 'newadmin@schoolerp.in',
-      role: 'ADMIN' as RoleType,
-      avatarUrl: null,
-      tenantId: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-    },
-    'b17ca090-b2a9-4e6e-8b0c-8c41bd575a81': {
-      id: 'b17ca090-b2a9-4e6e-8b0c-8c41bd575a81',
-      firstName: 'Manoj',
-      lastName: 'Tiwari',
-      email: 'newteacher@schoolerp.in',
-      role: 'TEACHER' as RoleType,
-      avatarUrl: null,
-      tenantId: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-    },
-    'a0000000-0000-0000-0000-000000000006': {
-      id: 'a0000000-0000-0000-0000-000000000006',
-      firstName: 'Aarav',
-      lastName: 'Mehta',
-      email: 'newstudent@schoolerp.in',
-      role: 'STUDENT' as RoleType,
-      avatarUrl: null,
-      tenantId: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-    },
-  };
-
-  const fallback = DEMO_FALLBACKS[userId] || null;
-  if (fallback) {
-    userProfileCache.set(userId, {
-      data: fallback,
-      expiresAt: now + USER_CACHE_TTL_MS,
-    });
-  }
-  return fallback;
+  return null;
 }
 
 // ============================================================================

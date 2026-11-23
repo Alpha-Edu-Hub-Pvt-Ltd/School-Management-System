@@ -189,7 +189,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           <span className="text-[11px] font-medium text-slate-400 block">Active Verified Tenants</span>
           <span className="text-2xl font-bold text-slate-900 block mt-1">1</span>
           <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">
-            Apex International Academy
+            Active Educational Institutions
           </span>
         </div>
       </div>

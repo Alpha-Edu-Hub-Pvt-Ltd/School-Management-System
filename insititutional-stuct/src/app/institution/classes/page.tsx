@@ -171,7 +171,7 @@ export default function ClassesModule() {
 
   const handleExportData = () => {
     const reportData = {
-      institution: institution?.name || 'Apex International Academy',
+      institution: institution?.name || 'Educational Institution',
       module: 'Classes & Academic Sections',
       generatedAt: new Date().toISOString(),
       classes: classesList,
@@ -234,7 +234,7 @@ export default function ClassesModule() {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>Academic Structure</span>
             <span className="text-blue-300">•</span>
-            <span>{institution?.name || 'Apex International Academy'}</span>
+            <span>{institution?.name || 'Educational Institution'}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
             Classes & Academic Sections

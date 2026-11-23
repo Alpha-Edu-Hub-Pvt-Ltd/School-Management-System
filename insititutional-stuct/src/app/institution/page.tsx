@@ -192,7 +192,7 @@ export default function InstitutionalDashboard() {
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>Academic Governance</span>
             <span className="text-blue-300">•</span>
-            <span>{institutionData?.name || 'Apex International Academy'}</span>
+            <span>{institutionData?.name || 'Educational Institution'}</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
             Institutional Dashboard
