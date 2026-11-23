@@ -143,14 +143,13 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
 
   if (!isOpen || !mounted) return null;
 
-  // Billing calculation logic
+  // Billing calculation logic - strictly per student set by Super Admin
+  // "if no amount is set by the institions then consider the set amount 0"
   const studentCount = institution?.student_count ?? stats.studentCount ?? 0;
   const staffCount = institution?.staff_count ?? stats.staffCount ?? 0;
   const perStudentCharge = parseFloat(institution?.per_student_fee?.toString() || '0');
   const baseFee = parseFloat(institution?.base_fee?.toString() || '0');
-  const calculatedBill = studentCount * perStudentCharge + baseFee;
-  const monthlyFeeFallback = parseFloat(institution?.monthly_fee?.toString() || '0');
-  const effectiveCharge = calculatedBill > 0 ? calculatedBill : perStudentCharge === 0 && baseFee === 0 && monthlyFeeFallback > 0 ? monthlyFeeFallback : calculatedBill;
+  const effectiveCharge = studentCount * perStudentCharge + baseFee;
 
   // Next due date formatted
   const nextDueDate = institution?.next_due_date
@@ -168,8 +167,9 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
 
   const handleOpenPaymentGateway = () => {
     onClose();
+    const instId = institution?.id || '';
     if (typeof window !== 'undefined') {
-      window.open('/institution/payment', '_blank', 'noopener,noreferrer');
+      window.open(instId ? `/pay?institutionId=${encodeURIComponent(instId)}` : '/pay', '_blank');
     }
   };
 
@@ -620,7 +620,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer shrink-0"
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>Open Payment Gateway (New Tab)</span>
+                  <span>Open Payment Gateway</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>

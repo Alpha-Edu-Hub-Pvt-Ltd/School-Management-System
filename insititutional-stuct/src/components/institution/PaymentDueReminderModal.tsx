@@ -25,12 +25,7 @@ export const PaymentDueReminderModal: React.FC = () => {
     const studentCount = institution.student_count ?? stats.studentCount ?? 0;
     const perStudentCharge = parseFloat(institution.per_student_fee?.toString() || '0');
     const baseFee = parseFloat(institution.base_fee?.toString() || '0');
-    const monthlyFallback = parseFloat(institution.monthly_fee?.toString() || '0');
-    const totalCharge = studentCount * perStudentCharge + baseFee > 0
-      ? studentCount * perStudentCharge + baseFee
-      : perStudentCharge === 0 && baseFee === 0 && monthlyFallback > 0
-      ? monthlyFallback
-      : studentCount * perStudentCharge + baseFee;
+    const totalCharge = studentCount * perStudentCharge + baseFee;
 
     // Only remind if there is an amount to pay
     if (totalCharge <= 0) return;
@@ -54,12 +49,7 @@ export const PaymentDueReminderModal: React.FC = () => {
   const studentCount = institution.student_count ?? stats.studentCount ?? 0;
   const perStudentCharge = parseFloat(institution.per_student_fee?.toString() || '0');
   const baseFee = parseFloat(institution.base_fee?.toString() || '0');
-  const monthlyFallback = parseFloat(institution.monthly_fee?.toString() || '0');
-  const totalDue = studentCount * perStudentCharge + baseFee > 0
-    ? studentCount * perStudentCharge + baseFee
-    : perStudentCharge === 0 && baseFee === 0 && monthlyFallback > 0
-    ? monthlyFallback
-    : studentCount * perStudentCharge + baseFee;
+  const totalDue = studentCount * perStudentCharge + baseFee;
 
   const dueDateFormatted = institution.next_due_date
     ? new Date(institution.next_due_date).toLocaleDateString('en-IN', {
@@ -71,8 +61,9 @@ export const PaymentDueReminderModal: React.FC = () => {
 
   const handleGoToPayment = () => {
     setIsOpen(false);
+    const instId = institution?.id || '';
     if (typeof window !== 'undefined') {
-      window.open('/institution/payment', '_blank', 'noopener,noreferrer');
+      window.open(instId ? `/pay?institutionId=${encodeURIComponent(instId)}` : '/pay', '_blank');
     }
   };
 

@@ -109,19 +109,13 @@ export default function InstitutionSupportPage() {
     }
   };
 
-  // Billing calculation logic
+  // Billing calculation logic - strictly per student set by Super Admin
+  // "if no amount is set by the institions then consider the set amount 0"
   const studentCount = institution?.student_count ?? stats.studentCount ?? 0;
   const staffCount = institution?.staff_count ?? stats.staffCount ?? 0;
   const perStudentCharge = parseFloat(institution?.per_student_fee?.toString() || '0');
   const baseFee = parseFloat(institution?.base_fee?.toString() || '0');
-  const calculatedBill = studentCount * perStudentCharge + baseFee;
-  const monthlyFeeFallback = parseFloat(institution?.monthly_fee?.toString() || '0');
-  const effectiveCharge =
-    calculatedBill > 0
-      ? calculatedBill
-      : perStudentCharge === 0 && baseFee === 0 && monthlyFeeFallback > 0
-      ? monthlyFeeFallback
-      : calculatedBill;
+  const effectiveCharge = studentCount * perStudentCharge + baseFee;
 
   const nextDueDate = institution?.next_due_date
     ? new Date(institution.next_due_date).toLocaleDateString('en-IN', {
@@ -139,8 +133,9 @@ export default function InstitutionSupportPage() {
       institution?.payment_status !== 'overdue');
 
   const handleOpenPaymentGatewayInNewTab = () => {
+    const instId = institution?.id || '';
     if (typeof window !== 'undefined') {
-      window.open('/institution/payment', '_blank', 'noopener,noreferrer');
+      window.open(instId ? `/pay?institutionId=${encodeURIComponent(instId)}` : '/pay', '_blank');
     }
   };
 
@@ -167,7 +162,7 @@ export default function InstitutionSupportPage() {
             className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-xs cursor-pointer"
           >
             <CreditCard className="w-4 h-4" />
-            <span>Open Payment Gateway (New Tab)</span>
+            <span>Open Payment Gateway</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -573,15 +568,6 @@ export default function InstitutionSupportPage() {
                   </div>
                 )}
 
-                {perStudentCharge === 0 && baseFee === 0 && monthlyFeeFallback > 0 && (
-                  <div className="flex items-center justify-between">
-                    <span>Standard Campus Management Plan</span>
-                    <span className="font-bold text-slate-900 font-mono">
-                      ₹{monthlyFeeFallback.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                )}
-
                 <div className="border-t border-slate-200 pt-3 flex items-center justify-between text-sm font-black text-slate-900">
                   <span>Total Amount Payable</span>
                   <span className="text-xl text-blue-600 font-mono">
@@ -591,7 +577,7 @@ export default function InstitutionSupportPage() {
               </div>
             </div>
 
-            {/* Gateway Card (Opens New Tab) */}
+            {/* Gateway Card */}
             <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-900 to-blue-950 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -604,7 +590,7 @@ export default function InstitutionSupportPage() {
                   Ready to Complete Institutional Payment?
                 </h3>
                 <p className="text-xs text-slate-300 mt-0.5">
-                  Opens a clean 2-D white invoice page in a <strong>new tab</strong> to complete payment with official GST receipt.
+                  Proceed to the dedicated payment gateway to complete fee settlement with instant GST receipt.
                 </p>
               </div>
 
@@ -614,7 +600,7 @@ export default function InstitutionSupportPage() {
                 className="px-6 py-3 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer shrink-0"
               >
                 <CreditCard className="w-4 h-4" />
-                <span>Open Payment Gateway (New Tab)</span>
+                <span>Open Payment Gateway</span>
                 <ExternalLink className="w-3.5 h-3.5" />
               </button>
             </div>
