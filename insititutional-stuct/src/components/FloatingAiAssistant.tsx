@@ -157,6 +157,14 @@ export const FloatingAiAssistant: React.FC = () => {
               detail: data.actionResult,
             })
           );
+
+          if (data.actionResult.action === 'INSTITUTION_DELETED') {
+            if (pathname.includes('/institution')) {
+              setTimeout(() => {
+                window.location.href = '/';
+              }, 2500);
+            }
+          }
         }
       } else {
         setMessages((prev) => [
