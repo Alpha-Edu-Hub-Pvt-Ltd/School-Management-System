@@ -29,7 +29,7 @@ export default function ReportsModule() {
   const reports = [
     {
       id: 'rep-01',
-      title: 'Class 10 A Attendance Audit Register',
+      title: 'Institutional Attendance Audit Register',
       category: 'Attendance & Biometrics',
       period: '01 Nov 2026 – 20 Nov 2026',
       author: leadAuthor,

@@ -492,34 +492,8 @@ export default function StaffProfilePage() {
                   </h3>
 
                   <div className="space-y-2.5 text-xs">
-                    <div className="p-3 rounded-xl bg-amber-50/60 border border-amber-100 flex items-start justify-between gap-3">
-                      <div>
-                        <span className="font-bold text-slate-800 block">Class 10 A Midterm Mathematics Evaluation</span>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Answer sheet score submission for Class 10 A evaluation.</p>
-                      </div>
-                      <span className="px-2 py-0.5 bg-amber-100 text-amber-800 font-semibold rounded-md text-[10px]">
-                        Due in 2 days
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-3">
-                      <div>
-                        <span className="font-bold text-slate-800 block">Parent-Teacher Meeting Schedule Review</span>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Confirm slot bookings for Class 10 A guardians.</p>
-                      </div>
-                      <span className="px-2 py-0.5 bg-slate-200 text-slate-700 font-semibold rounded-md text-[10px]">
-                        Nov 25
-                      </span>
-                    </div>
-
-                    <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start justify-between gap-3">
-                      <div>
-                        <span className="font-bold text-slate-800 block">Annual STEM Olympiad Roster</span>
-                        <p className="text-[11px] text-slate-500 mt-0.5">Submit student nominee list for state math olympiad.</p>
-                      </div>
-                      <span className="px-2 py-0.5 bg-slate-200 text-slate-700 font-semibold rounded-md text-[10px]">
-                        Completed
-                      </span>
+                    <div className="p-6 text-center text-slate-400 text-xs italic">
+                      No pending action items assigned for this staff member.
                     </div>
                   </div>
                 </div>
@@ -535,28 +509,8 @@ export default function StaffProfilePage() {
                   </h3>
 
                   <div className="space-y-3 relative pl-4 border-l-2 border-indigo-100 text-xs">
-                    <div className="relative">
-                      <div className="w-2.5 h-2.5 rounded-full bg-emerald-500 absolute -left-[21px] top-1" />
-                      <span className="font-semibold text-slate-800 block">Punched Check-In</span>
-                      <span className="text-[10px] text-slate-400 block">Today at 07:44 AM (On-time)</span>
-                    </div>
-
-                    <div className="relative">
-                      <div className="w-2.5 h-2.5 rounded-full bg-indigo-500 absolute -left-[21px] top-1" />
-                      <span className="font-semibold text-slate-800 block">Attendance Marked for Class 10 A</span>
-                      <span className="text-[10px] text-slate-400 block">Yesterday at 08:15 AM</span>
-                    </div>
-
-                    <div className="relative">
-                      <div className="w-2.5 h-2.5 rounded-full bg-sky-500 absolute -left-[21px] top-1" />
-                      <span className="font-semibold text-slate-800 block">Salary Credit Notification</span>
-                      <span className="text-[10px] text-slate-400 block">01 Nov 2026 • ₹40,960</span>
-                    </div>
-
-                    <div className="relative">
-                      <div className="w-2.5 h-2.5 rounded-full bg-purple-500 absolute -left-[21px] top-1" />
-                      <span className="font-semibold text-slate-800 block">Leave Approved (LV-2026-081)</span>
-                      <span className="text-[10px] text-slate-400 block">04 Nov 2026 • Casual Leave</span>
+                    <div className="py-4 text-center text-slate-400 text-xs italic">
+                      No recent activity events logged for this staff member.
                     </div>
                   </div>
                 </div>
@@ -625,11 +579,15 @@ export default function StaffProfilePage() {
                   <div className="col-span-2">
                     <span className="text-[11px] text-slate-400 block">Languages Spoken</span>
                     <div className="flex gap-1.5 mt-1">
-                      {(personal.languages || ['English', 'Hindi', 'Punjabi']).map((lang: string) => (
-                        <span key={lang} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">
-                          {lang}
-                        </span>
-                      ))}
+                      {(personal.languages || []).length > 0 ? (
+                        personal.languages.map((lang: string) => (
+                          <span key={lang} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-700 text-[11px] font-medium">
+                            {lang}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="text-slate-400 text-xs italic">Not specified</span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -801,30 +759,38 @@ export default function StaffProfilePage() {
                     <div>
                       <span className="text-[11px] text-slate-400 block mb-1.5">Active Class Sections</span>
                       <div className="flex flex-wrap gap-1.5">
-                        {(academic.classes_taught || ['Class 10 A', 'Class 10 B', 'Class 9 A', 'Class 11 Science']).map((cls: string) => (
-                          <span key={cls} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">
-                            {cls}
-                          </span>
-                        ))}
+                        {(academic.classes_taught || []).length > 0 ? (
+                          academic.classes_taught.map((cls: string) => (
+                            <span key={cls} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">
+                              {cls}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-400 text-xs italic">No classes assigned</span>
+                        )}
                       </div>
                     </div>
 
                     <div className="pt-3 border-t border-slate-100">
                       <span className="text-[11px] text-slate-400 block mb-1">Subjects Handled</span>
                       <div className="space-y-1">
-                        {(academic.subjects || ['Higher Mathematics', 'Algebra & Geometry', 'Applied Statistics']).map((sub: string) => (
-                          <div key={sub} className="text-xs font-medium text-slate-800 flex items-center gap-1.5">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                            <span>{sub}</span>
-                          </div>
-                        ))}
+                        {(academic.subjects || []).length > 0 ? (
+                          academic.subjects.map((sub: string) => (
+                            <div key={sub} className="text-xs font-medium text-slate-800 flex items-center gap-1.5">
+                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                              <span>{sub}</span>
+                            </div>
+                          ))
+                        ) : (
+                          <span className="text-slate-400 text-xs italic">No subjects handled</span>
+                        )}
                       </div>
                     </div>
 
                     <div className="p-3 bg-amber-50 rounded-xl border border-amber-100">
                       <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Class Teacher Appointment</span>
                       <span className="font-bold text-slate-900 text-xs block mt-0.5">
-                        {academic.class_teacher_of || 'Class 10 A (Room 204)'}
+                        {academic.class_teacher_of || 'Not Assigned'}
                       </span>
                     </div>
                   </div>
@@ -896,31 +862,32 @@ export default function StaffProfilePage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {(academic.timetable || [
-                          { day: 'Monday', time: '09:00 AM', subject: 'Higher Mathematics', class: 'Class 10 A', room: '204' },
-                          { day: 'Monday', time: '11:00 AM', subject: 'Geometry', class: 'Class 9 A', room: '201' },
-                          { day: 'Tuesday', time: '10:00 AM', subject: 'Algebra', class: 'Class 10 B', room: '205' },
-                          { day: 'Wednesday', time: '09:00 AM', subject: 'Applied Math', class: 'Class 11 Science', room: '302' },
-                          { day: 'Thursday', time: '10:00 AM', subject: 'Mathematics', class: 'Class 10 A', room: '204' },
-                          { day: 'Friday', time: '11:00 AM', subject: 'Math Problem Solving', class: 'Class 10 A', room: '204' },
-                        ]).map((slot: any, idx: number) => (
-                          <tr key={idx} className="hover:bg-slate-50/60">
-                            <td className="py-2.5 px-3 font-semibold text-slate-800">{slot.day}</td>
-                            <td className="py-2.5 px-3 font-mono text-slate-600">{slot.time}</td>
-                            <td className="py-2.5 px-3 font-medium text-indigo-700">{slot.subject}</td>
-                            <td className="py-2.5 px-3">
-                              <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[11px]">
-                                {slot.class}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 font-mono text-slate-500">Room {slot.room}</td>
-                            <td className="py-2.5 px-3 text-right">
-                              <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full">
-                                Scheduled
-                              </span>
+                        {(academic.timetable || []).length > 0 ? (
+                          (academic.timetable || []).map((slot: any, idx: number) => (
+                            <tr key={idx} className="hover:bg-slate-50/60">
+                              <td className="py-2.5 px-3 font-semibold text-slate-800">{slot.day}</td>
+                              <td className="py-2.5 px-3 font-mono text-slate-600">{slot.time}</td>
+                              <td className="py-2.5 px-3 font-medium text-indigo-700">{slot.subject}</td>
+                              <td className="py-2.5 px-3">
+                                <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[11px]">
+                                  {slot.class}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-slate-500">Room {slot.room}</td>
+                              <td className="py-2.5 px-3 text-right">
+                                <span className="text-[10px] text-emerald-600 font-semibold bg-emerald-50 px-2 py-0.5 rounded-full">
+                                  Scheduled
+                                </span>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={6} className="py-8 text-center text-slate-400 text-xs italic">
+                              No weekly timetable periods assigned yet.
                             </td>
                           </tr>
-                        ))}
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -1115,23 +1082,27 @@ export default function StaffProfilePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(attendance.recent_punches || [
-                      { date: '19 Nov 2026', check_in: '07:42 AM', check_out: '02:35 PM', status: 'On-time' },
-                      { date: '18 Nov 2026', check_in: '07:40 AM', check_out: '02:32 PM', status: 'On-time' },
-                      { date: '17 Nov 2026', check_in: '07:44 AM', check_out: '02:30 PM', status: 'On-time' },
-                    ]).map((punch: any, idx: number) => (
-                      <tr key={idx}>
-                        <td className="py-2.5 px-3 font-semibold text-slate-800">{punch.date}</td>
-                        <td className="py-2.5 px-3 font-mono text-emerald-700">{punch.check_in}</td>
-                        <td className="py-2.5 px-3 font-mono text-slate-600">{punch.check_out}</td>
-                        <td className="py-2.5 px-3 font-mono text-slate-500">6h 50m</td>
-                        <td className="py-2.5 px-3 text-right">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                            {punch.status}
-                          </span>
+                    {(attendance.recent_punches || []).length > 0 ? (
+                      (attendance.recent_punches || []).map((punch: any, idx: number) => (
+                        <tr key={idx}>
+                          <td className="py-2.5 px-3 font-semibold text-slate-800">{punch.date}</td>
+                          <td className="py-2.5 px-3 font-mono text-emerald-700">{punch.check_in}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600">{punch.check_out}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500">6h 50m</td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
+                              {punch.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={5} className="py-8 text-center text-slate-400 text-xs italic">
+                          No biometric check-in punches recorded for this staff member.
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1141,22 +1112,24 @@ export default function StaffProfilePage() {
             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
               <h3 className="text-sm font-bold text-slate-900">Monthly Attendance History</h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                {(attendance.monthly_summary || [
-                  { month: 'November 2026', present: 22, absent: 1, rate: '95.6%' },
-                  { month: 'October 2026', present: 24, absent: 0, rate: '100%' },
-                  { month: 'September 2026', present: 23, absent: 1, rate: '96.2%' },
-                ]).map((m: any, idx: number) => (
-                  <div key={idx} className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
-                    <div className="flex justify-between items-center">
-                      <span className="font-bold text-slate-800">{m.month}</span>
-                      <span className="font-bold text-indigo-600">{m.rate}</span>
+                {(attendance.monthly_summary || []).length > 0 ? (
+                  (attendance.monthly_summary || []).map((m: any, idx: number) => (
+                    <div key={idx} className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="font-bold text-slate-800">{m.month}</span>
+                        <span className="font-bold text-indigo-600">{m.rate}</span>
+                      </div>
+                      <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                        <div className="bg-indigo-600 h-full rounded-full" style={{ width: m.rate }} />
+                      </div>
+                      <span className="text-[10px] text-slate-400 block">{m.present} Present • {m.absent} Absent</span>
                     </div>
-                    <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                      <div className="bg-indigo-600 h-full rounded-full" style={{ width: m.rate }} />
-                    </div>
-                    <span className="text-[10px] text-slate-400 block">{m.present} Present • {m.absent} Absent</span>
+                  ))
+                ) : (
+                  <div className="col-span-3 py-6 text-center text-slate-400 text-xs italic">
+                    No monthly attendance summaries computed yet.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
@@ -1215,32 +1188,29 @@ export default function StaffProfilePage() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {(leave.recent_applications || [
-                      {
-                        id: 'LV-2026-081',
-                        type: 'Casual Leave',
-                        dates: '04 Nov 2026',
-                        days: 1,
-                        reason: 'Family domestic commitment',
-                        substitute: 'Department Faculty Assigned',
-                        status: 'Approved',
-                        approved_by: 'Principal'
-                      }
-                    ]).map((app: any, idx: number) => (
-                      <tr key={idx}>
-                        <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">{app.id}</td>
-                        <td className="py-2.5 px-3 font-semibold text-slate-800">{app.type}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{app.dates}</td>
-                        <td className="py-2.5 px-3 font-medium text-slate-700">{app.days} Day</td>
-                        <td className="py-2.5 px-3 text-slate-500 max-w-xs">{app.reason}</td>
-                        <td className="py-2.5 px-3 text-indigo-700 text-[11px]">{app.substitute}</td>
-                        <td className="py-2.5 px-3 text-right">
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                            {app.status} by {app.approved_by}
-                          </span>
+                    {(leave.recent_applications || []).length > 0 ? (
+                      (leave.recent_applications || []).map((app: any, idx: number) => (
+                        <tr key={idx}>
+                          <td className="py-2.5 px-3 font-mono font-semibold text-slate-700">{app.id}</td>
+                          <td className="py-2.5 px-3 font-semibold text-slate-800">{app.type}</td>
+                          <td className="py-2.5 px-3 text-slate-600">{app.dates}</td>
+                          <td className="py-2.5 px-3 font-medium text-slate-700">{app.days} Day</td>
+                          <td className="py-2.5 px-3 text-slate-500 max-w-xs">{app.reason}</td>
+                          <td className="py-2.5 px-3 text-indigo-700 text-[11px]">{app.substitute}</td>
+                          <td className="py-2.5 px-3 text-right">
+                            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
+                              {app.status} by {app.approved_by}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={7} className="py-8 text-center text-slate-400 text-xs italic">
+                          No leave applications submitted by this staff member.
                         </td>
                       </tr>
-                    ))}
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1343,31 +1313,33 @@ export default function StaffProfilePage() {
               </h3>
 
               <div className="divide-y divide-slate-100 text-xs">
-                {(salary.payslips || [
-                  { month: 'October 2026', amount: '₹40,960', status: 'Paid', date: '01 Nov 2026' },
-                  { month: 'September 2026', amount: '₹40,960', status: 'Paid', date: '01 Oct 2026' },
-                  { month: 'August 2026', amount: '₹40,960', status: 'Paid', date: '01 Sep 2026' },
-                ]).map((ps: any, idx: number) => (
-                  <div key={idx} className="py-3 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold text-slate-800 block text-sm">{ps.month}</span>
-                      <span className="text-[11px] text-slate-400">Processed on {ps.date}</span>
+                {(salary.payslips || []).length > 0 ? (
+                  (salary.payslips || []).map((ps: any, idx: number) => (
+                    <div key={idx} className="py-3 flex items-center justify-between">
+                      <div>
+                        <span className="font-bold text-slate-800 block text-sm">{ps.month}</span>
+                        <span className="text-[11px] text-slate-400">Processed on {ps.date}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="font-mono font-bold text-slate-900 text-sm">{ps.amount}</span>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">
+                          {ps.status}
+                        </span>
+                        <button
+                          onClick={() => alert(`Downloading payslip for ${ps.month}`)}
+                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                          title="Download PDF"
+                        >
+                          <Download className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono font-bold text-slate-900 text-sm">{ps.amount}</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">
-                        {ps.status}
-                      </span>
-                      <button
-                        onClick={() => alert(`Downloading payslip for ${ps.month}`)}
-                        className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
-                        title="Download PDF"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
+                  ))
+                ) : (
+                  <div className="py-8 text-center text-slate-400 text-xs italic">
+                    No payroll disbursements or payslips generated yet.
                   </div>
-                ))}
+                )}
               </div>
             </div>
           </div>
@@ -1465,7 +1437,7 @@ export default function StaffProfilePage() {
                   <div className="text-lg font-bold text-emerald-950">
                     {performance.student_feedback_score || '96% Positive'}
                   </div>
-                  <span className="text-[11px] text-emerald-700 font-medium">Based on Class 10 A academic evaluation</span>
+                  <span className="text-[11px] text-emerald-700 font-medium">Based on academic evaluation metrics</span>
                 </div>
               </div>
 
@@ -1475,16 +1447,18 @@ export default function StaffProfilePage() {
                   Key Achievements & Honours
                 </h3>
                 <div className="space-y-2.5 text-xs">
-                  {(performance.achievements || [
-                    '100% Class 10 Board exam pass rate in Mathematics (Batch of 2025-26)',
-                    'Awarded Teacher of the Year (STEM Excellence) in 2025',
-                    'Organized District Inter-School Math Olympiad'
-                  ]).map((ach: string, idx: number) => (
-                    <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
-                      <Award className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
-                      <span className="font-semibold text-slate-800">{ach}</span>
+                  {(performance.achievements || []).length > 0 ? (
+                    (performance.achievements || []).map((ach: string, idx: number) => (
+                      <div key={idx} className="p-3 rounded-xl bg-slate-50 border border-slate-100 flex items-start gap-2.5">
+                        <Award className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+                        <span className="font-semibold text-slate-800">{ach}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="py-6 text-center text-slate-400 text-xs italic">
+                      No institutional honors or achievements recorded yet.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
             </div>
@@ -1496,15 +1470,18 @@ export default function StaffProfilePage() {
                   Pedagogical Certifications & Badges
                 </h3>
                 <div className="space-y-2">
-                  {(performance.certifications || [
-                    'CBSE Senior Secondary Pedagogical Training (2024)',
-                    'Advanced Calculus & Analytical Thinking Educator Badge (2025)'
-                  ]).map((cert: string, idx: number) => (
-                    <div key={idx} className="p-3 bg-slate-50 rounded-xl text-slate-800 font-medium flex items-center gap-2">
-                      <Sparkle className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>{cert}</span>
+                  {(performance.certifications || []).length > 0 ? (
+                    (performance.certifications || []).map((cert: string, idx: number) => (
+                      <div key={idx} className="p-3 bg-slate-50 rounded-xl text-slate-800 font-medium flex items-center gap-2">
+                        <Sparkle className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>{cert}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="py-6 text-center text-slate-400 text-xs italic">
+                      No pedagogical certifications listed.
                     </div>
-                  ))}
+                  )}
                 </div>
               </div>
 

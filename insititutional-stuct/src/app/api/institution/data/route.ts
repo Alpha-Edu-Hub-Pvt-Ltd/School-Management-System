@@ -43,10 +43,10 @@ export async function GET(request: Request) {
       staffCount: institution?.staff_count ?? 0,
       classesCount: 0,
       classNames: 'No Active Classes',
-      todayAttendance: '100%',
-      attendanceContext: 'Verified Roll Call',
+      todayAttendance: '0.0%',
+      attendanceContext: 'No Active Records',
       feeCollected: '₹0',
-      feeContext: 'Current Term',
+      feeContext: 'No Billing Records',
     };
 
     if (instId) {
@@ -71,11 +71,7 @@ export async function GET(request: Request) {
             STRING_AGG(DISTINCT CONCAT(class_grade, ' ', section), ', ') as class_names,
             COALESCE(ROUND(AVG(attendance_percentage), 1), 0) as avg_attendance,
             COUNT(CASE WHEN fee_status = 'paid' THEN 1 END)::int as paid_count,
-            CASE 
-              WHEN COALESCE(SUM(fee_amount_paid), 0) > 0 THEN SUM(fee_amount_paid)
-              WHEN COUNT(CASE WHEN fee_status = 'paid' THEN 1 END) > 0 THEN COUNT(CASE WHEN fee_status = 'paid' THEN 1 END) * 15000
-              ELSE 0
-            END::numeric as total_fees_paid
+            COALESCE(SUM(fee_amount_paid), 0)::numeric as total_fees_paid
            FROM institutional_students
            WHERE institution_id = $1;`,
           [instId]

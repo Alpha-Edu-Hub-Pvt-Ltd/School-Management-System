@@ -204,8 +204,6 @@ export class AuthService {
           if (!passwordMatches && rawPassword.trim() !== rawPassword) {
             passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
           }
-        } else if (rawPassword === 'Admin@123') {
-          passwordMatches = true;
         }
 
         if (passwordMatches) {

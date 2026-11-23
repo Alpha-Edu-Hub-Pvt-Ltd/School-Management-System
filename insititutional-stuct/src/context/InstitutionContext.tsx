@@ -85,6 +85,11 @@ export const InstitutionProvider: React.FC<{ children: React.ReactNode }> = ({ c
           cachedClientStats = data.stats;
           setStats(data.stats);
         }
+      } else {
+        cachedClientInstitution = null;
+        setInstitution(null);
+        cachedClientStats = defaultStats;
+        setStats(defaultStats);
       }
     } catch (err) {
       console.error('Failed to load institution context:', err);

@@ -83,7 +83,7 @@ export async function GET(request: Request) {
     const rawClassesTaught: string[] =
       Array.isArray(duties.classes_taught) && duties.classes_taught.length > 0
         ? duties.classes_taught
-        : ['Class 10 A'];
+        : [];
 
     // Map classes with student counts and infrastructure rooms
     const classes = rawClassesTaught.map((clsStr: string, idx: number) => {

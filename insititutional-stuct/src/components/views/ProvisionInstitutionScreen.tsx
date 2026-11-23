@@ -140,8 +140,16 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
         throw new Error(data.error || 'Failed to provision tenant');
       }
 
+      const newInstId = data.institution?.id;
+      if (newInstId && typeof document !== 'undefined') {
+        document.cookie = `alpha_active_institution_id=${newInstId}; path=/; max-age=2592000; SameSite=Lax`;
+      }
       success(`Tenant workspace "${name}" successfully provisioned and isolated!`);
-      onSuccess();
+      if (newInstId) {
+        window.location.href = `/institution?institutionId=${newInstId}`;
+      } else {
+        onSuccess();
+      }
     } catch (err: any) {
       console.error(err);
       toastError(err.message || 'Error provisioning institution');

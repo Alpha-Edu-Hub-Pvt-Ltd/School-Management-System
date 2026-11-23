@@ -27,7 +27,7 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
   const { user } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
-  const [unreadCount, setUnreadCount] = useState(2);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
@@ -149,16 +149,9 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
                 <div className="py-2.5">
                   <p className="font-semibold text-slate-800">Database Synced</p>
                   <p className="text-slate-500 text-[11px] mt-0.5">
-                    Multi-tenant tables connected live to Supabase.
+                    Multi-tenant workspace connected live.
                   </p>
-                  <span className="text-[10px] font-mono text-emerald-600">● Live 18ms</span>
-                </div>
-                <div className="py-2.5">
-                  <p className="font-semibold text-slate-800">Timetable Active</p>
-                  <p className="text-slate-500 text-[11px] mt-0.5">
-                    Class 10A academic schedule active for today.
-                  </p>
-                  <span className="text-[10px] font-mono text-slate-400">Reconciled</span>
+                  <span className="text-[10px] font-mono text-emerald-600">● Live</span>
                 </div>
               </div>
             </div>

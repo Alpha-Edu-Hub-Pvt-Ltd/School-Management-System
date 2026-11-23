@@ -2287,7 +2287,7 @@ export default function TeacherLandingPage() {
                       <div>
                         <h4 className="text-xs font-bold text-slate-900">Term 1 Midterm Examination: Higher Mathematics</h4>
                         <p className="text-[10px] text-slate-500">
-                          Class 10 A & Class 10 B • Assigned Hall: <span className="font-semibold text-slate-700">Room 108 (Academic Block A)</span>
+                          Assigned Classes • Assigned Hall: <span className="font-semibold text-slate-700">Room 108 (Academic Block A)</span>
                         </p>
                       </div>
                     </div>
@@ -2693,21 +2693,23 @@ export default function TeacherLandingPage() {
                   <div className="lg:col-span-6 bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs">
                     <h3 className="text-xs font-bold text-slate-900 mb-3">Recent Punch-in Attendance Log</h3>
                     <div className="divide-y divide-slate-100 text-xs">
-                      {(teacher?.attendance_stats?.recent_punches || [
-                        { date: '19 Nov 2026', check_in: '07:42 AM', check_out: '02:35 PM', status: 'On-time' },
-                        { date: '18 Nov 2026', check_in: '07:40 AM', check_out: '02:32 PM', status: 'On-time' },
-                        { date: '17 Nov 2026', check_in: '07:44 AM', check_out: '02:30 PM', status: 'On-time' },
-                      ]).map((punch: any, idx: number) => (
-                        <div key={idx} className="py-2.5 flex items-center justify-between">
-                          <div>
-                            <div className="font-bold text-slate-900">{punch.date}</div>
-                            <div className="text-[10px] text-slate-500">In: {punch.check_in} • Out: {punch.check_out}</div>
+                      {(teacher?.attendance_stats?.recent_punches || []).length > 0 ? (
+                        (teacher?.attendance_stats?.recent_punches || []).map((punch: any, idx: number) => (
+                          <div key={idx} className="py-2.5 flex items-center justify-between">
+                            <div>
+                              <div className="font-bold text-slate-900">{punch.date}</div>
+                              <div className="text-[10px] text-slate-500">In: {punch.check_in} • Out: {punch.check_out}</div>
+                            </div>
+                            <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              {punch.status}
+                            </span>
                           </div>
-                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            {punch.status}
-                          </span>
+                        ))
+                      ) : (
+                        <div className="py-6 text-center text-slate-400 text-xs italic">
+                          No recent punch-in attendance logs recorded.
                         </div>
-                      ))}
+                      )}
                     </div>
                   </div>
                 </div>

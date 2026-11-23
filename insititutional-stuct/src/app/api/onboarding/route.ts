@@ -162,6 +162,8 @@ export async function POST(request: Request) {
         success: true,
         institution: inst,
         credentialsIssued: Boolean(generatedAdminPassword),
+        temporaryPassword: generatedAdminPassword,
+        adminEmail: inst.contact_email,
         emailStatus,
       });
     }
