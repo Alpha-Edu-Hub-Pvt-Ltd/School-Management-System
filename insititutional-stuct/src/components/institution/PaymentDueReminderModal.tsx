@@ -71,12 +71,14 @@ export const PaymentDueReminderModal: React.FC = () => {
 
   const handleGoToPayment = () => {
     setIsOpen(false);
-    router.push('/institution/payment');
+    if (typeof window !== 'undefined') {
+      window.open('/institution/payment', '_blank', 'noopener,noreferrer');
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-md w-full border border-amber-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+    <div className="absolute inset-0 z-40 bg-slate-950/40 backdrop-blur-xs flex items-center justify-center p-4 sm:p-6 animate-in fade-in duration-200">
+      <div className="bg-white rounded-3xl max-w-md w-full border border-amber-200 shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
         {/* Top Header with prominent Cross Button */}
         <div className="px-6 py-4 bg-amber-50/80 border-b border-amber-200/80 flex items-center justify-between">
           <div className="flex items-center gap-2.5">

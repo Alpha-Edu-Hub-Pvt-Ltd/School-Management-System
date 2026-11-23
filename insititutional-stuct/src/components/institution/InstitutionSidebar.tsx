@@ -24,11 +24,11 @@ import {
   Sparkles,
   LogOut,
   Loader2,
+  LifeBuoy,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { performSecureLogout } from '@/lib/logout';
-import { SupportAndPaymentModal } from './SupportAndPaymentModal';
 
 interface NavItem {
   label: string;
@@ -46,7 +46,6 @@ export const InstitutionSidebar: React.FC = () => {
   const pathname = usePathname();
   const { institution, stats } = useInstitution();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const [isSupportPaymentOpen, setIsSupportPaymentOpen] = useState(false);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -96,6 +95,7 @@ export const InstitutionSidebar: React.FC = () => {
       title: 'CAMPUS OPERATIONS & FINANCE',
       items: [
         { label: 'Fees & Invoicing', href: '/institution/fees', icon: CreditCard },
+        { label: 'Support & Help Desk', href: '/institution/support', icon: LifeBuoy },
         { label: 'Payroll & Compensation', href: '/institution/payroll', icon: Wallet },
         { label: 'Leave Management', href: '/institution/leaves', icon: CalendarDays },
         { label: 'Staff Duties & Substitutions', href: '/institution/duties', icon: Briefcase },
@@ -202,17 +202,16 @@ export const InstitutionSidebar: React.FC = () => {
 
       {/* Footer Status Card & Log Out */}
       <div className="p-3 border-t border-blue-950 bg-blue-950/40 space-y-2">
-        {/* Support & Payment Button (Turns light green signalling satisfaction) */}
-        <button
-          type="button"
-          onClick={() => setIsSupportPaymentOpen(true)}
+        {/* Support & Payment Button - Navigates to Full Main Body View (Turns light green signalling satisfaction) */}
+        <Link
+          href="/institution/support"
           className={cn(
             'w-full px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all shadow-xs cursor-pointer group',
             isPaymentPaid
               ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-300 hover:text-emerald-100'
               : 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-300 hover:text-amber-100'
           )}
-          title="Open Support & Payment Center"
+          title="Open Support & Payment Desk in Main Workspace"
         >
           <div className="flex items-center gap-2 min-w-0">
             <span
@@ -241,7 +240,7 @@ export const InstitutionSidebar: React.FC = () => {
           >
             {isPaymentPaid ? 'Satisfied' : 'Due'}
           </span>
-        </button>
+        </Link>
 
         <button
           onClick={handleLogout}
@@ -262,12 +261,6 @@ export const InstitutionSidebar: React.FC = () => {
           )}
         </button>
       </div>
-
-      {/* Support & Payment Center Modal */}
-      <SupportAndPaymentModal
-        isOpen={isSupportPaymentOpen}
-        onClose={() => setIsSupportPaymentOpen(false)}
-      />
     </aside>
   );
 };

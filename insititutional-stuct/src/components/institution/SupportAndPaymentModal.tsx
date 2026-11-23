@@ -1,6 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -22,6 +24,7 @@ import {
   ArrowRight,
   RefreshCw,
   MessageSquare,
+  Maximize2,
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
@@ -43,6 +46,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
   const { institution, stats, refresh } = useInstitution();
   const { success, error: toastError } = useToast();
 
+  const [mounted, setMounted] = useState(false);
   const [activeTab, setActiveTab] = useState<'support' | 'payment'>(initialTab);
 
   // Support Tab States
@@ -57,7 +61,16 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
   const [priority, setPriority] = useState<'low' | 'normal' | 'high' | 'urgent'>('normal');
   const [message, setMessage] = useState('');
 
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
   // Sync initial tab when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setActiveTab(initialTab);
+    }
+  }, [isOpen, initialTab]);
   useEffect(() => {
     if (isOpen) {
       setActiveTab(initialTab);
@@ -128,7 +141,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
     }
   };
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted) return null;
 
   // Billing calculation logic
   const studentCount = institution?.student_count ?? stats.studentCount ?? 0;
@@ -155,12 +168,14 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
 
   const handleOpenPaymentGateway = () => {
     onClose();
-    router.push('/institution/payment');
+    if (typeof window !== 'undefined') {
+      window.open('/institution/payment', '_blank', 'noopener,noreferrer');
+    }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8">
+  const modalContent = (
+    <div className="fixed inset-0 z-[9999] bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+      <div className="bg-white rounded-3xl max-w-4xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8">
         {/* Top Header */}
         <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/80 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -177,13 +192,25 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/institution/support"
+              onClick={onClose}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 hover:text-blue-600 hover:border-blue-200 text-xs font-semibold transition-colors shadow-2xs"
+              title="Open full page in main body"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              <span>Full Page</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-white border border-slate-200 flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Tab Switcher */}
@@ -593,8 +620,8 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   className="px-5 py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 shadow-lg cursor-pointer shrink-0"
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>Open Payment Gateway</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>Open Payment Gateway (New Tab)</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -608,15 +635,26 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
             <span>Alpha Edu Hub Secure Tenant Operations</span>
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:bg-slate-100 transition-colors"
-          >
-            Close
-          </button>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/institution/support"
+              onClick={onClose}
+              className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-700 hover:text-blue-600 hover:bg-slate-50 transition-colors"
+            >
+              Open Full Workspace View
+            </Link>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-1.5 rounded-xl bg-slate-900 text-white font-bold hover:bg-slate-800 transition-colors"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : null;
 };

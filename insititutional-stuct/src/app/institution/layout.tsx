@@ -23,20 +23,21 @@ export default function InstitutionLayout({
             <InstitutionSidebar />
 
             {/* 2. Main Area with Constant Header & Dynamic Body */}
-            <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
+            <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
               {/* Constant Top Navbar - Strict 70px Fixed Height, Zero Layout Shift */}
               <InstitutionTopNav />
 
               {/* Dynamic Scrollable Body Content */}
-              <div className="flex-1 min-h-0 overflow-y-auto">
+              <div className="flex-1 min-h-0 overflow-y-auto relative">
                 <main className="p-8 max-w-7xl w-full mx-auto">
                   {children}
                 </main>
               </div>
+
+              {/* Payment Due Windowed Modal Reminder - Windowed strictly in Content Area, not on Sidebar */}
+              <PaymentDueReminderModal />
             </div>
           </div>
-          {/* Payment Due Windowed Modal Reminder */}
-          <PaymentDueReminderModal />
           {/* Floating Fixed AI Pill across all roles, pages and navigation */}
           <FloatingAiAssistant />
         </InstitutionProvider>
