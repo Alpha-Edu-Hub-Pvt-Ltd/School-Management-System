@@ -377,6 +377,19 @@ export async function ensureCoreSchema(): Promise<void> {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
 
+      CREATE TABLE IF NOT EXISTS institutional_period_slots (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        slot_order INTEGER NOT NULL,
+        label VARCHAR(100) NOT NULL,
+        start_time VARCHAR(50) NOT NULL,
+        end_time VARCHAR(50) NOT NULL,
+        is_break BOOLEAN DEFAULT false,
+        break_name VARCHAR(100),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
       CREATE TABLE IF NOT EXISTS onboarding_meetings (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         institution_name VARCHAR(255) NOT NULL,
@@ -402,6 +415,7 @@ export async function ensureCoreSchema(): Promise<void> {
       CREATE INDEX IF NOT EXISTS idx_inst_audits_exam ON institutional_result_audits(exam_id);
       CREATE INDEX IF NOT EXISTS idx_inst_assignments_inst ON institutional_assignments(institution_id);
       CREATE INDEX IF NOT EXISTS idx_inst_timetable_inst ON institutional_timetable_master(institution_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_period_slots_inst ON institutional_period_slots(institution_id);
 
       -- Idempotent baseline seed for system health if empty
       INSERT INTO platform_system_health (id, service_name, status, latency_ms, uptime_percentage)

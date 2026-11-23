@@ -57,13 +57,36 @@ export async function GET(request: Request) {
       [instId]
     );
 
-    // 4. Compute stats
+    // 4. Fetch custom period timings for this institution
+    const customPeriods = await query(
+      `SELECT id, slot_order, label, start_time, end_time, is_break, break_name
+       FROM institutional_period_slots
+       WHERE institution_id = $1
+       ORDER BY slot_order ASC;`,
+      [instId]
+    ).catch(() => []);
+
+    // 5. Compute stats
     const totalPeriods = slots.length;
     const isPublished = totalPeriods > 0;
     const lastUpdated = slots.length > 0 ? slots[0].updated_at : null;
 
     const classesScheduled = Array.from(new Set(slots.map((s: any) => s.class_name)));
     const teachersScheduled = Array.from(new Set(slots.map((s: any) => s.teacher_name)));
+
+    const activePeriods = customPeriods && customPeriods.length > 0
+      ? customPeriods.map((p: any) => ({
+          number: p.slot_order,
+          startTime: p.start_time,
+          endTime: p.end_time,
+          label: p.label,
+          isBreak: Boolean(p.is_break),
+        }))
+      : [];
+
+    const shiftText = activePeriods.length > 0
+      ? `Shift (${activePeriods[0].startTime} – ${activePeriods[activePeriods.length - 1].endTime})`
+      : 'Schedule Not Configured';
 
     const payload = {
       success: true,
@@ -92,11 +115,11 @@ export async function GET(request: Request) {
         facultyAllocatedCount: teachersScheduled.length,
         totalPeriods,
         conflicts: 0,
-        workingShift: 'Morning (08:30 AM – 02:00 PM)',
+        workingShift: shiftText,
       },
       curriculumRules: DEFAULT_GRADE_CURRICULUM,
       timetableDays: TIMETABLE_DAYS,
-      timetablePeriods: TIMETABLE_PERIODS,
+      timetablePeriods: activePeriods,
     };
 
     setCached(cacheKey, payload, 30);

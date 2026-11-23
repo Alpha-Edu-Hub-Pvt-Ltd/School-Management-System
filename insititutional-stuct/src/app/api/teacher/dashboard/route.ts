@@ -142,22 +142,22 @@ export async function GET(request: Request) {
       });
     }
 
-    // 4. Derive Weekly Schedule & Today's Schedule for this teacher
+    // 4. Derive Weekly Schedule & Today's Schedule for this teacher from real database records
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentWeekday = dayNames[new Date().getDay()];
     const defaultDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].includes(currentWeekday)
       ? currentWeekday
-      : 'Friday';
+      : 'Monday';
     const activeDay = searchParams.get('day') || defaultDay;
 
-    const STANDARD_PERIODS = [
-      { number: 1, startTime: '08:30 AM', endTime: '09:15 AM' },
-      { number: 2, startTime: '09:15 AM', endTime: '10:00 AM' },
-      { number: 3, startTime: '10:15 AM', endTime: '11:00 AM' },
-      { number: 4, startTime: '11:00 AM', endTime: '11:45 AM' },
-      { number: 5, startTime: '12:30 PM', endTime: '01:15 PM' },
-      { number: 6, startTime: '01:15 PM', endTime: '02:00 PM' },
-    ];
+    // Fetch custom period definitions configured by the institution
+    const instPeriods = await query(
+      `SELECT slot_order, label, start_time, end_time, is_break, break_name
+       FROM institutional_period_slots
+       WHERE institution_id = $1
+       ORDER BY slot_order ASC;`,
+      [teacher.institution_id]
+    ).catch(() => []);
 
     const weeklyByDay: Record<string, any[]> = {
       Monday: [],
@@ -189,79 +189,119 @@ export async function GET(request: Request) {
           subject: slot.subject,
           class: slot.class_name,
           room: slot.room_number,
+          timeRange: slot.time_slot || `${slot.start_time} - ${slot.end_time}`,
         });
       });
     } else if (Array.isArray(duties.timetable) && duties.timetable.length > 0) {
       duties.timetable.forEach((slot: any, idx: number) => {
-        const slotDay = slot.day || 'Friday';
+        const slotDay = slot.day || 'Monday';
         const pNum = slot.period_number || (idx + 1);
         existingSlotMap.set(`${slotDay}-${pNum}`, slot);
       });
     }
 
-    // Build complete 6-period structure for each day, filling gaps with isFreePeriod: true
-    ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach((dayKey) => {
-      const daySlots: any[] = [];
+    const hasAnyTimetable = masterSlotsRes.length > 0 || (Array.isArray(duties.timetable) && duties.timetable.length > 0);
 
-      STANDARD_PERIODS.forEach((p) => {
-        const key = `${dayKey}-${p.number}`;
-        const found = existingSlotMap.get(key);
+    // Build schedule dynamically based on the institution's actual periods or published slots
+    if (hasAnyTimetable && instPeriods.length > 0) {
+      // Case A: Institution has configured periods AND teacher has published timetable
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach((dayKey) => {
+        const daySlots: any[] = [];
 
-        if (found) {
-          const roomMatch = infraRes.find((r) => r.room_number === found.room);
-          daySlots.push({
-            id: `tt-${dayKey}-${p.number}`,
-            day: dayKey,
-            periodNumber: p.number,
-            timeRange: `${p.startTime} - ${p.endTime}`,
-            startTime: p.startTime,
-            endTime: p.endTime,
-            subject: found.subject || teacher.department || 'Mathematics',
-            classTitle: found.class || 'Class 10 - A',
-            room: found.room ? `Room ${found.room}` : (roomMatch ? `Room ${roomMatch.room_number}` : 'Room 108'),
-            building: roomMatch?.building_block || 'Academic Block A',
-            isBreak: false,
-            isFreePeriod: false,
-            status: 'upcoming',
-          });
-        } else {
-          // Free period gap
-          daySlots.push({
-            id: `tt-free-${dayKey}-${p.number}`,
-            day: dayKey,
-            periodNumber: p.number,
-            timeRange: `${p.startTime} - ${p.endTime}`,
-            startTime: p.startTime,
-            endTime: p.endTime,
-            subject: 'No Class Scheduled',
-            classTitle: 'Faculty Planning & Research',
-            room: 'Staff Room',
-            building: 'Academic Block A',
-            isBreak: false,
-            isFreePeriod: true,
-            status: 'free',
-          });
-        }
+        instPeriods.forEach((p: any) => {
+          if (p.is_break) {
+            daySlots.push({
+              id: `tt-break-${dayKey}-${p.slot_order}`,
+              day: dayKey,
+              periodNumber: p.slot_order,
+              timeRange: `${p.start_time} - ${p.end_time}`,
+              startTime: p.start_time,
+              endTime: p.end_time,
+              subject: p.break_name || p.label || 'Break',
+              classTitle: 'Campus Recess',
+              room: 'Staff Room',
+              building: 'Campus',
+              isBreak: true,
+              isFreePeriod: false,
+              status: 'break',
+            });
+            return;
+          }
+
+          const key = `${dayKey}-${p.slot_order}`;
+          const found = existingSlotMap.get(key);
+
+          if (found) {
+            const roomMatch = infraRes.find((r) => r.room_number === found.room);
+            daySlots.push({
+              id: `tt-${dayKey}-${p.slot_order}`,
+              day: dayKey,
+              periodNumber: p.slot_order,
+              timeRange: `${p.start_time} - ${p.end_time}`,
+              startTime: p.start_time,
+              endTime: p.end_time,
+              subject: found.subject || teacher.department || 'Subject Instruction',
+              classTitle: found.class || 'Assigned Class',
+              room: found.room ? `Room ${found.room}` : (roomMatch ? `Room ${roomMatch.room_number}` : 'Room TBA'),
+              building: roomMatch?.building_block || 'Campus',
+              isBreak: false,
+              isFreePeriod: false,
+              status: 'upcoming',
+            });
+          } else {
+            // Free period during active teaching slot
+            daySlots.push({
+              id: `tt-free-${dayKey}-${p.slot_order}`,
+              day: dayKey,
+              periodNumber: p.slot_order,
+              timeRange: `${p.start_time} - ${p.end_time}`,
+              startTime: p.start_time,
+              endTime: p.end_time,
+              subject: 'No Class Scheduled',
+              classTitle: 'Faculty Planning & Research',
+              room: 'Staff Room',
+              building: 'Campus',
+              isBreak: false,
+              isFreePeriod: true,
+              status: 'free',
+            });
+          }
+        });
+
+        weeklyByDay[dayKey] = daySlots;
       });
-
-      // Inject standard Lunch Break between Period 4 and Period 5 (11:45 AM - 12:30 PM)
-      daySlots.splice(4, 0, {
-        id: `tt-break-lunch-${dayKey}`,
-        day: dayKey,
-        periodNumber: 0,
-        timeRange: '11:45 AM - 12:30 PM',
-        startTime: '11:45 AM',
-        endTime: '12:30 PM',
-        subject: 'Lunch Break',
-        classTitle: 'Campus Cafeteria & Staff Lounge',
-        room: 'Staff Room',
-        isBreak: true,
-        isFreePeriod: false,
-        status: 'break',
+    } else if (hasAnyTimetable) {
+      // Case B: Teacher has published timetable slots without explicit period config
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach((dayKey) => {
+        const daySlots: any[] = [];
+        masterSlotsRes
+          .filter((slot: any) => slot.day_of_week === dayKey)
+          .forEach((slot: any) => {
+            const roomMatch = infraRes.find((r) => r.room_number === slot.room_number);
+            daySlots.push({
+              id: slot.id || `tt-${dayKey}-${slot.period_number}`,
+              day: dayKey,
+              periodNumber: slot.period_number,
+              timeRange: slot.time_slot || `${slot.start_time} - ${slot.end_time}`,
+              startTime: slot.start_time,
+              endTime: slot.end_time,
+              subject: slot.subject,
+              classTitle: slot.class_name,
+              room: slot.room_number ? `Room ${slot.room_number}` : (roomMatch ? `Room ${roomMatch.room_number}` : 'Classroom'),
+              building: roomMatch?.building_block || 'Campus',
+              isBreak: Boolean(slot.is_break),
+              isFreePeriod: false,
+              status: 'upcoming',
+            });
+          });
+        weeklyByDay[dayKey] = daySlots;
       });
-
-      weeklyByDay[dayKey] = daySlots;
-    });
+    } else {
+      // Case C: Clean 0-state when no timetable is published yet
+      ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].forEach((dayKey) => {
+        weeklyByDay[dayKey] = [];
+      });
+    }
 
     const allWeeklySlots = Object.values(weeklyByDay).flat();
 
