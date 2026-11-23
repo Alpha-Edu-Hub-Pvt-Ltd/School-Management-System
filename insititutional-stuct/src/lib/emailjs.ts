@@ -101,7 +101,7 @@ export async function sendFacultyOnboardingEmail(
       username: params.username,
       password: params.password,
       registration_number: params.registrationNumber,
-      institution_name: params.institutionName || 'Apex International Academy',
+      institution_name: params.institutionName || 'Educational Institution',
       designation: params.designation || 'Faculty Member',
       department: params.department || 'Academic Instruction',
       login_url: loginUrl,

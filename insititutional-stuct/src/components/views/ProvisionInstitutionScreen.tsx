@@ -234,7 +234,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Apex International Academy"
+                  placeholder="e.g. Modern High School"
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-900 font-semibold"

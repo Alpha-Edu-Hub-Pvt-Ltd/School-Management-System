@@ -17,5 +17,5 @@ export function getTeacherAvatarUrl(options?: TeacherAvatarOptions): string {
   if (options?.avatarUrl && options.avatarUrl.trim().length > 0) {
     return options.avatarUrl;
   }
-  return '/teacher-avatar.jpg';
+  return '';
 }

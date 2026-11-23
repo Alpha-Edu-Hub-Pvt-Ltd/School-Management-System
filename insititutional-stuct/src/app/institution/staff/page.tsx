@@ -316,7 +316,7 @@ export default function StaffDirectoryPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-xs text-slate-400 font-medium tracking-wide">
-            {institution?.name || 'Apex International Academy'} • Faculty Administration
+            {institution?.name || 'Educational Institution'} • Faculty Administration
           </span>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
             Staff & Faculty Directory
@@ -578,7 +578,7 @@ export default function StaffDirectoryPage() {
               <div>
                 <h3 className="text-base font-bold text-slate-900">Onboard New Faculty Member</h3>
                 <p className="text-xs text-slate-500">
-                  Register teacher into {institution?.name || 'Apex International Academy'}
+                  Register teacher into {institution?.name || 'Educational Institution'}
                 </p>
               </div>
               <button

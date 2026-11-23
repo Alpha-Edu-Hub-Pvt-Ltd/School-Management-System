@@ -146,7 +146,7 @@ export const TopNav: React.FC<TopNavProps> = ({
               <div className="divide-y divide-slate-100 text-xs py-1">
                 <div className="py-2.5">
                   <p className="font-medium text-slate-800">Primary Tenant Active</p>
-                  <p className="text-slate-500 text-[11px]">Apex International Academy tenant provisioned in Supabase.</p>
+                  <p className="text-slate-500 text-[11px]">Campus tenant provisioned in Supabase.</p>
                   <span className="text-[10px] text-slate-400 font-mono">Just now</span>
                 </div>
                 <div className="py-2.5">

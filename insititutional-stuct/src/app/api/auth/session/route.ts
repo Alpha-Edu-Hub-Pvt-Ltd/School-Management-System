@@ -15,11 +15,14 @@ export async function GET(request: NextRequest) {
     const session = await verifySessionToken(sessionCookie);
 
     if (!session) {
-      // Default to institution_admin for institutional workspace if uninitialized
-      const defaultUser = PRESET_USERS.institution_admin;
+      const activeInstId = request.cookies.get('alpha_active_institution_id')?.value || '';
+      const defaultUser = {
+        ...PRESET_USERS.institution_admin,
+        institutionId: activeInstId,
+      };
       return NextResponse.json({
         success: true,
-        authenticated: true,
+        authenticated: Boolean(activeInstId),
         user: defaultUser,
         permissions: ROLE_PERMISSIONS[defaultUser.role],
       });

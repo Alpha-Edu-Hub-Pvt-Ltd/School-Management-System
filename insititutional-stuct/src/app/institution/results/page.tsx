@@ -422,7 +422,7 @@ export default function ResultsModule() {
               <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
               <span>Academic Intelligence & Analytics</span>
               <span className="text-blue-300">•</span>
-              <span>{institution?.name || 'Apex International Academy'}</span>
+              <span>{institution?.name || 'Educational Institution'}</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight flex items-center gap-2">
               <span>Institutional Academic Analytics</span>
@@ -490,7 +490,7 @@ export default function ResultsModule() {
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>Curriculum & Evaluation</span>
               <span className="text-blue-300">•</span>
-              <span>{institution?.name || 'Apex International Academy'}</span>
+              <span>{institution?.name || 'Educational Institution'}</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
               Examinations & Academic Performance
@@ -1865,7 +1865,7 @@ export default function ResultsModule() {
                   α
                 </div>
                 <h2 className="text-xl font-bold uppercase tracking-wide text-slate-900">
-                  {reportCardData.institution?.name || 'Apex International Academy'}
+                  {reportCardData.institution?.name || 'Educational Institution'}
                 </h2>
                 <p className="text-xs text-slate-500 font-sans mt-0.5">
                   Affiliated to Central Board of Secondary Education • Institutional Code: AEH-2026

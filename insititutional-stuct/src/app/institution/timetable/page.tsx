@@ -299,7 +299,7 @@ export default function MasterTimetableModule() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
-            <span>{institution?.name || 'Apex International Academy'}</span>
+            <span>{institution?.name || 'Educational Institution'}</span>
             <span>•</span>
             <span className="text-indigo-600">Institutional Scheduling Engine</span>
           </div>

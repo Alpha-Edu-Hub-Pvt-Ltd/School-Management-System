@@ -99,7 +99,7 @@ export const InstitutionSidebar: React.FC = () => {
       const res = await fetch('/api/institution/provision-fresh', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Apex International Academy', city: 'Ludhiana' }),
+        body: JSON.stringify({ name: 'New Institution', city: 'Campus' }),
       });
       const data = await res.json();
       if (data.success) {

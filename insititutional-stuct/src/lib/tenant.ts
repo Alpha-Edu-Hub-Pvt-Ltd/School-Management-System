@@ -13,10 +13,10 @@ export interface TenantContext {
 }
 
 const DEFAULT_FALLBACK_TENANT: TenantContext = {
-  id: '1d3f0120-3bc2-4e42-92a2-fa67f86ae760',
-  name: 'Apex International Academy',
-  slug: 'apex-international-academy',
-  domain: 'apex-international-academy.alphaeduhub.com',
+  id: '',
+  name: 'Educational Institution',
+  slug: 'institution',
+  domain: '',
   status: 'active',
 };
 
@@ -92,8 +92,7 @@ export async function resolveTenant(request?: Request | null): Promise<TenantCon
       return cached;
     }
 
-    if (targetId === DEFAULT_FALLBACK_TENANT.id) {
-      setCached(cacheKey, DEFAULT_FALLBACK_TENANT, 300);
+    if (!targetId) {
       return DEFAULT_FALLBACK_TENANT;
     }
 

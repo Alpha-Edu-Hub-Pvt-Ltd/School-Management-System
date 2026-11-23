@@ -637,7 +637,7 @@ export default function TeacherLandingPage() {
             <div className="mt-3.5 flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-950/70 border border-emerald-800/60 text-xs text-emerald-200 font-semibold">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
-                <span className="truncate">{institution.name || 'Apex International Academy'}</span>
+                <span className="truncate">{institution.name || 'Educational Institution'}</span>
               </div>
               <span className="text-[10px] font-mono text-emerald-300/80 uppercase tracking-wider shrink-0 ml-1">FACULTY</span>
             </div>
