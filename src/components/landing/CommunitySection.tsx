@@ -39,7 +39,7 @@ function formatStatNumber(num?: number): string {
 function InstitutionalTelemetryCard() {
   const liveEvents = [
     {
-      school: 'Delhi Public School',
+      school: 'Modern Academy',
       event: 'Morning attendance synced for 1,420 students',
       badge: 'Real-time',
       time: 'Just now',

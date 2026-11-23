@@ -1,18 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
 import {
   ArrowRight,
   Sparkles,
   Play,
   Star,
   ChevronDown,
-  X,
   ShieldCheck,
-  GraduationCap,
-  Users,
-  CheckCircle2,
   Layers,
   Zap,
   Expand,
@@ -22,7 +17,6 @@ import HeroDashboardCard from './HeroDashboardCard';
 import GetStartedButton from './GetStartedButton';
 
 export default function HeroSection() {
-  const [isDemoModalOpen, setIsDemoModalOpen] = useState(false);
   const [hasScrolled, setHasScrolled] = useState(false);
 
   // Parallax & Scroll Fade Hooks
@@ -150,14 +144,14 @@ export default function HeroSection() {
 
               <button
                 type="button"
-                onClick={() => setIsDemoModalOpen(true)}
+                onClick={handleScrollToFeatures}
                 className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 text-xs sm:text-sm font-semibold text-slate-800 bg-white/90 hover:bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl shadow-2xs hover:shadow-xs transition-all duration-200 cursor-pointer group"
               >
                 <span className="w-4 h-4 rounded-full bg-blue-50 text-[#0B72E7] flex items-center justify-center group-hover:scale-110 transition-transform">
                   <Play className="w-2 h-2 fill-current ml-0.5" />
                 </span>
-                <span>Watch Demo</span>
-                <span className="text-[11px] text-slate-400 font-medium">(2 min)</span>
+                <span>Explore Platform</span>
+                <span className="text-[11px] text-slate-400 font-medium">(Features)</span>
               </button>
             </motion.div>
 
@@ -291,115 +285,6 @@ export default function HeroSection() {
           </motion.div>
         </motion.div>
       </div>
-
-      {/* ─── INTERACTIVE DEMO MODAL ─── */}
-      {isDemoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="relative w-full max-w-xl bg-white rounded-3xl p-6 sm:p-8 shadow-2xl border border-slate-100 overflow-hidden">
-            {/* Close button */}
-            <button
-              type="button"
-              onClick={() => setIsDemoModalOpen(false)}
-              className="absolute top-4 right-4 p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
-              aria-label="Close demo modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
-
-            {/* Modal Header */}
-            <div className="text-left">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 text-[#0B72E7] text-xs font-bold uppercase tracking-wider mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Instant Interactive Demo</span>
-              </div>
-              <h3 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-                Experience Alpha Edu Hub
-              </h3>
-              <p className="text-xs sm:text-sm text-slate-500 mt-1">
-                Choose a portal role below to explore live workflows without registration:
-              </p>
-            </div>
-
-            {/* Role Demo Selectors */}
-            <div className="mt-6 space-y-3">
-              <Link
-                href="/login?demo=admin"
-                className="flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-blue-400 hover:bg-blue-50/40 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-100 text-[#0B72E7] flex items-center justify-center font-bold">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <div className="text-sm font-bold text-slate-900 group-hover:text-[#0B72E7]">
-                      Principal / School Administrator
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Full control: Fee collections, staff rosters, attendance logs, and reports.
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0B72E7] group-hover:translate-x-1 transition-all" />
-              </Link>
-
-              <Link
-                href="/login?demo=teacher"
-                className="flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-emerald-400 hover:bg-emerald-50/40 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold">
-                    <GraduationCap className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <div className="text-sm font-bold text-slate-900 group-hover:text-emerald-700">
-                      Faculty / Class Teacher
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      Take roll call attendance, assign homework, schedule periods & mark grades.
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 group-hover:translate-x-1 transition-all" />
-              </Link>
-
-              <Link
-                href="/login?demo=student"
-                className="flex items-center justify-between p-3.5 sm:p-4 rounded-2xl border border-slate-200 hover:border-purple-400 hover:bg-purple-50/40 transition-all group"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center font-bold">
-                    <Users className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <div className="text-sm font-bold text-slate-900 group-hover:text-purple-700">
-                      Parent / Student Portal
-                    </div>
-                    <div className="text-xs text-slate-500">
-                      View attendance reports, fee dues receipt slips, and exam timetables.
-                    </div>
-                  </div>
-                </div>
-                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-purple-600 group-hover:translate-x-1 transition-all" />
-              </Link>
-            </div>
-
-            {/* Modal Footer Note */}
-            <div className="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-400">
-              <span className="flex items-center gap-1">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                No credit card or setup required
-              </span>
-              <button
-                type="button"
-                onClick={() => setIsDemoModalOpen(false)}
-                className="font-bold text-slate-600 hover:text-slate-900"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </section>
   );
 }
