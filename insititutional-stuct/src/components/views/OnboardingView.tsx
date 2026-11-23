@@ -94,12 +94,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             email: data.adminEmail || data.institution?.contact_email,
             password: data.temporaryPassword,
             emailSent,
-            emailMessage: data.emailStatus?.message || (!emailSent ? 'EmailJS returned error' : 'Delivered'),
+            emailMessage: data.emailStatus?.message || (!emailSent ? 'Email delivery pending' : 'Delivered'),
           });
           if (emailSent) {
-            success('Institution approved & credentials automatically emailed to campus admin!');
+            success('Institution approved & credentials dispatched to campus admin!');
           } else {
-            toastError('Institution activated! Note: Email delivery failed. Please copy credentials below.');
+            toastError('Institution activated! Note: Email delivery pending. Please copy credentials below.');
           }
         } else {
           success('Institution application declined.');
@@ -631,13 +631,13 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 {approvedModalData.emailSent ? (
                   <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
                     <CheckCircle className="w-3 h-3 text-emerald-600" />
-                    Sent via EmailJS to {approvedModalData.email}
+                    Credentials dispatched to {approvedModalData.email}
                   </span>
                 ) : (
                   <div className="space-y-1">
                     <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 px-2.5 py-1 rounded-md border border-amber-200">
                       <AlertCircle className="w-3 h-3 text-amber-600" />
-                      Email delivery failed (Check EmailJS settings)
+                      Email delivery pending (Configure SMTP in settings)
                     </span>
                     <p className="text-[10px] text-slate-500">
                       Please copy and share the credentials above directly with the campus administrator.

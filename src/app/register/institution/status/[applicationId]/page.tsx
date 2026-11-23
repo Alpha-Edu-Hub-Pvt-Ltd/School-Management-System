@@ -18,10 +18,17 @@ export const metadata = {
 
 export default async function ApplicationStatusPage({ params }: StatusPageProps) {
   let appRecord: ApplicationRecord | null = null;
+  const lookupKey = (params.applicationId || '').trim();
 
-  // 1. Fetch from institutions table in Supabase PostgreSQL
+  // 1. Fetch from institutions table in Supabase PostgreSQL by UUID or application reference number
   try {
-    const rows = await query<any>(`SELECT * FROM institutions WHERE id = $1`, [params.applicationId]);
+    const rows = await query<any>(
+      `SELECT * FROM institutions 
+       WHERE id::text = $1 
+          OR (notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%')
+       LIMIT 1`,
+      [lookupKey]
+    );
     if (rows && rows.length > 0) {
       const inst = rows[0];
       let notes: any = {};

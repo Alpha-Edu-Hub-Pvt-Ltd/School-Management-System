@@ -6,7 +6,6 @@ import {
   Search,
   Bell,
   Settings,
-  Building2,
   CheckCircle2,
   ShieldCheck,
   Check,
@@ -37,7 +36,6 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
   const instEmail = institution?.contact_email || 'admin@alphaeduhub.in';
 
   // Institutional Admin Context (Tenant persona for this campus workspace)
-  const isSuperAdminVisiting = user.role === 'super_admin';
   const adminName = user.role === 'institution_admin' && user.name && user.name !== 'Super Admin'
     ? user.name
     : (institution?.name ? `${institution.name} Admin` : 'Campus Admin');
@@ -188,23 +186,9 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
                   </span>
                   <span className="text-[10px] text-slate-400 font-mono">Tenant Scoped</span>
                 </div>
-                {isSuperAdminVisiting && (
-                  <div className="mt-2 p-1.5 rounded-lg bg-purple-50 border border-purple-100 text-[10px] text-purple-700 font-mono">
-                    ● Root Super Admin privileges active
-                  </div>
-                )}
               </div>
 
               <div className="py-1">
-                {isSuperAdminVisiting && (
-                  <Link
-                    href="/new-superadmin"
-                    onClick={() => setShowProfileMenu(false)}
-                    className="w-full px-4 py-2 text-left text-purple-700 hover:bg-purple-50 flex items-center gap-2 font-medium border-b border-slate-100"
-                  >
-                    <Building2 className="w-3.5 h-3.5 text-purple-600" /> Return to Super Admin
-                  </Link>
-                )}
                 <Link
                   href="/institution/settings"
                   onClick={() => setShowProfileMenu(false)}

@@ -315,7 +315,14 @@ export async function bookConsultationMeetingAction(input: {
 export async function getApplicationStatusAction(applicationId: string) {
   try {
     const { query } = await import('../../insititutional-stuct/src/lib/db');
-    const rows = await query<any>(`SELECT * FROM institutions WHERE id = $1`, [applicationId]);
+    const lookupKey = (applicationId || '').trim();
+    const rows = await query<any>(
+      `SELECT * FROM institutions 
+       WHERE id::text = $1 
+          OR (notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%')
+       LIMIT 1`,
+      [lookupKey]
+    );
     if (rows && rows.length > 0) {
       const inst = rows[0];
       let notes: any = {};

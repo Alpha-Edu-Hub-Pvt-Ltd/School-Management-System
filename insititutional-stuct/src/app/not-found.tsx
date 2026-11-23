@@ -28,7 +28,7 @@ export default function NotFound() {
             className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs flex items-center justify-center gap-2 transition-colors"
           >
             <Home className="w-3.5 h-3.5" />
-            <span>Return to Super Admin</span>
+            <span>Return to Home</span>
           </Link>
           <div className="grid grid-cols-2 gap-2">
             <Link

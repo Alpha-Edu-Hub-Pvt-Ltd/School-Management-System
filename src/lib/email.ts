@@ -17,6 +17,18 @@ export interface SendSmsParams {
  * Reusable Nodemailer transporter configured from environment variables.
  */
 function createTransporter() {
+  const gmailUser = process.env.GMAIL_USER || process.env.SMTP_GMAIL_USER;
+  const gmailPass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_GMAIL_PASSWORD;
+  if (gmailUser && gmailPass) {
+    return nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: gmailUser,
+        pass: gmailPass,
+      },
+    });
+  }
+
   const host = process.env.SMTP_HOST;
   const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
   const user = process.env.SMTP_USER;

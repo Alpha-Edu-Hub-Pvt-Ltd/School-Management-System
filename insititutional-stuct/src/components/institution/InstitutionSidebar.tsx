@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
@@ -19,17 +19,14 @@ import {
   Megaphone,
   BarChart2,
   Settings,
-  ChevronDown,
   Building2,
   GraduationCap,
-  Plus,
   Sparkles,
   LogOut,
   Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { Institution } from '@/types';
 import { performSecureLogout } from '@/lib/logout';
 
 interface NavItem {
@@ -44,96 +41,16 @@ interface NavSection {
   items: NavItem[];
 }
 
-let cachedClientInstitutions: Institution[] | null = null;
-
 export const InstitutionSidebar: React.FC = () => {
   const pathname = usePathname();
-  const { institution, stats, refresh } = useInstitution();
-  const [showInstitutionSelector, setShowInstitutionSelector] = useState(false);
-  const [availableInstitutions, setAvailableInstitutions] = useState<Institution[]>(() => cachedClientInstitutions || []);
-  const [switching, setSwitching] = useState(false);
+  const { institution, stats } = useInstitution();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
-  const selectorRef = useRef<HTMLDivElement>(null);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
     setIsLoggingOut(true);
     await performSecureLogout('/login');
   };
-
-  const fetchInstitutionsList = () => {
-    fetch('/api/institutions')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.institutions) {
-          cachedClientInstitutions = data.institutions;
-          setAvailableInstitutions(data.institutions);
-        }
-      })
-      .catch((err) => console.error(err));
-  };
-
-  useEffect(() => {
-    if (!cachedClientInstitutions || cachedClientInstitutions.length === 0) {
-      fetchInstitutionsList();
-    }
-  }, []);
-
-  const handleSelectInstitution = async (instId: string) => {
-    try {
-      setSwitching(true);
-      setShowInstitutionSelector(false);
-      if (typeof document !== 'undefined') {
-        document.cookie = `alpha_active_institution_id=${instId}; path=/; max-age=2592000; SameSite=Lax`;
-      }
-      const res = await fetch('/api/institution/switch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ institutionId: instId }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        window.location.href = `/institution?institutionId=${instId}`;
-      }
-    } catch (err) {
-      console.error('Error switching institution:', err);
-    } finally {
-      setSwitching(false);
-    }
-  };
-
-  const handleProvisionFreshTenant = async () => {
-    try {
-      setSwitching(true);
-      setShowInstitutionSelector(false);
-      const res = await fetch('/api/institution/provision-fresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'New Institution', city: 'Campus' }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        await refresh();
-        window.dispatchEvent(new CustomEvent('platform-data-changed'));
-        window.location.reload();
-      }
-    } catch (err) {
-      console.error('Error provisioning fresh tenant:', err);
-    } finally {
-      setSwitching(false);
-    }
-  };
-
-  // Click-outside listener for school selector dropdown
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (selectorRef.current && !selectorRef.current.contains(e.target as Node)) {
-        setShowInstitutionSelector(false);
-      }
-    };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
 
   const navSections: NavSection[] = [
     {
@@ -174,8 +91,8 @@ export const InstitutionSidebar: React.FC = () => {
   return (
     <aside className="w-[316px] flex-shrink-0 bg-[#071328] text-slate-300 border-r border-blue-950 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none">
       <div className="p-5">
-        {/* Signature Academic Governance Header (Flat 2-D) */}
-        <div className="relative mb-5 pb-4 border-b border-blue-900/60" ref={selectorRef}>
+        {/* Signature Academic Governance Header (Strict Tenant Isolated) */}
+        <div className="relative mb-5 pb-4 border-b border-blue-900/60">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-base flex-shrink-0">
               α
@@ -193,61 +110,18 @@ export const InstitutionSidebar: React.FC = () => {
             </div>
           </div>
 
-          {/* School Selector Dropdown Trigger (Flat 2-D) */}
+          {/* School Badge - Strictly Scoped to this Campus */}
           <div className="mt-3.5">
-            <button
-              onClick={() => setShowInstitutionSelector(!showInstitutionSelector)}
-              className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-blue-950/70 hover:bg-blue-900/60 border border-blue-800/60 text-xs font-semibold text-white transition-colors text-left group"
-            >
+            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-blue-950/60 border border-blue-800/50 text-xs font-semibold text-white">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
                 <span className="truncate text-blue-100">{currentSchoolName}</span>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-blue-300 group-hover:text-white flex-shrink-0" />
-            </button>
-          </div>
-
-          {/* School Selector Dropdown Menu */}
-          {showInstitutionSelector && (
-            <div className="absolute left-0 top-24 w-full bg-[#0B1B38] border border-blue-800/90 rounded-2xl shadow-xl py-2 z-50 text-xs text-slate-200">
-              <div className="px-3.5 py-1.5 text-[10px] font-bold text-blue-400 uppercase tracking-wider font-mono">
-                Select Provisioned Tenant
-              </div>
-              {availableInstitutions.length === 0 ? (
-                <div className="px-3.5 py-2 text-slate-400">Loading tenants...</div>
-              ) : (
-                availableInstitutions.map((inst) => (
-                  <button
-                    key={inst.id}
-                    onClick={() => handleSelectInstitution(inst.id)}
-                    className={cn(
-                      'w-full px-3.5 py-2 text-left hover:bg-blue-900/60 flex items-center justify-between transition-colors',
-                      institution?.id === inst.id ? 'font-bold text-white bg-blue-600/30' : 'text-slate-300'
-                    )}
-                  >
-                    <span className="truncate">{inst.name}</span>
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                  </button>
-                ))
-              )}
-              <div className="border-t border-blue-900/80 my-1.5" />
-              <button
-                onClick={handleProvisionFreshTenant}
-                disabled={switching}
-                className="w-full px-3.5 py-2 text-left text-emerald-400 hover:text-emerald-300 hover:bg-emerald-950/40 flex items-center gap-1.5 text-xs font-semibold transition-colors disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Provision Fresh Demo Campus</span>
-              </button>
-              <div className="border-t border-blue-900/80 my-1" />
-              <Link
-                href="/new-superadmin"
-                className="w-full px-3.5 py-2 text-left text-blue-300 hover:text-white hover:bg-blue-900/50 flex items-center gap-1.5 text-xs font-medium"
-              >
-                <Building2 className="w-3.5 h-3.5" /> Return to Super Admin
-              </Link>
+              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 border border-emerald-800/40 px-1.5 py-0.5 rounded flex-shrink-0">
+                Active Tenant
+              </span>
             </div>
-          )}
+          </div>
         </div>
 
         {/* Navigation Sections */}
