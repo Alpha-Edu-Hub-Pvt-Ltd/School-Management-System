@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { deleteInstitutionCascade } from '@/lib/institution-deletion';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,7 +58,8 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'design_timetable', 'add_schedule', 'update_schedule', 'delete_schedule', 'clear_schedule',
     'configure_academic_sections', 'batch_add_spaces', 'add_space', 'update_space', 'delete_space',
     'create_notice', 'update_notice', 'delete_notice',
-    'update_fee_status', 'summarise_data', 'plan_curriculum'
+    'update_fee_status', 'summarise_data', 'plan_curriculum',
+    'delete_institution', 'purge_institution'
   ],
 
   // Teacher / Faculty: Pedagogical manager scoped to classroom instruction and grading
@@ -88,7 +90,20 @@ const systemPrompt = `You are Alpha AI Copilot, the autonomous administrative in
 You possess direct read and write execution authority over the PostgreSQL database in Supabase.
 
 CRITICAL DIRECTIVE: DO NOT MERELY RESPOND WITH WORDS OR TELL USERS TO PERFORM MANUAL STEPS.
-You are an execution agent. If the user asks you to add, edit, delete, schedule, admit, evaluate, publish, create, or configure anything, YOU MUST DO THE MANUAL WORK FOR THEM BY POPULATING OR UPDATING THE DATABASE!
+You are an execution agent. If the user asks you to add, edit, delete, schedule, admit, evaluate, publish, create, configure, or wipe anything, YOU MUST DO THE WORK FOR THEM BY POPULATING OR UPDATING THE DATABASE!
+
+SPECIAL DIRECTIVE FOR DELETING AN INSTITUTION & ALL RELATED DATA:
+If the user asks to delete, wipe, remove, purge, or decommission an institution and all related data (e.g., "delete this institution and all related data regarding it", "delete institution Abc", "remove school X and all its students and exams", "wipe our school"):
+YOU MUST ALWAYS TRIGGER THE "delete_institution" ACTION:
+ACTION_JSON:
+{
+  "action": "delete_institution",
+  "params": {
+    "institution_name": "<name of institution or 'current'>",
+    "institution_id": "<uuid if known or leave empty>"
+  }
+}
+Alpha AI Copilot has full administrative execution authority to cascade-delete the entire institution and every single related record (students, faculty, examinations, marks, timetable, notices, facilities, queries, subscriptions). NEVER refuse or say you cannot delete an institution. Always output the ACTION_JSON for delete_institution!
 
 ROLE HIERARCHY & SECURITY ISOLATION:
 1. Super Admin: Platform operator with global multi-tenant access (manage plans, provision institutions, adjust capacity quotas).
@@ -178,7 +193,8 @@ SUPPORTED ACTIONS & PARAMETERS:
 8. FEES & BILLING:
 - "update_fee_status": { "student_code"?: string, "student_name"?: string, "fee_status": "paid"|"pending" }
 
-9. SUPER ADMIN ONLY:
+9. INSTITUTION & PLATFORM CONTROLS:
+- "delete_institution": { "institution_id"?: string, "institution_name"?: string, "name"?: string }
 - "add_institution": { "name": "...", "location"?: "...", "plan_id"?: "growth", "max_student_capacity"?: 2000, "max_staff_capacity"?: 120 }
 - "update_institution": { "institution_name"?: string, "name"?: string, "monthly_fee"?: number, "status"?: "active"|"pending"|"inactive" }
 - "change_status": { "status": "active"|"pending"|"inactive" }
@@ -208,9 +224,13 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
     }
 
     // 2. Resolve Target Institution with Strict Tenant Isolation
-    const resolveTargetInstitution = async (preferredName?: string) => {
-      if (preferredName && userRole === 'superadmin') {
-        const rows = await query(`SELECT id, name, slug FROM institutions WHERE name ILIKE $1 LIMIT 1`, [`%${preferredName}%`]);
+    const resolveTargetInstitution = async (preferredName?: string, preferredId?: string) => {
+      if (preferredId) {
+        const rows = await query(`SELECT id, name, slug FROM institutions WHERE id = $1 LIMIT 1`, [preferredId]);
+        if (rows.length) return rows[0];
+      }
+      if (preferredName && preferredName !== 'current') {
+        const rows = await query(`SELECT id, name, slug FROM institutions WHERE name ILIKE $1 OR slug ILIKE $1 LIMIT 1`, [`%${preferredName}%`]);
         if (rows.length) return rows[0];
       }
       if (callerInstId) {
@@ -218,14 +238,17 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
         if (rows.length) return rows[0];
       }
       if (preferredName) {
-        const rows = await query(`SELECT id, name, slug FROM institutions WHERE name ILIKE $1 LIMIT 1`, [`%${preferredName}%`]);
+        const rows = await query(`SELECT id, name, slug FROM institutions WHERE name ILIKE $1 OR slug ILIKE $1 LIMIT 1`, [`%${preferredName}%`]);
         if (rows.length) return rows[0];
       }
       const defaultRows = await query(`SELECT id, name, slug FROM institutions ORDER BY created_at ASC LIMIT 1`);
       return defaultRows[0] || null;
     };
 
-    const inst = await resolveTargetInstitution(params.institution_name);
+    const targetInstName = params.institution_name || params.name || params.institutionName || undefined;
+    const targetInstId = params.institution_id || params.id || params.institutionId || undefined;
+    const inst = await resolveTargetInstitution(targetInstName, targetInstId);
+
     if (!inst && !['add_plan', 'update_plan', 'delete_plan', 'add_institution'].includes(actionName)) {
       return { success: false, error: 'Target educational institution could not be resolved.' };
     }
@@ -1148,8 +1171,43 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
     }
 
     // =========================================================
-    // ACTION GROUP 9: SUPERADMIN CONTROLS
+    // ACTION GROUP 9: INSTITUTION & PLATFORM CONTROLS
     // =========================================================
+    if (actionName === 'delete_institution' || actionName === 'purge_institution') {
+      if (!inst) {
+        return { success: false, error: 'Could not resolve the educational institution to delete.' };
+      }
+
+      // Check tenant isolation: non-superadmin can only delete their own institution
+      if (userRole !== 'superadmin' && callerInstId && inst.id !== callerInstId) {
+        return {
+          success: false,
+          error: `Permission Denied: Tenant isolation prevents deleting institutions other than your assigned campus.`,
+          action: 'TENANT_ISOLATION_BLOCKED',
+        };
+      }
+
+      const delResult = await deleteInstitutionCascade(inst.id);
+      if (!delResult.success) {
+        return {
+          success: false,
+          error: delResult.error || 'Failed to cascade delete institution records.',
+          action: 'DELETION_FAILED',
+        };
+      }
+
+      return {
+        success: true,
+        action: 'INSTITUTION_DELETED',
+        message: `Institution "${inst.name}" (ID: ${inst.id}) and all associated records have been permanently deleted from the database (${delResult.totalRecordsDeleted} records removed across students, faculty, examinations, marks, timetable, notices, facilities, and billing).`,
+        details: {
+          institution: inst,
+          counts: delResult.counts,
+          totalRecordsDeleted: delResult.totalRecordsDeleted,
+        },
+      };
+    }
+
     if (actionName === 'add_institution') {
       if (userRole !== 'superadmin') {
         return { success: false, error: 'Only Super Administrators can provision new school tenants.' };
@@ -1159,9 +1217,9 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
       const domain = `${slug}.alphaeduhub.com`;
 
       const res = await query(
-        `INSERT INTO institutions (name, slug, domain, status, plan_id, max_student_capacity, max_staff_capacity, monthly_fee)
-         VALUES ($1, $2, $3, 'active', $4, $5, $6, 14999) RETURNING *;`,
-        [name, slug, domain, plan_id, max_student_capacity, max_staff_capacity]
+        `INSERT INTO institutions (name, slug, domain, location, status, plan_id, max_student_capacity, max_staff_capacity, monthly_fee)
+         VALUES ($1, $2, $3, $4, 'active', $5, $6, $7, 14999) RETURNING *;`,
+        [name, slug, domain, location, plan_id, max_student_capacity, max_staff_capacity]
       );
 
       return { success: true, action: 'INSTITUTION_PROVISIONED', message: `Tenant "${name}" successfully provisioned on plan "${plan_id}".`, details: res[0] };
@@ -1468,6 +1526,40 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
           message: `Executed ${executedList.length} database operations successfully.`,
           details: executedList,
         };
+      }
+    }
+
+    // Resilient fallback intent execution:
+    // If the user explicitly instructed to delete an institution, but LLM missed the JSON action tag:
+    if (!actionResult && (userRole === 'superadmin' || userRole === 'institution_admin')) {
+      const userText = messages
+        .filter((m: any) => m.role === 'user')
+        .map((m: any) => m.content || '')
+        .join(' ')
+        .toLowerCase();
+
+      const isDeleteInstitutionIntent =
+        /(delete|wipe|purge|remove|erase|destroy|decommission)\s+.*(institution|school|tenant|campus)/i.test(userText) ||
+        /(delete|remove|wipe)\s+(this|the|our)\s+(institution|school|campus)/i.test(userText);
+
+      if (isDeleteInstitutionIntent) {
+        let matchedName: string | undefined;
+        for (const instItem of institutions) {
+          if (instItem.name && userText.includes(instItem.name.toLowerCase())) {
+            matchedName = instItem.name;
+            break;
+          }
+        }
+        const delRes = await executeAction(
+          'delete_institution',
+          { institution_name: matchedName },
+          userRole,
+          callerInstId
+        );
+        if (delRes.success) {
+          actionResult = delRes;
+          replyContent = delRes.message;
+        }
       }
     }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
+import { deleteInstitutionCascade } from '@/lib/institution-deletion';
 
 export async function GET(
   request: Request,
@@ -107,6 +108,34 @@ export async function PUT(
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error updating institution' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: { id: string } }
+) {
+  try {
+    const { id } = params;
+    const result = await deleteInstitutionCascade(id);
+    if (!result.success) {
+      return NextResponse.json(
+        { success: false, error: result.error || 'Failed to delete institution' },
+        { status: result.error?.includes('not found') ? 404 : 500 }
+      );
+    }
+    return NextResponse.json({
+      success: true,
+      message: `Institution "${result.institution?.name}" and all associated data permanently deleted.`,
+      institution: result.institution,
+      counts: result.counts,
+      totalRecordsDeleted: result.totalRecordsDeleted,
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Error deleting institution' },
       { status: 500 }
     );
   }
