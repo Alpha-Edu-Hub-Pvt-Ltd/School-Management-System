@@ -109,35 +109,35 @@ export const InstitutionSidebar: React.FC = () => {
   const currentSchoolName = institution?.name || 'Loading Campus...';
 
   return (
-    <aside className="w-[316px] flex-shrink-0 bg-[#071328] text-slate-300 border-r border-blue-950 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none">
+    <aside className="w-[316px] flex-shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)]">
       <div className="p-5">
         {/* Signature Academic Governance Header (Strict Tenant Isolated) */}
-        <div className="relative mb-5 pb-4 border-b border-blue-900/60">
+        <div className="relative mb-5 pb-4 border-b border-sky-100">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold text-base flex-shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 shadow-xs flex items-center justify-center text-white font-bold text-base flex-shrink-0">
               α
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
-                <h1 className="text-[15px] font-bold text-white tracking-tight leading-tight truncate">
+                <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
                   Alpha Edu Hub
                 </h1>
-                <span className="text-[11px] font-mono text-blue-300/80">AY 2026-27</span>
+                <span className="text-[11px] font-mono text-sky-600 font-semibold">AY 2026-27</span>
               </div>
               <div className="flex items-center gap-1.5 mt-0.5">
-                <span className="text-xs text-slate-400 font-medium">Campus Workspace</span>
+                <span className="text-xs text-slate-500 font-medium">Campus Workspace</span>
               </div>
             </div>
           </div>
 
           {/* School Badge - Strictly Scoped to this Campus */}
           <div className="mt-3.5">
-            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-blue-950/60 border border-blue-800/50 text-xs font-semibold text-white">
+            <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-sky-200/80 shadow-2xs text-xs font-semibold text-slate-800">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                <span className="truncate text-blue-100">{currentSchoolName}</span>
+                <span className="truncate text-slate-800 font-bold">{currentSchoolName}</span>
               </div>
-              <span className="text-[10px] font-mono text-emerald-400 bg-emerald-950/50 border border-emerald-800/40 px-1.5 py-0.5 rounded flex-shrink-0">
+              <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 rounded font-bold flex-shrink-0">
                 Active Tenant
               </span>
             </div>
@@ -148,7 +148,7 @@ export const InstitutionSidebar: React.FC = () => {
         <nav className="space-y-4">
           {navSections.map((section) => (
             <div key={section.title} className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-blue-400 uppercase">
+              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
                 {section.title}
               </div>
               <div className="space-y-1">
@@ -166,15 +166,15 @@ export const InstitutionSidebar: React.FC = () => {
                       className={cn(
                         'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                         isActive
-                          ? 'bg-blue-600 text-white font-semibold'
-                          : 'text-slate-300 hover:text-white hover:bg-blue-900/40'
+                          ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                          : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                       )}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <Icon
                           className={cn(
                             'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                            isActive ? 'text-white' : 'text-blue-300/80 group-hover:text-blue-200'
+                            isActive ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                           )}
                         />
                         <span className="truncate">{item.label}</span>
@@ -185,7 +185,7 @@ export const InstitutionSidebar: React.FC = () => {
                             'px-2 py-0.5 text-xs font-bold rounded-md',
                             isActive
                               ? 'bg-white/20 text-white'
-                              : 'bg-blue-950 text-blue-300 border border-blue-800/60'
+                              : 'bg-sky-100 text-sky-700 border border-sky-200'
                           )}
                         >
                           {item.badge}
@@ -201,15 +201,15 @@ export const InstitutionSidebar: React.FC = () => {
       </div>
 
       {/* Footer Status Card & Log Out */}
-      <div className="p-3 border-t border-blue-950 bg-blue-950/40 space-y-2">
+      <div className="p-3 border-t border-sky-100 bg-white/80 space-y-2">
         {/* Support & Payment Button - Navigates to Full Main Body View (Turns light green signalling satisfaction) */}
         <Link
           href="/institution/support"
           className={cn(
             'w-full px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all shadow-xs cursor-pointer group',
             isPaymentPaid
-              ? 'bg-emerald-950/60 hover:bg-emerald-900/70 border-emerald-500/40 text-emerald-300 hover:text-emerald-100'
-              : 'bg-amber-950/60 hover:bg-amber-900/70 border-amber-500/40 text-amber-300 hover:text-amber-100'
+              ? 'bg-emerald-50/90 hover:bg-emerald-100/80 border-emerald-200 text-emerald-800'
+              : 'bg-amber-50/90 hover:bg-amber-100/80 border-amber-200 text-amber-800'
           )}
           title="Open Support & Payment Desk in Main Workspace"
         >
@@ -217,13 +217,13 @@ export const InstitutionSidebar: React.FC = () => {
             <span
               className={cn(
                 'w-2 h-2 rounded-full shrink-0',
-                isPaymentPaid ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400 animate-ping'
+                isPaymentPaid ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500 animate-ping'
               )}
             />
             <span
               className={cn(
                 'truncate font-bold',
-                isPaymentPaid ? 'text-emerald-100' : 'text-amber-100'
+                isPaymentPaid ? 'text-emerald-900' : 'text-amber-900'
               )}
             >
               Support &amp; Payment
@@ -234,8 +234,8 @@ export const InstitutionSidebar: React.FC = () => {
             className={cn(
               'text-[10px] font-mono px-1.5 py-0.5 rounded font-bold shrink-0',
               isPaymentPaid
-                ? 'bg-emerald-900/80 text-emerald-300 border border-emerald-700/60'
-                : 'bg-amber-900/80 text-amber-300 border border-amber-700/60'
+                ? 'bg-emerald-100 text-emerald-700 border border-emerald-200'
+                : 'bg-amber-100 text-amber-800 border border-amber-200'
             )}
           >
             {isPaymentPaid ? 'Satisfied' : 'Due'}
@@ -245,17 +245,17 @@ export const InstitutionSidebar: React.FC = () => {
         <button
           onClick={handleLogout}
           disabled={isLoggingOut}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-semibold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
           title="Sign out securely"
         >
           {isLoggingOut ? (
             <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
               <span>Signing Out...</span>
             </>
           ) : (
             <>
-              <LogOut className="w-3.5 h-3.5 text-rose-300" />
+              <LogOut className="w-3.5 h-3.5 text-rose-500" />
               <span>Log Out</span>
             </>
           )}
