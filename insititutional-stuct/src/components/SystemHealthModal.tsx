@@ -56,7 +56,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-base font-semibold text-slate-900">System Health & Telemetry</h3>
+                <h3 className="text-base font-semibold text-slate-900">System Health & Metrics</h3>
                 <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-50 text-emerald-600 border border-emerald-200">
                   All Systems Operational
                 </span>

@@ -24,10 +24,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
       {/* Header */}
       <div>
         <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-          Telemetry & Intelligence
+          Analytics & Intelligence
         </div>
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Platform Analytics & Capacity Telemetry
+          Platform Analytics & Capacity Metrics
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
           Aggregated tenant growth metrics, student-to-faculty ratios, and infrastructure load

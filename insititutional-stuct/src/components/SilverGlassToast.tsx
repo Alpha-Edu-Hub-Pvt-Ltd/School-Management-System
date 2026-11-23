@@ -39,7 +39,6 @@ export const SilverGlassToast: React.FC<SilverGlassToastProps> = ({
   className = '',
 }) => {
   const [isClosing, setIsClosing] = useState(false);
-  const [progress, setProgress] = useState(100);
 
   const isSuccess = type === 'success';
   const isError = type === 'error';
@@ -49,7 +48,6 @@ export const SilverGlassToast: React.FC<SilverGlassToastProps> = ({
   const isSyncOrLoading =
     isInfo &&
     (message.toLowerCase().includes('sync') ||
-      message.toLowerCase().includes('telemetry') ||
       message.toLowerCase().includes('load') ||
       message.toLowerCase().includes('connect'));
 
@@ -57,147 +55,71 @@ export const SilverGlassToast: React.FC<SilverGlassToastProps> = ({
     setIsClosing(true);
     setTimeout(() => {
       onClose?.();
-    }, 200);
+    }, 180);
   }, [onClose]);
 
   useEffect(() => {
     if (!duration || duration <= 0) return;
 
-    const intervalTime = 50;
-    const step = (intervalTime / duration) * 100;
+    const timer = setTimeout(() => {
+      handleClose();
+    }, duration);
 
-    const timer = setInterval(() => {
-      setProgress((prev) => {
-        if (prev <= step) {
-          clearInterval(timer);
-          handleClose();
-          return 0;
-        }
-        return prev - step;
-      });
-    }, intervalTime);
-
-    return () => clearInterval(timer);
+    return () => clearTimeout(timer);
   }, [duration, handleClose]);
-
-  // Tag label
-  const tagLabel =
-    title ||
-    (isSuccess
-      ? 'Success'
-      : isError
-      ? 'System Error'
-      : isWarning
-      ? 'Attention'
-      : isSyncOrLoading
-      ? 'Telemetry'
-      : 'Notice');
 
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`relative overflow-hidden pointer-events-auto flex items-center justify-between gap-3.5 px-4 py-3 rounded-2xl transition-all duration-200 select-none ${
+      className={`relative pointer-events-auto flex items-center gap-2.5 px-4 py-2.5 rounded-full transition-all duration-200 select-none ${
         isClosing
-          ? 'opacity-0 scale-95 -translate-y-2'
-          : 'opacity-100 scale-100 translate-y-0 animate-in fade-in slide-in-from-top-3'
+          ? 'opacity-0 scale-95 translate-y-3'
+          : 'opacity-100 scale-100 translate-y-0 animate-in fade-in slide-in-from-bottom-3 duration-200'
       } ${className}`}
       style={{
-        background:
-          'linear-gradient(135deg, rgba(255, 255, 255, 0.90) 0%, rgba(241, 245, 249, 0.82) 45%, rgba(226, 232, 240, 0.70) 100%)',
-        backdropFilter: 'blur(18px) saturate(160%)',
-        WebkitBackdropFilter: 'blur(18px) saturate(160%)',
-        border: '1px solid rgba(255, 255, 255, 0.95)',
+        background: 'rgba(255, 255, 255, 0.12)',
+        backdropFilter: 'blur(20px) saturate(180%)',
+        WebkitBackdropFilter: 'blur(20px) saturate(180%)',
+        border: '1px solid rgba(255, 255, 255, 0.40)',
         boxShadow:
-          '0 18px 45px -12px rgba(15, 23, 42, 0.16), 0 4px 14px rgba(15, 23, 42, 0.06), inset 0 1px 0 0 rgba(255, 255, 255, 1), inset 0 -1px 0 0 rgba(203, 213, 225, 0.5)',
+          '0 10px 30px -4px rgba(15, 23, 42, 0.10), 0 2px 8px -2px rgba(15, 23, 42, 0.05), inset 0 1px 1px 0 rgba(255, 255, 255, 0.5)',
       }}
     >
-      {/* Silvery Top Specular Highlight */}
-      <div
-        className="absolute inset-x-0 top-0 h-[1.5px] pointer-events-none"
-        style={{
-          background:
-            'linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 1) 35%, rgba(255, 255, 255, 1) 65%, transparent 100%)',
-        }}
-      />
-
-      {/* Status Icon Badge with metallic silver surround */}
-      <div className="flex items-center gap-3 min-w-0">
-        <div
-          className={`w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform ${
-            isSuccess
-              ? 'bg-emerald-500/12 text-emerald-600 border border-emerald-500/25 shadow-xs'
-              : isError
-              ? 'bg-rose-500/12 text-rose-600 border border-rose-500/25 shadow-xs'
-              : isWarning
-              ? 'bg-amber-500/12 text-amber-600 border border-amber-500/25 shadow-xs'
-              : 'bg-indigo-500/12 text-indigo-600 border border-indigo-500/25 shadow-xs'
-          }`}
-          style={{
-            boxShadow: 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.8)',
-          }}
-        >
-          {isSuccess && <CheckCircle2 className="w-4 h-4 stroke-[2.2]" />}
-          {isError && <AlertCircle className="w-4 h-4 stroke-[2.2]" />}
-          {isWarning && <AlertTriangle className="w-4 h-4 stroke-[2.2]" />}
-          {isInfo &&
-            (isSyncOrLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin text-indigo-600 stroke-[2.2]" />
-            ) : (
-              <Info className="w-4 h-4 text-indigo-600 stroke-[2.2]" />
-            ))}
-        </div>
-
-        {/* Message and optional title tag */}
-        <div className="min-w-0 flex flex-col justify-center">
-          <div className="flex items-center gap-1.5 mb-0.5">
-            <span
-              className={`text-[9.5px] uppercase font-bold tracking-wider px-1.5 py-0.2 rounded-md border ${
-                isSuccess
-                  ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200/80'
-                  : isError
-                  ? 'bg-rose-50/80 text-rose-700 border-rose-200/80'
-                  : isWarning
-                  ? 'bg-amber-50/80 text-amber-700 border-amber-200/80'
-                  : 'bg-slate-100/90 text-slate-700 border-slate-300/80'
-              }`}
-            >
-              {tagLabel}
-            </span>
-          </div>
-          <p className="text-xs font-semibold text-slate-800 leading-snug tracking-tight truncate max-w-[280px] sm:max-w-[360px]">
-            {message}
-          </p>
-        </div>
+      {/* Status Icon */}
+      <div className="flex items-center justify-center flex-shrink-0">
+        {isSuccess && <CheckCircle2 className="w-4 h-4 text-emerald-600 stroke-[2.2]" />}
+        {isError && <AlertCircle className="w-4 h-4 text-rose-600 stroke-[2.2]" />}
+        {isWarning && <AlertTriangle className="w-4 h-4 text-amber-600 stroke-[2.2]" />}
+        {isInfo &&
+          (isSyncOrLoading ? (
+            <Loader2 className="w-4 h-4 animate-spin text-blue-600 stroke-[2.2]" />
+          ) : (
+            <Info className="w-4 h-4 text-blue-600 stroke-[2.2]" />
+          ))}
       </div>
 
-      {/* Sleek Close Button */}
+      {/* Message and optional title */}
+      <div className="min-w-0 flex items-center gap-1.5">
+        {title && (
+          <span className="text-xs font-semibold text-slate-900 shrink-0">
+            {title}:
+          </span>
+        )}
+        <p className="text-xs font-medium text-slate-800 leading-tight truncate max-w-[280px] sm:max-w-[420px]">
+          {message}
+        </p>
+      </div>
+
+      {/* Minimal Dismiss Button */}
       {onClose && (
         <button
           onClick={handleClose}
           aria-label="Dismiss toast"
-          className="text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 p-1.5 rounded-xl transition-all flex-shrink-0 ml-1 active:scale-95"
+          className="text-slate-400 hover:text-slate-700 hover:bg-slate-500/10 p-1 rounded-full transition-colors ml-1 -mr-1 flex-shrink-0 cursor-pointer"
         >
-          <X className="w-3.5 h-3.5 stroke-[2.5]" />
+          <X className="w-3.5 h-3.5 stroke-[2]" />
         </button>
-      )}
-
-      {/* Auto-Dismiss Silver Shimmer Progress Bar */}
-      {duration > 0 && (
-        <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-slate-200/50 overflow-hidden">
-          <div
-            className={`h-full transition-all duration-75 ease-linear ${
-              isSuccess
-                ? 'bg-emerald-500/70'
-                : isError
-                ? 'bg-rose-500/70'
-                : isWarning
-                ? 'bg-amber-500/70'
-                : 'bg-indigo-500/70'
-            }`}
-            style={{ width: `${progress}%` }}
-          />
-        </div>
       )}
     </div>
   );

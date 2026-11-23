@@ -751,7 +751,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => setSelectedInstForDetails(inst)}
-                            title="Inspect Tenant Telemetry & Profile"
+                            title="Inspect Tenant Profile & Analytics"
                             className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-300 transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />

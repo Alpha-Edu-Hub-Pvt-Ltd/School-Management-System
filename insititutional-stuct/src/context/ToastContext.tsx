@@ -110,16 +110,35 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     [showToast]
   );
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleCustomToast = (e: any) => {
+      const detail = e.detail;
+      if (typeof detail === 'string') {
+        showToast(detail);
+      } else if (detail?.message) {
+        showToast(detail.message, detail.type || 'info', { title: detail.title, duration: detail.duration });
+      }
+    };
+
+    window.addEventListener('app-toast', handleCustomToast);
+    window.addEventListener('test-toast', handleCustomToast);
+    return () => {
+      window.removeEventListener('app-toast', handleCustomToast);
+      window.removeEventListener('test-toast', handleCustomToast);
+    };
+  }, [showToast]);
+
   return (
     <ToastContext.Provider
       value={{ showToast, success, error, info, warning, removeToast, clearAll }}
     >
       {children}
 
-      {/* Silver Glassmorphic Toast Notification Container — Anchored Top-Center */}
+      {/* Lightweight Glass Toast Notification Container — Anchored Bottom-Center */}
       <div
         aria-live="polite"
-        className="fixed top-6 left-1/2 -translate-x-1/2 z-[99999] flex flex-col items-center gap-2.5 pointer-events-none select-none max-w-lg w-full px-4"
+        className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[99999] flex flex-col-reverse items-center gap-2 pointer-events-none select-none max-w-md w-auto px-4"
       >
         {toasts.map((toast) => (
           <SilverGlassToast

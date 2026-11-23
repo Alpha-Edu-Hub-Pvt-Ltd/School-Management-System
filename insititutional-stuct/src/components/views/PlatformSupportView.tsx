@@ -184,7 +184,7 @@ export const PlatformSupportView: React.FC = () => {
           <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
             <MessageSquare className="w-5 h-5" />
           </div>
-          <h3 className="text-sm font-semibold text-slate-900">Institutional SLA Telemetry</h3>
+          <h3 className="text-sm font-semibold text-slate-900">Institutional SLA Status</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
             Average ticket resolution time: <strong>42 minutes</strong>. 99.8% first-contact resolution.
           </p>
