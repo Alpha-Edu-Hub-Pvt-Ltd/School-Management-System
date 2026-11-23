@@ -147,7 +147,7 @@ export async function PUT(
 
     await logSecurityEvent({
       actorName: 'Institutional Administrator',
-      actorEmail: 'admin@apex-international-academy.edu.in',
+      actorEmail: 'admin@institution.edu',
       action: 'UPDATE_STUDENT_DOSSIER',
       entity: 'institutional_students',
       entityId: id,

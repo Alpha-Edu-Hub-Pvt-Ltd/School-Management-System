@@ -273,7 +273,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                     type="text"
                     value={slug}
                     onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                    placeholder="apex-academy"
+                    placeholder="school-campus"
                     className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-l-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-900 font-mono font-semibold"
                   />
                   <span className="px-3 py-2.5 text-xs bg-slate-100 border border-l-0 border-slate-200 rounded-r-xl text-slate-500 font-mono select-none">
@@ -319,7 +319,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 </label>
                 <input
                   type="url"
-                  placeholder="https://apexacademy.edu.in"
+                  placeholder="https://campus.edu.in"
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
                   className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"

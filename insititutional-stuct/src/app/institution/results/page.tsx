@@ -1871,7 +1871,7 @@ export default function ResultsModule() {
                   Affiliated to Central Board of Secondary Education • Institutional Code: AEH-2026
                 </p>
                 <p className="text-[11px] text-slate-400 font-sans">
-                  {reportCardData.institution?.city || 'Ludhiana'}, {reportCardData.institution?.state || 'Punjab'} • Contact: {reportCardData.institution?.contact_email || 'admin@apex-international-academy.edu.in'}
+                  {reportCardData.institution?.city || 'Campus'}, {reportCardData.institution?.state || 'State'} • Contact: {reportCardData.institution?.contact_email || 'admin@institution.edu'}
                 </p>
                 <div className="mt-3 inline-block px-3 py-1 bg-slate-100 rounded-md text-xs font-bold uppercase tracking-wider font-sans">
                   Continuous & Comprehensive Evaluation Dossier • {reportCardData.exam?.academic_year || '2026-2027'}
