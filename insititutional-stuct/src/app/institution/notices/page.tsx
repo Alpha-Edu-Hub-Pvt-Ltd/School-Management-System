@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface NoticeItem {
   id: string;
@@ -31,13 +32,25 @@ export default function NoticesModule() {
     priority: 'normal',
   });
 
-  const fetchNotices = async () => {
+  const cacheKey = `notices_${institution?.id || 'default'}`;
+
+  const fetchNotices = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<NoticeItem[]>(cacheKey);
+        if (cached) {
+          setNotices(cached);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch('/api/institution/notices');
       const data = await res.json();
       if (data.success) {
-        setNotices(data.notices || []);
+        const list = data.notices || [];
+        setNotices(list);
+        setClientNavCache(cacheKey, list);
       }
     } catch (err) {
       console.error(err);
@@ -47,8 +60,16 @@ export default function NoticesModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<NoticeItem[]>(cacheKey);
+      if (cached) {
+        setNotices(cached);
+        setLoading(false);
+        return;
+      }
+    }
     fetchNotices();
-  }, []);
+  }, [institution?.id]);
 
   const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,7 +85,8 @@ export default function NoticesModule() {
       if (data.success) {
         setIsAddModalOpen(false);
         setNewNotice({ title: '', content: '', target_audience: 'all', priority: 'normal' });
-        fetchNotices();
+        invalidateClientNavCache('notices_');
+        fetchNotices(true);
       }
     } catch (err) {
       console.error(err);
@@ -80,6 +102,7 @@ export default function NoticesModule() {
       });
       const data = await res.json();
       if (data.success) {
+        invalidateClientNavCache('notices_');
         setNotices((prev) => prev.filter((n) => n.id !== id));
       }
     } catch (err) {

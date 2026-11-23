@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface LeaveRequestItem {
   id: string;
@@ -35,34 +36,54 @@ export default function LeaveManagementModule() {
     reason: 'Family event',
   });
 
-  useEffect(() => {
+  const cacheKey = `leaves_${institution?.id || 'default'}`;
+
+  const fetchLeavesData = (force = false) => {
+    if (!force && hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ staff: any[]; requests: LeaveRequestItem[] }>(cacheKey);
+      if (cached) {
+        setStaff(cached.staff);
+        setRequests(cached.requests);
+        if (cached.staff.length > 0) {
+          setNewRequest((prev) => ({ ...prev, staff_id: cached.staff[0].id }));
+        }
+        setLoading(false);
+        return;
+      }
+    }
+    setLoading(true);
     fetch('/api/institution/staff')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.staff) {
           setStaff(data.staff);
+          const initialRequests: LeaveRequestItem[] = data.staff.length > 0 ? [
+            {
+              id: 'lv-01',
+              staff_name: data.staff[0].full_name,
+              staff_code: data.staff[0].staff_code,
+              leave_type: 'Casual Leave',
+              duration: '1 Day',
+              dates: '12 Oct 2026',
+              reason: 'Personal family emergency',
+              substitute: 'Internal substitution arranged',
+              status: 'approved',
+            },
+          ] : [];
+          setRequests(initialRequests);
           if (data.staff.length > 0) {
             setNewRequest((prev) => ({ ...prev, staff_id: data.staff[0].id }));
-            // Set initial record mapped to primary staff member
-            setRequests([
-              {
-                id: 'lv-01',
-                staff_name: data.staff[0].full_name,
-                staff_code: data.staff[0].staff_code,
-                leave_type: 'Casual Leave',
-                duration: '1 Day',
-                dates: '12 Oct 2026',
-                reason: 'Personal family emergency',
-                substitute: 'Internal substitution arranged',
-                status: 'approved',
-              },
-            ]);
           }
+          setClientNavCache(cacheKey, { staff: data.staff, requests: initialRequests });
         }
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  };
+
+  useEffect(() => {
+    fetchLeavesData();
+  }, [institution?.id]);
 
   const handleApplyLeave = (e: React.FormEvent) => {
     e.preventDefault();

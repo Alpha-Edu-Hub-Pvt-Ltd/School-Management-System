@@ -7,22 +7,33 @@ import {
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 export default function ReportsModule() {
   const { institution, stats } = useInstitution();
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
 
+  const cacheKey = `staff_${institution?.id || 'default'}`;
+
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached?.staff) {
+        setStaff(cached.staff);
+        return;
+      }
+    }
     fetch('/api/institution/staff')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && data.staff) {
           setStaff(data.staff);
+          setClientNavCache(cacheKey, data);
         }
       })
       .catch((err) => console.error(err));
-  }, []);
+  }, [institution?.id]);
 
   const leadAuthor = staff[0]?.full_name || 'Academic Faculty';
 

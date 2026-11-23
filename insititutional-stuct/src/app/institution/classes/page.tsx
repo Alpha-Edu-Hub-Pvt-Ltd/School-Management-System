@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface ClassItem {
   id: string;
@@ -45,8 +46,19 @@ export default function ClassesModule() {
     setMounted(true);
   }, []);
 
-  const fetchClassesData = async () => {
+  const cacheKey = `classes_${institution?.id || 'default'}`;
+
+  const fetchClassesData = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<{ classesList: ClassItem[]; teachers: string[] }>(cacheKey);
+        if (cached) {
+          setClassesList(cached.classesList);
+          setTeachers(cached.teachers);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const [stuRes, staffRes, infraRes] = await Promise.all([
         fetch('/api/institution/students').then((r) => r.json()).catch(() => ({ success: false })),
@@ -139,6 +151,7 @@ export default function ClassesModule() {
       }
 
       setClassesList(list);
+      setClientNavCache(cacheKey, { classesList: list, teachers: staffNames });
     } catch (err) {
       console.error('Failed to load class sections:', err);
     } finally {
@@ -147,8 +160,17 @@ export default function ClassesModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ classesList: ClassItem[]; teachers: string[] }>(cacheKey);
+      if (cached) {
+        setClassesList(cached.classesList);
+        setTeachers(cached.teachers);
+        setLoading(false);
+        return;
+      }
+    }
     fetchClassesData();
-  }, []);
+  }, [institution?.id]);
 
   const handleAddClass = (e: React.FormEvent) => {
     e.preventDefault();
@@ -246,7 +268,7 @@ export default function ClassesModule() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => fetchClassesData()}
+            onClick={() => fetchClassesData(true)}
             title="Refresh Database Records"
             className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
           >

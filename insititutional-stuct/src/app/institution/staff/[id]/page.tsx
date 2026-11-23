@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface TabItem {
   id: 'overview' | 'personal' | 'employment' | 'duties' | 'attendance' | 'leave' | 'salary' | 'documents' | 'performance' | 'access' | 'history';
@@ -62,13 +63,34 @@ export default function StaffProfilePage() {
     monthly_salary: '',
   });
 
-  const fetchStaffProfile = async () => {
+  const cacheKey = `staff_${staffId}`;
+
+  const fetchStaffProfile = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          setStaff(cached);
+          setPreviewDesignation(cached.staff_type || 'Teacher');
+          setEditForm({
+            full_name: cached.full_name || '',
+            phone: cached.phone || '',
+            email: cached.email || '',
+            designation: cached.designation || '',
+            department: cached.department || '',
+            reporting_to: cached.reporting_to || '',
+            monthly_salary: cached.monthly_salary || '',
+          });
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch(`/api/institution/staff/${staffId}`);
       const data = await res.json();
       if (data.success && data.staff) {
         setStaff(data.staff);
+        setClientNavCache(cacheKey, data.staff);
         setPreviewDesignation(data.staff.staff_type || 'Teacher');
         setEditForm({
           full_name: data.staff.full_name || '',
@@ -89,6 +111,24 @@ export default function StaffProfilePage() {
 
   useEffect(() => {
     if (staffId) {
+      if (hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          setStaff(cached);
+          setPreviewDesignation(cached.staff_type || 'Teacher');
+          setEditForm({
+            full_name: cached.full_name || '',
+            phone: cached.phone || '',
+            email: cached.email || '',
+            designation: cached.designation || '',
+            department: cached.department || '',
+            reporting_to: cached.reporting_to || '',
+            monthly_salary: cached.monthly_salary || '',
+          });
+          setLoading(false);
+          return;
+        }
+      }
       fetchStaffProfile();
     }
   }, [staffId]);

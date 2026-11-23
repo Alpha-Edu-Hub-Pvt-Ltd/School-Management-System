@@ -10,6 +10,7 @@ import {
   Trash2, Plus, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface TimetableSlot {
   id?: string;
@@ -128,47 +129,61 @@ export default function MasterTimetableModule() {
   const [previewResult, setPreviewResult] = useState<any>(null);
   const [showGenerateModal, setShowGenerateModal] = useState(false);
 
+  const cacheKey = `timetable_${institution?.id || 'default'}`;
+
+  const applyTimetablePayload = (data: any) => {
+    setIsPublished(data.isPublished);
+    setSlots(data.slots || []);
+    setClassrooms(data.classrooms || []);
+    setTeachers(data.teachers || []);
+    if (data.stats) setStats(data.stats);
+    if (data.curriculumRules) setCurriculumRules(data.curriculumRules);
+
+    if (data.timetablePeriods && Array.isArray(data.timetablePeriods)) {
+      setPeriodSlots(
+        data.timetablePeriods.map((p: any, idx: number) => ({
+          id: p.id,
+          slot_order: p.number || p.slot_order || idx + 1,
+          label: p.label || `Period ${idx + 1}`,
+          start_time: p.startTime || p.start_time || '08:30 AM',
+          end_time: p.endTime || p.end_time || '09:15 AM',
+          is_break: Boolean(p.isBreak || p.is_break),
+          break_name: p.break_name || (p.isBreak ? p.label : undefined),
+        }))
+      );
+    }
+
+    if (data.classrooms && data.classrooms.length > 0) {
+      const firstCls = `Class ${data.classrooms[0].assigned_grade} - ${data.classrooms[0].assigned_section}`;
+      setSelectedClass(firstCls);
+    } else {
+      setSelectedClass('');
+    }
+    if (data.teachers && data.teachers.length > 0) {
+      setSelectedTeacherId(data.teachers[0].id);
+    } else {
+      setSelectedTeacherId('');
+    }
+  };
+
   // Fetch initial timetable and metadata
-  const fetchTimetableData = async () => {
+  const fetchTimetableData = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          applyTimetablePayload(cached);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch('/api/institution/timetable');
       const data = await res.json();
 
       if (data.success) {
-        setIsPublished(data.isPublished);
-        setSlots(data.slots || []);
-        setClassrooms(data.classrooms || []);
-        setTeachers(data.teachers || []);
-        if (data.stats) setStats(data.stats);
-        if (data.curriculumRules) setCurriculumRules(data.curriculumRules);
-
-        if (data.timetablePeriods && Array.isArray(data.timetablePeriods)) {
-          setPeriodSlots(
-            data.timetablePeriods.map((p: any, idx: number) => ({
-              id: p.id,
-              slot_order: p.number || p.slot_order || idx + 1,
-              label: p.label || `Period ${idx + 1}`,
-              start_time: p.startTime || p.start_time || '08:30 AM',
-              end_time: p.endTime || p.end_time || '09:15 AM',
-              is_break: Boolean(p.isBreak || p.is_break),
-              break_name: p.break_name || (p.isBreak ? p.label : undefined),
-            }))
-          );
-        }
-
-        // Select first class and teacher if available
-        if (data.classrooms && data.classrooms.length > 0) {
-          const firstCls = `Class ${data.classrooms[0].assigned_grade} - ${data.classrooms[0].assigned_section}`;
-          setSelectedClass(firstCls);
-        } else {
-          setSelectedClass('');
-        }
-        if (data.teachers && data.teachers.length > 0) {
-          setSelectedTeacherId(data.teachers[0].id);
-        } else {
-          setSelectedTeacherId('');
-        }
+        setClientNavCache(cacheKey, data);
+        applyTimetablePayload(data);
       }
     } catch (err) {
       console.error('Failed to load timetable:', err);
@@ -178,8 +193,16 @@ export default function MasterTimetableModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached) {
+        applyTimetablePayload(cached);
+        setLoading(false);
+        return;
+      }
+    }
     fetchTimetableData();
-  }, []);
+  }, [institution?.id]);
 
   const handleSavePeriods = async () => {
     try {
@@ -193,7 +216,8 @@ export default function MasterTimetableModule() {
       if (data.success) {
         setPeriodsSavedMsg('Schedule bell timings & period slots saved successfully!');
         setTimeout(() => setPeriodsSavedMsg(null), 3500);
-        await fetchTimetableData();
+        invalidateClientNavCache('timetable_');
+        await fetchTimetableData(true);
       }
     } catch (err) {
       console.error('Error saving period timings:', err);
@@ -295,7 +319,8 @@ export default function MasterTimetableModule() {
         );
         setTimeout(() => setPublishSuccessMessage(null), 7000);
         // Refresh master data
-        await fetchTimetableData();
+        invalidateClientNavCache('timetable_');
+        await fetchTimetableData(true);
       } else {
         alert(data.error || 'Publish failed');
       }

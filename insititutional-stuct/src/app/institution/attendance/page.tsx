@@ -6,6 +6,8 @@ import {
   Calendar, Check, ShieldCheck, RefreshCw, Loader2
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface AttendanceEntity {
   id: string;
@@ -22,8 +24,19 @@ export default function AttendanceModule() {
   const [loading, setLoading] = useState(true);
   const [saveToast, setSaveToast] = useState(false);
 
-  const fetchAttendanceData = async () => {
+  const { institution } = useInstitution();
+  const cacheKey = `attendance_${institution?.id || 'default'}`;
+
+  const fetchAttendanceData = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<AttendanceEntity[]>(cacheKey);
+        if (cached) {
+          setEntities(cached);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const [stuRes, staffRes] = await Promise.all([
         fetch('/api/institution/students').then((r) => r.json()),
@@ -61,6 +74,7 @@ export default function AttendanceModule() {
       }
 
       setEntities(list);
+      setClientNavCache(cacheKey, list);
     } catch (err) {
       console.error(err);
     } finally {
@@ -69,8 +83,16 @@ export default function AttendanceModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<AttendanceEntity[]>(cacheKey);
+      if (cached) {
+        setEntities(cached);
+        setLoading(false);
+        return;
+      }
+    }
     fetchAttendanceData();
-  }, []);
+  }, [institution?.id]);
 
   const handleToggle = (id: string) => {
     setEntities((prev) =>

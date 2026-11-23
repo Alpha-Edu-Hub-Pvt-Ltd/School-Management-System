@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 export default function ExaminationsModule() {
   const { institution } = useInstitution();
@@ -39,13 +40,24 @@ export default function ExaminationsModule() {
     end_date: '2026-12-05',
   });
 
-  const fetchExams = async () => {
+  const cacheKey = `exams_${institution?.id || 'default'}`;
+
+  const fetchExams = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any[]>(cacheKey);
+        if (cached) {
+          setExams(cached);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch('/api/institution/examinations');
       const data = await res.json();
       if (data.success && data.examinations) {
         setExams(data.examinations);
+        setClientNavCache(cacheKey, data.examinations);
       }
     } catch (err) {
       console.error('Failed to load examinations:', err);
@@ -55,8 +67,16 @@ export default function ExaminationsModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any[]>(cacheKey);
+      if (cached) {
+        setExams(cached);
+        setLoading(false);
+        return;
+      }
+    }
     fetchExams();
-  }, []);
+  }, [institution?.id]);
 
   const handleCreateExam = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -88,7 +108,8 @@ export default function ExaminationsModule() {
           start_date: '2026-11-25',
           end_date: '2026-12-05',
         });
-        fetchExams();
+        invalidateClientNavCache('exams_');
+        fetchExams(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -106,7 +127,8 @@ export default function ExaminationsModule() {
       const data = await res.json();
       if (data.success) {
         setActionSuccessMsg(`Examination marked as ${newStatus}.`);
-        fetchExams();
+        invalidateClientNavCache('exams_');
+        fetchExams(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       }
     } catch (err) {
@@ -157,7 +179,7 @@ export default function ExaminationsModule() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => fetchExams()}
+            onClick={() => fetchExams(true)}
             className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
             title="Refresh database"
           >

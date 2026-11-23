@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import {
   generateMasterTimetable,
@@ -16,6 +16,27 @@ export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        isGenerated: false,
+        academicYear: '2026-2027',
+        status: 'draft',
+        schedule: {},
+        classrooms: [],
+        breakTimes: [],
+        unassignedSubjects: [],
+        facultyWorkload: {},
+        periodsCount: 8,
+        totalSlots: 0,
+        message: 'No active institution found.',
+      }, {
+        headers: {
+          'X-Cache': 'EMPTY-TENANT',
+        },
+      });
+    }
 
     const cacheKey = `api_institution_timetable_${instId}`;
     const cached = getCached<any>(cacheKey);

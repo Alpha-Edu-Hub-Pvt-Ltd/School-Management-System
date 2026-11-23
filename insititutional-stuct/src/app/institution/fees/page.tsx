@@ -6,6 +6,8 @@ import {
   Receipt, Clock, User, Check, X, Loader2
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface FeeInvoiceItem {
   id: string;
@@ -35,8 +37,23 @@ export default function FeesModule() {
     payment_mode: 'Direct Bank Transfer',
   });
 
-  const fetchFeesData = async () => {
+  const { institution } = useInstitution();
+  const cacheKey = `fees_${institution?.id || 'default'}`;
+
+  const fetchFeesData = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<{ invoices: FeeInvoiceItem[]; students: any[] }>(cacheKey);
+        if (cached) {
+          setInvoices(cached.invoices);
+          setStudents(cached.students);
+          if (cached.students.length > 0 && !newInvoice.student_id) {
+            setNewInvoice((prev) => ({ ...prev, student_id: cached.students[0].id }));
+          }
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch('/api/institution/students');
       const data = await res.json();
@@ -61,6 +78,7 @@ export default function FeesModule() {
           receipt_id: `RCP-2026-${String(idx + 89).padStart(3, '0')}`,
         }));
         setInvoices(invList);
+        setClientNavCache(cacheKey, { invoices: invList, students: data.students });
       }
     } catch (err) {
       console.error(err);
@@ -70,8 +88,20 @@ export default function FeesModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ invoices: FeeInvoiceItem[]; students: any[] }>(cacheKey);
+      if (cached) {
+        setInvoices(cached.invoices);
+        setStudents(cached.students);
+        if (cached.students.length > 0 && !newInvoice.student_id) {
+          setNewInvoice((prev) => ({ ...prev, student_id: cached.students[0].id }));
+        }
+        setLoading(false);
+        return;
+      }
+    }
     fetchFeesData();
-  }, []);
+  }, [institution?.id]);
 
   const handleCreateInvoice = (e: React.FormEvent) => {
     e.preventDefault();

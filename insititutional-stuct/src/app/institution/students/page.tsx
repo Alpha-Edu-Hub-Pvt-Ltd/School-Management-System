@@ -13,6 +13,7 @@ import {
 import * as XLSX from 'xlsx';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface StudentRecord {
   id: string;
@@ -97,16 +98,30 @@ export default function StudentsModule() {
     fee_amount_due: 0,
   });
 
-  const fetchStudents = async () => {
+  const cacheKey = `students_${institution?.id || 'default'}`;
+
+  const fetchStudents = async (force = false) => {
     try {
-      if (!cachedStudentsList) setLoading(true);
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
+        if (cached) {
+          cachedStudentsList = cached.students;
+          cachedStudentsStats = cached.stats;
+          setStudents(cached.students);
+          setStats(cached.stats);
+          setLoading(false);
+          return;
+        }
+      }
+      if (!students.length && !cachedStudentsList) setLoading(true);
       const res = await fetch('/api/institution/students');
       const data = await res.json();
       if (data.success) {
         cachedStudentsList = data.students || [];
+        cachedStudentsStats = data.stats || null;
+        setClientNavCache(cacheKey, { students: cachedStudentsList, stats: cachedStudentsStats });
         setStudents(cachedStudentsList || []);
         if (data.stats) {
-          cachedStudentsStats = data.stats;
           setStats(data.stats);
         }
       }
@@ -118,8 +133,19 @@ export default function StudentsModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
+      if (cached) {
+        cachedStudentsList = cached.students;
+        cachedStudentsStats = cached.stats;
+        setStudents(cached.students);
+        setStats(cached.stats);
+        setLoading(false);
+        return;
+      }
+    }
     fetchStudents();
-  }, []);
+  }, [institution?.id]);
 
   // Export Roster as Excel file
   const handleExportExcel = () => {
@@ -267,7 +293,8 @@ export default function StudentsModule() {
         setBulkSuccessMsg(data.message || `Successfully enrolled ${data.importedCount} students.`);
         setParsedRows([]);
         setBulkFileName('');
-        fetchStudents();
+        invalidateClientNavCache('students_');
+        fetchStudents(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
         setTimeout(() => {
           setIsBulkUploadOpen(false);
@@ -312,7 +339,8 @@ export default function StudentsModule() {
           fee_status: 'paid',
           fee_amount_due: 0,
         });
-        fetchStudents();
+        invalidateClientNavCache('students_');
+        fetchStudents(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
       }
     } catch (err) {
@@ -366,7 +394,7 @@ export default function StudentsModule() {
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
-            onClick={() => fetchStudents()}
+            onClick={() => fetchStudents(true)}
             title="Refresh Database Records"
             className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
           >

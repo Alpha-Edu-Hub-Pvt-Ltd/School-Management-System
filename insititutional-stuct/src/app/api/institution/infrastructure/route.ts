@@ -1,22 +1,43 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { InfrastructureSpace, InfrastructureSummary } from '@/types';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        spaces: [],
+        summary: {
+          totalSpaces: 0,
+          totalCapacity: 0,
+          classroomsCount: 0,
+          labsCount: 0,
+          officesCount: 0,
+          smartboardsCount: 0,
+          cctvSurveillanceCount: 0,
+          wheelchairAccessibleSpaces: 0,
+          blockSummaries: [],
+        },
+      }, {
+        headers: {
+          'X-Cache': 'EMPTY-TENANT',
+        },
+      });
+    }
+
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search')?.trim() || '';
     const spaceType = searchParams.get('space_type')?.trim() || '';
     const block = searchParams.get('block')?.trim() || '';
     const floor = searchParams.get('floor')?.trim() || '';
-
-    // 1. Resolve active institution
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
 
     const cacheKey = `api_institution_infra_${instId}_${search}_${spaceType}_${block}_${floor}`;
     const cached = getCached<any>(cacheKey);

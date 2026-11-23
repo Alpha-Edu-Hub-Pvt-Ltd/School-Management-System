@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface FeeTransaction {
   id: string;
@@ -109,9 +110,26 @@ export default function StudentDossierPage() {
     note: '',
   });
 
-  const fetchStudent = async () => {
+  const cacheKey = `student_${studentId}`;
+
+  const fetchStudent = async (force = false) => {
     if (!studentId) return;
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          setStudent(cached);
+          setEditProfile(cached);
+          setNewPayment({
+            amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '15000',
+            method: 'UPI',
+            receipt_no: `REC-${Date.now().toString().slice(-6)}`,
+            remarks: 'Term tuition installment',
+          });
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       setError(null);
       const res = await fetch(`/api/institution/students/${studentId}`);
@@ -119,6 +137,7 @@ export default function StudentDossierPage() {
       if (data.success && data.student) {
         setStudent(data.student);
         setEditProfile(data.student);
+        setClientNavCache(cacheKey, data.student);
         setNewPayment({
           amount: data.student.fee_amount_due && data.student.fee_amount_due > 0 ? String(data.student.fee_amount_due) : '15000',
           method: 'UPI',
@@ -136,6 +155,21 @@ export default function StudentDossierPage() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached) {
+        setStudent(cached);
+        setEditProfile(cached);
+        setNewPayment({
+          amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '15000',
+          method: 'UPI',
+          receipt_no: `REC-${Date.now().toString().slice(-6)}`,
+          remarks: 'Term tuition installment',
+        });
+        setLoading(false);
+        return;
+      }
+    }
     fetchStudent();
   }, [studentId]);
 

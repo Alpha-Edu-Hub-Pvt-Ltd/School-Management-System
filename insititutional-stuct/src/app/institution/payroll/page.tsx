@@ -7,6 +7,8 @@ import {
   User, DollarSign, Calendar, ArrowRight, Check, Loader2
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface PayrollItem {
   id: string;
@@ -28,8 +30,19 @@ export default function PayrollModule() {
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(false);
 
-  const fetchPayrollData = async () => {
+  const { institution } = useInstitution();
+  const cacheKey = `payroll_${institution?.id || 'default'}`;
+
+  const fetchPayrollData = async (force = false) => {
     try {
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<PayrollItem[]>(cacheKey);
+        if (cached) {
+          setPayrollList(cached);
+          setLoading(false);
+          return;
+        }
+      }
       setLoading(true);
       const res = await fetch('/api/institution/staff');
       const data = await res.json();
@@ -54,6 +67,7 @@ export default function PayrollModule() {
           };
         });
         setPayrollList(list);
+        setClientNavCache(cacheKey, list);
       }
     } catch (err) {
       console.error(err);
@@ -63,8 +77,16 @@ export default function PayrollModule() {
   };
 
   useEffect(() => {
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<PayrollItem[]>(cacheKey);
+      if (cached) {
+        setPayrollList(cached);
+        setLoading(false);
+        return;
+      }
+    }
     fetchPayrollData();
-  }, []);
+  }, [institution?.id]);
 
   const handleRunPayroll = () => {
     setToast(true);

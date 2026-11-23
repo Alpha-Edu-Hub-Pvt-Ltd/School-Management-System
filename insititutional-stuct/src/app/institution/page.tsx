@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Sparkles,
 } from 'lucide-react';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 let cachedDashboardData: any = null;
 
@@ -80,29 +81,45 @@ export default function InstitutionalDashboard() {
   const [loading, setLoading] = useState(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
+      const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id') || 'default';
+      const cacheKey = `dashboard_${urlInstId}`;
+      if (hasClientNavCache(cacheKey)) return false;
       if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return true;
     }
     return !cachedDashboardData;
   });
 
-  const fetchData = async () => {
+  const fetchData = async (force = false) => {
     try {
       const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id');
-      if (urlInstId && typeof document !== 'undefined') {
+      const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || institutionData?.id || 'default';
+      const cacheKey = `dashboard_${urlInstId}`;
+
+      if (!force && hasClientNavCache(cacheKey)) {
+        const cached = getClientNavCache<any>(cacheKey);
+        if (cached) {
+          cachedDashboardData = cached;
+          setSchedules(cached.schedules || []);
+          setNotices(cached.notices || []);
+          setInstitutionData(cached.institution);
+          if (cached.stats) setLiveStats(cached.stats);
+          setLoading(false);
+          return;
+        }
+      }
+
+      if (urlInstId && typeof document !== 'undefined' && urlInstId !== 'default') {
         document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
       }
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) {
-        setLoading(true);
-      } else if (!cachedDashboardData) {
+      if (!cachedDashboardData && !hasClientNavCache(cacheKey)) {
         setLoading(true);
       }
-      const endpoint = urlInstId ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}` : '/api/institution/data';
+      const endpoint = urlInstId && urlInstId !== 'default' ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}` : '/api/institution/data';
       const res = await fetch(endpoint);
       const data = await res.json();
       if (data.success) {
         cachedDashboardData = data;
+        setClientNavCache(cacheKey, data);
         setSchedules(data.schedules || []);
         setNotices(data.notices || []);
         setInstitutionData(data.institution);
@@ -118,10 +135,27 @@ export default function InstitutionalDashboard() {
   };
 
   useEffect(() => {
+    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+    const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || 'default';
+    const cacheKey = `dashboard_${urlInstId}`;
+
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached) {
+        cachedDashboardData = cached;
+        setSchedules(cached.schedules || []);
+        setNotices(cached.notices || []);
+        setInstitutionData(cached.institution);
+        if (cached.stats) setLiveStats(cached.stats);
+        setLoading(false);
+        return;
+      }
+    }
+
     fetchData();
 
     const handleDataChanged = () => {
-      fetchData();
+      fetchData(true);
     };
 
     window.addEventListener('platform-data-changed', handleDataChanged);

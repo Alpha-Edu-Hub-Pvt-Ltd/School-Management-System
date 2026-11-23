@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Save, School, Shield, Check, RefreshCw } from 'lucide-react';
+import { useInstitution } from '@/context/InstitutionContext';
+import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 export default function InstitutionSettingsModule() {
   const [inst, setInst] = useState<any>(null);
@@ -17,7 +19,39 @@ export default function InstitutionSettingsModule() {
     address: '',
   });
 
+  const { institution: contextInst } = useInstitution();
+  const cacheKey = `dashboard_${contextInst?.id || 'default'}`;
+
   useEffect(() => {
+    if (contextInst) {
+      setInst(contextInst);
+      setFormData({
+        name: contextInst.name || '',
+        contact_email: contextInst.contact_email || '',
+        contact_phone: contextInst.contact_phone || '',
+        location: contextInst.location || '',
+        city: contextInst.city || '',
+        address: (contextInst as any).address || '',
+      });
+      setLoading(false);
+      return;
+    }
+    if (hasClientNavCache(cacheKey)) {
+      const cached = getClientNavCache<any>(cacheKey);
+      if (cached?.institution) {
+        setInst(cached.institution);
+        setFormData({
+          name: cached.institution.name || '',
+          contact_email: cached.institution.contact_email || '',
+          contact_phone: cached.institution.contact_phone || '',
+          location: cached.institution.location || '',
+          city: cached.institution.city || '',
+          address: cached.institution.address || '',
+        });
+        setLoading(false);
+        return;
+      }
+    }
     fetch('/api/institution/data')
       .then((res) => res.json())
       .then((data) => {
@@ -35,7 +69,7 @@ export default function InstitutionSettingsModule() {
       })
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
-  }, []);
+  }, [contextInst]);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,6 +89,7 @@ export default function InstitutionSettingsModule() {
       });
       const data = await res.json();
       if (data.success) {
+        invalidateClientNavCache('dashboard_');
         setSaved(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
         setTimeout(() => setSaved(false), 2500);
