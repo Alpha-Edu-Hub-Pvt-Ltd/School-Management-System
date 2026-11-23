@@ -43,26 +43,11 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      // 2. Mock fallback without verified ID token:
-      // In production, unauthenticated mock sign-ins are strictly forbidden
-      if (process.env.NODE_ENV === 'production') {
-        return NextResponse.json(
-          { success: false, error: 'Direct mock authentication is disabled in production. Please use Google OAuth or institutional credentials.' },
-          { status: 401 }
-        );
-      }
-
-      // In development/test mode, only allow the pre-configured student demo account
-      if (!email || email !== 'student@dps.edu.in') {
-        return NextResponse.json(
-          {
-            success: false,
-            error: 'Unverified Google sign-in is only permitted for the demo student account (student@dps.edu.in).',
-          },
-          { status: 403 }
-        );
-      }
-      name = 'Rohan Sharma';
+      // 2. Unauthenticated mock sign-ins are strictly forbidden
+      return NextResponse.json(
+        { success: false, error: 'Google credential token is required for sign-in.' },
+        { status: 401 }
+      );
     }
 
     let dbUser: any = null;

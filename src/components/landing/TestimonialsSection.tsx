@@ -47,7 +47,7 @@ const testimonials: Testimonial[] = [
       'As an administrator managing three campuses, having unified multi-tenant visibility into staff attendance, admissions, and exam scorecards in real-time has made Alpha Edu Hub indispensable.',
     name: 'Rakesh Kumar',
     role: 'Administrative Director',
-    institution: 'Delhi Public School Franchisee',
+    institution: 'Apex Public School Network',
     affiliation: 'Multi-Campus Network',
     statsHighlight: '3 Campuses Unified',
     gradientBg: 'from-purple-600 via-indigo-600 to-blue-500',

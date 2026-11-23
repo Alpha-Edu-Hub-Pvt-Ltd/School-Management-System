@@ -340,7 +340,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                       <input
                         type="text"
                         required
-                        placeholder="e.g. Delhi Public School"
+                        placeholder="e.g. Apex Global Academy"
                         value={formData.schoolName}
                         onChange={(e) => setFormData({ ...formData, schoolName: e.target.value })}
                         className="w-full h-11 pl-10 pr-4 rounded-xl border border-slate-200 text-[13.5px] text-slate-900 focus:outline-none focus:border-[#0B72E7] focus:ring-2 focus:ring-blue-100 transition-all"

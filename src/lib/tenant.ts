@@ -82,7 +82,7 @@ export async function resolveTenantByHostname(hostname: string): Promise<TenantC
       return context;
     }
 
-    // 3. Check Subdomain: e.g. "dps.schoolerp.in" -> slug "dps"
+    // 3. Check Subdomain: e.g. "greenvalley.schoolerp.in" -> slug "greenvalley"
     const rawAppDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'schoolerp.in';
     const appDomain = rawAppDomain.split(':')[0].toLowerCase();
 

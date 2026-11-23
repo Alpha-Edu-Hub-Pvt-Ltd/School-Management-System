@@ -161,7 +161,7 @@ export default function Phone3D() {
               <span>96.4% Attendance</span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
-            <div className="text-[10px] font-semibold text-blue-600">Top 5% in Class 10-A</div>
+            <div className="text-[10px] font-semibold text-blue-600">Consistent Excellence</div>
           </div>
         </div>
 
@@ -177,11 +177,11 @@ export default function Phone3D() {
           </div>
           <div>
             <div className="text-[12px] font-extrabold text-slate-900 leading-tight">
-              Physics • Class 10-A
+              Science & Technology
             </div>
             <div className="text-[10px] font-semibold text-sky-600 flex items-center gap-1.5">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>10:00 AM • Room 204</span>
+              <span>Realtime Digital Timetable</span>
             </div>
           </div>
         </div>

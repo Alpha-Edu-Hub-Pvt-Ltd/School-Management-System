@@ -68,7 +68,7 @@ export class InsightService {
           { label: 'Required', value: '75%' },
           { label: 'Days Attended', value: `${presentDays}/${totalDays}` },
         ],
-        action: { label: 'View Attendance', path: '/portal' },
+        action: { label: 'View Attendance', path: '/new-student' },
       });
     } else {
       insights.push({
@@ -81,7 +81,7 @@ export class InsightService {
           { label: 'Attendance', value: `${rate}%` },
           { label: 'Status', value: 'Eligible' },
         ],
-        action: { label: 'Attendance Sheet', path: '/portal' },
+        action: { label: 'Attendance Sheet', path: '/new-student' },
       });
     }
 
@@ -111,7 +111,7 @@ export class InsightService {
           { label: 'Date', value: examDateStr },
           { label: 'Timing', value: `${nearest.startTime} - ${nearest.endTime}` },
         ],
-        action: { label: 'View Exam Timetable', path: '/portal' },
+        action: { label: 'View Exam Timetable', path: '/new-student' },
       });
     }
 
@@ -143,7 +143,7 @@ export class InsightService {
             { label: 'Subject', value: lowest.subject },
             { label: 'Score', value: `${Math.round(lowest.pct)}%` },
           ],
-          action: { label: 'Ask AI Study Plan', path: '/portal' },
+          action: { label: 'Ask AI Study Plan', path: '/new-student' },
         });
       }
     }
@@ -199,7 +199,7 @@ export class InsightService {
             { label: 'Attendance', value: `${rate}%` },
             { label: 'Classes Attended', value: `${present}/${total}` },
           ],
-          action: { label: "Review Child's Attendance", path: '/portal' },
+          action: { label: "Review Child's Attendance", path: '/new-student' },
         });
       }
 
@@ -216,7 +216,7 @@ export class InsightService {
             { label: 'Child', value: childName },
             { label: 'Outstanding Balance', value: `₹${totalDue}` },
           ],
-          action: { label: 'Pay Fees Online', path: '/portal' },
+          action: { label: 'Pay Fees Online', path: '/new-student' },
         });
       }
     }
