@@ -74,19 +74,9 @@ export const ModulePageSkeleton: React.FC<ModulePageSkeletonProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. Module Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs text-slate-400 font-medium tracking-wide">
-            {institutionName} • Institutional Portal
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-            {title}
-          </h1>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">{subtitle}</p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
+      {/* Action Toolbar (Directory Name is now centralized in TopNav header) */}
+      {(onExport || (primaryActionLabel && onPrimaryAction)) && (
+        <div className="flex items-center justify-end gap-2.5">
           <button
             onClick={defaultExport}
             className="px-3 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
@@ -105,7 +95,7 @@ export const ModulePageSkeleton: React.FC<ModulePageSkeletonProps> = ({
             </button>
           )}
         </div>
-      </div>
+      )}
 
       {/* 2. Stats Strip */}
       {stats.length > 0 && (

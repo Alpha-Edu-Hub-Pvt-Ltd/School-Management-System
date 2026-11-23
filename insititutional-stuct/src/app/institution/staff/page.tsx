@@ -340,21 +340,8 @@ export default function StaffDirectoryPage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs text-slate-400 font-medium tracking-wide">
-            {institution?.name || 'Educational Institution'} • Faculty Administration
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-            Staff & Faculty Directory
-          </h1>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">
-            Onboard instructors, configure credentials, and dispatch automated EmailJS access passes
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start sm:self-auto flex-wrap">
+      {/* 1. Action Controls */}
+      <div className="flex items-center justify-end gap-2.5 flex-wrap pb-2 border-b border-slate-200/60">
           <button
             onClick={() => fetchStaff(true)}
             title="Refresh Directory"
@@ -396,7 +383,6 @@ export default function StaffDirectoryPage() {
             <span>Onboard Faculty</span>
           </button>
         </div>
-      </div>
 
       {/* 2. Stats Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">

@@ -292,20 +292,8 @@ export default function InfrastructurePage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs text-slate-400 font-medium tracking-wide">
-            Campus Physical Architecture
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-            Campus Infrastructure & Facilities
-          </h1>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">
-            Zoning directory, seating capacities, equipment readiness, and examination flow layouts for {institution?.name || 'your institution'}.
-          </p>
-        </div>
-
+      {/* 1. Action Controls (Directory Title is centralized in TopNav header) */}
+      <div className="flex items-center justify-end gap-2.5 pb-2 border-b border-slate-200/60">
         <div className="flex items-center gap-2.5">
           {spaces.length === 0 && (
             <button

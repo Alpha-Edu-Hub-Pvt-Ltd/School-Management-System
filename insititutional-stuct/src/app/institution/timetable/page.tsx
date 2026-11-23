@@ -434,34 +434,21 @@ export default function MasterTimetableModule() {
   return (
     <div className="space-y-4 max-w-7xl mx-auto pb-12">
       {/* ========================================================================= */}
-      {/* 1. INSTITUTIONAL MODULE HEADER                                             */}
+      {/* 1. Master Action Toolbar (Directory Title is centralized in TopNav header) */}
       {/* ========================================================================= */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-slate-200">
+      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-0.5">
-            <span>{institution?.name || 'Educational Institution'}</span>
-            <span>•</span>
-            <span className="text-indigo-600">Institutional Scheduling Engine</span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-lg font-bold text-slate-900 tracking-tight">
-              Master Timetable & Period Scheduler
-            </h1>
-            {isPublished ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                Live & Published
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                <Clock className="w-2.5 h-2.5" />
-                Draft / Unscheduled
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Algorithmic multi-class conflict-free scheduling engine factoring faculty subject specialties, weekly period quotas, and one-click teacher deployment.
-          </p>
+          {isPublished ? (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              Live & Published Master Schedule
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
+              <Clock className="w-3 h-3" />
+              Draft / Unscheduled
+            </span>
+          )}
         </div>
 
         {/* Master Actions Bar */}

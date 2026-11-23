@@ -423,17 +423,12 @@ export default function StudentDossierPage() {
           >
             <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <div className="flex items-center gap-2 text-[11px] font-medium text-slate-400">
-              <Link href="/institution/students" className="hover:text-blue-600 transition-colors">
-                Students Directory
-              </Link>
-              <span>/</span>
-              <span className="text-slate-600 font-semibold">{student.full_name}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight mt-0.5">
-              Student 360° Cumulative Dossier
-            </h1>
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <Link href="/institution/students" className="hover:text-blue-600 transition-colors">
+              Students Directory
+            </Link>
+            <span>/</span>
+            <span className="text-slate-900 font-bold">{student.full_name}</span>
           </div>
         </div>
 
