@@ -29,10 +29,12 @@ import {
   IndianRupee,
   ChevronDown,
   CheckCircle2,
+  CreditCard,
 } from 'lucide-react';
 import { Institution, SubscriptionPlan } from '@/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
+import { SetBillingModal } from './SetBillingModal';
 
 interface InstitutionsViewProps {
   institutions: Institution[];
@@ -72,6 +74,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
   const [copiedDomain, setCopiedDomain] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [selectedInstForDetails, setSelectedInstForDetails] = useState<Institution | null>(null);
+  const [selectedInstForBilling, setSelectedInstForBilling] = useState<Institution | null>(null);
 
   const handleLaunchInstitution = async (instId: string) => {
     if (typeof document !== 'undefined') {
@@ -542,7 +545,8 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                 <th className="py-3.5 px-4">Students (Seat Load)</th>
                 <th className="py-3.5 px-4">Staff Quota</th>
                 <th className="py-3.5 px-3">Subscription</th>
-                <th className="py-3.5 px-4">Monthly Fee</th>
+                <th className="py-3.5 px-4">Per-Student &amp; Billing</th>
+                <th className="py-3.5 px-4">Payment &amp; Due</th>
                 <th className="py-3.5 px-4">Lifecycle Status</th>
                 <th className="py-3.5 px-5 text-right">Operations</th>
               </tr>
@@ -550,7 +554,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
             <tbody className="divide-y divide-slate-100 font-medium">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-16 text-center text-slate-400">
+                  <td colSpan={9} className="py-16 text-center text-slate-400">
                     <Building2 className="w-8 h-8 mx-auto text-slate-300 mb-2" />
                     <p className="text-sm font-semibold text-slate-600">No institutions match the active filter</p>
                     <p className="text-xs text-slate-400 mt-1">Try clearing search terms or status selections</p>
@@ -701,17 +705,57 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                         )}
                       </td>
 
-                      {/* 6. Monthly Fee */}
+                      {/* 6. Per-Student Billing & Total */}
                       <td className="py-4 px-4 whitespace-nowrap">
                         <div className="text-xs">
-                          <span className="font-black text-slate-900">
-                            ₹{parseFloat(inst.monthly_fee?.toString() || '0').toLocaleString('en-IN')}
+                          <div className="flex items-center gap-1 font-black text-slate-900">
+                            <IndianRupee className="w-3 h-3 text-indigo-600" />
+                            <span>₹{parseFloat(inst.per_student_fee?.toString() || '0').toLocaleString('en-IN')}</span>
+                            <span className="text-[10px] text-slate-400 font-normal">/student</span>
+                          </div>
+                          <span className="text-[10px] text-indigo-700 block font-semibold mt-0.5">
+                            Total: ₹{(
+                              (inst.student_count || 0) * parseFloat(inst.per_student_fee?.toString() || '0') +
+                              parseFloat(inst.base_fee?.toString() || '0') > 0
+                                ? (inst.student_count || 0) * parseFloat(inst.per_student_fee?.toString() || '0') + parseFloat(inst.base_fee?.toString() || '0')
+                                : parseFloat(inst.monthly_fee?.toString() || '0')
+                            ).toLocaleString('en-IN')}
                           </span>
-                          <span className="text-[10px] text-slate-400 block font-normal">/ month</span>
                         </div>
                       </td>
 
-                      {/* 7. Status */}
+                      {/* 7. Payment Status & Due Date */}
+                      <td className="py-4 px-4 whitespace-nowrap">
+                        <div className="space-y-1">
+                          <span
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10.5px] font-bold capitalize',
+                              inst.payment_status === 'paid' || (!inst.payment_status && parseFloat(inst.monthly_fee?.toString() || '0') === 0)
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : inst.payment_status === 'overdue'
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            )}
+                          >
+                            <span
+                              className={cn(
+                                'w-1.5 h-1.5 rounded-full',
+                                inst.payment_status === 'paid' || (!inst.payment_status && parseFloat(inst.monthly_fee?.toString() || '0') === 0)
+                                  ? 'bg-emerald-500'
+                                  : 'bg-amber-500 animate-pulse'
+                              )}
+                            />
+                            <span>{inst.payment_status || 'Paid'}</span>
+                          </span>
+                          {inst.next_due_date && (
+                            <span className="text-[10px] text-slate-400 block font-mono">
+                              Due: {new Date(inst.next_due_date).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' })}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      {/* 8. Status */}
                       <td className="py-4 px-4 whitespace-nowrap">
                         {inst.status === 'active' ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
@@ -731,9 +775,19 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                         )}
                       </td>
 
-                      {/* 8. Operations */}
+                      {/* 9. Operations */}
                       <td className="py-4 px-5 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {/* Configure Per-Student Charges & Due Date */}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedInstForBilling(inst)}
+                            title="Configure Per-Student Charges & Payment Due Date"
+                            className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50/50 transition-colors cursor-pointer"
+                          >
+                            <IndianRupee className="w-3.5 h-3.5 text-indigo-600" />
+                          </button>
+
                           {/* Launch Campus Console */}
                           {inst.status === 'active' && (
                             <button
@@ -876,17 +930,37 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                 </div>
               </div>
 
-              <div className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100 flex items-center justify-between">
+              <div className="p-3.5 bg-indigo-50/70 rounded-2xl border border-indigo-100 flex items-center justify-between">
                 <div>
-                  <span className="text-[10px] font-bold text-indigo-700 uppercase">Subscription Tier</span>
-                  <p className="text-sm font-extrabold text-indigo-950 capitalize mt-0.5">
-                    {selectedInstForDetails.plan_id} Plan • ₹
-                    {parseFloat(selectedInstForDetails.monthly_fee.toString()).toLocaleString('en-IN')}/mo
+                  <span className="text-[10px] font-bold text-indigo-700 uppercase tracking-wider block">
+                    Per-Student Active Headcount Pricing
+                  </span>
+                  <p className="text-sm font-extrabold text-indigo-950 mt-0.5">
+                    ₹{parseFloat(selectedInstForDetails.per_student_fee?.toString() || '0').toLocaleString('en-IN')}/student • Total: ₹
+                    {(
+                      (selectedInstForDetails.student_count || 0) * parseFloat(selectedInstForDetails.per_student_fee?.toString() || '0') +
+                      parseFloat(selectedInstForDetails.base_fee?.toString() || '0') > 0
+                        ? (selectedInstForDetails.student_count || 0) * parseFloat(selectedInstForDetails.per_student_fee?.toString() || '0') + parseFloat(selectedInstForDetails.base_fee?.toString() || '0')
+                        : parseFloat(selectedInstForDetails.monthly_fee?.toString() || '0')
+                    ).toLocaleString('en-IN')}/mo
                   </p>
+                  <span className="text-[11px] text-slate-500 font-medium">
+                    Status: <strong className="capitalize">{selectedInstForDetails.payment_status || 'Paid'}</strong> • Next Due:{' '}
+                    {selectedInstForDetails.next_due_date ? new Date(selectedInstForDetails.next_due_date).toLocaleDateString('en-IN') : '30 Days'}
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded-full text-[10.5px] font-bold bg-white text-indigo-700 border border-indigo-200">
-                  {selectedInstForDetails.status.toUpperCase()}
-                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const inst = selectedInstForDetails;
+                    setSelectedInstForDetails(null);
+                    setSelectedInstForBilling(inst);
+                  }}
+                  className="px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-600 text-white hover:bg-indigo-700 transition-colors shadow-xs cursor-pointer flex items-center gap-1"
+                >
+                  <IndianRupee className="w-3 h-3" />
+                  <span>Configure</span>
+                </button>
               </div>
 
               <div className="grid grid-cols-2 gap-3 text-center">
@@ -943,6 +1017,18 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
           </div>
         </div>
       )}
+
+      {/* 7. SET BILLING MODAL */}
+      <SetBillingModal
+        institution={selectedInstForBilling}
+        isOpen={!!selectedInstForBilling}
+        onClose={() => setSelectedInstForBilling(null)}
+        onUpdated={() => {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('platform-data-changed'));
+          }
+        }}
+      />
     </div>
   );
 };

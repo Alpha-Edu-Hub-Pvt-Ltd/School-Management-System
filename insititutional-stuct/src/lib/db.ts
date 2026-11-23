@@ -109,10 +109,26 @@ export async function ensureCoreSchema(): Promise<void> {
         max_staff_capacity INTEGER DEFAULT 100,
         logo_icon VARCHAR(50) DEFAULT 'school',
         monthly_fee NUMERIC(10, 2) DEFAULT 0,
+        per_student_fee NUMERIC(10, 2) DEFAULT 0,
+        base_fee NUMERIC(10, 2) DEFAULT 0,
+        payment_status VARCHAR(50) DEFAULT 'paid',
+        next_due_date DATE DEFAULT (CURRENT_DATE + INTERVAL '30 days'),
+        last_paid_at TIMESTAMPTZ,
+        last_paid_amount NUMERIC(10, 2) DEFAULT 0,
+        billing_cycle VARCHAR(50) DEFAULT 'monthly',
         notes TEXT,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE institutions 
+        ADD COLUMN IF NOT EXISTS per_student_fee NUMERIC(10, 2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS base_fee NUMERIC(10, 2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS payment_status VARCHAR(50) DEFAULT 'paid',
+        ADD COLUMN IF NOT EXISTS next_due_date DATE DEFAULT (CURRENT_DATE + INTERVAL '30 days'),
+        ADD COLUMN IF NOT EXISTS last_paid_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS last_paid_amount NUMERIC(10, 2) DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS billing_cycle VARCHAR(50) DEFAULT 'monthly';
 
       CREATE TABLE IF NOT EXISTS subscriptions_billing (
         id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
@@ -124,8 +140,39 @@ export async function ensureCoreSchema(): Promise<void> {
         billing_date TIMESTAMPTZ DEFAULT NOW(),
         due_date TIMESTAMPTZ,
         paid_at TIMESTAMPTZ,
+        razorpay_order_id VARCHAR(255),
+        razorpay_payment_id VARCHAR(255),
+        razorpay_signature VARCHAR(255),
+        student_count INTEGER DEFAULT 0,
+        per_student_fee NUMERIC(10, 2) DEFAULT 0,
         created_at TIMESTAMPTZ DEFAULT NOW()
       );
+
+      ALTER TABLE subscriptions_billing
+        ADD COLUMN IF NOT EXISTS razorpay_order_id VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS razorpay_payment_id VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS razorpay_signature VARCHAR(255),
+        ADD COLUMN IF NOT EXISTS student_count INTEGER DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS per_student_fee NUMERIC(10, 2) DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS institution_support_queries (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        ticket_number VARCHAR(50) NOT NULL UNIQUE,
+        institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+        institution_name VARCHAR(255) NOT NULL,
+        contact_email VARCHAR(255),
+        contact_phone VARCHAR(50),
+        subject VARCHAR(255) NOT NULL,
+        category VARCHAR(100) NOT NULL DEFAULT 'Technical',
+        priority VARCHAR(50) NOT NULL DEFAULT 'normal',
+        status VARCHAR(50) NOT NULL DEFAULT 'open',
+        message TEXT NOT NULL,
+        resolution TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_support_queries_inst ON institution_support_queries(institution_id);
+      CREATE INDEX IF NOT EXISTS idx_support_queries_status ON institution_support_queries(status);
 
       CREATE TABLE IF NOT EXISTS platform_metrics_history (
         id SERIAL PRIMARY KEY,

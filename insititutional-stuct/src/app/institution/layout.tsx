@@ -7,6 +7,7 @@ import { InstitutionProvider } from '@/context/InstitutionContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { RoleAuthProvider } from '@/context/RoleAuthContext';
 import { FloatingAiAssistant } from '@/components/FloatingAiAssistant';
+import { PaymentDueReminderModal } from '@/components/institution/PaymentDueReminderModal';
 
 export default function InstitutionLayout({
   children,
@@ -34,6 +35,8 @@ export default function InstitutionLayout({
               </div>
             </div>
           </div>
+          {/* Payment Due Windowed Modal Reminder */}
+          <PaymentDueReminderModal />
           {/* Floating Fixed AI Pill across all roles, pages and navigation */}
           <FloatingAiAssistant />
         </InstitutionProvider>
