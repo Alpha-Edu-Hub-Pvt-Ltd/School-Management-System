@@ -34,10 +34,10 @@ const isPublicRoute = createRouteMatcher([
   '/api/health(.*)',
 ]);
 
-const isAdminRoute = createRouteMatcher(['/admin(.*)', '/api/admin(.*)']);
-const isTeacherRoute = createRouteMatcher(['/teacher(.*)', '/api/teacher(.*)']);
-const isSuperAdminRoute = createRouteMatcher(['/superadmin(.*)', '/api/superadmin(.*)', '/new-superadmin(.*)']);
-const isPortalRoute = createRouteMatcher(['/portal(.*)', '/api/portal(.*)', '/student(.*)']);
+// New institutional routes — only /new-superadmin and new-teacher/new-student are protected
+const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)']);
+const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)']);
+const isNewStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   try {
@@ -112,10 +112,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isAuthenticated = Boolean(session);
 
     // 3. Route Access Guards
-    const isProtected = isAdminRoute(request) || isTeacherRoute(request) || isSuperAdminRoute(request) || isPortalRoute(request);
-    const isTeacherDashboardGet = pathname === '/api/teacher/dashboard' && request.method === 'GET';
+    const isProtected = isSuperAdminRoute(request) || isNewTeacherRoute(request) || isNewStudentRoute(request);
 
-    if (isProtected && !isAuthenticated && !isTeacherDashboardGet) {
+    if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
         return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
       }
@@ -131,22 +130,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
 
-      if (isAdminRoute(request)) {
-        const isFeeRoute = pathname.startsWith('/admin/fees') || pathname.startsWith('/api/admin/fees');
-        const isAllowed = session.role === 'ADMIN' || session.role === 'SUPER_ADMIN' || (session.role === 'ACCOUNTANT' && isFeeRoute);
-        if (!isAllowed) {
-          if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Admin privileges required.' }, { status: 403 });
-          return NextResponse.redirect(new URL('/unauthorized', request.url));
-        }
-      }
-
-      if (isTeacherRoute(request) && !['TEACHER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+      if (isNewTeacherRoute(request) && !['TEACHER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Teacher privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
 
-      if (isPortalRoute(request) && !['STUDENT', 'PARENT', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
-        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Portal privileges required.' }, { status: 403 });
+      if (isNewStudentRoute(request) && !['STUDENT', 'PARENT', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Student privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
     }
