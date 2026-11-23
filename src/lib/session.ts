@@ -135,18 +135,17 @@ export const getSessionFromCookies = safeCache(async function getSessionFromCook
 export function getRoleDefaultPath(role: RoleType): string {
   switch (role) {
     case Role.SUPER_ADMIN:
-      return '/superadmin';
+      return '/new-superadmin';
     case Role.ADMIN:
-      return '/admin';
-    case Role.TEACHER:
-      return '/teacher';
     case Role.ACCOUNTANT:
-      return '/admin/fees';
+      return '/institution';
+    case Role.TEACHER:
+      return '/new-teacher';
     case Role.STUDENT:
     case Role.PARENT:
-      return '/portal'; // Unified Student & Parent Portal
+      return '/new-student';
     default:
-      return '/portal';
+      return '/login';
   }
 }
 
@@ -157,24 +156,19 @@ export function isRouteAllowedForRole(role: RoleType, pathname: string): boolean
   // Super admin can inspect all dashboards
   if (role === Role.SUPER_ADMIN) return true;
 
-  if (pathname.startsWith('/superadmin')) {
+  if (pathname.startsWith('/new-superadmin')) {
     return false;
   }
 
-  if (pathname.startsWith('/admin/fees')) {
+  if (pathname.startsWith('/institution')) {
     return role === Role.ADMIN || role === Role.ACCOUNTANT;
   }
 
-  if (pathname.startsWith('/admin')) {
-    return role === Role.ADMIN;
+  if (pathname.startsWith('/new-teacher')) {
+    return role === Role.TEACHER || role === Role.ADMIN;
   }
 
-  if (pathname.startsWith('/teacher')) {
-    return role === Role.TEACHER;
-  }
-
-  // Unified student/parent portal routes
-  if (pathname === '/' || pathname.startsWith('/portal')) {
+  if (pathname.startsWith('/new-student')) {
     return role === Role.STUDENT || role === Role.PARENT || role === Role.ADMIN;
   }
 
