@@ -647,34 +647,34 @@ export default function TeacherLandingPage() {
       {/* ========================================================= */}
       {/* 1. LEFT SIDEBAR NAVIGATION (Signature Faculty Workspace)   */}
       {/* ========================================================= */}
-      <aside className="w-[316px] flex-shrink-0 bg-[#061C14] text-slate-300 border-r border-emerald-950 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none z-30">
+      <aside className="w-[316px] flex-shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
         <div className="p-5">
           {/* Signature Faculty Profile & Authority Header (Flat 2-D) */}
-          <div className="mb-5 pb-4 border-b border-emerald-900/60">
+          <div className="mb-5 pb-4 border-b border-sky-100">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-emerald-600 flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 shadow-xs flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
                 {teacherInitials}
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between">
-                  <h1 className="text-[15px] font-bold text-white tracking-tight leading-tight truncate">
+                  <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
                     {teacher?.full_name || 'Riya Sharma'}
                   </h1>
-                  <span className="text-[11px] font-mono text-emerald-300/80">AY 2026-27</span>
+                  <span className="text-[11px] font-mono text-sky-600 font-semibold">AY 2026-27</span>
                 </div>
-                <div className="text-xs text-slate-400 font-medium truncate mt-0.5">
+                <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
                   {teacher?.designation || 'Mathematics Teacher'}
                 </div>
               </div>
             </div>
 
             {/* Role & Campus Context Capsule (Flat 2-D) */}
-            <div className="mt-3.5 flex items-center justify-between px-3 py-2 rounded-xl bg-emerald-950/70 border border-emerald-800/60 text-xs text-emerald-200 font-semibold">
+            <div className="mt-3.5 flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-sky-200/80 shadow-2xs text-xs font-semibold text-slate-800">
               <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-400 flex-shrink-0" />
-                <span className="truncate">{institution.name || 'Educational Institution'}</span>
+                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
+                <span className="truncate text-slate-800 font-bold">{institution.name || 'Educational Institution'}</span>
               </div>
-              <span className="text-[10px] font-mono text-emerald-300/80 uppercase tracking-wider shrink-0 ml-1">FACULTY</span>
+              <span className="text-[10px] font-mono text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded font-bold shrink-0 ml-1">FACULTY</span>
             </div>
           </div>
 
@@ -682,7 +682,7 @@ export default function TeacherLandingPage() {
           <nav className="space-y-4">
             {/* Classroom & Instruction */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-emerald-400 uppercase">
+              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
                 Classroom & Instruction
               </div>
               <div className="space-y-1">
@@ -691,15 +691,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'dashboard'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <LayoutDashboard
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'dashboard' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'dashboard' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Dashboard</span>
@@ -711,15 +711,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'classes'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Users
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'classes' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'classes' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">My Classes</span>
@@ -728,8 +728,8 @@ export default function TeacherLandingPage() {
                     className={cn(
                       'px-2 py-0.5 text-xs font-bold rounded-md transition-colors',
                       activeNav === 'classes'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-emerald-400/15 text-emerald-200 border border-emerald-400/30'
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'bg-sky-100 text-sky-700 border border-sky-200'
                     )}
                   >
                     {classes.length}
@@ -741,15 +741,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'timetable'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Calendar
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'timetable' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'timetable' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Timetable Grid</span>
@@ -759,7 +759,7 @@ export default function TeacherLandingPage() {
                       'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
                       activeNav === 'timetable'
                         ? 'bg-white/20 text-white font-bold'
-                        : 'bg-emerald-400/15 text-emerald-200 border border-emerald-400/30'
+                        : 'bg-sky-100 text-sky-700 border border-sky-200'
                     )}
                   >
                     6 Days
@@ -771,15 +771,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'attendance'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <CheckSquare
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'attendance' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'attendance' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Attendance Roll Call</span>
@@ -789,7 +789,7 @@ export default function TeacherLandingPage() {
                       'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
                       activeNav === 'attendance'
                         ? 'bg-white/20 text-white font-bold'
-                        : 'bg-emerald-400/15 text-emerald-200 border border-emerald-400/30'
+                        : 'bg-sky-100 text-sky-700 border border-sky-200'
                     )}
                   >
                     Daily
@@ -801,15 +801,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'assignments'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <FileEdit
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'assignments' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'assignments' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Assignments</span>
@@ -819,7 +819,7 @@ export default function TeacherLandingPage() {
                       'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
                       activeNav === 'assignments'
                         ? 'bg-white/20 text-white font-bold'
-                        : 'bg-amber-400/15 text-amber-200 border border-amber-400/30'
+                        : 'bg-amber-100 text-amber-700 border border-amber-200'
                     )}
                   >
                     3 Active
@@ -831,15 +831,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'examinations'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Award
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'examinations' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'examinations' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Examinations</span>
@@ -851,15 +851,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'marks'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <BarChart2
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'marks' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'marks' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Marks & Grades</span>
@@ -870,7 +870,7 @@ export default function TeacherLandingPage() {
 
             {/* Academic Resources */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-emerald-400 uppercase">
+              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
                 Academic Resources
               </div>
               <div className="space-y-1">
@@ -879,14 +879,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'materials'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <FolderOpen
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'materials' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'materials' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Study Materials</span>
@@ -896,14 +896,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'syllabus'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <FileText
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'syllabus' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'syllabus' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Syllabus & Plans</span>
@@ -913,7 +913,7 @@ export default function TeacherLandingPage() {
 
             {/* People & Campus */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-emerald-400 uppercase">
+              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
                 People & Campus
               </div>
               <div className="space-y-1">
@@ -922,15 +922,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'students'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Users2
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'students' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'students' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Students Directory</span>
@@ -939,8 +939,8 @@ export default function TeacherLandingPage() {
                     className={cn(
                       'px-2 py-0.5 text-xs font-bold rounded-md transition-colors',
                       activeNav === 'students'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-emerald-400/15 text-emerald-200 border border-emerald-400/30'
+                        ? 'bg-white/20 text-white font-bold'
+                        : 'bg-sky-100 text-sky-700 border border-sky-200'
                     )}
                   >
                     {allStudents.length}
@@ -952,15 +952,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'leave'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <CalendarDays
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'leave' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'leave' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Leave Quota</span>
@@ -970,7 +970,7 @@ export default function TeacherLandingPage() {
                       'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
                       activeNav === 'leave'
                         ? 'bg-white/20 text-white font-bold'
-                        : 'bg-emerald-400/15 text-emerald-200 border border-emerald-400/30'
+                        : 'bg-sky-100 text-sky-700 border border-sky-200'
                     )}
                   >
                     {teacher?.leave_details?.casual_leave_balance || 8}d left
@@ -982,14 +982,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'payslip'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <CreditCard
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'payslip' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'payslip' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Salary & Payslip</span>
@@ -1000,14 +1000,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'profile'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <User
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'profile' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'profile' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Faculty Profile</span>
@@ -1018,14 +1018,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'events'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <Calendar
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'events' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'events' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Academic Events</span>
@@ -1036,15 +1036,15 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'notices'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Megaphone
                       className={cn(
                         'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'notices' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                        activeNav === 'notices' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                       )}
                     />
                     <span className="truncate">Admin Circulars</span>
@@ -1054,7 +1054,7 @@ export default function TeacherLandingPage() {
                       'px-2 py-0.5 text-xs font-mono font-bold rounded-full transition-colors',
                       activeNav === 'notices'
                         ? 'bg-white/20 text-white'
-                        : 'bg-rose-400/15 text-rose-200 border border-rose-400/30'
+                        : 'bg-rose-100 text-rose-700 border border-rose-200'
                     )}
                   >
                     {notices.length}
@@ -1066,14 +1066,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'communication'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <MessageSquare
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'communication' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'communication' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Class Broadcasts</span>
@@ -1084,14 +1084,14 @@ export default function TeacherLandingPage() {
                   className={cn(
                     'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     activeNav === 'settings'
-                      ? 'bg-emerald-600 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-emerald-900/40'
+                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                   )}
                 >
                   <Settings
                     className={cn(
                       'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'settings' ? 'text-white' : 'text-emerald-300/80 group-hover:text-emerald-200'
+                      activeNav === 'settings' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
                     )}
                   />
                   <span className="truncate">Preferences</span>
@@ -1102,26 +1102,26 @@ export default function TeacherLandingPage() {
         </div>
 
         {/* Sidebar Footer Portal Links (Flat 2-D) */}
-        <div className="p-3 border-t border-emerald-950 bg-emerald-950/40 space-y-2">
-          <div className="px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-900/60 text-[11px] text-emerald-300 flex items-center gap-2">
+        <div className="p-3 border-t border-sky-100 bg-white/80 space-y-2">
+          <div className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200/80 text-[11px] text-sky-900 flex items-center gap-2 font-medium">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="font-semibold text-white">Pedagogical Suite Active</span>
+            <span className="font-semibold text-slate-800">Pedagogical Suite Active</span>
           </div>
 
           <button
             onClick={handleLogout}
             disabled={isLoggingOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-semibold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
             title="Sign out securely"
           >
             {isLoggingOut ? (
               <>
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
                 <span>Signing Out...</span>
               </>
             ) : (
               <>
-                <LogOut className="w-3.5 h-3.5 text-rose-300" />
+                <LogOut className="w-3.5 h-3.5 text-rose-500" />
                 <span>Log Out</span>
               </>
             )}
