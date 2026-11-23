@@ -128,7 +128,7 @@ export default function SuperAdminDashboard() {
 
   const handleRefresh = async () => {
     setIsRetrying(true);
-    info('Synchronizing platform telemetry with Supabase...');
+    info('Synchronizing platform data with Supabase...');
     try {
       await Promise.all([fetchDashboardData(0), fetchAllInstitutions(0)]);
     } finally {
@@ -195,7 +195,7 @@ export default function SuperAdminDashboard() {
       a.download = `alpha_edu_hub_platform_report_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      success('Platform telemetry summary report exported (JSON)');
+      success('Platform summary report exported (JSON)');
     } catch (err: any) {
       toastError('Failed to generate report export');
     }
@@ -356,7 +356,7 @@ export default function SuperAdminDashboard() {
                     {getGreeting()}
                   </h1>
                   <p className="text-xs text-slate-500 font-normal mt-0.5">
-                    Live operational telemetry and institutional management across connected tenants.
+                    Live operational overview and institutional management across connected tenants.
                   </p>
                 </div>
 

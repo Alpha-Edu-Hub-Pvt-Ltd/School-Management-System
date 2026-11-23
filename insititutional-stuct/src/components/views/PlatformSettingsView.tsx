@@ -84,7 +84,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
         </button>
       </div>
 
-      {/* Real-time Health Telemetry */}
+      {/* Real-time Health Status */}
       <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">
           <div className="flex items-center gap-2.5">
@@ -92,7 +92,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
               <Activity className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Infrastructure Telemetry</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Infrastructure Status</h3>
               <p className="text-[11px] text-slate-400">Supabase Multi-Tenant Engine</p>
             </div>
           </div>
@@ -212,7 +212,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
             </div>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
-                Audit Trail Telemetry Level
+                Audit Trail Logging Level
               </label>
               <select
                 value={auditLoggingLevel}
