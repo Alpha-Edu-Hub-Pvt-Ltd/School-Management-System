@@ -49,21 +49,18 @@ export async function POST(request: Request) {
     const perStudentFee = parseFloat(inst.per_student_fee?.toString() || '0');
     const baseFee = parseFloat(inst.base_fee?.toString() || '0');
 
-    // Total calculated amount = (studentCount * perStudentFee) + baseFee
-    // If perStudentFee is 0 and baseFee is 0, check if monthly_fee is set, else consider 0
-    let calculatedAmount = studentCount * perStudentFee + baseFee;
-    if (calculatedAmount <= 0 && parseFloat(inst.monthly_fee?.toString() || '0') > 0) {
-      calculatedAmount = parseFloat(inst.monthly_fee.toString());
-    }
+    // Charge strictly as per student set by super admin (+ base fee if set)
+    // "if no amount is set by the institions then consider the set amount 0"
+    const calculatedAmount = studentCount * perStudentFee + baseFee;
 
-    // If still 0, user said: "if no amount is set by the institions then consider the set amount 0"
+    // If 0, no amount is due
     if (calculatedAmount <= 0) {
       return NextResponse.json({
         success: true,
         zeroAmount: true,
         amount: 0,
         currency: 'INR',
-        message: 'No charge has been configured for this institution.',
+        message: 'No charges are currently configured for this institution (Amount is ₹0).',
         institution: {
           id: inst.id,
           name: inst.name,
