@@ -110,24 +110,6 @@ export async function resolveTenant(request?: Request | null): Promise<TenantCon
     }
   }
 
-  // 5. Default Fallback: Earliest created institution in PostgreSQL (cached for 300s)
-  const defaultCacheKey = 'tenant_ctx_default_institution';
-  const cachedDefault = getCached<TenantContext>(defaultCacheKey);
-  if (cachedDefault) {
-    return cachedDefault;
-  }
-
-  try {
-    const rows = await query<TenantContext>(
-      `SELECT id, name, slug, domain, status FROM institutions ORDER BY created_at ASC LIMIT 1;`
-    );
-    if (rows && rows.length > 0) {
-      setCached(defaultCacheKey, rows[0], 300);
-      return rows[0];
-    }
-  } catch (err) {
-    console.error('[Tenant Resolution] Error fetching fallback institution:', err);
-  }
-
+  // 5. Default Fallback: Return clean generic DEFAULT_FALLBACK_TENANT (no hardcoded/earliest DB tenant)
   return DEFAULT_FALLBACK_TENANT;
 }

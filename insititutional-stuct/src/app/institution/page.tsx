@@ -176,10 +176,10 @@ export default function InstitutionalDashboard() {
   const staffCount = institutionData?.staff_count ?? liveStats.staffCount ?? 0;
   const classesCount = liveStats.classesCount ?? 0;
   const classContext = liveStats.classNames || (classesCount > 0 ? `${classesCount} Active Roster` : 'No Active Classes');
-  const todayAttendance = liveStats.todayAttendance ?? (studentsCount > 0 ? '96.8%' : '0.0%');
+  const todayAttendance = liveStats.todayAttendance || '0.0%';
   const attendanceContext = liveStats.attendanceContext || (studentsCount > 0 ? 'Verified Roll Call' : 'No Enrolled Cohort');
-  const feeCollected = liveStats.feeCollected ?? (studentsCount > 0 ? '₹15,000' : '₹0');
-  const feeContext = liveStats.feeContext || (studentsCount > 0 ? 'Current Term' : 'No Invoices');
+  const feeCollected = liveStats.feeCollected || '₹0';
+  const feeContext = liveStats.feeContext || (studentsCount > 0 ? 'Current Term' : 'No Billing Records');
   const maxStudents = institutionData?.max_student_capacity || 0;
   const maxStaff = institutionData?.max_staff_capacity || 0;
 
@@ -508,22 +508,32 @@ export default function InstitutionalDashboard() {
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                 <span className="text-slate-400 text-[11px] block">Student Presence</span>
                 <span className="text-lg font-bold text-slate-900 block">{studentsCount} / {studentsCount}</span>
-                <span className="text-[10px] text-slate-500 block">Class 10 A roll call</span>
+                <span className="text-[10px] text-slate-500 block">
+                  {studentsCount > 0 ? (classContext !== 'No Active Classes' ? `${classContext} roll call` : 'Active roll call') : 'No active roll call'}
+                </span>
               </div>
 
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
                 <span className="text-slate-400 text-[11px] block">Faculty Duty</span>
                 <span className="text-lg font-bold text-slate-900 block">{staffCount} / {staffCount}</span>
-                <span className="text-[10px] text-slate-500 block">Punched 07:42 AM</span>
+                <span className="text-[10px] text-slate-500 block">
+                  {staffCount > 0 ? 'On duty today' : 'No duty punches'}
+                </span>
               </div>
             </div>
 
             <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
               <div className="flex items-center gap-2 text-indigo-900">
                 <Check className="w-4 h-4 text-indigo-600 shrink-0" />
-                <span>Today&apos;s digital roll call complete for all active classes.</span>
+                <span>
+                  {classesCount > 0
+                    ? "Today's digital roll call complete for all active classes."
+                    : "No active class roll calls scheduled for today."}
+                </span>
               </div>
-              <span className="text-[10px] text-indigo-600 font-medium">Reconciled</span>
+              <span className="text-[10px] text-indigo-600 font-medium">
+                {classesCount > 0 ? 'Reconciled' : 'Standby'}
+              </span>
             </div>
           </div>
 

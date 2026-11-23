@@ -71,7 +71,7 @@ const testimonials: Testimonial[] = [
       'Transparency with parents has skyrocketed. Fee collections via UPI QR codes now happen within 48 hours of invoice generation, and incoming parent fee queries dropped by 65%.',
     name: 'Anand Kulkarni',
     role: 'Managing Trustee',
-    institution: 'Apex Global International School',
+    institution: 'Global International Academy',
     affiliation: 'CBSE Affiliated',
     statsHighlight: '65% Fewer Parent Inquiries',
     gradientBg: 'from-cyan-600 via-blue-600 to-indigo-600',
