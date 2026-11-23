@@ -478,6 +478,32 @@ export default function TeacherLandingPage() {
     return schedules.filter((s) => s.day === selectedTimetableDay || s.isBreak);
   }, [data?.weeklyTimetable, schedules, selectedTimetableDay]);
 
+  // Derive distinct period timings across the weekly timetable
+  const distinctPeriods = useMemo(() => {
+    const allSlots: any[] = [];
+    if (data?.weeklyTimetable) {
+      Object.values(data.weeklyTimetable).forEach((daySlots: any) => {
+        if (Array.isArray(daySlots)) allSlots.push(...daySlots);
+      });
+    }
+    if (allSlots.length === 0 && Array.isArray(schedules)) {
+      allSlots.push(...schedules);
+    }
+    const map = new Map<number, { periodNumber: number; timeRange: string; isBreak: boolean; subject?: string }>();
+    allSlots.forEach((s) => {
+      const pNum = s.periodNumber ?? s.period_number ?? 0;
+      if (!map.has(pNum)) {
+        map.set(pNum, {
+          periodNumber: pNum,
+          timeRange: s.timeRange || s.time_slot || (s.startTime && s.endTime ? `${s.startTime} - ${s.endTime}` : ''),
+          isBreak: Boolean(s.isBreak || s.is_break),
+          subject: s.subject,
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.periodNumber - b.periodNumber);
+  }, [data?.weeklyTimetable, schedules]);
+
   // Filter students for Student Directory view
   const allStudents = data?.students || [];
 
@@ -1877,121 +1903,53 @@ export default function TeacherLandingPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {/* PERIOD 1 */}
-                        <tr>
-                          <td className="py-3 px-3 align-top">
-                            <div className="text-xs font-bold text-slate-900">Period 1</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">09:00 – 09:45</div>
-                          </td>
-                          {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
-                            const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
-                              (s: any) => (s.day === day || !s.day) && (s.periodNumber === 1 || s.period_number === 1)
-                            );
+                        {/* DYNAMIC TIMETABLE ROWS */}
+                        {distinctPeriods.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
+                              No weekly timetable published yet. Your campus administration has not released the timetable for this term.
+                            </td>
+                          </tr>
+                        ) : (
+                          distinctPeriods.map((period) => {
+                            if (period.isBreak) {
+                              return (
+                                <tr key={`period-${period.periodNumber}`} className="bg-slate-50/40">
+                                  <td className="py-3 px-3 align-middle">
+                                    <div className="text-xs font-bold text-slate-800">{period.subject || 'Break'}</div>
+                                    <div className="text-[10px] text-slate-400 font-mono mt-0.5">{period.timeRange}</div>
+                                  </td>
+                                  <td colSpan={6} className="py-2.5 px-3">
+                                    <div className="w-full bg-slate-50 border border-slate-200/60 rounded-xl py-3 flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
+                                      {period.subject || 'RECESS / BREAK'}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            }
+
                             return (
-                              <td key={day} className="p-2 align-top">
-                                {renderSlotCard(slot, day, 1)}
-                              </td>
+                              <tr key={`period-${period.periodNumber}`}>
+                                <td className="py-3 px-3 align-top">
+                                  <div className="text-xs font-bold text-slate-900">Period {period.periodNumber}</div>
+                                  <div className="text-[10px] text-slate-400 font-mono mt-0.5">{period.timeRange}</div>
+                                </td>
+                                {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
+                                  const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
+                                    (s: any) =>
+                                      (s.day === day || !s.day) &&
+                                      (s.periodNumber === period.periodNumber || s.period_number === period.periodNumber)
+                                  );
+                                  return (
+                                    <td key={day} className="p-2 align-top">
+                                      {renderSlotCard(slot, day, period.periodNumber)}
+                                    </td>
+                                  );
+                                })}
+                              </tr>
                             );
-                          })}
-                        </tr>
-
-                        {/* PERIOD 2 */}
-                        <tr>
-                          <td className="py-3 px-3 align-top">
-                            <div className="text-xs font-bold text-slate-900">Period 2</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">09:45 – 10:30</div>
-                          </td>
-                          {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
-                            const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
-                              (s: any) => (s.day === day || !s.day) && (s.periodNumber === 2 || s.period_number === 2)
-                            );
-                            return (
-                              <td key={day} className="p-2 align-top">
-                                {renderSlotCard(slot, day, 2)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-
-                        {/* PERIOD 3 */}
-                        <tr>
-                          <td className="py-3 px-3 align-top">
-                            <div className="text-xs font-bold text-slate-900">Period 3</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">10:30 – 11:15</div>
-                          </td>
-                          {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
-                            const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
-                              (s: any) => (s.day === day || !s.day) && (s.periodNumber === 3 || s.period_number === 3)
-                            );
-                            return (
-                              <td key={day} className="p-2 align-top">
-                                {renderSlotCard(slot, day, 3)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-
-                        {/* BREAK ROW (Centered spanning across all 6 days) */}
-                        <tr className="bg-slate-50/40">
-                          <td className="py-3 px-3 align-middle">
-                            <div className="text-xs font-bold text-slate-800">Break</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">11:15 – 11:45</div>
-                          </td>
-                          <td colSpan={6} className="py-2.5 px-3">
-                            <div className="w-full bg-slate-50 border border-slate-200/60 rounded-xl py-3 flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
-                              BREAK
-                            </div>
-                          </td>
-                        </tr>
-
-                        {/* PERIOD 4 */}
-                        <tr>
-                          <td className="py-3 px-3 align-top">
-                            <div className="text-xs font-bold text-slate-900">Period 4</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">11:45 – 12:30</div>
-                          </td>
-                          {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
-                            const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
-                              (s: any) => (s.day === day || !s.day) && (s.periodNumber === 4 || s.period_number === 4)
-                            );
-                            return (
-                              <td key={day} className="p-2 align-top">
-                                {renderSlotCard(slot, day, 4)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-
-                        {/* PERIOD 5 */}
-                        <tr>
-                          <td className="py-3 px-3 align-top">
-                            <div className="text-xs font-bold text-slate-900">Period 5</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">12:30 – 01:15</div>
-                          </td>
-                          {(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const).map((day) => {
-                            const slot = (data?.weeklyTimetable?.[day] || schedules || []).find(
-                              (s: any) => (s.day === day || !s.day) && (s.periodNumber === 5 || s.period_number === 5)
-                            );
-                            return (
-                              <td key={day} className="p-2 align-top">
-                                {renderSlotCard(slot, day, 5)}
-                              </td>
-                            );
-                          })}
-                        </tr>
-
-                        {/* LUNCH ROW (Centered spanning across all 6 days) */}
-                        <tr className="bg-slate-50/40">
-                          <td className="py-3 px-3 align-middle">
-                            <div className="text-xs font-bold text-slate-800">Lunch</div>
-                            <div className="text-[10px] text-slate-400 font-mono mt-0.5">01:15 – 02:00</div>
-                          </td>
-                          <td colSpan={6} className="py-2.5 px-3">
-                            <div className="w-full bg-slate-50 border border-slate-200/60 rounded-xl py-3 flex items-center justify-center text-xs font-bold text-slate-400 uppercase tracking-widest">
-                              LUNCH
-                            </div>
-                          </td>
-                        </tr>
+                          })
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -2057,12 +2015,16 @@ export default function TeacherLandingPage() {
                         className="w-full appearance-none px-3.5 py-2.5 bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl text-xs font-semibold text-slate-800 shadow-2xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all cursor-pointer pr-9"
                       >
                         <option value="Full Day Morning Roll Call">Full Day Morning Roll Call</option>
-                        <option value="Period 1 (08:30 AM - 09:15 AM) • Mathematics">Period 1 (08:30 AM - 09:15 AM) • Mathematics</option>
-                        <option value="Period 2 (09:15 AM - 10:00 AM) • Mathematics">Period 2 (09:15 AM - 10:00 AM) • Mathematics</option>
-                        <option value="Period 3 (10:15 AM - 11:00 AM) • Mathematics">Period 3 (10:15 AM - 11:00 AM) • Mathematics</option>
-                        <option value="Period 4 (11:00 AM - 11:45 AM) • Mathematics">Period 4 (11:00 AM - 11:45 AM) • Mathematics</option>
-                        <option value="Period 5 (12:30 PM - 01:15 PM) • Mathematics">Period 5 (12:30 PM - 01:15 PM) • Mathematics</option>
-                        <option value="Period 6 (01:15 PM - 02:00 PM) • Mathematics">Period 6 (01:15 PM - 02:00 PM) • Mathematics</option>
+                        {filteredSchedules
+                          .filter((s: any) => !s.isBreak && !s.isFreePeriod)
+                          .map((s: any) => (
+                            <option
+                              key={s.id}
+                              value={`Period ${s.periodNumber || 1} (${s.timeRange || s.startTime}) • ${s.subject || 'Class'}`}
+                            >
+                              Period {s.periodNumber || 1} ({s.timeRange || s.startTime}) • {s.subject || 'Class'}
+                            </option>
+                          ))}
                       </select>
                       <ChevronDown className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                     </div>

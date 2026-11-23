@@ -43,31 +43,8 @@ export default function DutiesModule() {
           setStaff(data.staff);
           if (data.staff.length > 0) {
             setNewDuty((prev) => ({ ...prev, staff_id: data.staff[0].id }));
-            // Generate active duty roster for available faculty
-            const generatedDuties: DutyItem[] = data.staff.flatMap((member: any, idx: number) => [
-              {
-                id: `dt-${member.id}-1`,
-                staff_name: member.full_name,
-                staff_code: member.staff_code,
-                duty_type: 'Morning Assembly & Student Entry Oversight',
-                location: 'Main School Courtyard & Gate 1',
-                time_slot: '07:45 AM – 08:30 AM',
-                frequency: 'Daily (Mon – Fri)',
-                status: 'active',
-              },
-              {
-                id: `dt-${member.id}-2`,
-                staff_name: member.full_name,
-                staff_code: member.staff_code,
-                duty_type: `${member.department || 'Academic'} Attendance & Coordination`,
-                location: 'Room 204',
-                time_slot: '08:30 AM – 02:30 PM',
-                frequency: 'Full Working Day',
-                status: 'active',
-              },
-            ]);
-            setDuties(generatedDuties);
           }
+          setDuties([]);
         }
       })
       .catch((err) => console.error(err))

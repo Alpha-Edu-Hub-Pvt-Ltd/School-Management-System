@@ -6,7 +6,8 @@ import {
   Calendar, Clock, Check, CheckCircle2, AlertCircle, Sparkles, Send, Download,
   SlidersHorizontal, BookOpen, Users, Building, Layers, Eye, RefreshCw, X,
   ChevronDown, ChevronRight, UserCheck, ShieldCheck, Filter, Search, Award,
-  MapPin, ArrowRight, ArrowUpRight, Loader2, CheckSquare, GraduationCap, Briefcase
+  MapPin, ArrowRight, ArrowUpRight, Loader2, CheckSquare, GraduationCap, Briefcase,
+  Trash2, Plus, ArrowUp, ArrowDown
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 
@@ -51,14 +52,40 @@ interface Teacher {
   weeklyWorkloadHours: string;
 }
 
+export interface PeriodSlotItem {
+  id?: string;
+  slot_order: number;
+  label: string;
+  start_time: string;
+  end_time: string;
+  is_break: boolean;
+  break_name?: string;
+}
+
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'] as const;
-const PERIOD_HEADERS = [
-  { number: 1, time: '08:30 - 09:15 AM', label: 'Period 1' },
-  { number: 2, time: '09:15 - 10:00 AM', label: 'Period 2' },
-  { number: 3, time: '10:15 - 11:00 AM', label: 'Period 3' },
-  { number: 4, time: '11:00 - 11:45 AM', label: 'Period 4' },
-  { number: 5, time: '12:30 - 01:15 PM', label: 'Period 5' },
-  { number: 6, time: '01:15 - 02:00 PM', label: 'Period 6' },
+
+const TEMPLATE_6_PERIODS: PeriodSlotItem[] = [
+  { slot_order: 1, label: 'Period 1', start_time: '08:30 AM', end_time: '09:15 AM', is_break: false },
+  { slot_order: 2, label: 'Period 2', start_time: '09:15 AM', end_time: '10:00 AM', is_break: false },
+  { slot_order: 3, label: 'Morning Recess', start_time: '10:00 AM', end_time: '10:15 AM', is_break: true, break_name: 'Recess' },
+  { slot_order: 4, label: 'Period 3', start_time: '10:15 AM', end_time: '11:00 AM', is_break: false },
+  { slot_order: 5, label: 'Period 4', start_time: '11:00 AM', end_time: '11:45 AM', is_break: false },
+  { slot_order: 6, label: 'Lunch Break', start_time: '11:45 AM', end_time: '12:30 PM', is_break: true, break_name: 'Lunch' },
+  { slot_order: 7, label: 'Period 5', start_time: '12:30 PM', end_time: '01:15 PM', is_break: false },
+  { slot_order: 8, label: 'Period 6', start_time: '01:15 PM', end_time: '02:00 PM', is_break: false },
+];
+
+const TEMPLATE_8_PERIODS: PeriodSlotItem[] = [
+  { slot_order: 1, label: 'Period 1', start_time: '08:00 AM', end_time: '08:45 AM', is_break: false },
+  { slot_order: 2, label: 'Period 2', start_time: '08:45 AM', end_time: '09:30 AM', is_break: false },
+  { slot_order: 3, label: 'Period 3', start_time: '09:30 AM', end_time: '10:15 AM', is_break: false },
+  { slot_order: 4, label: 'Short Break', start_time: '10:15 AM', end_time: '10:30 AM', is_break: true, break_name: 'Short Break' },
+  { slot_order: 5, label: 'Period 4', start_time: '10:30 AM', end_time: '11:15 AM', is_break: false },
+  { slot_order: 6, label: 'Period 5', start_time: '11:15 AM', end_time: '12:00 PM', is_break: false },
+  { slot_order: 7, label: 'Lunch Break', start_time: '12:00 PM', end_time: '12:45 PM', is_break: true, break_name: 'Lunch Break' },
+  { slot_order: 8, label: 'Period 6', start_time: '12:45 PM', end_time: '01:30 PM', is_break: false },
+  { slot_order: 9, label: 'Period 7', start_time: '01:30 PM', end_time: '02:15 PM', is_break: false },
+  { slot_order: 10, label: 'Period 8', start_time: '02:15 PM', end_time: '03:00 PM', is_break: false },
 ];
 
 export default function MasterTimetableModule() {
@@ -70,22 +97,26 @@ export default function MasterTimetableModule() {
   const [slots, setSlots] = useState<TimetableSlot[]>([]);
   const [classrooms, setClassrooms] = useState<Classroom[]>([]);
   const [teachers, setTeachers] = useState<Teacher[]>([]);
+  const [periodSlots, setPeriodSlots] = useState<PeriodSlotItem[]>([]);
+  const [savingPeriods, setSavingPeriods] = useState(false);
+  const [periodsSavedMsg, setPeriodsSavedMsg] = useState<string | null>(null);
+
   const [stats, setStats] = useState({
-    totalClasses: 11,
-    classesScheduledCount: 11,
-    totalFaculty: 14,
-    facultyAllocatedCount: 14,
-    totalPeriods: 330,
+    totalClasses: 0,
+    classesScheduledCount: 0,
+    totalFaculty: 0,
+    facultyAllocatedCount: 0,
+    totalPeriods: 0,
     conflicts: 0,
-    workingShift: 'Morning (08:30 AM – 02:00 PM)',
+    workingShift: 'Schedule Not Configured',
   });
   const [curriculumRules, setCurriculumRules] = useState<any>(null);
 
   // Active view routing
-  const [activeTab, setActiveTab] = useState<'class' | 'teacher' | 'master_matrix' | 'curriculum'>('class');
+  const [activeTab, setActiveTab] = useState<'class' | 'teacher' | 'master_matrix' | 'curriculum' | 'periods'>('class');
 
   // Selected filters for views
-  const [selectedClass, setSelectedClass] = useState<string>('Class 10 - A');
+  const [selectedClass, setSelectedClass] = useState<string>('');
   const [selectedTeacherId, setSelectedTeacherId] = useState<string>('');
   const [selectedDay, setSelectedDay] = useState<string>('Monday');
   const [searchQuery, setSearchQuery] = useState('');
@@ -112,15 +143,31 @@ export default function MasterTimetableModule() {
         if (data.stats) setStats(data.stats);
         if (data.curriculumRules) setCurriculumRules(data.curriculumRules);
 
+        if (data.timetablePeriods && Array.isArray(data.timetablePeriods)) {
+          setPeriodSlots(
+            data.timetablePeriods.map((p: any, idx: number) => ({
+              id: p.id,
+              slot_order: p.number || p.slot_order || idx + 1,
+              label: p.label || `Period ${idx + 1}`,
+              start_time: p.startTime || p.start_time || '08:30 AM',
+              end_time: p.endTime || p.end_time || '09:15 AM',
+              is_break: Boolean(p.isBreak || p.is_break),
+              break_name: p.break_name || (p.isBreak ? p.label : undefined),
+            }))
+          );
+        }
+
         // Select first class and teacher if available
         if (data.classrooms && data.classrooms.length > 0) {
           const firstCls = `Class ${data.classrooms[0].assigned_grade} - ${data.classrooms[0].assigned_section}`;
           setSelectedClass(firstCls);
+        } else {
+          setSelectedClass('');
         }
         if (data.teachers && data.teachers.length > 0) {
-          // Default to Riya Sharma if available
-          const riya = data.teachers.find((t: Teacher) => t.name.toLowerCase().includes('riya'));
-          setSelectedTeacherId(riya ? riya.id : data.teachers[0].id);
+          setSelectedTeacherId(data.teachers[0].id);
+        } else {
+          setSelectedTeacherId('');
         }
       }
     } catch (err) {
@@ -133,6 +180,74 @@ export default function MasterTimetableModule() {
   useEffect(() => {
     fetchTimetableData();
   }, []);
+
+  const handleSavePeriods = async () => {
+    try {
+      setSavingPeriods(true);
+      const res = await fetch('/api/institution/timetable/periods', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ periods: periodSlots }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPeriodsSavedMsg('Schedule bell timings & period slots saved successfully!');
+        setTimeout(() => setPeriodsSavedMsg(null), 3500);
+        await fetchTimetableData();
+      }
+    } catch (err) {
+      console.error('Error saving period timings:', err);
+    } finally {
+      setSavingPeriods(false);
+    }
+  };
+
+  const handleAddPeriod = () => {
+    const nextOrder = periodSlots.length + 1;
+    setPeriodSlots([
+      ...periodSlots,
+      {
+        slot_order: nextOrder,
+        label: `Period ${nextOrder}`,
+        start_time: '08:30 AM',
+        end_time: '09:15 AM',
+        is_break: false,
+      },
+    ]);
+  };
+
+  const handleUpdatePeriod = (index: number, field: keyof PeriodSlotItem, value: any) => {
+    const updated = [...periodSlots];
+    updated[index] = { ...updated[index], [field]: value };
+    setPeriodSlots(updated);
+  };
+
+  const handleDeletePeriod = (index: number) => {
+    const updated = periodSlots.filter((_, i) => i !== index).map((p, idx) => ({
+      ...p,
+      slot_order: idx + 1,
+    }));
+    setPeriodSlots(updated);
+  };
+
+  const handleMovePeriod = (index: number, direction: 'up' | 'down') => {
+    const target = direction === 'up' ? index - 1 : index + 1;
+    if (target < 0 || target >= periodSlots.length) return;
+    const updated = [...periodSlots];
+    const temp = updated[index];
+    updated[index] = updated[target];
+    updated[target] = temp;
+    setPeriodSlots(updated.map((p, idx) => ({ ...p, slot_order: idx + 1 })));
+  };
+
+  const handleLoadTemplate = (template: PeriodSlotItem[]) => {
+    setPeriodSlots([...template]);
+  };
+
+  const handleClearPeriods = () => {
+    if (!confirm('Are you sure you want to clear all period timings? You can create new ones from scratch.')) return;
+    setPeriodSlots([]);
+  };
 
   // Handle auto-generation preview
   const handleTriggerGenerate = async () => {
@@ -412,7 +527,9 @@ export default function MasterTimetableModule() {
           </div>
           <div className="text-lg font-bold text-slate-900">{slots.length} Periods</div>
           <div className="text-[10px] text-slate-500 mt-0.5">
-            {slots.length > 0 ? '6 Periods × 5 Days / Class' : 'Unscheduled Draft'}
+            {slots.length > 0
+              ? `${periodSlots.filter((p) => !p.is_break).length} Periods/Day Scheduled`
+              : 'Unscheduled Draft'}
           </div>
         </div>
 
@@ -430,8 +547,16 @@ export default function MasterTimetableModule() {
             <span className="text-[10px] font-bold uppercase tracking-wider">Instruction Shift</span>
             <Clock className="w-3.5 h-3.5 text-amber-500" />
           </div>
-          <div className="text-lg font-bold text-slate-900">Morning Shift</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">08:30 AM – 02:00 PM (45m slots)</div>
+          <div className="text-lg font-bold text-slate-900">
+            {periodSlots.length > 0
+              ? `${periodSlots[0].start_time} – ${periodSlots[periodSlots.length - 1].end_time}`
+              : 'Not Configured'}
+          </div>
+          <div className="text-[10px] text-slate-500 mt-0.5">
+            {periodSlots.length > 0
+              ? `${periodSlots.filter((p) => !p.is_break).length} Teaching Periods Configured`
+              : 'Personalized Daily Schedule'}
+          </div>
         </div>
       </div>
 
@@ -448,7 +573,7 @@ export default function MasterTimetableModule() {
                 Synthesize Master Academic Timetable for {institution?.name || 'Your Campus'}
               </h2>
               <p className="text-xs text-slate-600 leading-relaxed">
-                The constraint solver will match your {classrooms.length} academic classrooms and {teachers.length} teaching faculty across 5 weekdays (Monday – Friday) with exactly 6 periods per day, factoring mandatory recess, lunch intervals, and zero double-bookings.
+                The constraint solver will match your {classrooms.length} academic classrooms and {teachers.length} teaching faculty across 5 weekdays (Monday – Friday) using your school's configured period bell timings and zero double-bookings.
               </p>
             </div>
 
@@ -514,7 +639,7 @@ export default function MasterTimetableModule() {
             }`}
           >
             <Layers className="w-3.5 h-3.5" />
-            <span>Campus Overview (All 11 Classes)</span>
+            <span>Campus Overview ({classrooms.length} Classes)</span>
           </button>
 
           <button
@@ -527,6 +652,18 @@ export default function MasterTimetableModule() {
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Curriculum & Period Quotas</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('periods')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              activeTab === 'periods'
+                ? 'bg-indigo-600 text-white shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Bell Timings & Shift Config</span>
           </button>
         </div>
 
@@ -576,55 +713,70 @@ export default function MasterTimetableModule() {
             )}
           </div>
 
-          {/* Weekly Grid (Days × 6 Periods) */}
+          {/* Weekly Grid */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
-                    <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day / Period</th>
-                    {PERIOD_HEADERS.map((p, idx) => (
-                      <React.Fragment key={p.number}>
-                        {idx === 2 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Recess
-                          </th>
-                        )}
-                        {idx === 4 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Lunch
-                          </th>
-                        )}
-                        <th className="py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[150px]">
+            {periodSlots.length === 0 ? (
+              <div className="p-10 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                  <Clock className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-800">No Custom Bell Timings Configured</h4>
+                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Every school has its own custom daily schedule and recess timings. Configure your periods from scratch or load a starter template to generate class schedules.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveTab('periods')}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Configure Schedule Timings</span>
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                      <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day / Period</th>
+                      {periodSlots.map((p) => (
+                        <th
+                          key={p.slot_order}
+                          className={
+                            p.is_break
+                              ? "py-2.5 px-2 text-center bg-amber-50/70 text-amber-800 font-bold text-[9px] uppercase tracking-wider w-20 border-r border-slate-200"
+                              : "py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[150px]"
+                          }
+                        >
                           <div className="font-bold text-slate-800">{p.label}</div>
-                          <div className="text-[10px] text-slate-400 font-normal">{p.time}</div>
+                          <div className="text-[10px] text-slate-400 font-normal">{p.start_time} - {p.end_time}</div>
                         </th>
-                      </React.Fragment>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {DAYS.map((day) => (
-                    <tr key={day} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3 px-3 font-bold text-slate-800 bg-slate-50/40 border-r border-slate-200 text-xs">
-                        {day}
-                      </td>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {DAYS.map((day) => (
+                      <tr key={day} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3 px-3 font-bold text-slate-800 bg-slate-50/40 border-r border-slate-200 text-xs">
+                          {day}
+                        </td>
 
-                      {PERIOD_HEADERS.map((p, idx) => {
-                        const slot = classSlotsMap.get(`${day}-${p.number}`);
-                        return (
-                          <React.Fragment key={p.number}>
-                            {idx === 2 && (
-                              <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                10:00 - 10:15
+                        {periodSlots.map((p) => {
+                          if (p.is_break) {
+                            return (
+                              <td
+                                key={p.slot_order}
+                                className="py-2 px-1 text-center bg-amber-50/30 text-amber-700 font-medium text-[10px] border-r border-slate-100"
+                              >
+                                {p.start_time} – {p.end_time}
                               </td>
-                            )}
-                            {idx === 4 && (
-                              <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                11:45 - 12:30
-                              </td>
-                            )}
-                            <td className="py-2 px-2.5 border-r border-slate-100 last:border-r-0">
+                            );
+                          }
+
+                          const slot = classSlotsMap.get(`${day}-${p.slot_order}`);
+                          return (
+                            <td key={p.slot_order} className="py-2 px-2.5 border-r border-slate-100 last:border-r-0">
                               {slot ? (
                                 <div
                                   className={`p-2 rounded-lg border transition-all ${getSubjectColor(
@@ -649,14 +801,14 @@ export default function MasterTimetableModule() {
                                 </div>
                               )}
                             </td>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -782,53 +934,68 @@ export default function MasterTimetableModule() {
 
           {/* Teacher Weekly Matrix */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
-                    <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day / Period</th>
-                    {PERIOD_HEADERS.map((p, idx) => (
-                      <React.Fragment key={p.number}>
-                        {idx === 2 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Recess
-                          </th>
-                        )}
-                        {idx === 4 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Lunch
-                          </th>
-                        )}
-                        <th className="py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[150px]">
+            {periodSlots.length === 0 ? (
+              <div className="p-10 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                  <Clock className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-800">No Custom Bell Timings Configured</h4>
+                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Define your school's daily periods and break timings to view teacher schedules and workload matrices.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveTab('periods')}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Configure Schedule Timings</span>
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                      <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day / Period</th>
+                      {periodSlots.map((p) => (
+                        <th
+                          key={p.slot_order}
+                          className={
+                            p.is_break
+                              ? "py-2.5 px-2 text-center bg-amber-50/70 text-amber-800 font-bold text-[9px] uppercase tracking-wider w-20 border-r border-slate-200"
+                              : "py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[150px]"
+                          }
+                        >
                           <div className="font-bold text-slate-800">{p.label}</div>
-                          <div className="text-[10px] text-slate-400 font-normal">{p.time}</div>
+                          <div className="text-[10px] text-slate-400 font-normal">{p.start_time} - {p.end_time}</div>
                         </th>
-                      </React.Fragment>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {DAYS.map((day) => (
-                    <tr key={day} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3 px-3 font-bold text-slate-800 bg-slate-50/40 border-r border-slate-200 text-xs">
-                        {day}
-                      </td>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {DAYS.map((day) => (
+                      <tr key={day} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3 px-3 font-bold text-slate-800 bg-slate-50/40 border-r border-slate-200 text-xs">
+                          {day}
+                        </td>
 
-                      {PERIOD_HEADERS.map((p, idx) => {
-                        const slot = teacherSlotsMap.get(`${day}-${p.number}`);
-                        return (
-                          <React.Fragment key={p.number}>
-                            {idx === 2 && (
-                              <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                10:00 - 10:15
+                        {periodSlots.map((p) => {
+                          if (p.is_break) {
+                            return (
+                              <td
+                                key={p.slot_order}
+                                className="py-2 px-1 text-center bg-amber-50/30 text-amber-700 font-medium text-[10px] border-r border-slate-100"
+                              >
+                                {p.start_time} – {p.end_time}
                               </td>
-                            )}
-                            {idx === 4 && (
-                              <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                11:45 - 12:30
-                              </td>
-                            )}
-                            <td className="py-2 px-2.5 border-r border-slate-100 last:border-r-0">
+                            );
+                          }
+
+                          const slot = teacherSlotsMap.get(`${day}-${p.slot_order}`);
+                          return (
+                            <td key={p.slot_order} className="py-2 px-2.5 border-r border-slate-100 last:border-r-0">
                               {slot ? (
                                 <div
                                   className={`p-2 rounded-lg border transition-all ${getSubjectColor(
@@ -851,20 +1018,20 @@ export default function MasterTimetableModule() {
                                 </div>
                               )}
                             </td>
-                          </React.Fragment>
-                        );
-                      })}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* 7. TAB VIEW 3: MASTER CAMPUS SCHEDULE MATRIX (ALL 11 CLASSES)              */}
+      {/* 7. TAB VIEW 3: MASTER CAMPUS SCHEDULE MATRIX (ALL CLASSES)                 */}
       {/* ========================================================================= */}
       {activeTab === 'master_matrix' && (
         <div className="space-y-3">
@@ -890,68 +1057,83 @@ export default function MasterTimetableModule() {
             </div>
 
             <div className="text-xs text-slate-500 font-medium">
-              Real-time cross-campus view of all 11 classes for <strong className="text-slate-900">{selectedDay}</strong>
+              Real-time cross-campus view of all {classrooms.length} classes for <strong className="text-slate-900">{selectedDay}</strong>
             </div>
           </div>
 
           {/* Master Table: Rows = Classes, Cols = Periods */}
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
-                    <th className="py-2.5 px-3 w-32 border-r border-slate-200">Class & Room</th>
-                    {PERIOD_HEADERS.map((p, idx) => (
-                      <React.Fragment key={p.number}>
-                        {idx === 2 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Recess
-                          </th>
-                        )}
-                        {idx === 4 && (
-                          <th className="py-2.5 px-2 text-center bg-amber-50/50 text-amber-700 font-bold text-[9px] uppercase tracking-wider w-16 border-r border-slate-200">
-                            Lunch
-                          </th>
-                        )}
-                        <th className="py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[140px]">
+            {periodSlots.length === 0 ? (
+              <div className="p-10 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                  <Clock className="w-6 h-6" />
+                </div>
+                <div>
+                  <h4 className="text-sm font-bold text-slate-800">No Custom Bell Timings Configured</h4>
+                  <p className="text-xs text-slate-500 mt-1 max-w-md mx-auto">
+                    Define your school's daily periods to view the campus-wide scheduling matrix across all classes.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setActiveTab('periods')}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>Configure Schedule Timings</span>
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                      <th className="py-2.5 px-3 w-32 border-r border-slate-200">Class & Room</th>
+                      {periodSlots.map((p) => (
+                        <th
+                          key={p.slot_order}
+                          className={
+                            p.is_break
+                              ? "py-2.5 px-2 text-center bg-amber-50/70 text-amber-800 font-bold text-[9px] uppercase tracking-wider w-20 border-r border-slate-200"
+                              : "py-2.5 px-3 border-r border-slate-200 last:border-r-0 min-w-[140px]"
+                          }
+                        >
                           <div className="font-bold text-slate-800">{p.label}</div>
-                          <div className="text-[10px] text-slate-400 font-normal">{p.time}</div>
+                          <div className="text-[10px] text-slate-400 font-normal">{p.start_time} - {p.end_time}</div>
                         </th>
-                      </React.Fragment>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {classrooms.map((cls) => {
-                    const clsName = `Class ${cls.assigned_grade} - ${cls.assigned_section}`;
-                    return (
-                      <tr key={cls.id} className="hover:bg-slate-50/50 transition-colors">
-                        <td className="py-2.5 px-3 bg-slate-50/30 border-r border-slate-200">
-                          <div className="font-bold text-slate-900 text-xs">{clsName}</div>
-                          <div className="text-[10px] text-slate-500 font-medium">Room {cls.room_number}</div>
-                        </td>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {classrooms.map((cls) => {
+                      const clsName = `Class ${cls.assigned_grade} - ${cls.assigned_section}`;
+                      return (
+                        <tr key={cls.id} className="hover:bg-slate-50/50 transition-colors">
+                          <td className="py-2.5 px-3 bg-slate-50/30 border-r border-slate-200">
+                            <div className="font-bold text-slate-900 text-xs">{clsName}</div>
+                            <div className="text-[10px] text-slate-500 font-medium">Room {cls.room_number}</div>
+                          </td>
 
-                        {PERIOD_HEADERS.map((p, idx) => {
-                          const slot = slots.find(
-                            (s) =>
-                              s.class_name === clsName &&
-                              s.day_of_week === selectedDay &&
-                              s.period_number === p.number
-                          );
+                          {periodSlots.map((p) => {
+                            if (p.is_break) {
+                              return (
+                                <td
+                                  key={p.slot_order}
+                                  className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100"
+                                >
+                                  {p.label || 'Break'}
+                                </td>
+                              );
+                            }
 
-                          return (
-                            <React.Fragment key={p.number}>
-                              {idx === 2 && (
-                                <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                  Break
-                                </td>
-                              )}
-                              {idx === 4 && (
-                                <td className="py-2 px-1 text-center bg-amber-50/30 text-amber-600 font-semibold text-[9px] border-r border-slate-100">
-                                  Break
-                                </td>
-                              )}
-                              <td className="py-2 px-2 border-r border-slate-100 last:border-r-0">
+                            const slot = slots.find(
+                              (s) =>
+                                s.class_name === clsName &&
+                                s.day_of_week === selectedDay &&
+                                s.period_number === p.slot_order
+                            );
+
+                            return (
+                              <td key={p.slot_order} className="py-2 px-2 border-r border-slate-100 last:border-r-0">
                                 {slot ? (
                                   <div
                                     className={`p-1.5 rounded-lg border text-[11px] ${getSubjectColor(
@@ -969,15 +1151,15 @@ export default function MasterTimetableModule() {
                                   </div>
                                 )}
                               </td>
-                            </React.Fragment>
-                          );
-                        })}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                            );
+                          })}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1037,6 +1219,309 @@ export default function MasterTimetableModule() {
               })}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 9. TAB VIEW 5: BELL TIMINGS & SHIFT CONFIGURATOR                          */}
+      {/* ========================================================================= */}
+      {activeTab === 'periods' && (
+        <div className="space-y-4">
+          {/* Header Bar */}
+          <div className="bg-white p-4 rounded-xl border border-slate-200/80 shadow-2xs space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="font-bold text-sm text-slate-900">
+                    Institutional Bell Timings & Shift Configurator
+                  </h3>
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                    {periodSlots.filter((p) => !p.is_break).length} Teaching Periods
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Customize period counts, bell timings, and break intervals for your campus. Everything is 100% customizable from scratch.
+                </p>
+              </div>
+
+              {/* Action Buttons */}
+              <div className="flex items-center flex-wrap gap-2">
+                <button
+                  onClick={handleAddPeriod}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                  <span>Add Slot</span>
+                </button>
+
+                <div className="flex items-center gap-1">
+                  <button
+                    onClick={() => handleLoadTemplate(TEMPLATE_6_PERIODS)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                    title="Load standard 6-period schedule with morning recess and lunch"
+                  >
+                    Load 6-Period
+                  </button>
+                  <button
+                    onClick={() => handleLoadTemplate(TEMPLATE_8_PERIODS)}
+                    className="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                    title="Load standard 8-period full-day schedule"
+                  >
+                    Load 8-Period
+                  </button>
+                </div>
+
+                <button
+                  onClick={handleClearPeriods}
+                  disabled={periodSlots.length === 0}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-[11px] font-semibold text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-40"
+                >
+                  <Trash2 className="w-3 h-3 text-rose-500" />
+                  <span>Clear All</span>
+                </button>
+
+                <button
+                  onClick={handleSavePeriods}
+                  disabled={savingPeriods}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-95 transition-all shadow-xs disabled:opacity-50"
+                >
+                  {savingPeriods ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>{savingPeriods ? 'Saving...' : 'Save Bell Timings'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Success toast inside tab */}
+            {periodsSavedMsg && (
+              <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2 text-xs text-emerald-800 animate-in fade-in">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <span className="font-semibold">{periodsSavedMsg}</span>
+              </div>
+            )}
+
+            {/* Quick Metrics */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-100">
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Total Slots</span>
+                <div className="text-base font-bold text-slate-900 mt-0.5">{periodSlots.length} Slots</div>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Teaching Periods</span>
+                <div className="text-base font-bold text-indigo-600 mt-0.5">
+                  {periodSlots.filter((p) => !p.is_break).length} Periods
+                </div>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Recess & Breaks</span>
+                <div className="text-base font-bold text-amber-600 mt-0.5">
+                  {periodSlots.filter((p) => p.is_break).length} Intervals
+                </div>
+              </div>
+              <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
+                <span className="text-[10px] font-bold text-slate-400 uppercase">Campus Daily Shift</span>
+                <div className="text-xs font-bold text-slate-900 mt-1 truncate">
+                  {periodSlots.length > 0
+                    ? `${periodSlots[0].start_time} – ${periodSlots[periodSlots.length - 1].end_time}`
+                    : 'Not Configured'}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Slots Editor List */}
+          {periodSlots.length === 0 ? (
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-10 text-center space-y-4">
+              <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                <Clock className="w-7 h-7" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-base font-bold text-slate-900">No Bell Timings Configured</h3>
+                <p className="text-xs text-slate-500 max-w-lg mx-auto leading-relaxed">
+                  Every educational institution operates on its own distinct bell timings and daily schedule. Start from a clean slate or load a starter template to adapt to your school's hours.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                <button
+                  onClick={handleAddPeriod}
+                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-2"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Create Custom Period from Scratch</span>
+                </button>
+                <button
+                  onClick={() => handleLoadTemplate(TEMPLATE_6_PERIODS)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
+                >
+                  <Clock className="w-4 h-4 text-slate-500" />
+                  <span>Use 6-Period Starter (08:30 – 14:00)</span>
+                </button>
+                <button
+                  onClick={() => handleLoadTemplate(TEMPLATE_8_PERIODS)}
+                  className="px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors inline-flex items-center gap-2"
+                >
+                  <Clock className="w-4 h-4 text-slate-500" />
+                  <span>Use 8-Period Starter (08:00 – 15:00)</span>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50/80 border-b border-slate-200 text-slate-500 font-semibold text-[11px]">
+                      <th className="py-2.5 px-3 w-16 text-center">#</th>
+                      <th className="py-2.5 px-3 w-32">Slot Type</th>
+                      <th className="py-2.5 px-3 min-w-[180px]">Slot Label</th>
+                      <th className="py-2.5 px-3 w-36">Start Time</th>
+                      <th className="py-2.5 px-3 w-36">End Time</th>
+                      <th className="py-2.5 px-3 w-28 text-center">Reorder</th>
+                      <th className="py-2.5 px-3 w-16 text-center">Delete</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {periodSlots.map((p, idx) => (
+                      <tr
+                        key={idx}
+                        className={`hover:bg-slate-50/50 transition-colors ${
+                          p.is_break ? 'bg-amber-50/20' : ''
+                        }`}
+                      >
+                        {/* Slot Order Number */}
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-slate-500 text-xs">
+                          {p.slot_order}
+                        </td>
+
+                        {/* Type Toggle: Teaching vs Break */}
+                        <td className="py-2.5 px-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextIsBreak = !p.is_break;
+                              const updated = [...periodSlots];
+                              updated[idx] = {
+                                ...updated[idx],
+                                is_break: nextIsBreak,
+                                label: nextIsBreak
+                                  ? 'Recess / Break'
+                                  : `Period ${periodSlots.slice(0, idx + 1).filter((x) => !x.is_break).length || 1}`,
+                                break_name: nextIsBreak ? 'Recess' : undefined,
+                              };
+                              setPeriodSlots(updated);
+                            }}
+                            className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors border ${
+                              p.is_break
+                                ? 'bg-amber-100 text-amber-800 border-amber-300'
+                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            }`}
+                          >
+                            {p.is_break ? 'Recess / Break' : 'Teaching'}
+                          </button>
+                        </td>
+
+                        {/* Label Input */}
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="text"
+                            value={p.label}
+                            onChange={(e) => handleUpdatePeriod(idx, 'label', e.target.value)}
+                            placeholder="e.g. Period 1 or Lunch Break"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </td>
+
+                        {/* Start Time Input */}
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="text"
+                            value={p.start_time}
+                            onChange={(e) => handleUpdatePeriod(idx, 'start_time', e.target.value)}
+                            placeholder="e.g. 08:30 AM"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </td>
+
+                        {/* End Time Input */}
+                        <td className="py-2.5 px-3">
+                          <input
+                            type="text"
+                            value={p.end_time}
+                            onChange={(e) => handleUpdatePeriod(idx, 'end_time', e.target.value)}
+                            placeholder="e.g. 09:15 AM"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                          />
+                        </td>
+
+                        {/* Reorder Buttons */}
+                        <td className="py-2.5 px-3 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => handleMovePeriod(idx, 'up')}
+                              disabled={idx === 0}
+                              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
+                              title="Move up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleMovePeriod(idx, 'down')}
+                              disabled={idx === periodSlots.length - 1}
+                              className="p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 disabled:opacity-30 disabled:pointer-events-none"
+                              title="Move down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+
+                        {/* Delete Button */}
+                        <td className="py-2.5 px-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePeriod(idx)}
+                            className="p-1 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 transition-colors"
+                            title="Delete slot"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Table Footer Actions */}
+              <div className="p-3 bg-slate-50/60 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+                <span className="text-slate-500">
+                  Showing <strong>{periodSlots.length}</strong> configured slots. Remember to click &quot;Save Bell Timings&quot; to apply your changes.
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={handleAddPeriod}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                    <span>Add Another Slot</span>
+                  </button>
+                  <button
+                    onClick={handleSavePeriods}
+                    disabled={savingPeriods}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 shadow-2xs disabled:opacity-50"
+                  >
+                    {savingPeriods ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    <span>{savingPeriods ? 'Saving...' : 'Save Bell Timings'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

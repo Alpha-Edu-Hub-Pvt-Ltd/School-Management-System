@@ -102,10 +102,18 @@ export async function generateMasterTimetable(
   customCurriculumRules?: Record<string, SubjectRule[]>,
   institutionId?: string
 ): Promise<GeneratorResult> {
-  let targetInstId = institutionId;
+  const targetInstId = institutionId;
   if (!targetInstId) {
-    const inst = await query(`SELECT id FROM institutions ORDER BY created_at ASC LIMIT 1;`);
-    targetInstId = inst[0]?.id;
+    return {
+      slots: [],
+      conflicts: 0,
+      conflictDetails: ['No active institution specified. Please select a valid campus context.'],
+      totalPeriods: 0,
+      classesCount: 0,
+      teachersCount: 0,
+      teacherWorkloads: {},
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   // 1. Fetch classrooms for this specific institution
@@ -152,6 +160,27 @@ export async function generateMasterTimetable(
       generatedAt: new Date().toISOString(),
     };
   }
+
+  // 3. Fetch configured period timings for this institution
+  const periodRows = await query(
+    `SELECT slot_order, label, start_time, end_time, is_break
+     FROM institutional_period_slots
+     WHERE institution_id = $1
+     ORDER BY slot_order ASC;`,
+    [targetInstId]
+  ).catch(() => []);
+
+  const activePeriods: TimeSlotConfig[] =
+    periodRows && periodRows.length > 0
+      ? periodRows
+          .filter((p: any) => !p.is_break)
+          .map((p: any) => ({
+            number: p.slot_order,
+            startTime: p.start_time,
+            endTime: p.end_time,
+            label: p.label,
+          }))
+      : TIMETABLE_PERIODS;
 
   const curriculumRules = customCurriculumRules || DEFAULT_GRADE_CURRICULUM;
 
@@ -211,7 +240,7 @@ export async function generateMasterTimetable(
   });
 
   for (const day of TIMETABLE_DAYS) {
-    for (const period of TIMETABLE_PERIODS) {
+    for (const period of activePeriods) {
       teacherOccupancy.set(`${day}-${period.number}`, new Set());
     }
   }
@@ -250,7 +279,7 @@ export async function generateMasterTimetable(
 
   // Iterate over days and periods to schedule each class
   for (const day of TIMETABLE_DAYS) {
-    for (const period of TIMETABLE_PERIODS) {
+    for (const period of activePeriods) {
       const slotKey = `${day}-${period.number}`;
       const busyTeachers = teacherOccupancy.get(slotKey)!;
 
