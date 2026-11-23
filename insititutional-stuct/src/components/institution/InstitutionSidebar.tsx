@@ -24,10 +24,13 @@ import {
   GraduationCap,
   Plus,
   Sparkles,
+  LogOut,
+  Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { Institution } from '@/types';
+import { performSecureLogout } from '@/lib/logout';
 
 interface NavItem {
   label: string;
@@ -49,7 +52,14 @@ export const InstitutionSidebar: React.FC = () => {
   const [showInstitutionSelector, setShowInstitutionSelector] = useState(false);
   const [availableInstitutions, setAvailableInstitutions] = useState<Institution[]>(() => cachedClientInstitutions || []);
   const [switching, setSwitching] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
   const selectorRef = useRef<HTMLDivElement>(null);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    await performSecureLogout('/login');
+  };
 
   const fetchInstitutionsList = () => {
     fetch('/api/institutions')
@@ -296,12 +306,31 @@ export const InstitutionSidebar: React.FC = () => {
         </nav>
       </div>
 
-      {/* Footer Status Card */}
-      <div className="p-3 border-t border-blue-950 bg-blue-950/40">
+      {/* Footer Status Card & Log Out */}
+      <div className="p-3 border-t border-blue-950 bg-blue-950/40 space-y-2">
         <div className="px-3 py-2 rounded-xl bg-blue-950/60 border border-blue-900/60 text-[11px] text-blue-300 flex items-center gap-2">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="font-semibold text-white">Campus Engine Online</span>
         </div>
+
+        <button
+          onClick={handleLogout}
+          disabled={isLoggingOut}
+          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+          title="Sign out securely"
+        >
+          {isLoggingOut ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
+              <span>Signing Out...</span>
+            </>
+          ) : (
+            <>
+              <LogOut className="w-3.5 h-3.5 text-rose-300" />
+              <span>Log Out</span>
+            </>
+          )}
+        </button>
       </div>
     </aside>
   );
