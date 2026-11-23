@@ -99,7 +99,7 @@ export default function ClassesModule() {
         const key = `${gradeClean}-${secClean}`;
         processedKeys.add(key);
 
-        const assignedTeacher = staffNames[idx % Math.max(1, staffNames.length)] || 'Manoj Tiwari';
+        const assignedTeacher = staffNames.length > 0 ? staffNames[idx % staffNames.length] : 'Unassigned';
 
         list.push({
           id: sp.id || `cls-infra-${idx}`,
@@ -114,10 +114,11 @@ export default function ClassesModule() {
         });
       });
 
-      // 2. Add any student cohorts not yet assigned to an infrastructure room
+      // 2. Add any real student cohorts not yet assigned to an infrastructure room
       students.forEach((s: any, idx: number) => {
-        const gradeClean = String(s.class_grade || '10').replace(/^Class\s*/i, '');
+        const gradeClean = String(s.class_grade || '').replace(/^Class\s*/i, '');
         const secClean = String(s.section || 'A').toUpperCase();
+        if (!gradeClean) return;
         const key = `${gradeClean}-${secClean}`;
         if (!processedKeys.has(key)) {
           processedKeys.add(key);
@@ -125,9 +126,9 @@ export default function ClassesModule() {
             id: `cls-stu-${idx}`,
             grade: `Class ${gradeClean}`,
             section: secClean,
-            class_teacher: staffNames[0] || 'Manoj Tiwari',
-            room: 'Room 101 (Main Wing)',
-            student_count: studentCountMap[key] || 1,
+            class_teacher: staffNames.length > 0 ? staffNames[0] : 'Unassigned',
+            room: 'Unallocated Room',
+            student_count: studentCountMap[key] || 0,
             max_capacity: 40,
             active_periods: 6,
             status: 'active',
@@ -135,20 +136,7 @@ export default function ClassesModule() {
         }
       });
 
-      // 3. Fallback only if no infrastructure and no students yet
-      if (list.length === 0) {
-        list.push({
-          id: 'cls-default-10a',
-          grade: 'Class 10',
-          section: 'A',
-          class_teacher: staffNames[0] || 'Manoj Tiwari',
-          room: 'Room 101 (Main Wing)',
-          student_count: 1,
-          max_capacity: 40,
-          active_periods: 6,
-          status: 'active',
-        });
-      }
+      // Strictly zero fake fallbacks - fresh institutions start completely clean at 0
 
       setClassesList(list);
       setClientNavCache(cacheKey, { classesList: list, teachers: staffNames });
@@ -162,11 +150,13 @@ export default function ClassesModule() {
   useEffect(() => {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<{ classesList: ClassItem[]; teachers: string[] }>(cacheKey);
-      if (cached) {
+      if (cached && !cached.classesList?.some((c) => c.id === 'cls-default-10a')) {
         setClassesList(cached.classesList);
         setTeachers(cached.teachers);
         setLoading(false);
         return;
+      } else {
+        invalidateClientNavCache(cacheKey);
       }
     }
     fetchClassesData();
@@ -180,8 +170,8 @@ export default function ClassesModule() {
         id: `cls-${Date.now()}`,
         grade: newClass.grade,
         section: newClass.section,
-        class_teacher: newClass.class_teacher || teachers[0] || 'Manoj Tiwari',
-        room: newClass.room,
+        class_teacher: newClass.class_teacher || (teachers.length > 0 ? teachers[0] : 'Unassigned'),
+        room: newClass.room || 'Room 101',
         student_count: 0,
         max_capacity: newClass.max_capacity,
         active_periods: 6,
@@ -324,7 +314,7 @@ export default function ClassesModule() {
           </div>
           <div className="mt-3">
             <span className="text-2xl font-bold text-emerald-600 block leading-tight">
-              {Math.min(classesList.length, Math.max(1, teachers.length))}
+              {classesList.length === 0 ? 0 : Math.min(classesList.length, teachers.length)}
             </span>
             <span className="text-[11px] text-slate-500 block mt-0.5">Class teachers in charge</span>
           </div>
@@ -453,13 +443,17 @@ export default function ClassesModule() {
                       <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
                         <BookOpen className="w-5 h-5" />
                       </div>
-                      <h4 className="text-xs font-semibold text-slate-800">No Class Sections Found</h4>
+                      <h4 className="text-xs font-semibold text-slate-800">
+                        {classesList.length === 0 ? 'No Academic Cohorts Configured' : 'No Matching Sections Found'}
+                      </h4>
                       <p className="text-[11px] text-slate-400 leading-relaxed">
-                        No class section matches the search query or selected grade filter.
+                        {classesList.length === 0
+                          ? 'This institution currently has 0 classes enrolled. Click "Create Class Section" or allocate classrooms to configure academic cohorts.'
+                          : 'No class section matches the active search query or selected grade filter.'}
                       </p>
                       <button
                         onClick={() => setIsAddModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         <span>Create Class Section</span>
