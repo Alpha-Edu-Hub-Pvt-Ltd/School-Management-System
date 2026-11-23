@@ -46,8 +46,10 @@ import {
   Sparkles,
   BookOpen,
   CheckCheck,
+  LogOut,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { performSecureLogout } from '@/lib/logout';
 
 import { TeacherAssignmentsView } from '@/components/teacher/TeacherAssignmentsView';
 
@@ -132,6 +134,13 @@ export default function TeacherLandingPage() {
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    await performSecureLogout('/login');
+  };
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [activeNav, setActiveNav] = useState('dashboard');
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
@@ -1093,11 +1102,30 @@ export default function TeacherLandingPage() {
         </div>
 
         {/* Sidebar Footer Portal Links (Flat 2-D) */}
-        <div className="p-3 border-t border-emerald-950 bg-emerald-950/40">
+        <div className="p-3 border-t border-emerald-950 bg-emerald-950/40 space-y-2">
           <div className="px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-900/60 text-[11px] text-emerald-300 flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
             <span className="font-semibold text-white">Pedagogical Suite Active</span>
           </div>
+
+          <button
+            onClick={handleLogout}
+            disabled={isLoggingOut}
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+            title="Sign out securely"
+          >
+            {isLoggingOut ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
+                <span>Signing Out...</span>
+              </>
+            ) : (
+              <>
+                <LogOut className="w-3.5 h-3.5 text-rose-300" />
+                <span>Log Out</span>
+              </>
+            )}
+          </button>
         </div>
       </aside>
 
