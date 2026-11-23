@@ -111,19 +111,8 @@ export default function InstitutionSettingsModule() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <span className="text-xs text-slate-400 font-medium tracking-wide">
-            {inst?.name || 'Institutional Portal'} • Configuration
-          </span>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight mt-0.5">
-            Institution Settings
-          </h1>
-          <p className="text-xs text-slate-500 font-normal mt-0.5">
-            Configure school profile, academic calendar, working hours, and notification preferences
-          </p>
-        </div>
+      {/* Action Controls (Directory Title is centralized in TopNav header) */}
+      <div className="flex items-center justify-end pb-2 border-b border-slate-200/60">
 
         <button
           onClick={handleSave}

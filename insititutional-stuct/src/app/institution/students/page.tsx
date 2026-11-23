@@ -375,24 +375,8 @@ export default function StudentsModule() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Cohesive Header Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Student Information System</span>
-            <span className="text-blue-300">•</span>
-            <span>{institution?.name || 'Educational Institution'}</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-            Student Management & Directory
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Admission registry, cumulative student 360° dossiers, fee records, and disciplinary files
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+      {/* 1. Action Toolbar */}
+      <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
           <button
             onClick={() => fetchStudents(true)}
             title="Refresh Database Records"
@@ -438,7 +422,6 @@ export default function StudentsModule() {
             <span>Admit Student</span>
           </button>
         </div>
-      </div>
 
       {/* 2. Key Administrative Stats Strip (Subtle Colors & Borders) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

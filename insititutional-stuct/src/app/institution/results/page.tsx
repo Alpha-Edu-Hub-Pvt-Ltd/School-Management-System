@@ -450,99 +450,63 @@ export default function ResultsModule() {
         </div>
       )}
 
-      {/* 1. Header Toolbar */}
+      {/* 1. Action Toolbar */}
       {activeTab === 'analytics' ? (
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse" />
-              <span>Academic Intelligence & Analytics</span>
-              <span className="text-blue-300">•</span>
-              <span>{institution?.name || 'Educational Institution'}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight flex items-center gap-2">
-              <span>Institutional Academic Analytics</span>
-              <span className="px-2.5 py-0.5 text-xs font-semibold bg-blue-100 text-blue-800 rounded-full border border-blue-200">
-                Performance Intelligence
-              </span>
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Comparative cohort metrics, weak subject detection, learning gap analysis, and topper rankings
-            </p>
+        <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
+          <button
+            onClick={() => handleTabChange('overview')}
+            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4 text-slate-500" />
+            <span>Back to Results</span>
+          </button>
+
+          {/* Exam Filter Selector */}
+          <div className="flex items-center gap-1.5 bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs shadow-2xs">
+            <Filter className="w-3.5 h-3.5 text-slate-400" />
+            <span className="text-slate-500 font-medium">Exam:</span>
+            <select
+              value={selectedExamId}
+              onChange={(e) => {
+                setSelectedExamId(e.target.value);
+                fetchAnalytics(e.target.value);
+              }}
+              className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer max-w-[150px] truncate"
+            >
+              <option value="All">All Examinations</option>
+              {exams.map((ex) => (
+                <option key={ex.id} value={ex.id}>{ex.title}</option>
+              ))}
+            </select>
           </div>
 
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              onClick={() => handleTabChange('overview')}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
-            >
-              <ArrowLeft className="w-4 h-4 text-slate-500" />
-              <span>Back to Results</span>
-            </button>
+          {/* Refresh Database */}
+          <button
+            onClick={() => fetchAnalytics()}
+            disabled={analyticsLoading}
+            title="Refresh database records"
+            className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors disabled:opacity-50"
+          >
+            <RefreshCw className={cn('w-4 h-4 text-slate-500', analyticsLoading && 'animate-spin')} />
+          </button>
 
-            {/* Exam Filter Selector */}
-            <div className="flex items-center gap-1.5 bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs shadow-2xs">
-              <Filter className="w-3.5 h-3.5 text-slate-400" />
-              <span className="text-slate-500 font-medium">Exam:</span>
-              <select
-                value={selectedExamId}
-                onChange={(e) => {
-                  setSelectedExamId(e.target.value);
-                  fetchAnalytics(e.target.value);
-                }}
-                className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer max-w-[150px] truncate"
-              >
-                <option value="All">All Examinations</option>
-                {exams.map((ex) => (
-                  <option key={ex.id} value={ex.id}>{ex.title}</option>
-                ))}
-              </select>
-            </div>
-
-            {/* Refresh Database */}
-            <button
-              onClick={() => fetchAnalytics()}
-              disabled={analyticsLoading}
-              title="Refresh database records"
-              className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors disabled:opacity-50"
-            >
-              <RefreshCw className={cn('w-4 h-4 text-slate-500', analyticsLoading && 'animate-spin')} />
-            </button>
-
-            {/* Download Official Spreadsheet */}
-            <button
-              onClick={handleExportSpreadsheet}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
-            >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-              <span>Export (.xlsx)</span>
-            </button>
-          </div>
+          {/* Download Official Spreadsheet */}
+          <button
+            onClick={handleExportSpreadsheet}
+            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
+          >
+            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+            <span>Export (.xlsx)</span>
+          </button>
         </div>
       ) : (
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-          <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-              <span>Curriculum & Evaluation</span>
-              <span className="text-blue-300">•</span>
-              <span>{institution?.name || 'Educational Institution'}</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-              Examinations & Academic Performance
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Comprehensive examination lifecycle, marks evaluation, grading scales, report cards, and analytics
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            {/* Refresh Database */}
-            <button
-              onClick={() => fetchResultsData(true)}
-              title="Refresh database records"
-              className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
-            >
+        <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
+          {/* Refresh Database */}
+          <button
+            onClick={() => fetchResultsData(true)}
+            title="Refresh database records"
+            className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
+          >
               <RefreshCw className={cn('w-4 h-4 text-slate-500', loading && 'animate-spin')} />
             </button>
 
@@ -575,7 +539,6 @@ export default function ResultsModule() {
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
             </button>
           </div>
-        </div>
       )}
 
       {/* 2. Key Administrative Stats Strip (Visible on Results Overview) */}

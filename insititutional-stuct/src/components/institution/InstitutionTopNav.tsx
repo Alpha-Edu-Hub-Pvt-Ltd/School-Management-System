@@ -2,33 +2,49 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
-  Search,
+  Calendar,
   Bell,
   Settings,
-  CheckCircle2,
   ShieldCheck,
-  Check,
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 
-interface InstitutionTopNavProps {
-  searchQuery?: string;
-  onSearchChange?: (query: string) => void;
-}
+const getDirectoryName = (pathname: string): string => {
+  if (pathname === '/institution') return 'Institutional Dashboard';
+  if (pathname.startsWith('/institution/infrastructure')) return 'Infrastructure & Rooms';
+  if (pathname.startsWith('/institution/students/')) return 'Student Profile';
+  if (pathname.startsWith('/institution/students')) return 'Student Admissions';
+  if (pathname.startsWith('/institution/staff/')) return 'Faculty Profile';
+  if (pathname.startsWith('/institution/staff')) return 'Faculty & Staff';
+  if (pathname.startsWith('/institution/classes')) return 'Classes & Academic Sections';
+  if (pathname.startsWith('/institution/timetable')) return 'Master Timetable';
+  if (pathname.startsWith('/institution/attendance')) return 'Attendance Registers';
+  if (pathname.startsWith('/institution/examinations')) return 'Examinations';
+  if (pathname.startsWith('/institution/results')) return 'Academic Results';
+  if (pathname.startsWith('/institution/fees')) return 'Fees & Invoicing';
+  if (pathname.startsWith('/institution/support')) return 'Support & Help Desk';
+  if (pathname.startsWith('/institution/payroll')) return 'Payroll & Compensation';
+  if (pathname.startsWith('/institution/leaves')) return 'Leave Management';
+  if (pathname.startsWith('/institution/duties')) return 'Staff Duties & Substitutions';
+  if (pathname.startsWith('/institution/notices')) return 'Circulars & Notices';
+  if (pathname.startsWith('/institution/reports')) return 'Analytics & Reports';
+  if (pathname.startsWith('/institution/settings')) return 'Campus Settings';
+  if (pathname.startsWith('/institution/assignments')) return 'Class Assignments';
+  if (pathname.startsWith('/institution/payment')) return 'Institutional Fee Payment';
+  return 'Campus Workspace';
+};
 
-export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
-  searchQuery = '',
-  onSearchChange,
-}) => {
+export const InstitutionTopNav: React.FC = () => {
+  const pathname = usePathname();
   const { institution } = useInstitution();
   const { user } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
 
@@ -48,17 +64,17 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
     .join('') || 'CA';
   const adminEmail = user.role === 'institution_admin' && user.email ? user.email : instEmail;
 
-  // Global Keyboard Shortcuts (Cmd+K to focus search, Escape to close popups)
+  const formattedDate = new Date().toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+
+  // Global Keyboard Shortcuts (Escape to close popups)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-      }
-
       if (e.key === 'Escape') {
-        searchInputRef.current?.blur();
         setShowProfileMenu(false);
         setShowNotifications(false);
       }
@@ -89,34 +105,35 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const directoryTitle = getDirectoryName(pathname);
+
   return (
     <header className="h-[70px] min-h-[70px] shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-8 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
-      {/* 1. Global Search with Shortcut Pill */}
-      <div className="relative w-full max-w-md">
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-          <Search className="w-4 h-4" />
-        </div>
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={searchQuery}
-          onChange={(e) => onSearchChange?.(e.target.value)}
-          placeholder="Search students, staff, classes, circulars..."
-          className="w-full h-10 pl-10 pr-14 py-2 text-xs bg-slate-50/80 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-2xs"
-        />
-        <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-          <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 bg-white border border-slate-200 rounded shadow-3xs">
-            ⌘ K
-          </kbd>
-        </div>
+      {/* 1. Active Directory Name Prominently in Header */}
+      <div className="flex items-center gap-3 min-w-0">
+        <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">
+          {directoryTitle}
+        </h1>
       </div>
 
       {/* 2. Right Side Context & User Controls */}
       <div className="flex items-center gap-3">
+        {/* Daily Date Moved Directly into Top Header */}
+        <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
+          <Calendar className="w-3.5 h-3.5 text-sky-500" />
+          <span>{formattedDate}</span>
+        </div>
+
+        {/* Academic Session Pill */}
+        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-sky-50/80 border border-sky-100 rounded-xl text-xs font-mono font-semibold text-sky-800">
+          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+          <span>AY 2026 – 27</span>
+        </div>
+
         {/* Live Multi-Tenant Database Status Badge */}
-        <div className="hidden lg:flex items-center gap-2 h-10 px-3.5 rounded-xl bg-blue-50/80 border border-blue-100 text-blue-800 text-xs font-mono font-medium">
+        <div className="hidden lg:flex items-center gap-2 h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 text-xs font-mono font-medium">
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="truncate max-w-[150px]">{instName}</span>
+          <span className="truncate max-w-[150px] font-bold">{instName}</span>
         </div>
 
         {/* Notifications Bell */}
@@ -162,14 +179,14 @@ export const InstitutionTopNav: React.FC<InstitutionTopNavProps> = ({
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs group"
           >
-            <div className="w-7 h-7 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 font-bold text-xs shadow-3xs">
+            <div className="w-7 h-7 rounded-xl bg-sky-100 flex items-center justify-center text-sky-700 font-bold text-xs shadow-3xs">
               {adminInitials}
             </div>
             <div className="text-left">
-              <div className="text-xs font-semibold text-slate-800 leading-tight group-hover:text-blue-700 transition-colors max-w-[130px] truncate">
+              <div className="text-xs font-semibold text-slate-800 leading-tight group-hover:text-sky-700 transition-colors max-w-[130px] truncate">
                 {adminName}
               </div>
-              <div className="text-[10px] text-blue-600 leading-tight font-mono font-medium uppercase tracking-tight">
+              <div className="text-[10px] text-sky-600 leading-tight font-mono font-medium uppercase tracking-tight">
                 {adminRole}
               </div>
             </div>

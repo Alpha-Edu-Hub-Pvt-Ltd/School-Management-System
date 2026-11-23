@@ -160,24 +160,8 @@ export default function ExaminationsModule() {
         </div>
       )}
 
-      {/* Header Toolbar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Curriculum & Evaluation</span>
-            <span className="text-blue-300">•</span>
-            <span>{institution?.name || 'Educational Institution'}</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-            Examination Management Workspace
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Configure examination phases, timetable date sheets, hall tickets, evaluation lifecycle, and academic results
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
+      {/* Action Toolbar */}
+      <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
           <button
             onClick={() => fetchExams(true)}
             className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
@@ -202,7 +186,6 @@ export default function ExaminationsModule() {
             <span>Schedule Examination</span>
           </button>
         </div>
-      </div>
 
       {/* Administrative KPIs (Subtle Colors & Borders) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">

@@ -219,53 +219,6 @@ export default function InstitutionalDashboard() {
 
   return (
     <div className="space-y-6">
-      {/* 1. Concise Academic Governance Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-100 text-blue-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Academic Governance</span>
-            <span className="text-blue-300">•</span>
-            <span>{institutionData?.name || 'Educational Institution'}</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
-            Institutional Dashboard
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Operational oversight, active class rosters, and live campus attendance metrics
-          </p>
-        </div>
-
-        {/* Cohesive Right-Side Toolbar */}
-        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/90 rounded-xl text-xs font-medium text-slate-600 shadow-2xs">
-            <Calendar className="w-3.5 h-3.5 text-blue-600" />
-            <span>{formattedDate}</span>
-          </div>
-
-          <div className="relative">
-            <button
-              onClick={() =>
-                setSelectedSession(selectedSession === '2026 – 27' ? '2025 – 26' : '2026 – 27')
-              }
-              className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition-colors"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              <span>AY {selectedSession}</span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </button>
-          </div>
-
-          <button
-            onClick={() => fetchData()}
-            title="Refresh database state"
-            className="p-2 bg-white border border-slate-200/90 rounded-xl text-slate-600 shadow-2xs hover:bg-slate-50 transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </div>
-
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
       {(studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
         <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-purple-50/70 rounded-2xl border border-indigo-200/90 p-5 shadow-2xs">

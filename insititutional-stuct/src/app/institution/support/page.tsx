@@ -141,19 +141,8 @@ export default function InstitutionSupportPage() {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-150">
-      {/* Main Body Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-blue-50 border border-blue-200 text-blue-700 text-[10.5px] font-mono font-bold tracking-wider uppercase mb-1.5">
-            Campus Help &amp; Billing Desk
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-            Support &amp; Payment Operations
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Raise support tickets, check query status, and manage active headcount subscription payments for {institution?.name || 'Campus'}.
-          </p>
-        </div>
+      {/* Action Controls (Directory Title is centralized in TopNav header) */}
+      <div className="flex items-center justify-end gap-2.5 pb-4 border-b border-slate-200">
 
         <div className="flex items-center gap-2.5">
           <button
