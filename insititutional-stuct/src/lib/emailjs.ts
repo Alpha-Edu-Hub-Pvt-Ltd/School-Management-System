@@ -129,7 +129,7 @@ export async function sendFacultyOnboardingEmail(
 ): Promise<EmailDispatchResult> {
   const loginUrl =
     params.loginUrl ||
-    (process.env.NEXT_PUBLIC_APP_URL
+    (process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes('localhost')
       ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
       : 'https://alphaeduhub.in/login');
 
@@ -328,9 +328,9 @@ export async function sendInstitutionApprovedEmail(
 ): Promise<EmailDispatchResult> {
   const dashboardUrl =
     params.dashboardUrl ||
-    (process.env.NEXT_PUBLIC_APP_URL
-      ? `${process.env.NEXT_PUBLIC_APP_URL}/institution`
-      : 'https://alphaeduhub.in/institution');
+    (process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes('localhost')
+      ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
+      : 'https://alphaeduhub.in/login');
 
   const subject = `Your Institution Has Been Approved! Access Credentials — Alpha Edu Hub`;
   const text = `Dear ${params.adminName},\n\n` +
