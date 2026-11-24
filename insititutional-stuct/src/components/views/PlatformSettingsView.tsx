@@ -61,23 +61,11 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            System Configuration
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Platform Settings & System Health
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Monitor real-time Supabase PostgreSQL status, edge gateway latency, and global SaaS policies
-          </p>
-        </div>
-
+      {/* Action Bar */}
+      <div className="flex justify-end pb-2 border-b border-slate-200/80">
         <button
           onClick={handleSave}
-          className="px-4 py-2.5 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-4 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           {saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
           <span>{saved ? 'Configuration Saved' : 'Save Configuration'}</span>

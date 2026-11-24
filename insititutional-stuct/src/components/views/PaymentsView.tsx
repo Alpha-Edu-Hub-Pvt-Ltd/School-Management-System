@@ -41,23 +41,11 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            Billing Ledger
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Institutional Payments & Invoices
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Track subscription fee collections, recurring automated payouts, and GST tax invoices
-          </p>
-        </div>
-
+      {/* Action Bar */}
+      <div className="flex justify-end pb-2 border-b border-slate-200/80">
         <button
           onClick={handleExport}
-          className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           <Download className="w-3.5 h-3.5 text-slate-400" />
           <span>Export Ledger</span>

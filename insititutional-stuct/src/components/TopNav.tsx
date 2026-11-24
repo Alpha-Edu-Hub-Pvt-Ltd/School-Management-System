@@ -12,12 +12,16 @@ interface TopNavProps {
   onSearchChange?: (query: string) => void;
   onOpenNotifications?: () => void;
   onTabChange?: (tab: NavigationTab) => void;
+  currentTab?: NavigationTab | string;
+  isProvisioningScreen?: boolean;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
   searchQuery,
   onSearchChange,
   onTabChange,
+  currentTab = 'overview',
+  isProvisioningScreen = false,
 }) => {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -72,14 +76,46 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   const { user } = useRoleAuth();
 
+  const getDirectoryTitle = (tab?: NavigationTab | string, isProvisioning?: boolean): string => {
+    if (isProvisioning) return 'Provisioning';
+    switch (tab) {
+      case 'institutions':
+        return 'Tenants';
+      case 'onboarding':
+        return 'Onboarding';
+      case 'subscriptions':
+        return 'Subscriptions';
+      case 'payments':
+      case 'billing':
+        return 'Revenue';
+      case 'analytics':
+        return 'Analytics';
+      case 'users':
+        return 'Platform Users';
+      case 'settings':
+      case 'system-health':
+        return 'System Health';
+      case 'audit-logs':
+        return 'Audit Logs';
+      case 'support':
+        return 'Support';
+      case 'dashboard':
+      case 'overview':
+      default:
+        return 'Overview';
+    }
+  };
+
   return (
     <header className="h-[70px] min-h-[70px] shrink-0 px-8 flex items-center justify-between bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
-      {/* Platform Breadcrumb Navigation (Search bar removed for clean UI) */}
+      {/* Platform Breadcrumb Navigation */}
       <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
         <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#3e83f7] flex items-center justify-center font-bold shadow-2xs">
           <ShieldCheck className="w-4 h-4 text-[#3e83f7]" />
         </div>
-        <span className="font-semibold text-slate-900 tracking-tight">Root Console</span>
+        <span className="font-bold text-slate-900 tracking-tight text-sm">
+          {getDirectoryTitle(currentTab, isProvisioningScreen)}
+        </span>
         <span className="text-slate-300 font-mono">/</span>
         <span className="text-[#3e83f7] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
           Super Admin Platform
