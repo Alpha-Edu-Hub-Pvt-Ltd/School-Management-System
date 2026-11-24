@@ -210,7 +210,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
   const isMaintenance = inst?.status === 'maintenance';
 
   const formatCreationDate = (dateString?: string) => {
-    if (!dateString) return '12 Jan 2024';
+    if (!dateString) return 'Not Available';
     try {
       return new Date(dateString).toLocaleDateString('en-GB', {
         day: '2-digit',
@@ -218,53 +218,19 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
         year: 'numeric',
       });
     } catch {
-      return '12 Jan 2024';
+      return 'Not Available';
     }
   };
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-16">
-      {/* 1. Header Navigation Bar & Breadcrumb */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/80 pb-4">
-        <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-          <button
-            onClick={onBack}
-            className="hover:text-indigo-600 transition-colors flex items-center gap-1 cursor-pointer"
-          >
-            <Building2 className="w-3.5 h-3.5" />
-            <span>Institutions &amp; Tenants</span>
-          </button>
-          <span>/</span>
-          <span className="font-semibold text-slate-800">Institution Profile</span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Search institutions, users, invoices..."
-              className="pl-9 pr-12 py-1.5 text-xs bg-white border border-slate-200 rounded-xl w-64 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
-            />
-            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-              ⌘K
-            </span>
-          </div>
-
-          <button className="p-2 bg-white border border-slate-200 rounded-xl text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors relative shadow-2xs">
-            <Bell className="w-3.5 h-3.5" />
-            <span className="w-1.5 h-1.5 rounded-full bg-rose-500 absolute top-1.5 right-1.5 ring-2 ring-white"></span>
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Back Link */}
-      <div>
+      {/* Back to Directory Action */}
+      <div className="flex items-center justify-between">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50/70 hover:bg-indigo-100/70 px-3 py-1.5 rounded-lg transition-all cursor-pointer shadow-2xs"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-indigo-600 bg-white hover:bg-slate-50 border border-slate-200/90 px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-2xs group"
         >
-          <ArrowLeft className="w-3.5 h-3.5" />
+          <ArrowLeft className="w-3.5 h-3.5 text-slate-400 group-hover:-translate-x-0.5 transition-transform" />
           <span>Back to Directory</span>
         </button>
       </div>
@@ -341,7 +307,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     <div className="flex items-center gap-1">
                       <span className="text-slate-500 font-medium">Plan:</span>
                       <span className="px-2 py-0.5 bg-purple-50 border border-purple-200/80 text-purple-700 rounded-md font-semibold text-[11px]">
-                        {subscription?.plan || 'Enterprise'}
+                        {subscription?.plan || inst?.plan_id || 'Standard'}
                       </span>
                     </div>
 
@@ -355,7 +321,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 </div>
               </div>
 
-              {/* Decorative Campus Building Aesthetic Graphic */}
+              {/* Campus Classification Graphic */}
               <div className="hidden lg:flex items-center gap-3 pr-2 opacity-85">
                 <div className="px-4 py-2 bg-slate-50/80 backdrop-blur-xs border border-slate-200/60 rounded-xl flex items-center gap-3 shadow-2xs">
                   <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
@@ -363,7 +329,11 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                   </div>
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Campus Tier</span>
-                    <span className="text-xs font-bold text-slate-800">K-12 Institutional Cluster</span>
+                    <span className="text-xs font-bold text-slate-800">
+                      {campus?.affiliation && campus?.affiliation !== 'Not Provided'
+                        ? `${campus.affiliation} Campus`
+                        : 'Institutional Workspace'}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -610,127 +580,148 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                   </div>
 
                   {/* 2 Enrolled Students & Staff Members Metric Bars */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    {/* Metric 1: Enrolled Students */}
-                    <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-purple-100/70 text-purple-700 flex items-center justify-center">
-                            <GraduationCap className="w-4 h-4" />
+                  {(() => {
+                    const enrolled = metrics?.enrolledStudents ?? 0;
+                    const studentCap = metrics?.studentCapacity || 1000;
+                    const studentPct = studentCap > 0 ? Math.min(100, Math.round((enrolled / studentCap) * 100)) : 0;
+
+                    const staffCount = metrics?.staffMembers ?? 0;
+                    const staffCap = metrics?.staffCapacity || 60;
+                    const staffPct = staffCap > 0 ? Math.min(100, Math.round((staffCount / staffCap) * 100)) : 0;
+
+                    const storageTotal = metrics?.storage?.totalAllocatedGb || 100;
+                    const storageUsed = metrics?.storage?.totalUsedGb || 0;
+                    const storagePct = metrics?.storage?.usedPercentage ?? (storageTotal > 0 ? Math.round((storageUsed / storageTotal) * 100) : 0);
+                    const hwGb = metrics?.storage?.breakdown?.homework || 0;
+                    const photoGb = metrics?.storage?.breakdown?.photos || 0;
+                    const circGb = metrics?.storage?.breakdown?.circulars || 0;
+                    const otherGb = metrics?.storage?.breakdown?.other || 0;
+
+                    return (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {/* Metric 1: Enrolled Students */}
+                          <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-lg bg-purple-100/70 text-purple-700 flex items-center justify-center">
+                                  <GraduationCap className="w-4 h-4" />
+                                </div>
+                                <span className="text-xs font-bold text-slate-700">Enrolled Students</span>
+                              </div>
+                              <span className="font-mono text-xs font-extrabold text-slate-900">
+                                {enrolled.toLocaleString()} / {studentCap.toLocaleString()}
+                              </span>
+                            </div>
+
+                            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                              <div
+                                className="bg-gradient-to-r from-purple-500 to-indigo-600 h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${studentPct}%` }}
+                              />
+                            </div>
+
+                            <div className="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
+                              <span>Utilization</span>
+                              <span className="text-slate-700 font-bold">{studentPct}%</span>
+                            </div>
                           </div>
-                          <span className="text-xs font-bold text-slate-700">Enrolled Students</span>
-                        </div>
-                        <span className="font-mono text-xs font-extrabold text-slate-900">
-                          {metrics?.enrolledStudents?.toLocaleString()} / {metrics?.studentCapacity?.toLocaleString()}
-                        </span>
-                      </div>
 
-                      <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-gradient-to-r from-purple-500 to-indigo-600 h-2 rounded-full transition-all duration-500"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.round((metrics?.enrolledStudents / metrics?.studentCapacity) * 100) || 85
-                            )}%`,
-                          }}
-                        />
-                      </div>
+                          {/* Metric 2: Staff Members */}
+                          <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-2.5">
+                            <div className="flex items-center justify-between">
+                              <div className="flex items-center gap-2">
+                                <div className="w-7 h-7 rounded-lg bg-sky-100/70 text-sky-700 flex items-center justify-center">
+                                  <Users className="w-4 h-4" />
+                                </div>
+                                <span className="text-xs font-bold text-slate-700">Staff Members</span>
+                              </div>
+                              <span className="font-mono text-xs font-extrabold text-slate-900">
+                                {staffCount.toLocaleString()} / {staffCap.toLocaleString()}
+                              </span>
+                            </div>
 
-                      <div className="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
-                        <span>Utilization</span>
-                        <span className="text-slate-700">
-                          {Math.round((metrics?.enrolledStudents / metrics?.studentCapacity) * 100) || 85}%
-                        </span>
-                      </div>
-                    </div>
+                            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+                              <div
+                                className="bg-gradient-to-r from-sky-500 to-blue-600 h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${staffPct}%` }}
+                              />
+                            </div>
 
-                    {/* Metric 2: Staff Members */}
-                    <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-2.5">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="w-7 h-7 rounded-lg bg-sky-100/70 text-sky-700 flex items-center justify-center">
-                            <Users className="w-4 h-4" />
+                            <div className="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
+                              <span>Staff Ratio</span>
+                              <span className="text-slate-700 font-bold">{staffPct}%</span>
+                            </div>
                           </div>
-                          <span className="text-xs font-bold text-slate-700">Staff Members</span>
                         </div>
-                        <span className="font-mono text-xs font-extrabold text-slate-900">
-                          {metrics?.staffMembers?.toLocaleString()} / {metrics?.staffCapacity?.toLocaleString()}
-                        </span>
-                      </div>
 
-                      <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                        <div
-                          className="bg-gradient-to-r from-sky-500 to-blue-600 h-2 rounded-full transition-all duration-500"
-                          style={{
-                            width: `${Math.min(
-                              100,
-                              Math.round((metrics?.staffMembers / metrics?.staffCapacity) * 100) || 83
-                            )}%`,
-                          }}
-                        />
-                      </div>
+                        {/* Cloud Storage Usage Section */}
+                        <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-3">
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                              <HardDrive className="w-4 h-4 text-purple-600" />
+                              <span>Cloud Storage Usage</span>
+                            </div>
+                            <span className="text-xs font-bold text-slate-700 font-mono">
+                              Total Used: {storageUsed} GB / {storageTotal} GB ({storagePct}%)
+                            </span>
+                          </div>
 
-                      <div className="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
-                        <span>Staff Ratio</span>
-                        <span className="text-slate-700">
-                          {Math.round((metrics?.staffMembers / metrics?.staffCapacity) * 100) || 83}%
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                          {/* Multi-segment Progress Bar */}
+                          <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
+                            {hwGb > 0 && (
+                              <div
+                                className="bg-purple-600 h-full"
+                                style={{ width: `${(hwGb / storageTotal) * 100}%` }}
+                                title={`Homework: ${hwGb} GB`}
+                              />
+                            )}
+                            {photoGb > 0 && (
+                              <div
+                                className="bg-sky-500 h-full"
+                                style={{ width: `${(photoGb / storageTotal) * 100}%` }}
+                                title={`Student Photos: ${photoGb} GB`}
+                              />
+                            )}
+                            {circGb > 0 && (
+                              <div
+                                className="bg-emerald-500 h-full"
+                                style={{ width: `${(circGb / storageTotal) * 100}%` }}
+                                title={`Circulars & Notices: ${circGb} GB`}
+                              />
+                            )}
+                            {otherGb > 0 && (
+                              <div
+                                className="bg-slate-400 h-full"
+                                style={{ width: `${(otherGb / storageTotal) * 100}%` }}
+                                title={`Other: ${otherGb} GB`}
+                              />
+                            )}
+                          </div>
 
-                  {/* Cloud Storage Usage Section */}
-                  <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                        <HardDrive className="w-4 h-4 text-purple-600" />
-                        <span>Cloud Storage Usage</span>
-                      </div>
-                      <span className="text-xs font-bold text-slate-700 font-mono">
-                        Total Used: {metrics?.storage?.totalUsedGb} GB / {metrics?.storage?.totalAllocatedGb} GB ({metrics?.storage?.usedPercentage}%)
-                      </span>
-                    </div>
-
-                    {/* Multi-segment Progress Bar */}
-                    <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
-                      <div
-                        className="bg-purple-600 h-full"
-                        style={{ width: `${(metrics?.storage?.breakdown?.homework / metrics?.storage?.totalAllocatedGb) * 100}%` }}
-                        title={`Homework: ${metrics?.storage?.breakdown?.homework} GB`}
-                      />
-                      <div
-                        className="bg-sky-500 h-full"
-                        style={{ width: `${(metrics?.storage?.breakdown?.photos / metrics?.storage?.totalAllocatedGb) * 100}%` }}
-                        title={`Student Photos: ${metrics?.storage?.breakdown?.photos} GB`}
-                      />
-                      <div
-                        className="bg-emerald-500 h-full"
-                        style={{ width: `${(metrics?.storage?.breakdown?.circulars / metrics?.storage?.totalAllocatedGb) * 100}%` }}
-                        title={`Circulars & Notices: ${metrics?.storage?.breakdown?.circulars} GB`}
-                      />
-                    </div>
-
-                    {/* Segment Legend */}
-                    <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1 font-medium">
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-purple-600"></span>
-                        <span>Homework <strong className="font-semibold text-slate-800">{metrics?.storage?.breakdown?.homework} GB</strong></span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-sky-500"></span>
-                        <span>Student Photos <strong className="font-semibold text-slate-800">{metrics?.storage?.breakdown?.photos} GB</strong></span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <span>Circulars &amp; Notices <strong className="font-semibold text-slate-800">{metrics?.storage?.breakdown?.circulars} GB</strong></span>
-                      </div>
-                      <div className="flex items-center gap-1.5">
-                        <span className="w-2 h-2 rounded-full bg-slate-400"></span>
-                        <span>Other <strong className="font-semibold text-slate-800">0 GB</strong></span>
-                      </div>
-                    </div>
-                  </div>
+                          {/* Segment Legend */}
+                          <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1 font-medium">
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                              <span>Homework <strong className="font-semibold text-slate-800">{hwGb} GB</strong></span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+                              <span>Student Photos <strong className="font-semibold text-slate-800">{photoGb} GB</strong></span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                              <span>Circulars &amp; Notices <strong className="font-semibold text-slate-800">{circGb} GB</strong></span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className="w-2 h-2 rounded-full bg-slate-400"></span>
+                              <span>Other <strong className="font-semibold text-slate-800">{otherGb} GB</strong></span>
+                            </div>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Right Card: Subscription & Plan (4 of 12) */}
@@ -744,7 +735,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         <h3 className="font-extrabold text-base text-slate-900">Subscription &amp; Plan</h3>
                       </div>
                       <span className="text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200/60">
-                        {subscription?.plan || 'Enterprise'}
+                        {subscription?.plan || inst?.plan_id || 'Standard'}
                       </span>
                     </div>
 
@@ -766,14 +757,14 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         <span className="text-slate-400 font-medium">Next Renewal</span>
                         <span className="font-bold text-slate-800 flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5 text-slate-400" />
-                          {subscription?.nextRenewal || '12 Jan 2026 (in 43 days)'}
+                          {subscription?.nextRenewal || 'Not Scheduled'}
                         </span>
                       </div>
 
                       <div className="flex items-center justify-between">
-                        <span className="text-slate-400 font-medium">Annual Amount</span>
+                        <span className="text-slate-400 font-medium">Amount</span>
                         <span className="font-extrabold text-slate-900 font-mono text-sm">
-                          {subscription?.amountFormatted || '₹1,20,000'} <span className="text-[10px] text-slate-400 font-normal">+ GST</span>
+                          {subscription?.amountFormatted || '₹0'} <span className="text-[10px] text-slate-400 font-normal">+ GST</span>
                         </span>
                       </div>
                     </div>
@@ -825,45 +816,55 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
-                        {payments.slice(0, 3).map((pay: any) => (
-                          <tr key={pay.id} className="hover:bg-slate-50/60 transition-colors">
-                            <td className="py-3 font-medium text-slate-700">{pay.date}</td>
-                            <td className="py-3 font-mono text-[11px] text-slate-800">
-                              <span className="flex items-center gap-1.5">
-                                {pay.transactionId}
-                                <button
-                                  onClick={() => copyToClipboard(pay.transactionId, pay.id)}
-                                  className="text-slate-400 hover:text-slate-600"
-                                  title="Copy Transaction ID"
-                                >
-                                  {copiedField === pay.id ? (
-                                    <Check className="w-3 h-3 text-emerald-600" />
-                                  ) : (
-                                    <Copy className="w-3 h-3 text-slate-400" />
-                                  )}
-                                </button>
-                              </span>
-                            </td>
-                            <td className="py-3 font-bold text-slate-900 font-mono">{pay.amount}</td>
-                            <td className="py-3">
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                {pay.type}
-                              </span>
-                            </td>
-                            <td className="py-3 text-right">
-                              <button
-                                onClick={() => {
-                                  info(`Downloading GST tax receipt for ${pay.transactionId}`);
-                                  window.print();
-                                }}
-                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                              >
-                                <Download className="w-3 h-3" />
-                                <span>Invoice (PDF)</span>
-                              </button>
+                        {payments.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-8 text-center text-slate-400">
+                              <CreditCard className="w-6 h-6 mx-auto mb-1.5 text-slate-300" />
+                              <p className="font-semibold text-slate-600 text-xs">No payment transactions recorded yet</p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">Billing invoices and Razorpay transaction receipts will appear here.</p>
                             </td>
                           </tr>
-                        ))}
+                        ) : (
+                          payments.slice(0, 3).map((pay: any) => (
+                            <tr key={pay.id} className="hover:bg-slate-50/60 transition-colors">
+                              <td className="py-3 font-medium text-slate-700">{pay.date}</td>
+                              <td className="py-3 font-mono text-[11px] text-slate-800">
+                                <span className="flex items-center gap-1.5">
+                                  {pay.transactionId}
+                                  <button
+                                    onClick={() => copyToClipboard(pay.transactionId, pay.id)}
+                                    className="text-slate-400 hover:text-slate-600"
+                                    title="Copy Transaction ID"
+                                  >
+                                    {copiedField === pay.id ? (
+                                      <Check className="w-3 h-3 text-emerald-600" />
+                                    ) : (
+                                      <Copy className="w-3 h-3 text-slate-400" />
+                                    )}
+                                  </button>
+                                </span>
+                              </td>
+                              <td className="py-3 font-bold text-slate-900 font-mono">{pay.amount}</td>
+                              <td className="py-3">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                  {pay.type}
+                                </span>
+                              </td>
+                              <td className="py-3 text-right">
+                                <button
+                                  onClick={() => {
+                                    info(`Downloading GST tax receipt for ${pay.transactionId}`);
+                                    window.print();
+                                  }}
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                                >
+                                  <Download className="w-3 h-3" />
+                                  <span>Invoice (PDF)</span>
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
                       </tbody>
                     </table>
                   </div>
@@ -888,24 +889,32 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     </button>
                   </div>
 
-                  <div className="relative pl-6 space-y-4">
-                    {/* Vertical connecting line */}
-                    <div className="absolute left-2.5 top-2 bottom-2 w-0.5 bg-slate-200" />
+                  {auditTrail.length === 0 ? (
+                    <div className="py-8 text-center text-slate-400">
+                      <ShieldCheck className="w-6 h-6 mx-auto mb-1.5 text-slate-300" />
+                      <p className="font-semibold text-slate-600 text-xs">No audit events recorded yet</p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">Campus security and administrative actions will be logged here.</p>
+                    </div>
+                  ) : (
+                    <div className="relative pl-6 space-y-4">
+                      {/* Vertical connecting line */}
+                      <div className="absolute left-2.5 top-2 bottom-2 w-0.5 bg-slate-200" />
 
-                    {auditTrail.slice(0, 4).map((audit: any, index: number) => (
-                      <div key={audit.id || index} className="relative text-xs flex items-start gap-3">
-                        {/* Connected Node Badge */}
-                        <div className="w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center absolute -left-[27px] top-0.5 shadow-2xs">
-                          <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
-                        </div>
+                      {auditTrail.slice(0, 4).map((audit: any, index: number) => (
+                        <div key={audit.id || index} className="relative text-xs flex items-start gap-3">
+                          {/* Connected Node Badge */}
+                          <div className="w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center absolute -left-[27px] top-0.5 shadow-2xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                          </div>
 
-                        <div className="min-w-0 flex-1">
-                          <p className="font-bold text-slate-800 leading-snug">{audit.title}</p>
-                          <span className="text-[10.5px] text-slate-400 block mt-0.5">{audit.date}</span>
+                          <div className="min-w-0 flex-1">
+                            <p className="font-bold text-slate-800 leading-snug">{audit.title}</p>
+                            <span className="text-[10.5px] text-slate-400 block mt-0.5">{audit.date}</span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -936,41 +945,51 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {staffList.map((st: any) => (
-                      <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3.5">
-                          <div className="flex items-center gap-2.5">
-                            <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
-                              {st.name?.charAt(0) || 'U'}
-                            </div>
-                            <div>
-                              <span className="font-bold text-slate-900 block">{st.name}</span>
-                              <span className="text-[11px] text-slate-400">{st.role}</span>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-3.5 font-mono text-slate-600">{st.email}</td>
-                        <td className="py-3.5">
-                          <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold text-[10.5px] border border-purple-200/60">
-                            {st.role?.includes('Admin') ? 'Full Campus Access' : 'Teacher Portal'}
-                          </span>
-                        </td>
-                        <td className="py-3.5">
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
-                            Active
-                          </span>
-                        </td>
-                        <td className="py-3.5 text-right">
-                          <button
-                            onClick={() => info(`Administrative actions for ${st.name}`)}
-                            className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                          >
-                            Manage Permissions
-                          </button>
+                    {staffList.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-12 text-center text-slate-400">
+                          <Users className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                          <p className="font-semibold text-slate-700 text-xs">No faculty or staff members enrolled yet</p>
+                          <p className="text-[11px] text-slate-400 mt-1">Staff accounts will appear here once teachers and administrators are registered.</p>
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      staffList.map((st: any) => (
+                        <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3.5">
+                            <div className="flex items-center gap-2.5">
+                              <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
+                                {st.name?.charAt(0) || 'U'}
+                              </div>
+                              <div>
+                                <span className="font-bold text-slate-900 block">{st.name}</span>
+                                <span className="text-[11px] text-slate-400">{st.role}</span>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-3.5 font-mono text-slate-600">{st.email}</td>
+                          <td className="py-3.5">
+                            <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold text-[10.5px] border border-purple-200/60">
+                              {st.role?.includes('Admin') ? 'Full Campus Access' : 'Teacher Portal'}
+                            </span>
+                          </td>
+                          <td className="py-3.5">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                              Active
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-right">
+                            <button
+                              onClick={() => info(`Administrative actions for ${st.name}`)}
+                              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                            >
+                              Manage Permissions
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1007,28 +1026,38 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {payments.map((pay: any) => (
-                      <tr key={pay.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3.5 font-medium text-slate-700">{pay.date}</td>
-                        <td className="py-3.5 font-mono text-[11px] text-slate-800">{pay.transactionId}</td>
-                        <td className="py-3.5 font-semibold text-slate-700">1 Year (Annual SaaS)</td>
-                        <td className="py-3.5 font-extrabold text-slate-900 font-mono">{pay.amount}</td>
-                        <td className="py-3.5">
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                            18% GST Paid
-                          </span>
-                        </td>
-                        <td className="py-3.5 text-right">
-                          <button
-                            onClick={() => window.print()}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
-                          >
-                            <Download className="w-3 h-3" />
-                            <span>Download PDF</span>
-                          </button>
+                    {payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-12 text-center text-slate-400">
+                          <CreditCard className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                          <p className="font-semibold text-slate-700 text-xs">No invoice records found</p>
+                          <p className="text-[11px] text-slate-400 mt-1">SaaS subscription billing statements and tax invoices will be generated here.</p>
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      payments.map((pay: any) => (
+                        <tr key={pay.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3.5 font-medium text-slate-700">{pay.date}</td>
+                          <td className="py-3.5 font-mono text-[11px] text-slate-800">{pay.transactionId}</td>
+                          <td className="py-3.5 font-semibold text-slate-700">1 Year (Annual SaaS)</td>
+                          <td className="py-3.5 font-extrabold text-slate-900 font-mono">{pay.amount}</td>
+                          <td className="py-3.5">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                              18% GST Paid
+                            </span>
+                          </td>
+                          <td className="py-3.5 text-right">
+                            <button
+                              onClick={() => window.print()}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                            >
+                              <Download className="w-3 h-3" />
+                              <span>Download PDF</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -1059,27 +1088,37 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {auditTrail.map((log: any) => (
-                      <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="py-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.date}</td>
-                        <td className="py-3 font-bold text-slate-900">{log.title}</td>
-                        <td className="py-3 text-slate-600 max-w-md">{log.description}</td>
-                        <td className="py-3">
-                          <span
-                            className={cn(
-                              'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider',
-                              log.severity === 'warning'
-                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                                : log.severity === 'success'
-                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                : 'bg-slate-100 text-slate-700 border border-slate-200'
-                            )}
-                          >
-                            {log.severity || 'info'}
-                          </span>
+                    {auditTrail.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-12 text-center text-slate-400">
+                          <ShieldCheck className="w-8 h-8 mx-auto mb-2 text-slate-300" />
+                          <p className="font-semibold text-slate-700 text-xs">No security audit events recorded yet</p>
+                          <p className="text-[11px] text-slate-400 mt-1">Campus security and administrative actions will be logged here.</p>
                         </td>
                       </tr>
-                    ))}
+                    ) : (
+                      auditTrail.map((log: any) => (
+                        <tr key={log.id} className="hover:bg-slate-50/60 transition-colors">
+                          <td className="py-3 font-mono text-[11px] text-slate-500 whitespace-nowrap">{log.date}</td>
+                          <td className="py-3 font-bold text-slate-900">{log.title}</td>
+                          <td className="py-3 text-slate-600 max-w-md">{log.description}</td>
+                          <td className="py-3">
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider',
+                                log.severity === 'warning'
+                                  ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                  : log.severity === 'success'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-slate-100 text-slate-700 border border-slate-200'
+                              )}
+                            >
+                              {log.severity || 'info'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    )}
                   </tbody>
                 </table>
               </div>
