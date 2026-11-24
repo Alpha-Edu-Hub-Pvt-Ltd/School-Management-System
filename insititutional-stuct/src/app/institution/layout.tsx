@@ -19,22 +19,25 @@ export default function InstitutionLayout({
       <RoleAuthProvider>
         <InstitutionProvider>
           <div className="flex h-screen overflow-hidden bg-gradient-to-br from-[#F8FAFD] via-slate-50 to-blue-50/25">
-            {/* 1. Constant Fixed Sidebar (Flat 2-D, 272px) */}
+            {/* 1. Constant Fixed Sidebar (Flat 2-D, 272px, Rigid Scroll Lock) */}
             <InstitutionSidebar />
 
-            {/* 2. Main Area with Constant Header & Dynamic Body */}
+            {/* 2. Main Area with Dynamic Body & Hero Header Banner */}
             <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative">
-              {/* Constant Top Navbar - Strict 70px Fixed Height, Zero Layout Shift */}
-              <InstitutionTopNav />
-
               {/* Dynamic Scrollable Body Content */}
               <div className="flex-1 min-h-0 overflow-y-auto relative">
-                <main className="p-8 max-w-7xl w-full mx-auto">
+                {/* Signature Campus Sky-Blue Hero Header Banner */}
+                <div className="px-6 sm:px-8 pt-6 max-w-7xl w-full mx-auto">
+                  <InstitutionTopNav />
+                </div>
+
+                {/* Main Page Content Body */}
+                <main className="px-6 sm:px-8 pb-8 pt-6 max-w-7xl w-full mx-auto">
                   {children}
                 </main>
               </div>
 
-              {/* Payment Due Windowed Modal Reminder - Windowed strictly in Content Area, not on Sidebar */}
+              {/* Payment Due Windowed Modal Reminder */}
               <PaymentDueReminderModal />
             </div>
           </div>
