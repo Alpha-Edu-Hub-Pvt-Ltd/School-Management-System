@@ -47,6 +47,10 @@ import {
   BookOpen,
   CheckCheck,
   LogOut,
+  KeyRound,
+  Eye,
+  EyeOff,
+  AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { performSecureLogout } from '@/lib/logout';
@@ -146,6 +150,68 @@ export default function TeacherLandingPage() {
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGridDay, setSelectedGridDay] = useState<string>('Tuesday');
+
+  // Faculty Password State & Handler
+  const [currentFacultyPassword, setCurrentFacultyPassword] = useState('');
+  const [newFacultyPassword, setNewFacultyPassword] = useState('');
+  const [confirmFacultyPassword, setConfirmFacultyPassword] = useState('');
+  const [showCurrentFacultyPass, setShowCurrentFacultyPass] = useState(false);
+  const [showNewFacultyPass, setShowNewFacultyPass] = useState(false);
+  const [showConfirmFacultyPass, setShowConfirmFacultyPass] = useState(false);
+  const [isUpdatingFacultyPassword, setIsUpdatingFacultyPassword] = useState(false);
+  const [facultyPasswordSuccess, setFacultyPasswordSuccess] = useState<string | null>(null);
+  const [facultyPasswordError, setFacultyPasswordError] = useState<string | null>(null);
+
+  const handleUpdateFacultyPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFacultyPasswordError(null);
+    setFacultyPasswordSuccess(null);
+
+    if (!currentFacultyPassword || !newFacultyPassword || !confirmFacultyPassword) {
+      setFacultyPasswordError('All password fields are required.');
+      return;
+    }
+
+    if (newFacultyPassword.length < 6) {
+      setFacultyPasswordError('New password must be at least 6 characters long.');
+      return;
+    }
+
+    if (newFacultyPassword !== confirmFacultyPassword) {
+      setFacultyPasswordError('New password and confirmation do not match.');
+      return;
+    }
+
+    setIsUpdatingFacultyPassword(true);
+    try {
+      const res = await fetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: currentFacultyPassword,
+          newPassword: newFacultyPassword,
+          confirmPassword: confirmFacultyPassword,
+          targetType: 'faculty',
+          targetId: teacher?.id,
+          email: teacher?.email,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setFacultyPasswordSuccess('Faculty password updated successfully! Temporary credentials cleared.');
+        setCurrentFacultyPassword('');
+        setNewFacultyPassword('');
+        setConfirmFacultyPassword('');
+        setTimeout(() => setFacultyPasswordSuccess(null), 4000);
+      } else {
+        setFacultyPasswordError(data.error || 'Failed to update password.');
+      }
+    } catch (err: any) {
+      setFacultyPasswordError(err.message || 'Error communicating with security service.');
+    } finally {
+      setIsUpdatingFacultyPassword(false);
+    }
+  };
 
   // Attendance State
   const [selectedAttendanceClass, setSelectedAttendanceClass] = useState<string>('');
@@ -2824,6 +2890,126 @@ export default function TeacherLandingPage() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Faculty Account Security & Password Card */}
+                  <div className="pt-4 border-t border-slate-100 space-y-3.5">
+                    <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+                      <KeyRound className="w-4 h-4 text-purple-600" />
+                      <div>
+                        <h4 className="font-bold text-xs text-slate-900">Security &amp; Change Password</h4>
+                        <p className="text-[10px] text-slate-400">Update your teacher portal access password</p>
+                      </div>
+                    </div>
+
+                    {facultyPasswordError && (
+                      <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-start gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                        <span>{facultyPasswordError}</span>
+                      </div>
+                    )}
+
+                    {facultyPasswordSuccess && (
+                      <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-800 text-xs flex items-start gap-2 font-medium">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                        <span>{facultyPasswordSuccess}</span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleUpdateFacultyPassword} className="space-y-3 text-xs max-w-lg">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">
+                          Current Password <span className="text-red-500">*</span>
+                        </label>
+                        <div className="relative">
+                          <input
+                            type={showCurrentFacultyPass ? 'text' : 'password'}
+                            required
+                            value={currentFacultyPassword}
+                            onChange={(e) => setCurrentFacultyPassword(e.target.value)}
+                            placeholder="Enter current or temporary password"
+                            className="w-full px-3 py-2 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowCurrentFacultyPass(!showCurrentFacultyPass)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                          >
+                            {showCurrentFacultyPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            New Password <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showNewFacultyPass ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              value={newFacultyPassword}
+                              onChange={(e) => setNewFacultyPassword(e.target.value)}
+                              placeholder="Min 6 characters"
+                              className="w-full px-3 py-2 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowNewFacultyPass(!showNewFacultyPass)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              {showNewFacultyPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block font-semibold text-slate-700 mb-1">
+                            Confirm Password <span className="text-red-500">*</span>
+                          </label>
+                          <div className="relative">
+                            <input
+                              type={showConfirmFacultyPass ? 'text' : 'password'}
+                              required
+                              minLength={6}
+                              value={confirmFacultyPassword}
+                              onChange={(e) => setConfirmFacultyPassword(e.target.value)}
+                              placeholder="Re-enter password"
+                              className="w-full px-3 py-2 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowConfirmFacultyPass(!showConfirmFacultyPass)}
+                              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                            >
+                              {showConfirmFacultyPass ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-1">
+                        <button
+                          type="submit"
+                          disabled={isUpdatingFacultyPassword}
+                          className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-xl font-bold transition-all flex items-center gap-2 cursor-pointer shadow-2xs"
+                        >
+                          {isUpdatingFacultyPassword ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Updating Faculty Password...</span>
+                            </>
+                          ) : (
+                            <>
+                              <ShieldCheck className="w-3.5 h-3.5" />
+                              <span>Update Password</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               </div>
             )}
@@ -2975,6 +3161,21 @@ export default function TeacherLandingPage() {
                       <div className="text-[10px] text-slate-500">Auto-sync roll call and gradebook modifications</div>
                     </div>
                     <input type="checkbox" defaultChecked className="w-4 h-4 text-indigo-600 rounded" />
+                  </div>
+
+                  <div className="py-3 flex items-center justify-between border-t border-slate-100 mt-2">
+                    <div>
+                      <div className="font-bold text-slate-900">Account Password &amp; Credentials</div>
+                      <div className="text-[10px] text-slate-500">Update your account login password</div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('profile')}
+                      className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold rounded-lg border border-purple-200 transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <KeyRound className="w-3.5 h-3.5" />
+                      <span>Change Password</span>
+                    </button>
                   </div>
 
                 </div>
