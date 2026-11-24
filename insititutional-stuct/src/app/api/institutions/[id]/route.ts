@@ -50,7 +50,43 @@ export async function PUT(
       billing_cycle,
       status,
       notes,
+      affiliation,
+      website,
+      address,
+      admin_name,
+      admin_email,
+      admin_phone,
+      admin_designation,
+      academic_levels,
     } = body;
+
+    // Fetch existing institution to merge notes cleanly
+    let existingNotes: any = {};
+    const existing = await query('SELECT * FROM institutions WHERE id = $1 LIMIT 1;', [id]);
+    if (existing.length > 0 && existing[0].notes) {
+      try {
+        existingNotes = typeof existing[0].notes === 'string'
+          ? JSON.parse(existing[0].notes)
+          : (existing[0].notes || {});
+      } catch {}
+    }
+
+    // Merge notes payload
+    const incomingNotes = typeof notes === 'object' && notes !== null ? notes : {};
+    const mergedNotes = {
+      ...existingNotes,
+      ...incomingNotes,
+      ...(affiliation !== undefined ? { affiliation } : {}),
+      ...(website !== undefined ? { website } : {}),
+      ...(address !== undefined ? { address } : {}),
+      ...(admin_name !== undefined ? { admin_name } : {}),
+      ...(admin_email !== undefined ? { admin_email } : {}),
+      ...(admin_phone !== undefined ? { admin_phone } : {}),
+      ...(admin_designation !== undefined ? { admin_designation } : {}),
+      ...(academic_levels !== undefined ? { academic_levels } : {}),
+    };
+
+    const finalNotesString = JSON.stringify(mergedNotes);
 
     const res = await query(
       `
@@ -65,7 +101,7 @@ export async function PUT(
         plan_id = COALESCE($7, plan_id),
         max_student_capacity = COALESCE($8, max_student_capacity),
         max_staff_capacity = COALESCE($9, max_staff_capacity),
-        notes = COALESCE($10, notes),
+        notes = $10,
         monthly_fee = COALESCE($11, monthly_fee),
         per_student_fee = COALESCE($12, per_student_fee),
         base_fee = COALESCE($13, base_fee),
@@ -87,7 +123,7 @@ export async function PUT(
         plan_id ?? null,
         max_student_capacity !== undefined ? parseInt(max_student_capacity.toString(), 10) : null,
         max_staff_capacity !== undefined ? parseInt(max_staff_capacity.toString(), 10) : null,
-        notes ?? null,
+        finalNotesString,
         monthly_fee !== undefined ? parseFloat(monthly_fee.toString()) : null,
         per_student_fee !== undefined ? parseFloat(per_student_fee.toString()) : null,
         base_fee !== undefined ? parseFloat(base_fee.toString()) : null,
@@ -99,12 +135,35 @@ export async function PUT(
       ]
     );
 
+    // Record audit event
+    try {
+      await query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'INSTITUTION_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
+        [
+          mergedNotes.admin_name || res[0]?.name || 'Administrator',
+          mergedNotes.admin_email || res[0]?.contact_email || 'admin@school',
+          res[0]?.name || 'Campus Profile',
+          id,
+          `Campus profile and administrative details updated successfully.`,
+        ]
+      );
+    } catch (auditErr) {
+      console.warn('Audit log write error:', auditErr);
+    }
+
     invalidateCache('api_institutions');
     invalidateCache('api_dashboard');
     invalidateCache(`api_institution_data_${id}`);
     invalidateCache('tenant_ctx_');
 
-    return NextResponse.json({ success: true, institution: res[0] });
+    return NextResponse.json({
+      success: true,
+      institution: {
+        ...res[0],
+        notesObj: mergedNotes,
+      },
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error updating institution' },
