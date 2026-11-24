@@ -8,6 +8,7 @@ import {
   Bell,
   Settings,
   ShieldCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
@@ -109,17 +110,24 @@ export const InstitutionTopNav: React.FC = () => {
 
   return (
     <header className="h-[70px] min-h-[70px] shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-8 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
-      {/* 1. Active Directory Name Prominently in Header */}
-      <div className="flex items-center gap-3 min-w-0">
-        <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight truncate">
+      {/* 1. Platform Breadcrumb Navigation */}
+      <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
+        <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#3e83f7] flex items-center justify-center font-bold shadow-2xs">
+          <ShieldCheck className="w-4 h-4 text-[#3e83f7]" />
+        </div>
+        <span className="font-bold text-slate-900 tracking-tight text-sm">
           {directoryTitle}
-        </h1>
+        </span>
+        <span className="text-slate-300 font-mono">/</span>
+        <span className="text-[#3e83f7] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
+          Campus Administration
+        </span>
       </div>
 
       {/* 2. Right Side Context & User Controls */}
       <div className="flex items-center gap-3">
         {/* Daily Date Moved Directly into Top Header */}
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
+        <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
           <Calendar className="w-3.5 h-3.5 text-sky-500" />
           <span>{formattedDate}</span>
         </div>
@@ -135,6 +143,21 @@ export const InstitutionTopNav: React.FC = () => {
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="truncate max-w-[150px] font-bold">{instName}</span>
         </div>
+
+        {/* Global Campus Refresh Button (Next to Bell Icon) */}
+        <button
+          type="button"
+          onClick={() => {
+            if (typeof window !== 'undefined') {
+              window.location.reload();
+            }
+          }}
+          title="Refresh campus records"
+          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-[#3e83f7] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
+          aria-label="Refresh campus records"
+        >
+          <RefreshCw className="w-4 h-4 text-slate-500 group-hover:text-[#3e83f7] transition-all" />
+        </button>
 
         {/* Notifications Bell */}
         <div className="relative" ref={notificationsRef}>
