@@ -73,7 +73,7 @@ export const SystemHealthModal: React.FC<SystemHealthModalProps> = ({
               className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
               title="Refresh Health"
             >
-              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-indigo-600' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin text-[#3e83f7]' : ''}`} />
             </button>
             <button
               onClick={onClose}

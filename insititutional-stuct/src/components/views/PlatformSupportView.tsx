@@ -177,7 +177,7 @@ export const PlatformSupportView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
             Help & Operations
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -198,7 +198,7 @@ export const PlatformSupportView: React.FC = () => {
           </button>
           <button
             onClick={() => setIsTicketModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
           >
             <Plus className="w-4 h-4" />
             <span>Open Support Ticket</span>
@@ -209,7 +209,7 @@ export const PlatformSupportView: React.FC = () => {
       {/* Support Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
             <Headphones className="w-5 h-5" />
           </div>
           <h3 className="text-sm font-semibold text-slate-900">Dedicated Support Channel</h3>
@@ -218,7 +218,7 @@ export const PlatformSupportView: React.FC = () => {
           </p>
           <a
             href="mailto:support@alphaeduhub.com"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:text-indigo-700 pt-1"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3e83f7] hover:text-[#3e83f7] pt-1"
           >
             <Mail className="w-3.5 h-3.5" />
             <span>support@alphaeduhub.com</span>
@@ -235,7 +235,7 @@ export const PlatformSupportView: React.FC = () => {
           </p>
           <button
             onClick={() => setIsDocsOpen(true)}
-            className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 pt-1"
+            className="text-xs font-semibold text-[#3e83f7] hover:text-[#3e83f7] flex items-center gap-1 pt-1"
           >
             <span>Read Migration Docs</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -243,7 +243,7 @@ export const PlatformSupportView: React.FC = () => {
         </div>
 
         <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
-          <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
             <MessageSquare className="w-5 h-5" />
           </div>
           <h3 className="text-sm font-semibold text-slate-900">Institutional SLA Status</h3>
@@ -310,7 +310,7 @@ export const PlatformSupportView: React.FC = () => {
                         </span>
                       ) : (
                         <>
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-100">
+                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3e83f7] bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
                             <Clock className="w-3 h-3" />
                             Open
                           </span>
@@ -320,7 +320,7 @@ export const PlatformSupportView: React.FC = () => {
                               setSelectedTicketForResolution(t);
                               setResolutionText(t.resolution || '');
                             }}
-                            className="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-indigo-600 hover:bg-indigo-700 text-white transition-colors cursor-pointer"
+                            className="px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#3e83f7] hover:bg-[#2563eb] text-white transition-colors cursor-pointer"
                           >
                             Resolve
                           </button>
@@ -341,7 +341,7 @@ export const PlatformSupportView: React.FC = () => {
           <div className="bg-white rounded-3xl w-full max-w-2xl max-h-[85vh] shadow-2xl border border-slate-100 overflow-hidden flex flex-col">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                   <LifeBuoy className="w-5 h-5" />
                 </div>
                 <div>
@@ -358,9 +358,9 @@ export const PlatformSupportView: React.FC = () => {
             </div>
 
             <div className="p-6 overflow-y-auto space-y-5 text-xs">
-              <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-1">
-                <h4 className="font-semibold text-indigo-900">Supabase Single Source of Truth Architecture</h4>
-                <p className="text-indigo-800 leading-relaxed text-[11px]">
+              <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-100 space-y-1">
+                <h4 className="font-semibold text-slate-900">Supabase Single Source of Truth Architecture</h4>
+                <p className="text-[#2563eb] leading-relaxed text-[11px]">
                   All student, faculty, schedule, and circular data are partitioned by <code className="bg-white/80 px-1 py-0.5 rounded font-mono">institution_id</code>. Never use hardcoded records in code; always stream data into PostgreSQL tables via direct connection or authenticated APIs.
                 </p>
               </div>
@@ -379,7 +379,7 @@ export const PlatformSupportView: React.FC = () => {
                     </p>
                     <button
                       onClick={() => downloadCsvSchema('students')}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold text-[11px] text-indigo-600 flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold text-[11px] text-[#3e83f7] flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download Sample CSV</span>
@@ -396,7 +396,7 @@ export const PlatformSupportView: React.FC = () => {
                     </p>
                     <button
                       onClick={() => downloadCsvSchema('staff')}
-                      className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold text-[11px] text-indigo-600 flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 font-semibold text-[11px] text-[#3e83f7] flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>Download Sample CSV</span>
@@ -432,7 +432,7 @@ export const PlatformSupportView: React.FC = () => {
             <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex justify-end">
               <button
                 onClick={() => setIsDocsOpen(false)}
-                className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700 transition-colors"
+                className="px-4 py-2 bg-[#3e83f7] text-white rounded-xl text-xs font-semibold hover:bg-[#2563eb] transition-colors"
               >
                 Close Documentation
               </button>
@@ -447,7 +447,7 @@ export const PlatformSupportView: React.FC = () => {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                   <Headphones className="w-4 h-4" />
                 </div>
                 <div>
@@ -472,7 +472,7 @@ export const PlatformSupportView: React.FC = () => {
                   value={newTicket.subject}
                   onChange={(e) => setNewTicket({ ...newTicket, subject: e.target.value })}
                   placeholder="e.g. Inquire about student capacity upgrade"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -482,7 +482,7 @@ export const PlatformSupportView: React.FC = () => {
                   <select
                     value={newTicket.category}
                     onChange={(e) => setNewTicket({ ...newTicket, category: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     <option value="Technical">Technical</option>
                     <option value="Onboarding">Onboarding</option>
@@ -495,7 +495,7 @@ export const PlatformSupportView: React.FC = () => {
                   <select
                     value={newTicket.priority}
                     onChange={(e) => setNewTicket({ ...newTicket, priority: e.target.value as any })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     <option value="low">Low</option>
                     <option value="normal">Normal</option>
@@ -512,7 +512,7 @@ export const PlatformSupportView: React.FC = () => {
                   value={newTicket.description}
                   onChange={(e) => setNewTicket({ ...newTicket, description: e.target.value })}
                   placeholder="Describe the issue, requested quota, or error..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none leading-relaxed"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none leading-relaxed"
                 />
               </div>
 
@@ -526,7 +526,7 @@ export const PlatformSupportView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#3e83f7] text-white rounded-xl hover:bg-[#2563eb] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Submit Ticket</span>
@@ -544,7 +544,7 @@ export const PlatformSupportView: React.FC = () => {
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
               <div>
                 <h3 className="text-base font-bold text-slate-900">Resolve Support Ticket</h3>
-                <span className="text-xs font-mono text-indigo-600">
+                <span className="text-xs font-mono text-[#3e83f7]">
                   {selectedTicketForResolution.ticket_number || selectedTicketForResolution.id} • {selectedTicketForResolution.institution_name}
                 </span>
               </div>
@@ -575,7 +575,7 @@ export const PlatformSupportView: React.FC = () => {
                   onChange={(e) => setResolutionText(e.target.value)}
                   rows={4}
                   placeholder="Explain how the issue was investigated or resolved..."
-                  className="w-full text-xs border border-slate-200 rounded-xl p-3 text-slate-800 focus:outline-hidden focus:border-indigo-600 font-medium resize-none"
+                  className="w-full text-xs border border-slate-200 rounded-xl p-3 text-slate-800 focus:outline-hidden focus:border-[#3e83f7] font-medium resize-none"
                   required
                 />
               </div>

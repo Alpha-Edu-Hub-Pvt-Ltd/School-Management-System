@@ -13,6 +13,7 @@ import {
   Copy,
   X,
   Key,
+  Download,
 } from 'lucide-react';
 import { Sidebar, NavigationTab } from '@/components/Sidebar';
 import { TopNav } from '@/components/TopNav';
@@ -220,8 +221,8 @@ export default function SuperAdminDashboard() {
     <div className="flex h-screen overflow-hidden bg-[#F8FAFC] relative">
       {/* Atmospheric Subtle Ambient Gradients & Texture */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
-        {/* Top Indigo Aura */}
-        <div className="absolute -top-[15%] left-[20%] w-[650px] h-[550px] rounded-full bg-gradient-to-br from-indigo-100/50 via-purple-50/30 to-transparent blur-[120px]" />
+        {/* Top Sky Blue Aura */}
+        <div className="absolute -top-[15%] left-[20%] w-[650px] h-[550px] rounded-full bg-gradient-to-br from-sky-100/50 via-blue-50/25 to-transparent blur-[120px]" />
         {/* Mid Slate-Blue Soft Glow */}
         <div className="absolute top-[35%] right-[5%] w-[600px] h-[600px] rounded-full bg-gradient-to-bl from-blue-100/40 via-sky-50/25 to-transparent blur-[130px]" />
         {/* Bottom Emerald Subtle Tint */}
@@ -285,7 +286,7 @@ export default function SuperAdminDashboard() {
               <button
                 onClick={handleRefresh}
                 disabled={isRetrying}
-                className="px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl hover:bg-indigo-700 transition-colors flex items-center gap-2 shadow-xs disabled:opacity-60 cursor-pointer"
+                className="px-4 py-2 bg-[#3e83f7] text-white text-xs font-semibold rounded-xl hover:bg-[#2563eb] transition-colors flex items-center gap-2 shadow-xs disabled:opacity-60 cursor-pointer"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${isRetrying ? 'animate-spin' : ''}`} />
                 {isRetrying ? 'Connecting to Supabase...' : 'Retry Connection'}
@@ -346,37 +347,30 @@ export default function SuperAdminDashboard() {
           ) : (
             /* Dashboard View */
             <>
-              {/* Header Greeting */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-                    Platform Administrator
-                  </div>
-                  <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-                    {getGreeting()}
-                  </h1>
-                  <p className="text-xs text-slate-500 font-normal mt-0.5">
-                    Live operational overview and institutional management across connected tenants.
-                  </p>
-                </div>
+              {/* Clean Controls Strip (Redundant Greeting Banner Removed) */}
+              <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+                <span className="px-2.5 py-0.5 text-[10px] font-bold bg-sky-50 text-[#3e83f7] rounded-full border border-sky-200">
+                  Live Operations Active
+                </span>
 
                 <div className="flex items-center gap-2 self-start sm:self-auto">
-                  <div className="flex items-center gap-2 px-3 py-1.5 bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs">
+                  <div className="flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/90 rounded-xl text-xs font-semibold text-slate-700 shadow-2xs">
                     <Calendar className="w-3.5 h-3.5 text-slate-400" />
                     <span>{formattedDate}</span>
                   </div>
                   <button
                     onClick={handleRefresh}
                     title="Refresh data"
-                    className="p-2 bg-white/90 backdrop-blur-sm border border-slate-200/90 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-50 shadow-2xs transition-colors"
+                    className="p-2 bg-white border border-slate-200/90 rounded-xl text-slate-500 hover:text-[#3e83f7] hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                   </button>
                   <button
                     onClick={handleGenerateReport}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-all"
+                    className="px-3.5 py-1.5 bg-[#3e83f7] hover:bg-[#2b73eb] text-white rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer"
                   >
-                    Export Report
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Export Report</span>
                   </button>
                 </div>
               </div>
@@ -386,7 +380,7 @@ export default function SuperAdminDashboard() {
                 <StatCard
                   icon={Building}
                   iconBgColor="bg-sky-50"
-                  iconTextColor="text-sky-600"
+                  iconTextColor="text-[#3e83f7]"
                   value={data?.summary?.totalInstitutions ?? allInstitutions.length ?? 1}
                   label="Total Institutions"
                   trend={data?.summary?.institutionsTrend || '1 active tenant'}
@@ -394,8 +388,8 @@ export default function SuperAdminDashboard() {
 
                 <StatCard
                   icon={Users}
-                  iconBgColor="bg-purple-50"
-                  iconTextColor="text-purple-600"
+                  iconBgColor="bg-sky-50"
+                  iconTextColor="text-[#3e83f7]"
                   value={
                     data?.summary?.totalStudents != null
                       ? data.summary.totalStudents.toLocaleString()
@@ -518,14 +512,14 @@ export default function SuperAdminDashboard() {
                 <div>
                   <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider block">Temporary Password</span>
                   <div className="flex items-center justify-between mt-0.5">
-                    <span className="text-sm font-mono font-bold text-indigo-600 select-all tracking-wider bg-white px-2 py-0.5 rounded border border-indigo-100">{activatedCredentialsModal.password}</span>
+                    <span className="text-sm font-mono font-bold text-[#3e83f7] select-all tracking-wider bg-white px-2 py-0.5 rounded border border-sky-100">{activatedCredentialsModal.password}</span>
                     <button
                       type="button"
                       onClick={() => {
                         navigator.clipboard.writeText(`Username: ${activatedCredentialsModal.adminEmail}\nPassword: ${activatedCredentialsModal.password}\nLogin Portal: https://alphaeduhub.in/login`);
                         success('Credentials copied to clipboard!');
                       }}
-                      className="text-xs text-indigo-600 hover:text-indigo-700 font-semibold flex items-center gap-1 cursor-pointer bg-indigo-50 hover:bg-indigo-100 px-2 py-1 rounded-lg transition-colors"
+                      className="text-xs text-[#3e83f7] hover:text-[#2563eb] font-semibold flex items-center gap-1 cursor-pointer bg-sky-50 hover:bg-sky-100 px-2 py-1 rounded-lg transition-colors"
                     >
                       <Copy className="w-3.5 h-3.5" />
                       Copy

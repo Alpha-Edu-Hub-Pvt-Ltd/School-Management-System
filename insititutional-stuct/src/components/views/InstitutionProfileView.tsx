@@ -228,7 +228,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
       <div className="flex items-center justify-between">
         <button
           onClick={onBack}
-          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-indigo-600 bg-white hover:bg-slate-50 border border-slate-200/90 px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-2xs group"
+          className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 hover:text-[#3e83f7] bg-white hover:bg-slate-50 border border-slate-200/90 px-3.5 py-2 rounded-xl transition-all cursor-pointer shadow-2xs group"
         >
           <ArrowLeft className="w-3.5 h-3.5 text-slate-400 group-hover:-translate-x-0.5 transition-transform" />
           <span>Back to Directory</span>
@@ -237,7 +237,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
       {loading && !profileData ? (
         <div className="bg-white rounded-3xl border border-slate-200/90 p-12 text-center shadow-xs">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-600 mx-auto mb-3" />
+          <Loader2 className="w-8 h-8 animate-spin text-[#3e83f7] mx-auto mb-3" />
           <p className="text-sm font-semibold text-slate-800">Retrieving 360° Institutional Dossier...</p>
           <p className="text-xs text-slate-400 mt-1">Aggregating capacity ledger, active credentials, and audit trail</p>
         </div>
@@ -246,13 +246,13 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           {/* 3. Campus Header Showcase Banner */}
           <div className="relative overflow-hidden bg-white border border-slate-200/90 rounded-3xl p-6 sm:p-7 shadow-xs">
             {/* Background subtle ambient gradient & architecture watermark */}
-            <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-indigo-50/60 via-purple-50/20 to-transparent pointer-events-none" />
+            <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-gradient-to-l from-sky-50/70 via-blue-50/20 to-transparent pointer-events-none" />
             
             <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
               <div className="flex items-start sm:items-center gap-4">
                 {/* Shield / Crest Badge */}
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-600 to-teal-800 text-white flex items-center justify-center font-bold text-xl shadow-md border-2 border-white ring-1 ring-emerald-600/20 shrink-0">
-                  <ShieldCheck className="w-7 h-7 text-emerald-100" />
+                <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] text-white flex items-center justify-center font-bold text-xl shadow-md shadow-blue-500/20 border-2 border-white ring-1 ring-blue-500/20 shrink-0">
+                  <ShieldCheck className="w-7 h-7 text-white" />
                 </div>
 
                 <div>
@@ -290,7 +290,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                       <button
                         type="button"
                         onClick={() => copyToClipboard(inst?.domain || `${inst?.slug || 'campus'}.alphaeduhub.in`, 'domain')}
-                        className="hover:text-indigo-600 cursor-pointer transition-colors"
+                        className="hover:text-[#3e83f7] cursor-pointer transition-colors"
                         title="Copy domain"
                       >
                         {copiedField === 'domain' ? (
@@ -306,7 +306,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     {/* Plan Badge */}
                     <div className="flex items-center gap-1">
                       <span className="text-slate-500 font-medium">Plan:</span>
-                      <span className="px-2 py-0.5 bg-purple-50 border border-purple-200/80 text-purple-700 rounded-md font-semibold text-[11px]">
+                      <span className="px-2.5 py-0.5 bg-sky-50 border border-sky-200/80 text-[#3e83f7] rounded-md font-semibold text-[11px]">
                         {subscription?.plan || inst?.plan_id || 'Standard'}
                       </span>
                     </div>
@@ -324,7 +324,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
               {/* Campus Classification Graphic */}
               <div className="hidden lg:flex items-center gap-3 pr-2 opacity-85">
                 <div className="px-4 py-2 bg-slate-50/80 backdrop-blur-xs border border-slate-200/60 rounded-xl flex items-center gap-3 shadow-2xs">
-                  <div className="w-8 h-8 rounded-lg bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+                  <div className="w-8 h-8 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#3e83f7]">
                     <Building2 className="w-4 h-4" />
                   </div>
                   <div>
@@ -346,7 +346,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
             <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                     <Building2 className="w-4 h-4" />
                   </div>
                   <h3 className="font-bold text-sm text-slate-900">Campus Details</h3>
@@ -397,19 +397,19 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
               <div>
                 <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                    <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                       <Users className="w-4 h-4" />
                     </div>
                     <h3 className="font-bold text-sm text-slate-900">Primary Admin</h3>
                   </div>
 
-                  <span className="text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200/60">
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-sky-50 text-[#3e83f7] px-2.5 py-0.5 rounded-full border border-sky-200/80">
                     Institution Admin
                   </span>
                 </div>
 
                 <div className="mt-4 flex items-start gap-3">
-                  <div className="w-11 h-11 rounded-full bg-gradient-to-br from-indigo-600 to-purple-600 text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-2xs">
+                  <div className="w-11 h-11 rounded-full bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] text-white font-bold text-sm flex items-center justify-center shrink-0 shadow-sm shadow-blue-500/20">
                     {admin?.avatarInitials || 'AD'}
                   </div>
 
@@ -420,7 +420,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                       </span>
                       <a
                         href={`mailto:${admin?.email}`}
-                        className="text-slate-400 hover:text-indigo-600 transition-colors"
+                        className="text-slate-400 hover:text-[#3e83f7] transition-colors"
                         title="Send direct email"
                       >
                         <ExternalLink className="w-3 h-3" />
@@ -434,7 +434,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         <button
                           type="button"
                           onClick={() => copyToClipboard(admin.email, 'adminEmail')}
-                          className="hover:text-indigo-600 transition-colors cursor-pointer shrink-0"
+                          className="hover:text-[#3e83f7] transition-colors cursor-pointer shrink-0"
                           title="Copy email"
                         >
                           {copiedField === 'adminEmail' ? (
@@ -459,25 +459,25 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
             <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
               <div>
                 <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                  <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <h3 className="font-bold text-sm text-slate-900">Quick Actions</h3>
                 </div>
 
                 <div className="mt-3.5 space-y-2">
-                  {/* Action 1: Impersonate / Login As */}
+                  {/* Action 1: Impersonate / Login As (Premium Sky Blue) */}
                   <button
                     type="button"
                     onClick={handleImpersonate}
                     disabled={isImpersonating}
-                    className="w-full px-3.5 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-xl text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-between cursor-pointer group"
+                    className="w-full px-3.5 py-2.5 bg-gradient-to-r from-[#3e83f7] via-[#2b73eb] to-[#1d4ed8] hover:from-[#2e74e6] hover:to-[#1741ba] text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/20 hover:shadow-lg hover:shadow-blue-500/30 transition-all flex items-center justify-between cursor-pointer group"
                   >
                     <span className="flex items-center gap-2">
-                      <Key className="w-3.5 h-3.5 text-purple-200" />
+                      <Key className="w-3.5 h-3.5 text-blue-100" />
                       <span>{isImpersonating ? 'Switching Session...' : 'Impersonate / Login As'}</span>
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-purple-200 group-hover:translate-x-0.5 transition-transform" />
+                    <ChevronRight className="w-3.5 h-3.5 text-blue-100 group-hover:translate-x-0.5 transition-transform" />
                   </button>
 
                   {/* Action 2: Rotate & Resend Admin Password */}
@@ -488,7 +488,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     className="w-full px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/90 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer"
                   >
                     {isRotating ? (
-                      <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-600" />
+                      <Loader2 className="w-3.5 h-3.5 animate-spin text-[#3e83f7]" />
                     ) : (
                       <Mail className="w-3.5 h-3.5 text-slate-500" />
                     )}
@@ -545,7 +545,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                   className={cn(
                     'px-4 py-2.5 text-xs font-bold rounded-t-xl transition-all flex items-center gap-2 border-b-2 -mb-px cursor-pointer',
                     isActive
-                      ? 'bg-white text-indigo-600 border-indigo-600 shadow-2xs'
+                      ? 'bg-white text-[#3e83f7] border-[#3e83f7] shadow-2xs'
                       : 'text-slate-500 hover:text-slate-800 border-transparent hover:bg-slate-50'
                   )}
                 >
@@ -565,7 +565,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 <div className="lg:col-span-8 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-6">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                         <HardDrive className="w-4 h-4" />
                       </div>
                       <h3 className="font-extrabold text-base text-slate-900">
@@ -604,7 +604,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-2.5">
                             <div className="flex items-center justify-between">
                               <div className="flex items-center gap-2">
-                                <div className="w-7 h-7 rounded-lg bg-purple-100/70 text-purple-700 flex items-center justify-center">
+                                <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                                   <GraduationCap className="w-4 h-4" />
                                 </div>
                                 <span className="text-xs font-bold text-slate-700">Enrolled Students</span>
@@ -616,7 +616,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                             <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
                               <div
-                                className="bg-gradient-to-r from-purple-500 to-indigo-600 h-2 rounded-full transition-all duration-500"
+                                className="bg-gradient-to-r from-sky-400 to-[#3e83f7] h-2 rounded-full transition-all duration-500"
                                 style={{ width: `${studentPct}%` }}
                               />
                             </div>
@@ -643,7 +643,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                             <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
                               <div
-                                className="bg-gradient-to-r from-sky-500 to-blue-600 h-2 rounded-full transition-all duration-500"
+                                className="bg-gradient-to-r from-sky-500 to-[#3e83f7] h-2 rounded-full transition-all duration-500"
                                 style={{ width: `${staffPct}%` }}
                               />
                             </div>
@@ -659,7 +659,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         <div className="p-4 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-3">
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                              <HardDrive className="w-4 h-4 text-purple-600" />
+                              <HardDrive className="w-4 h-4 text-[#3e83f7]" />
                               <span>Cloud Storage Usage</span>
                             </div>
                             <span className="text-xs font-bold text-slate-700 font-mono">
@@ -671,14 +671,14 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden flex">
                             {hwGb > 0 && (
                               <div
-                                className="bg-purple-600 h-full"
+                                className="bg-[#3e83f7] h-full"
                                 style={{ width: `${(hwGb / storageTotal) * 100}%` }}
                                 title={`Homework: ${hwGb} GB`}
                               />
                             )}
                             {photoGb > 0 && (
                               <div
-                                className="bg-sky-500 h-full"
+                                className="bg-sky-400 h-full"
                                 style={{ width: `${(photoGb / storageTotal) * 100}%` }}
                                 title={`Student Photos: ${photoGb} GB`}
                               />
@@ -702,11 +702,11 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           {/* Segment Legend */}
                           <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1 font-medium">
                             <div className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                              <span className="w-2 h-2 rounded-full bg-[#3e83f7]"></span>
                               <span>Homework <strong className="font-semibold text-slate-800">{hwGb} GB</strong></span>
                             </div>
                             <div className="flex items-center gap-1.5">
-                              <span className="w-2 h-2 rounded-full bg-sky-500"></span>
+                              <span className="w-2 h-2 rounded-full bg-sky-400"></span>
                               <span>Student Photos <strong className="font-semibold text-slate-800">{photoGb} GB</strong></span>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -729,12 +729,12 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                   <div className="space-y-5">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                           <Layers className="w-4 h-4" />
                         </div>
                         <h3 className="font-extrabold text-base text-slate-900">Subscription &amp; Plan</h3>
                       </div>
-                      <span className="text-[11px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200/60">
+                      <span className="text-[11px] font-bold uppercase tracking-wider bg-sky-50 text-[#3e83f7] px-2.5 py-0.5 rounded-full border border-sky-200/80">
                         {subscription?.plan || inst?.plan_id || 'Standard'}
                       </span>
                     </div>
@@ -776,7 +776,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                       onClick={() => setActiveTab('billing')}
                       className="w-full py-2.5 px-4 bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200/90 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-2xs"
                     >
-                      <CreditCard className="w-3.5 h-3.5 text-indigo-600" />
+                      <CreditCard className="w-3.5 h-3.5 text-[#3e83f7]" />
                       <span>View Billing &amp; Invoices &rarr;</span>
                     </button>
                   </div>
@@ -797,7 +797,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                     <button
                       onClick={() => setActiveTab('billing')}
-                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] flex items-center gap-1 cursor-pointer"
                     >
                       <span>View All Invoices</span>
                       <span>&rarr;</span>
@@ -856,7 +856,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                                     info(`Downloading GST tax receipt for ${pay.transactionId}`);
                                     window.print();
                                   }}
-                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3e83f7] hover:text-[#2563eb] cursor-pointer"
                                 >
                                   <Download className="w-3 h-3" />
                                   <span>Invoice (PDF)</span>
@@ -874,7 +874,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 <div className="lg:col-span-5 bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs">
                   <div className="flex items-center justify-between pb-3 border-b border-slate-100 mb-4">
                     <div className="flex items-center gap-2.5">
-                      <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                      <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                         <ShieldCheck className="w-4 h-4" />
                       </div>
                       <h3 className="font-bold text-sm text-slate-900">Institution Audit Trail</h3>
@@ -882,7 +882,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                     <button
                       onClick={() => setActiveTab('audit')}
-                      className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 cursor-pointer"
+                      className="text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] flex items-center gap-1 cursor-pointer"
                     >
                       <span>View Full Log</span>
                       <span>&rarr;</span>
@@ -903,8 +903,8 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                       {auditTrail.slice(0, 4).map((audit: any, index: number) => (
                         <div key={audit.id || index} className="relative text-xs flex items-start gap-3">
                           {/* Connected Node Badge */}
-                          <div className="w-5 h-5 rounded-full bg-white border-2 border-indigo-600 text-indigo-600 flex items-center justify-center absolute -left-[27px] top-0.5 shadow-2xs">
-                            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>
+                          <div className="w-5 h-5 rounded-full bg-white border-2 border-[#3e83f7] text-[#3e83f7] flex items-center justify-center absolute -left-[27px] top-0.5 shadow-2xs">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#3e83f7]"></span>
                           </div>
 
                           <div className="min-w-0 flex-1">
@@ -958,7 +958,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                         <tr key={st.id} className="hover:bg-slate-50/60 transition-colors">
                           <td className="py-3.5">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
+                              <div className="w-8 h-8 rounded-full bg-sky-100 text-[#3e83f7] font-bold text-xs flex items-center justify-center">
                                 {st.name?.charAt(0) || 'U'}
                               </div>
                               <div>
@@ -969,7 +969,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           </td>
                           <td className="py-3.5 font-mono text-slate-600">{st.email}</td>
                           <td className="py-3.5">
-                            <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 font-semibold text-[10.5px] border border-purple-200/60">
+                            <span className="px-2 py-0.5 rounded-md bg-sky-50 text-[#3e83f7] font-semibold text-[10.5px] border border-sky-200/80">
                               {st.role?.includes('Admin') ? 'Full Campus Access' : 'Teacher Portal'}
                             </span>
                           </td>
@@ -982,7 +982,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           <td className="py-3.5 text-right">
                             <button
                               onClick={() => info(`Administrative actions for ${st.name}`)}
-                              className="text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                              className="text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] cursor-pointer"
                             >
                               Manage Permissions
                             </button>
@@ -1006,7 +1006,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 </div>
                 <button
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs self-start sm:self-auto cursor-pointer"
+                  className="px-3.5 py-2 bg-[#3e83f7] hover:bg-[#2563eb] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs self-start sm:self-auto cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Annual Tax Statement</span>
@@ -1049,7 +1049,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           <td className="py-3.5 text-right">
                             <button
                               onClick={() => window.print()}
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800 cursor-pointer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] cursor-pointer"
                             >
                               <Download className="w-3 h-3" />
                               <span>Download PDF</span>
@@ -1133,7 +1133,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl max-w-md w-full p-6 animate-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-full bg-purple-50 text-purple-600 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-full bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                   <Key className="w-4 h-4" />
                 </div>
                 <div>
@@ -1150,14 +1150,14 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
             </div>
 
             <div className="py-4 space-y-3.5 text-xs">
-              <div className="p-3 bg-purple-50/70 border border-purple-200/80 rounded-2xl space-y-2">
+              <div className="p-3 bg-sky-50/70 border border-sky-200/80 rounded-2xl space-y-2">
                 <div>
-                  <span className="text-[10px] font-bold text-purple-600 uppercase tracking-wider block">Recipient Administrator</span>
+                  <span className="text-[10px] font-bold text-[#3e83f7] uppercase tracking-wider block">Recipient Administrator</span>
                   <span className="font-mono font-semibold text-slate-800">{rotatedPasswordModal.targetEmail}</span>
                 </div>
 
                 <div>
-                  <span className="text-[10px] font-bold text-purple-600 uppercase tracking-wider block">New Temporary Password</span>
+                  <span className="text-[10px] font-bold text-[#3e83f7] uppercase tracking-wider block">New Temporary Password</span>
                   <div className="flex items-center justify-between mt-0.5">
                     <span className="font-mono font-bold text-base text-slate-900 tracking-wider">
                       {rotatedPasswordModal.newPassword}
@@ -1165,7 +1165,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     <button
                       type="button"
                       onClick={() => copyToClipboard(rotatedPasswordModal.newPassword, 'modalPassword')}
-                      className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-purple-200 text-purple-700 rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                      className="px-2.5 py-1 bg-white hover:bg-slate-50 border border-sky-200 text-[#3e83f7] rounded-lg text-xs font-semibold flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       {copiedField === 'modalPassword' ? (
                         <>

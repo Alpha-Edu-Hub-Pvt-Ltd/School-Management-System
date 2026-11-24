@@ -163,8 +163,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       {/* ── TOP HEADER ── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-indigo-700 text-[10.5px] font-mono font-semibold tracking-wider uppercase mb-1.5 shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 animate-pulse" />
+          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-100 text-[#3e83f7] text-[10.5px] font-mono font-semibold tracking-wider uppercase mb-1.5 shadow-2xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#3e83f7] animate-pulse" />
             Tenant Onboarding Hub
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
@@ -179,7 +179,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         <button
           type="button"
           onClick={onAddInstitution}
-          className="px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+          className="px-5 py-2.5 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Provision Institution</span>
@@ -201,7 +201,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           <span className="text-2xl font-bold text-slate-900 block mt-1">
             {meetingsList.filter((m) => m.status === 'scheduled').length}
           </span>
-          <span className="text-[10px] text-indigo-600 font-medium mt-0.5 block">
+          <span className="text-[10px] text-[#3e83f7] font-medium mt-0.5 block">
             Upcoming Google Meet sessions
           </span>
         </div>
@@ -234,11 +234,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
           }`}
         >
-          <FileCheck2 className="w-3.5 h-3.5 text-indigo-600" />
+          <FileCheck2 className="w-3.5 h-3.5 text-[#3e83f7]" />
           <span>Direct Form Applications</span>
           <span
             className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-              activeSubTab === 'applications' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-300/70 text-slate-700'
+              activeSubTab === 'applications' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-300/70 text-slate-700'
             }`}
           >
             {pendingList.length}
@@ -254,11 +254,11 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
           }`}
         >
-          <CalendarDays className="w-3.5 h-3.5 text-indigo-600" />
+          <CalendarDays className="w-3.5 h-3.5 text-[#3e83f7]" />
           <span>Scheduled Meetings &amp; Demos</span>
           <span
             className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-              activeSubTab === 'meetings' ? 'bg-indigo-100 text-indigo-700' : 'bg-slate-300/70 text-slate-700'
+              activeSubTab === 'meetings' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-300/70 text-slate-700'
             }`}
           >
             {meetingsList.filter((m) => m.status === 'scheduled').length}
@@ -270,7 +270,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
       <div className="bg-white/85 backdrop-blur-sm rounded-2xl border border-slate-200/70 shadow-2xs overflow-hidden p-6">
         {loading ? (
           <div className="py-20 text-center text-slate-400">
-            <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
+            <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#3e83f7] mb-2" />
             <p className="text-xs font-semibold">Synchronizing onboarding pipeline...</p>
           </div>
         ) : activeSubTab === 'applications' ? (
@@ -302,7 +302,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 <button
                   type="button"
                   onClick={onAddInstitution}
-                  className="mt-3 px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  className="mt-3 px-4 py-2 text-xs font-semibold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Open Full Provisioning Studio</span>
@@ -319,14 +319,14 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   return (
                     <div
                       key={inst.id}
-                      className="p-5 rounded-2xl border border-slate-200/90 hover:border-indigo-300 bg-slate-50/50 hover:bg-white transition-all shadow-2xs hover:shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5"
+                      className="p-5 rounded-2xl border border-slate-200/90 hover:border-sky-300 bg-slate-50/50 hover:bg-white transition-all shadow-2xs hover:shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5"
                     >
                       <div className="space-y-2.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
                             {inst.name}
                           </h4>
-                          <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-indigo-50 text-indigo-600 uppercase border border-indigo-100">
+                          <span className="px-2.5 py-0.5 text-[10px] font-mono font-bold rounded-full bg-sky-50 text-[#3e83f7] uppercase border border-sky-100">
                             {inst.plan_id || 'professional'}
                           </span>
                           <span className="px-2.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-700 border border-amber-200">
@@ -359,7 +359,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                         </div>
 
                         {inst.domain && (
-                          <div className="text-[11px] font-mono text-indigo-600 bg-indigo-50/60 px-2.5 py-1 rounded-md w-fit border border-indigo-100/60">
+                          <div className="text-[11px] font-mono text-[#3e83f7] bg-sky-50/60 px-2.5 py-1 rounded-md w-fit border border-sky-100/60">
                             Domain reserved: {inst.domain}
                           </div>
                         )}
@@ -415,7 +415,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
             {meetingsList.length === 0 ? (
               <div className="py-16 text-center text-slate-400 max-w-sm mx-auto space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center mx-auto">
                   <CalendarCheck className="w-6 h-6" />
                 </div>
                 <h4 className="text-sm font-semibold text-slate-800">No Consultation Meetings Booked</h4>
@@ -439,14 +439,14 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                       key={meeting.id}
                       className={`p-5 rounded-2xl border transition-all shadow-2xs flex flex-col lg:flex-row lg:items-center justify-between gap-5 ${
                         isScheduled
-                          ? 'border-indigo-200 bg-indigo-50/20 hover:bg-white'
+                          ? 'border-sky-200 bg-sky-50/20 hover:bg-white'
                           : 'border-slate-200/70 bg-slate-50/40 opacity-75'
                       }`}
                     >
                       <div className="space-y-2.5 min-w-0">
                         {/* Time slot & status badges */}
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-xs">
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#3e83f7] text-white shadow-xs">
                             <Clock className="w-3.5 h-3.5" />
                             {dateFormatted} &bull; {meeting.time_slot}
                           </span>
@@ -481,7 +481,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                             </span>
                             <a
                               href={`mailto:${meeting.contact_email}`}
-                              className="flex items-center gap-1 text-indigo-600 hover:underline"
+                              className="flex items-center gap-1 text-[#3e83f7] hover:underline"
                             >
                               <Mail className="w-3.5 h-3.5 text-slate-400" />
                               {meeting.contact_email}
@@ -546,9 +546,9 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                                   onAddInstitution();
                                 }
                               }}
-                              className="px-3.5 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                              className="px-3.5 py-2 text-xs font-bold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                             >
-                              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+                              <Sparkles className="w-3.5 h-3.5 text-[#3e83f7]" />
                               <span>Convert to Tenant</span>
                             </button>
                           </>
@@ -596,7 +596,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 <div>
                   <span className="text-slate-400 block text-[11px] font-medium">Temporary Password</span>
                   <div className="flex items-center justify-between mt-1 p-2 bg-white rounded-lg border border-slate-200">
-                    <span className="font-mono font-bold text-indigo-600 text-sm">
+                    <span className="font-mono font-bold text-[#3e83f7] text-sm">
                       {approvedModalData.password}
                     </span>
                     <button
@@ -608,7 +608,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                           setTimeout(() => setCopiedPassword(false), 2000);
                         }
                       }}
-                      className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-indigo-600 hover:bg-indigo-50 rounded transition-colors flex items-center gap-1 cursor-pointer"
+                      className="px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:text-[#3e83f7] hover:bg-sky-50 rounded transition-colors flex items-center gap-1 cursor-pointer"
                     >
                       {copiedPassword ? (
                         <>
@@ -658,7 +658,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               <button
                 type="button"
                 onClick={() => handleLaunchApprovedInstitution(approvedModalData.institution.id)}
-                className="flex-1 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="flex-1 py-2.5 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Launch Campus</span>
                 <ArrowRight className="w-3.5 h-3.5" />

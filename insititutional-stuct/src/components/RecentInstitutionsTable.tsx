@@ -49,7 +49,7 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
 
   const getInstitutionIcon = (inst: Institution) => {
     return (
-      <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center flex-shrink-0">
+      <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center flex-shrink-0">
         <Building2 className="w-4 h-4" />
       </div>
     );
@@ -59,14 +59,14 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
     const formatted = planId ? planId.charAt(0).toUpperCase() + planId.slice(1) : 'Standard';
     if (planId === 'professional' || planId === 'enterprise') {
       return (
-        <span className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100/60">
+        <span className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-sky-50 text-[#3e83f7] border border-sky-200/80">
           {formatted}
         </span>
       );
     }
     if (planId === 'growth') {
       return (
-        <span className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-sky-50 text-sky-600 border border-sky-100/60">
+        <span className="px-2.5 py-0.5 text-xs font-medium rounded-full bg-blue-50 text-[#2563eb] border border-blue-200/80">
           {formatted}
         </span>
       );
@@ -111,7 +111,7 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs flex-shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shadow-2xs flex-shrink-0">
             <Building2 className="w-4.5 h-4.5" />
           </div>
           <div>
@@ -124,7 +124,7 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
 
         <button
           onClick={onViewAll}
-          className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-indigo-50/60 transition-colors"
+          className="text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-sky-50/60 transition-colors cursor-pointer"
         >
           <span>View All</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -212,9 +212,9 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
                         <button
                           type="button"
                           onClick={() => handleLaunchInstitution(inst.id)}
-                          className="w-full px-3.5 py-1.5 text-indigo-600 hover:bg-indigo-50 flex items-center gap-2 font-medium cursor-pointer text-left"
+                          className="w-full px-3.5 py-1.5 text-[#3e83f7] hover:bg-sky-50 flex items-center gap-2 font-medium cursor-pointer text-left"
                         >
-                          <ExternalLink className="w-3.5 h-3.5 text-indigo-500" /> Open Portal
+                          <ExternalLink className="w-3.5 h-3.5 text-[#3e83f7]" /> Open Portal
                         </button>
                       )}
 

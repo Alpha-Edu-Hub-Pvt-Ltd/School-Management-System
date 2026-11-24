@@ -82,7 +82,7 @@ export const AuditLogsView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
             Security & Governance
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -98,7 +98,7 @@ export const AuditLogsView: React.FC = () => {
           disabled={loading}
           className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 self-start sm:self-auto"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3e83f7]' : ''}`} />
           <span>Refresh Logs</span>
         </button>
       </div>
@@ -112,7 +112,7 @@ export const AuditLogsView: React.FC = () => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search events by actor, action, or target institution..."
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20"
           />
         </div>
 
@@ -124,7 +124,7 @@ export const AuditLogsView: React.FC = () => {
               className={cn(
                 'px-3 py-1 rounded-lg capitalize transition-colors',
                 severityFilter === sev
-                  ? 'bg-white text-indigo-600 font-semibold shadow-xs'
+                  ? 'bg-white text-[#3e83f7] font-semibold shadow-xs'
                   : 'hover:text-slate-900'
               )}
             >
@@ -153,7 +153,7 @@ export const AuditLogsView: React.FC = () => {
               {loading ? (
                 <tr>
                   <td colSpan={7} className="py-16 text-center text-slate-400">
-                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-indigo-600 mb-2" />
+                    <Loader2 className="w-6 h-6 animate-spin mx-auto text-[#3e83f7] mb-2" />
                     <p className="text-xs">Loading audit events...</p>
                   </td>
                 </tr>
@@ -166,7 +166,7 @@ export const AuditLogsView: React.FC = () => {
               ) : (
                 filteredLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4 font-mono font-bold text-indigo-600 text-[11px] whitespace-nowrap">
+                    <td className="py-3.5 px-4 font-mono font-bold text-[#3e83f7] text-[11px] whitespace-nowrap">
                       {log.action}
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-slate-800 whitespace-nowrap">

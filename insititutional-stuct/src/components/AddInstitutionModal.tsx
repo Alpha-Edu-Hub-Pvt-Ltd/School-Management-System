@@ -79,7 +79,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
         {/* Modal Header */}
         <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -114,7 +114,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="e.g. Institutional Legal Name"
-              className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800"
+              className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 text-slate-800"
             />
           </div>
 
@@ -126,7 +126,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
               <select
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
+                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800"
               >
                 <option value="Punjab">Punjab</option>
                 <option value="Haryana">Haryana</option>
@@ -148,7 +148,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
                 value={city}
                 onChange={(e) => setCity(e.target.value)}
                 placeholder="e.g. City Name"
-                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
+                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800"
               />
             </div>
           </div>
@@ -163,7 +163,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
                 placeholder="admin@institution.edu.in"
-                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
+                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800"
               />
             </div>
             <div>
@@ -175,7 +175,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
                 value={contactPhone}
                 onChange={(e) => setContactPhone(e.target.value)}
                 placeholder="+91 98765 00000"
-                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800"
+                className="w-full px-3.5 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800"
               />
             </div>
           </div>
@@ -189,7 +189,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
               <select
                 value={planId}
                 onChange={(e) => setPlanId(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
               >
                 <option value="starter">Starter (₹4,999/mo)</option>
                 <option value="growth">Growth (₹8,999/mo)</option>
@@ -204,7 +204,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
               <select
                 value={status}
                 onChange={(e) => setStatus(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                className="w-full px-3 py-2 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
               >
                 <option value="active">Active (Provision Now)</option>
                 <option value="pending">Pending Onboarding</option>
@@ -255,7 +255,7 @@ export const AddInstitutionModal: React.FC<AddInstitutionModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              className="px-5 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
             >
               {loading ? 'Creating...' : 'Provision Institution'}
             </button>

@@ -168,13 +168,13 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors mb-2 cursor-pointer group"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-[#3e83f7] transition-colors mb-2 cursor-pointer group"
           >
             <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
             <span>Back to Onboarding Queue</span>
           </button>
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center border border-indigo-100 shadow-2xs">
+            <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center border border-sky-100 shadow-2xs">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -201,7 +201,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
             type="button"
             onClick={handleProvisionSubmit}
             disabled={loading}
-            className="px-5 py-2.5 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+            className="px-5 py-2.5 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
           >
             {loading ? (
               <>
@@ -226,7 +226,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
           <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-2xs space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
-                <span className="w-2 h-2 rounded-full bg-indigo-600" />
+                <span className="w-2 h-2 rounded-full bg-[#3e83f7]" />
                 <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider">
                   1. Institution Identity &amp; Classification
                 </h3>
@@ -245,7 +245,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="e.g. Modern High School"
                   value={name}
                   onChange={(e) => handleNameChange(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-900 font-semibold"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-sky-500 text-slate-900 font-semibold"
                 />
               </div>
 
@@ -256,7 +256,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 <select
                   value={institutionType}
                   onChange={(e) => setInstitutionType(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium cursor-pointer"
                 >
                   <option value="K-12 School">K-12 School (CBSE / ICSE / State)</option>
                   <option value="College / University">College / University / Higher Ed</option>
@@ -274,7 +274,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                     value={slug}
                     onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                     placeholder="school-campus"
-                    className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-l-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-900 font-mono font-semibold"
+                    className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-l-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-900 font-mono font-semibold"
                   />
                   <span className="px-3 py-2.5 text-xs bg-slate-100 border border-l-0 border-slate-200 rounded-r-xl text-slate-500 font-mono select-none">
                     .alphaeduhub.in
@@ -289,7 +289,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 <select
                   value={state}
                   onChange={(e) => setState(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium cursor-pointer"
                 >
                   {INDIAN_STATES.map((st) => (
                     <option key={st} value={st}>
@@ -309,7 +309,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="e.g. Amritsar"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
 
@@ -322,7 +322,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="https://campus.edu.in"
                   value={website}
                   onChange={(e) => setWebsite(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
             </div>
@@ -351,7 +351,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="e.g. Dr. Ananya Sharma"
                   value={adminName}
                   onChange={(e) => setAdminName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
 
@@ -365,7 +365,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="admin@institution.edu.in"
                   value={contactEmail}
                   onChange={(e) => setContactEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
 
@@ -379,7 +379,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   placeholder="+91 98765 43210"
                   value={contactPhone}
                   onChange={(e) => setContactPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
 
@@ -390,7 +390,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 <select
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium cursor-pointer"
                 >
                   <option value="active">Active (Provision &amp; Launch Instantly)</option>
                   <option value="pending">Pending Onboarding Review</option>
@@ -419,7 +419,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 <select
                   value={planId}
                   onChange={(e) => setPlanId(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium cursor-pointer"
                 >
                   <option value="starter">Starter (₹4,999/mo)</option>
                   <option value="professional">Professional (₹14,999/mo)</option>
@@ -437,7 +437,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   max="50000"
                   value={studentCapacity}
                   onChange={(e) => setStudentCapacity(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
 
@@ -451,7 +451,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                   max="5000"
                   value={staffCapacity}
                   onChange={(e) => setStaffCapacity(e.target.value)}
-                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                  className="w-full px-3.5 py-2.5 text-sm bg-slate-50/70 border border-slate-200 rounded-xl focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                 />
               </div>
             </div>
@@ -461,11 +461,11 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
         {/* ── RIGHT COLUMN: LIVE WORKSPACE PREVIEW & CREDENTIALS (4 COLS) ── */}
         <div className="lg:col-span-4 space-y-5">
           {/* Workspace Preview Card */}
-          <div className="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-2xl p-6 text-white shadow-lg space-y-4 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 rounded-2xl p-6 text-white shadow-lg space-y-4 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-sky-500/10 rounded-full blur-2xl pointer-events-none" />
 
             <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono tracking-wider uppercase text-indigo-300 bg-indigo-900/60 px-2.5 py-0.5 rounded-full border border-indigo-500/30">
+              <span className="text-[10px] font-mono tracking-wider uppercase text-sky-300 bg-sky-950/60 px-2.5 py-0.5 rounded-full border border-sky-500/30">
                 Tenant Preview
               </span>
               <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-400">
@@ -478,7 +478,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
               <h4 className="text-lg font-bold text-white tracking-tight line-clamp-1">
                 {name || 'New Institution Workspace'}
               </h4>
-              <p className="text-xs text-indigo-200/80 mt-0.5 font-mono">
+              <p className="text-xs text-sky-200/80 mt-0.5 font-mono">
                 {reservedDomain}
               </p>
             </div>
@@ -498,7 +498,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-slate-400">Staff Limit:</span>
-                <span className="font-semibold text-indigo-300">{staffCapacity} Faculty</span>
+                <span className="font-semibold text-sky-300">{staffCapacity} Faculty</span>
               </div>
             </div>
 
@@ -521,7 +521,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 type="button"
                 onClick={handleRegeneratePassword}
                 title="Generate new password"
-                className="p-1 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-slate-100 transition-colors cursor-pointer"
+                className="p-1 rounded-lg text-slate-400 hover:text-[#3e83f7] hover:bg-slate-100 transition-colors cursor-pointer"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
               </button>
@@ -536,7 +536,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
               </div>
               <div>
                 <span className="text-[10px] text-slate-400 block font-sans">Temporary Password</span>
-                <span className="font-bold text-indigo-600 tracking-wider">
+                <span className="font-bold text-[#3e83f7] tracking-wider">
                   {generatedPassword}
                 </span>
               </div>
@@ -548,12 +548,12 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
           </div>
 
           {/* Submit Action Block */}
-          <div className="p-5 bg-indigo-50/70 rounded-2xl border border-indigo-100 space-y-3">
+          <div className="p-5 bg-sky-50/70 rounded-2xl border border-sky-100 space-y-3">
             <button
               type="button"
               onClick={handleProvisionSubmit}
               disabled={loading}
-              className="w-full py-3 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="w-full py-3 text-sm font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
             >
               {loading ? (
                 <>
@@ -567,7 +567,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
                 </>
               )}
             </button>
-            <p className="text-[11px] text-indigo-700/80 text-center">
+            <p className="text-[11px] text-sky-700/80 text-center">
               Provisions dedicated tenant workspace within &lt; 2 seconds
             </p>
           </div>
