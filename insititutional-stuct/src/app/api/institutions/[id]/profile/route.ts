@@ -58,30 +58,80 @@ export async function GET(
     );
 
     // 4. Fetch actual staff count and list
-    let staffCount = institution.staff_count || 0;
+    let staffCount = 0;
     let staffList: any[] = [];
     try {
-      const staffRes = await query(
-        `SELECT id, name, email, phone, role, status, created_at FROM institutional_staff WHERE institution_id = $1 ORDER BY created_at DESC LIMIT 50;`,
+      // Direct count of institutional_staff table for real-time synchronization
+      const countRes = await query(
+        `SELECT COUNT(*)::int as count FROM institutional_staff WHERE institution_id = $1;`,
         [id]
       );
-      if (staffRes.length > 0) {
-        staffCount = staffRes.length;
-        staffList = staffRes;
+      staffCount = countRes[0]?.count ?? institution.staff_count ?? 0;
+
+      // Keep institutions.staff_count synchronized in database if divergent
+      if (institution.staff_count !== staffCount) {
+        try {
+          await query(
+            `UPDATE institutions SET staff_count = $1 WHERE id = $2;`,
+            [staffCount, id]
+          );
+        } catch {}
       }
-    } catch {}
+
+      // Fetch actual staff records with correct column names (full_name, designation, department, staff_code)
+      const staffRes = await query(
+        `SELECT id, staff_code, full_name, email, phone, designation, department, status, created_at 
+         FROM institutional_staff 
+         WHERE institution_id = $1 
+         ORDER BY created_at DESC 
+         LIMIT 50;`,
+        [id]
+      );
+
+      staffList = staffRes.map((s: any) => ({
+        id: s.id,
+        name: s.full_name || 'Faculty Member',
+        full_name: s.full_name || 'Faculty Member',
+        email: s.email || 'Not Provided',
+        phone: s.phone || 'Not Provided',
+        role: s.designation || 'Faculty Member',
+        designation: s.designation || 'Faculty Member',
+        department: s.department || 'General',
+        status: s.status || 'Active',
+        staff_code: s.staff_code || '',
+        created_at: s.created_at,
+      }));
+
+      if (staffList.length > staffCount) {
+        staffCount = staffList.length;
+      }
+    } catch (staffErr) {
+      console.error('Error fetching institutional staff for profile:', staffErr);
+      staffCount = institution.staff_count || 0;
+    }
 
     // 5. Fetch actual student count
-    let studentCount = institution.student_count || 0;
+    let studentCount = 0;
     try {
       const stuRes = await query(
-        `SELECT COUNT(*) as count FROM institutional_students WHERE institution_id = $1;`,
+        `SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1;`,
         [id]
       );
-      if (stuRes.length > 0 && parseInt(stuRes[0].count, 10) > 0) {
-        studentCount = parseInt(stuRes[0].count, 10);
+      studentCount = stuRes[0]?.count ?? institution.student_count ?? 0;
+
+      // Keep institutions.student_count synchronized in database if divergent
+      if (institution.student_count !== studentCount) {
+        try {
+          await query(
+            `UPDATE institutions SET student_count = $1 WHERE id = $2;`,
+            [studentCount, id]
+          );
+        } catch {}
       }
-    } catch {}
+    } catch (stuErr) {
+      console.error('Error fetching student count for profile:', stuErr);
+      studentCount = institution.student_count || 0;
+    }
 
     // 6. Real cloud storage estimation based on actual database artifacts
     let homeworkGb = 0;
@@ -124,13 +174,16 @@ export async function GET(
     };
 
     // 8. Campus details with actual database values or 'Not Provided'
+    const studentCapacity = institution.max_student_capacity || 1000;
+    const staffCapacity = institution.max_staff_capacity || 75;
+
     const campusDetails = {
       affiliation: parsedNotes.affiliation || parsedNotes.institution_type || 'Not Provided',
       location: institution.location || (institution.city && institution.state ? `${institution.city}, ${institution.state}` : institution.city || institution.state || 'Not Provided'),
       city: institution.city || 'Not Provided',
       state: institution.state || 'Not Provided',
-      studentCapacity: institution.max_student_capacity || 1000,
-      staffCapacity: institution.max_staff_capacity || 60,
+      studentCapacity,
+      staffCapacity,
       website: parsedNotes.website || (institution.domain ? `https://${institution.domain}` : 'Not Provided'),
       academicLevels: parsedNotes.academic_levels || [],
     };
@@ -223,9 +276,9 @@ export async function GET(
         campusDetails,
         metrics: {
           enrolledStudents: studentCount,
-          studentCapacity: institution.max_student_capacity || 1000,
+          studentCapacity,
           staffMembers: staffCount,
-          staffCapacity: institution.max_staff_capacity || 60,
+          staffCapacity,
           storage: {
             totalUsedGb,
             totalAllocatedGb,
