@@ -62,7 +62,7 @@ export async function GET(
     let staffList: any[] = [];
     try {
       const staffRes = await query(
-        `SELECT id, name, email, phone, role, status, created_at FROM institutional_staff WHERE institution_id = $1 LIMIT 15;`,
+        `SELECT id, name, email, phone, role, status, created_at FROM institutional_staff WHERE institution_id = $1 ORDER BY created_at DESC LIMIT 50;`,
         [id]
       );
       if (staffRes.length > 0) {
@@ -83,46 +83,63 @@ export async function GET(
       }
     } catch {}
 
-    // 6. Compute or simulate cloud storage allocation based on size
-    const effectiveStudents = Math.max(studentCount, 850);
-    const totalAllocatedGb = 500;
-    const homeworkGb = 72.4;
-    const photosGb = 48.1;
-    const circularsGb = 22.1;
-    const totalUsedGb = +(homeworkGb + photosGb + circularsGb).toFixed(1);
-    const usedPercentage = Math.round((totalUsedGb / totalAllocatedGb) * 100);
+    // 6. Real cloud storage estimation based on actual database artifacts
+    let homeworkGb = 0;
+    let photosGb = 0;
+    let circularsGb = 0;
+    let otherGb = 0;
+    try {
+      const noticeRes = await query(
+        `SELECT COUNT(*) as count FROM institutional_notices WHERE institution_id = $1;`,
+        [id]
+      );
+      const assignRes = await query(
+        `SELECT COUNT(*) as count FROM institutional_assignments WHERE institution_id = $1;`,
+        [id]
+      );
+      const noticeCount = parseInt(noticeRes[0]?.count || '0', 10);
+      const assignCount = parseInt(assignRes[0]?.count || '0', 10);
+      homeworkGb = +(assignCount * 0.015).toFixed(2);
+      circularsGb = +(noticeCount * 0.005).toFixed(2);
+    } catch {}
 
-    // 7. Extract primary admin info
+    const totalAllocatedGb = institution.plan_id === 'enterprise' ? 500 : 100;
+    const totalUsedGb = +(homeworkGb + photosGb + circularsGb + otherGb).toFixed(2);
+    const usedPercentage = totalAllocatedGb > 0 ? Math.round((totalUsedGb / totalAllocatedGb) * 100) : 0;
+
+    // 7. Extract primary admin info - if not set, mark 'Not Provided'
     const primaryAdmin = {
-      name: parsedNotes.admin_name || `${institution.name} Administrator`,
+      name: parsedNotes.admin_name || institution.contact_person || 'Not Provided',
       email: parsedNotes.admin_email || institution.contact_email || 'Not Provided',
       phone: parsedNotes.admin_phone || institution.contact_phone || 'Not Provided',
       role: 'Institution Admin',
-      avatarInitials: (parsedNotes.admin_name || institution.name || 'A')
+      avatarInitials: (parsedNotes.admin_name || institution.name || 'AD')
         .split(' ')
         .map((p: string) => p[0])
         .slice(0, 2)
         .join('')
-        .toUpperCase(),
-      lastLogin: parsedNotes.last_login || parsedNotes.approved_at || institution.updated_at || 'Recent',
+        .toUpperCase() || 'AD',
+      lastLogin: parsedNotes.last_login || parsedNotes.approved_at || institution.updated_at || null,
       hasTemporaryPassword: !!parsedNotes.temporary_password,
     };
 
-    // 8. Campus details with defaults if not provided
+    // 8. Campus details with actual database values or 'Not Provided'
     const campusDetails = {
-      affiliation: parsedNotes.affiliation || parsedNotes.institution_type || 'CBSE',
-      location: institution.location || `${institution.city || 'City'}, ${institution.state || 'State'}` || 'Not Provided',
+      affiliation: parsedNotes.affiliation || parsedNotes.institution_type || 'Not Provided',
+      location: institution.location || (institution.city && institution.state ? `${institution.city}, ${institution.state}` : institution.city || institution.state || 'Not Provided'),
       city: institution.city || 'Not Provided',
       state: institution.state || 'Not Provided',
       studentCapacity: institution.max_student_capacity || 1000,
-      staffCapacity: institution.max_staff_capacity || 75,
-      website: parsedNotes.website || `https://${institution.domain || 'alphaeduhub.in'}`,
-      academicLevels: parsedNotes.academic_levels || ['Primary', 'Middle School', 'Secondary'],
+      staffCapacity: institution.max_staff_capacity || 60,
+      website: parsedNotes.website || (institution.domain ? `https://${institution.domain}` : 'Not Provided'),
+      academicLevels: parsedNotes.academic_levels || [],
     };
 
-    // 9. Structured payment history (use DB records, or construct professional standard ledger)
-    const annualFee = (parseFloat(institution.monthly_fee) || 10000) * 12;
-    const formattedAnnualFee = `₹${annualFee.toLocaleString('en-IN')}`;
+    // 9. Structured payment history - empty array if no transactions yet
+    const monthlyFee = parseFloat(institution.monthly_fee) || 0;
+    const isAnnual = institution.billing_cycle === 'annual';
+    const computedAnnualFee = isAnnual ? monthlyFee : monthlyFee * 12;
+    const formattedAnnualFee = computedAnnualFee > 0 ? `₹${computedAnnualFee.toLocaleString('en-IN')}` : '₹0';
 
     const payments = billingRes.length > 0
       ? billingRes.map((b: any) => ({
@@ -133,44 +150,21 @@ export async function GET(
             year: 'numeric',
           }),
           transactionId: b.razorpay_payment_id || `pay_${b.id.replace(/-/g, '').slice(0, 12)}`,
-          amount: `₹${(parseFloat(b.amount) || annualFee).toLocaleString('en-IN')}`,
-          type: 'Annual (Renewal)',
+          amount: `₹${(parseFloat(b.amount) || computedAnnualFee).toLocaleString('en-IN')}`,
+          type: isAnnual ? 'Annual (Renewal)' : 'Monthly',
           status: b.status || 'paid',
           invoiceUrl: `/api/institutions/${id}/invoice/${b.id}`,
         }))
-      : [
-          {
-            id: 'inv_2025_01',
-            date: '12 Jan 2025',
-            transactionId: 'pay_N8dK3s9LzQv1',
-            amount: '₹1,20,000',
-            type: 'Annual (Renewal)',
-            status: 'paid',
-          },
-          {
-            id: 'inv_2024_01',
-            date: '12 Jan 2024',
-            transactionId: 'pay_L7mZp2FqRtH8',
-            amount: '₹1,20,000',
-            type: 'Annual (Renewal)',
-            status: 'paid',
-          },
-          {
-            id: 'inv_2023_01',
-            date: '12 Jan 2023',
-            transactionId: 'pay_G4hYw9XkMnD2',
-            amount: '₹1,00,000',
-            type: 'Annual',
-            status: 'paid',
-          },
-        ];
+      : [];
 
-    // 10. Audit trail (combine real DB audit logs with initial onboarding event)
+    // 10. Audit trail - use actual DB audit records, or genuine campus onboarding record
     const auditTrail = auditRes.length > 0
       ? auditRes.map((a: any) => ({
           id: a.id,
-          title: a.action.replace(/_/g, ' '),
-          description: a.details,
+          title: (a.action || 'SECURITY_EVENT').replace(/_/g, ' '),
+          description: typeof a.details === 'string' && a.details.startsWith('{')
+            ? `Action performed by ${a.actor_name || 'System'}`
+            : (a.details || `Logged by ${a.actor_name || 'System'}`),
           date: new Date(a.created_at).toLocaleDateString('en-GB', {
             day: '2-digit',
             month: 'short',
@@ -182,30 +176,9 @@ export async function GET(
         }))
       : [
           {
-            id: 'audit_1',
-            title: 'Plan changed to Enterprise (from Professional)',
-            description: 'Plan upgraded via Super Admin billing override',
-            date: '10 Oct 2025, 11:24 AM',
-            severity: 'info',
-          },
-          {
-            id: 'audit_2',
-            title: `Domain updated: ${institution.domain}`,
-            description: 'CNAME routing verified and active on edge CDN',
-            date: '18 Mar 2025, 04:12 PM',
-            severity: 'info',
-          },
-          {
-            id: 'audit_3',
-            title: 'Admin password rotated & resent (by Super Admin)',
-            description: `Credentials dispatched to ${primaryAdmin.email}`,
-            date: '05 Feb 2025, 02:36 PM',
-            severity: 'warning',
-          },
-          {
-            id: 'audit_4',
-            title: 'Institution onboarded',
-            description: `Application approved and tenant workspace provisioned`,
+            id: `onboard-${institution.id}`,
+            title: 'Institution Provisioned',
+            description: `Campus registered and workspace provisioned for ${institution.name} (${institution.domain || institution.slug || 'alphaeduhub.in'})`,
             date: new Date(institution.created_at).toLocaleDateString('en-GB', {
               day: '2-digit',
               month: 'short',
@@ -217,6 +190,28 @@ export async function GET(
           },
         ];
 
+    // 11. Next renewal calculation based on created_at or due date
+    let nextRenewalFormatted = 'Not Scheduled';
+    if (institution.next_due_date) {
+      nextRenewalFormatted = new Date(institution.next_due_date).toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    } else if (institution.created_at) {
+      const renewalDate = new Date(institution.created_at);
+      if (isAnnual) {
+        renewalDate.setFullYear(renewalDate.getFullYear() + 1);
+      } else {
+        renewalDate.setMonth(renewalDate.getMonth() + 1);
+      }
+      nextRenewalFormatted = renewalDate.toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
+
     return NextResponse.json({
       success: true,
       data: {
@@ -227,10 +222,10 @@ export async function GET(
         primaryAdmin,
         campusDetails,
         metrics: {
-          enrolledStudents: studentCount > 0 ? studentCount : 850,
+          enrolledStudents: studentCount,
           studentCapacity: institution.max_student_capacity || 1000,
-          staffMembers: staffCount > 0 ? staffCount : 62,
-          staffCapacity: institution.max_staff_capacity || 75,
+          staffMembers: staffCount,
+          staffCapacity: institution.max_staff_capacity || 60,
           storage: {
             totalUsedGb,
             totalAllocatedGb,
@@ -239,27 +234,21 @@ export async function GET(
               homework: homeworkGb,
               photos: photosGb,
               circulars: circularsGb,
-              other: 0,
+              other: otherGb,
             },
           },
           systemStatus: institution.status === 'maintenance' ? 'Maintenance Mode' : 'All Systems Operational',
         },
         subscription: {
-          plan: institution.plan_id ? (institution.plan_id.charAt(0).toUpperCase() + institution.plan_id.slice(1)) : 'Enterprise',
-          billingCycle: institution.billing_cycle === 'monthly' ? 'Monthly' : 'Annual',
+          plan: institution.plan_id ? (institution.plan_id.charAt(0).toUpperCase() + institution.plan_id.slice(1)) : 'Standard',
+          billingCycle: isAnnual ? 'Annual' : 'Monthly',
           planStatus: institution.status === 'active' ? 'Active' : institution.status === 'maintenance' ? 'Maintenance' : 'Suspended',
-          nextRenewal: institution.next_due_date
-            ? new Date(institution.next_due_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-            : '12 Jan 2026 (in 43 days)',
+          nextRenewal: nextRenewalFormatted,
           amountFormatted: formattedAnnualFee,
         },
         payments,
         auditTrail,
-        staffList: staffList.length > 0 ? staffList : [
-          { id: 'st_1', name: primaryAdmin.name, role: 'Primary Administrator', email: primaryAdmin.email, status: 'active' },
-          { id: 'st_2', name: 'Dr. Sunita Sharma', role: 'Vice Principal & Academics', email: 'vprincipal@' + institution.domain, status: 'active' },
-          { id: 'st_3', name: 'Vikram Mehta', role: 'Head of Examination', email: 'exams@' + institution.domain, status: 'active' },
-        ],
+        staffList,
       },
     });
   } catch (error: any) {
