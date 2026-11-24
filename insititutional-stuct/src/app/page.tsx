@@ -248,6 +248,7 @@ export default function SuperAdminDashboard() {
         <TopNav
           currentTab={currentTab}
           isProvisioningScreen={isProvisioningScreen}
+          onRefresh={handleRefresh}
           searchQuery={searchQuery}
           onSearchChange={(query) => {
             setSearchQuery(query);
@@ -360,13 +361,6 @@ export default function SuperAdminDashboard() {
                     <Calendar className="w-3.5 h-3.5 text-slate-400" />
                     <span>{formattedDate}</span>
                   </div>
-                  <button
-                    onClick={handleRefresh}
-                    title="Refresh data"
-                    className="p-2 bg-white border border-slate-200/90 rounded-xl text-slate-500 hover:text-[#3e83f7] hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5" />
-                  </button>
                   <button
                     onClick={handleGenerateReport}
                     className="px-3.5 py-1.5 bg-[#3e83f7] hover:bg-[#2b73eb] text-white rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-all cursor-pointer"

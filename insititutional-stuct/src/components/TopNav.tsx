@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { Search, Bell, CheckCircle2, Shield, User, LogOut, Check, X, ShieldCheck } from 'lucide-react';
+import { Search, Bell, CheckCircle2, Shield, User, LogOut, Check, X, ShieldCheck, RefreshCw } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { NavigationTab } from '@/components/Sidebar';
@@ -14,6 +15,7 @@ interface TopNavProps {
   onTabChange?: (tab: NavigationTab) => void;
   currentTab?: NavigationTab | string;
   isProvisioningScreen?: boolean;
+  onRefresh?: () => void;
 }
 
 export const TopNav: React.FC<TopNavProps> = ({
@@ -22,13 +24,37 @@ export const TopNav: React.FC<TopNavProps> = ({
   onTabChange,
   currentTab = 'overview',
   isProvisioningScreen = false,
+  onRefresh,
 }) => {
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const { info, success } = useToast();
+
+  const handleGlobalRefresh = async () => {
+    if (isRefreshing) return;
+    setIsRefreshing(true);
+    info('Synchronizing platform directories & database cache...');
+
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      window.dispatchEvent(new CustomEvent('refresh-active-view'));
+    }
+
+    if (onRefresh) {
+      try {
+        await onRefresh();
+      } catch {}
+    }
+
+    setTimeout(() => {
+      setIsRefreshing(false);
+      success('Platform data refreshed.');
+    }, 600);
+  };
 
   // Escape to dismiss open popups
   useEffect(() => {
@@ -123,7 +149,24 @@ export const TopNav: React.FC<TopNavProps> = ({
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2.5">
+        {/* Global Platform Refresh Button (Next to Bell Icon) */}
+        <button
+          type="button"
+          onClick={handleGlobalRefresh}
+          disabled={isRefreshing}
+          title="Refresh platform data and active directory"
+          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-[#3e83f7] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
+          aria-label="Refresh platform data"
+        >
+          <RefreshCw
+            className={cn(
+              'w-4 h-4 text-slate-500 group-hover:text-[#3e83f7] transition-all',
+              isRefreshing && 'animate-spin text-[#3e83f7]'
+            )}
+          />
+        </button>
+
         {/* Notification Bell with Outside Click Ref */}
         <div ref={notificationsRef} className="relative">
           <button
