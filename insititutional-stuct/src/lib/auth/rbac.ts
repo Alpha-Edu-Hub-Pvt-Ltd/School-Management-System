@@ -136,7 +136,7 @@ export const ROUTE_ACCESS_RULES: Array<{
   {
     pattern: /^\/$/,
     allowedRoles: ['super_admin'],
-    description: 'Platform Super Admin Root Console',
+    description: 'Platform Super Admin Console',
   },
 ];
 
