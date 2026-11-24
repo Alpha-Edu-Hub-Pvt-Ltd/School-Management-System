@@ -131,7 +131,7 @@ export async function POST(request: Request) {
         const insertedId = insertRes[0].id;
         insertedCount++;
 
-        // Dispatch onboarding email via EmailJS
+        // Dispatch onboarding email via direct SMTP
         const emailRes = await sendFacultyOnboardingEmail({
           toName: fullName,
           toEmail: personalEmail,
