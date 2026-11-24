@@ -258,28 +258,45 @@ export async function sendFacultyOnboardingEmail(
           accessToken: privateKey,
           template_params: {
             to_name: params.toName,
+            name: params.toName,
+            faculty_name: params.toName,
             to_email: params.toEmail,
+            email: params.toEmail,
+            faculty_email: params.toEmail,
+            recipient_email: params.toEmail,
+            reply_to: params.toEmail,
             username: params.username,
+            user_name: params.username,
+            login_email: params.username,
             password: params.password,
+            temporary_password: params.password,
+            pass: params.password,
             registration_number: params.registrationNumber,
+            faculty_id: params.registrationNumber,
             institution_name: params.institutionName || 'Educational Institution',
+            school_name: params.institutionName || 'Educational Institution',
             designation: params.designation || 'Faculty Member',
             department: params.department || 'Academic Instruction',
             login_url: loginUrl,
+            dashboard_url: loginUrl,
             support_email: 'support@alphaeduhub.in',
           },
         }),
       });
 
       if (res.ok) {
+        console.info(`[EMAILJS-DISPATCH-SUCCESS] Faculty credentials emailed to ${params.toEmail}`);
         return {
           success: true,
           status: res.status,
           message: `Credentials email sent successfully via EmailJS to ${params.toEmail}`,
         };
+      } else {
+        const errText = await res.text();
+        console.warn(`[EMAILJS-DISPATCH-WARN] EmailJS responded with ${res.status}: ${errText}`);
       }
-    } catch (e) {
-      // ignore
+    } catch (e: any) {
+      console.warn('[EMAILJS-DISPATCH-ERROR] EmailJS request failed:', e?.message || e);
     }
   }
 
@@ -436,26 +453,44 @@ export async function sendInstitutionApprovedEmail(
           accessToken: privateKey,
           template_params: {
             to_name: params.adminName,
+            admin_name: params.adminName,
+            name: params.adminName,
             to_email: params.adminEmail,
+            email: params.adminEmail,
+            admin_email: params.adminEmail,
+            user_email: params.adminEmail,
+            recipient_email: params.adminEmail,
+            reply_to: params.adminEmail,
             institution_name: params.institutionName,
+            school_name: params.institutionName,
             username: params.username,
+            user_name: params.username,
+            login_email: params.username,
             password: params.password || 'Admin@123',
+            temporary_password: params.password || 'Admin@123',
+            pass: params.password || 'Admin@123',
             domain: params.domain || 'alphaeduhub.in',
             dashboard_url: dashboardUrl,
+            login_url: dashboardUrl,
+            portal_url: dashboardUrl,
             support_email: 'support@alphaeduhub.in',
           },
         }),
       });
 
       if (res.ok) {
+        console.info(`[EMAILJS-DISPATCH-SUCCESS] Institution credentials emailed to ${params.adminEmail}`);
         return {
           success: true,
           status: res.status,
           message: `Institution approval email sent successfully via EmailJS to ${params.adminEmail}`,
         };
+      } else {
+        const errText = await res.text();
+        console.warn(`[EMAILJS-DISPATCH-WARN] EmailJS responded with ${res.status}: ${errText}`);
       }
-    } catch (e) {
-      // ignore
+    } catch (e: any) {
+      console.warn('[EMAILJS-DISPATCH-ERROR] EmailJS request failed:', e?.message || e);
     }
   }
 
