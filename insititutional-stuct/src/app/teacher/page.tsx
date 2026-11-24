@@ -1284,27 +1284,31 @@ export default function TeacherLandingPage() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Top Header Bar - Strict 70px Fixed Height, Zero Layout Shift */}
         <header className="h-[70px] min-h-[70px] shrink-0 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-8 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-20">
-          {/* Breadcrumb / Search */}
-          <div className="flex items-center gap-4">
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-400 font-medium">
-              <span>Teacher Workspace</span>
-              <ChevronRight className="w-3 h-3" />
-              <span className="text-slate-800 font-semibold capitalize">{activeNav}</span>
-            </div>
-
-            <div className="relative w-72 sm:w-80">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search students, classes, notices..."
-                className="w-full h-10 pl-9 pr-10 py-2 text-xs bg-slate-50/80 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
-              />
-              <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 bg-white border border-slate-200 px-1.5 py-0.5 rounded shadow-3xs">
-                ⌘K
-              </kbd>
-            </div>
+          {/* Breadcrumb Navigation */}
+          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
+            <span>Teacher Workspace</span>
+            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+            <span className="font-semibold text-slate-900 capitalize">
+              {activeNav === 'materials'
+                ? 'Study Materials'
+                : activeNav === 'attendance'
+                ? 'Daily Attendance'
+                : activeNav === 'assignments'
+                ? 'Assignments'
+                : activeNav === 'examinations'
+                ? 'Examinations'
+                : activeNav === 'students'
+                ? 'Student Directory'
+                : activeNav === 'timetable'
+                ? 'Timetable'
+                : activeNav === 'payslip'
+                ? 'Payroll'
+                : activeNav === 'profile'
+                ? 'Faculty Profile'
+                : activeNav === 'communication'
+                ? 'Class Broadcasts'
+                : activeNav}
+            </span>
           </div>
 
           {/* Right Profile & Alerts */}
@@ -1908,16 +1912,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 2: MY CLASSES (Clean Tabs, Room Specs & Enrollment) */}
             {activeNav === 'classes' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Assigned Classes & Sections</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Physical room allocations and student enrollments for {teacher?.full_name}
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="text-xs font-semibold text-slate-500">{classes.length} Enrolled Sections</span>
                   <button
                     onClick={() => handleOpenAttendance(currentClassDetails?.name)}
-                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs"
+                    className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
                   >
                     Take Daily Roll Call
                   </button>
@@ -2028,15 +2027,12 @@ export default function TeacherLandingPage() {
               <div className="space-y-4">
                 <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-2xs">
                   {/* Header matching Screenshot */}
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 border border-blue-200/60 text-blue-600 flex items-center justify-center flex-shrink-0">
-                        <Calendar className="w-5 h-5" />
-                      </div>
-                      <div>
-                        <h2 className="text-base font-bold text-slate-900 tracking-tight">Faculty Schedule Grid</h2>
-                        <p className="text-xs text-slate-500">Academic Year 2026–2027 • Term 2</p>
-                      </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200">
+                        Academic Year 2026–2027
+                      </span>
+                      <span className="text-xs text-slate-500 font-medium">Term 2 Schedule</span>
                     </div>
 
                     {/* Legend matching Screenshot */}
@@ -2405,15 +2401,12 @@ export default function TeacherLandingPage() {
             {/* VIEW 6: EXAMINATIONS & INVIGILATION DUTIES */}
             {activeNav === 'examinations' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Examinations & Invigilation Duties</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Official invigilation assignments and exam hall coordination
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
                   <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
-                    Chief Invigilator Duty
+                    Chief Invigilator Duty Active
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Exam hall coordination & official invigilation
                   </span>
                 </div>
 
@@ -2458,13 +2451,10 @@ export default function TeacherLandingPage() {
             {/* VIEW 7: MARKS & GRADES */}
             {activeNav === 'marks' && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Marks & Grades Evaluation</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Input scores and review automated grade calculation
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200">
+                    Automated Grade Calculation
+                  </span>
 
                   <div className="flex items-center gap-2">
                     <select
@@ -2534,14 +2524,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 8: STUDY MATERIALS */}
             {activeNav === 'materials' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Study Materials & Handouts</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Digital problem sets, worksheets, and syllabus resources
-                    </p>
-                  </div>
-                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Digital Problem Sets & Resources
+                  </span>
+                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1 cursor-pointer">
                     <Plus className="w-3 h-3" />
                     <span>Upload Document</span>
                   </button>
@@ -2608,13 +2595,8 @@ export default function TeacherLandingPage() {
             {/* VIEW 9: SYLLABUS & LESSON PLANS */}
             {activeNav === 'syllabus' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Syllabus Coverage & Lesson Planning</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Curriculum milestone tracking for session 2026 - 27
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="text-[11px] text-slate-500 font-medium">Session 2026–2027 Milestone Tracking</span>
                   <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
                     Term 1: 68% Completed
                   </span>
@@ -2668,12 +2650,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 10: STUDENTS DIRECTORY (Filterable & Searchable) */}
             {activeNav === 'students' && (
               <div className="space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Student Directory</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Live records from Supabase institutional_students table
-                    </p>
+                <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                      {filteredStudents.length} Students Listed
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -2732,13 +2713,13 @@ export default function TeacherLandingPage() {
             {/* VIEW 11: LEAVE & ATTENDANCE (Live Supabase Updates) */}
             {activeNav === 'leave' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Faculty Leave Quota & Punch Attendance</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Live balance records from institutional_staff table
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Academic Session 2026–2027 Quota
+                  </span>
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Live balance records
+                  </span>
                 </div>
 
                 {/* 3 Quota Cards */}
@@ -2858,14 +2839,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 12: SALARY & PAYSLIP */}
             {activeNav === 'payslip' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Salary & Compensation Statement</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Directly linked to institutional_staff monthly_salary
-                    </p>
-                  </div>
-                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Financial Year 2026–2027
+                  </span>
+                  <button className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1 cursor-pointer">
                     <Download className="w-3 h-3" />
                     <span>Download Slip</span>
                   </button>
@@ -3650,13 +3628,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 14: EVENTS & CALENDAR */}
             {activeNav === 'events' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Academic Events & Calendar</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Institutional milestones and exam schedules
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Campus Milestone Schedule
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">Session 2026–2027</span>
                 </div>
 
                 <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs divide-y divide-slate-100">
@@ -3683,13 +3659,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 15: NOTICES & CIRCULARS */}
             {activeNav === 'notices' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Notices & Administrative Circulars</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Official directives from Supabase institutional_notices
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    {notices.length} Active Circulars
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">Directives & Announcements</span>
                 </div>
 
                 <div className="space-y-3">
@@ -3717,13 +3691,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 16: COMMUNICATION & BROADCASTS (Live Supabase writes) */}
             {activeNav === 'communication' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Class Broadcast & Parent Notices</h2>
-                    <p className="text-[11px] text-slate-500">
-                      Publishes circulars directly to Supabase institutional_notices
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Instant Class Broadcast
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">Dispatches notice to students & parents</span>
                 </div>
 
                 <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs">
@@ -3771,13 +3743,11 @@ export default function TeacherLandingPage() {
             {/* VIEW 17: SETTINGS & HELP */}
             {activeNav === 'settings' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div>
-                    <h2 className="text-base font-bold text-slate-900">Teacher Workspace Preferences</h2>
-                    <p className="text-[11px] text-slate-500">
-                      System synchronization and portal configuration
-                    </p>
-                  </div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
+                  <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
+                    Portal Preferences
+                  </span>
+                  <span className="text-[11px] text-slate-500 font-medium">System synchronization & notifications</span>
                 </div>
 
                 <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs space-y-3 text-xs">

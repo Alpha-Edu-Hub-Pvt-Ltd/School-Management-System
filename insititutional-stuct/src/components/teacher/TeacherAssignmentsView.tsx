@@ -247,25 +247,15 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
 
   return (
     <div className="space-y-4">
-      {/* 1. Header & Controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2">
-            <h2 className="text-xl font-bold text-slate-900 tracking-tight">
-              Homework & Assignments Directory
-            </h2>
-            <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-100 text-emerald-800 rounded-full border border-emerald-200">
-              Academic Term Active
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Publish coursework, assign chapter homework to your designated classes, review student submissions, and record marks.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 self-start sm:self-auto">
+      {/* Controls Bar */}
+      <div className="flex items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
+        <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
+          Academic Term Active
+        </span>
+        <div className="flex items-center gap-2">
           <button
             onClick={handleExportCSV}
-            className="px-3 py-1.5 bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors"
+            className="px-3 py-1.5 bg-white border border-slate-200/90 hover:bg-slate-50 text-slate-700 rounded-xl text-xs font-semibold shadow-2xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export</span>
@@ -284,7 +274,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
               });
               setShowCreateAssignment(true);
             }}
-            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors"
+            className="px-3.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Create Assignment</span>
