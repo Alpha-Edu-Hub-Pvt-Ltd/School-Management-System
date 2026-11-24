@@ -202,26 +202,36 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
-                <tr>
-                  <td className="py-3 px-3">
-                    <span className="font-bold text-slate-900 block">Student Active Platform Licenses</span>
-                    <span className="text-[10px] text-slate-500">
-                      Cloud SMS, digital dossiers, student attendance, timetables &amp; parent app
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
-                  <td className="py-3 px-3 text-center font-mono">{invoice.studentCount.toLocaleString('en-IN')}</td>
-                  <td className="py-3 px-3 text-right font-mono">₹{invoice.perStudentFee}</td>
-                  <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                    ₹{studentsCost.toLocaleString('en-IN')}
-                  </td>
-                </tr>
+                {invoice.studentCount > 0 ? (
+                  <tr>
+                    <td className="py-3 px-3">
+                      <span className="font-bold text-slate-900 block">Student Platform Licenses</span>
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
+                    <td className="py-3 px-3 text-center font-mono">{invoice.studentCount.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{invoice.perStudentFee}</td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                      ₹{studentsCost.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                ) : (
+                  <tr>
+                    <td className="py-3 px-3">
+                      <span className="font-bold text-slate-900 block">Institutional Campus License</span>
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
+                    <td className="py-3 px-3 text-center font-mono">1</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{invoice.totalAmount.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                      ₹{invoice.totalAmount.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                )}
 
-                {invoice.baseFee > 0 && (
+                {invoice.baseFee > 0 && invoice.studentCount > 0 && (
                   <tr>
                     <td className="py-3 px-3">
                       <span className="font-bold text-slate-900 block">Dedicated Platform Infrastructure</span>
-                      <span className="text-[10px] text-slate-500">Multi-tenant isolated compute &amp; daily backups</span>
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
                     <td className="py-3 px-3 text-center font-mono">1</td>
@@ -235,7 +245,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                 {invoice.activeAddons && invoice.activeAddons.length > 0 && (
                   <tr>
                     <td className="py-3 px-3">
-                      <span className="font-bold text-slate-900 block">Enterprise Modular Add-ons Pack</span>
+                      <span className="font-bold text-slate-900 block">Modular Add-ons</span>
                       <span className="text-[10px] text-slate-500">
                         {invoice.activeAddons.join(' • ')}
                       </span>
@@ -244,7 +254,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     <td className="py-3 px-3 text-center font-mono">{invoice.activeAddons.length}</td>
                     <td className="py-3 px-3 text-right font-mono">-</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      Included in Subtotal
+                      Included
                     </td>
                   </tr>
                 )}

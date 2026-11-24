@@ -44,13 +44,13 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
   const { success, info } = useToast();
   const [selectedInstForBilling, setSelectedInstForBilling] = useState<Institution | null>(null);
 
-  // Simulator State
-  const [simStudents, setSimStudents] = useState<number>(850);
-  const [simStaff, setSimStaff] = useState<number>(55);
+  // Simulator State (Default zero / real)
+  const [simStudents, setSimStudents] = useState<number>(0);
+  const [simStaff, setSimStaff] = useState<number>(0);
   const [simRate, setSimRate] = useState<number>(20);
   const [simBaseFee, setSimBaseFee] = useState<number>(0);
   const [simCycle, setSimCycle] = useState<'monthly' | 'annual'>('monthly');
-  const [simAddons, setSimAddons] = useState<string[]>(['ai_copilot', 'whatsapp_gateway']);
+  const [simAddons, setSimAddons] = useState<string[]>([]);
   const [copiedProposal, setCopiedProposal] = useState(false);
 
   // Active revenue calculation
@@ -201,20 +201,17 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
         </div>
       </div>
 
-      {/* ── 2. HERO: INTERACTIVE PRICING SIMULATOR & COMMERCIAL PROPOSAL ENGINE ── */}
+      {/* ── 2. PRICING SIMULATOR & PROPOSAL STUDIO ── */}
       <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200/90 shadow-xs overflow-hidden p-6 sm:p-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-5 border-b border-slate-100">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-100 text-[#3e83f7] text-[10.5px] font-mono font-bold uppercase tracking-wider mb-1.5 shadow-2xs">
               <Sparkles className="w-3 h-3 text-[#3e83f7]" />
-              <span>Commercial Pricing Simulator &amp; Proposal Studio</span>
+              <span>Pricing Simulator</span>
             </div>
             <h3 className="text-lg font-black text-slate-900 tracking-tight">
-              Interactive Usage-Based Contract Calculator
+              Contract Simulator
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Simulate head-count pricing, faculty ratios, and value add-ons to generate commercial school proposals.
-            </p>
           </div>
 
           {/* Quick Copy Proposal Button */}
@@ -226,12 +223,12 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
             {copiedProposal ? (
               <>
                 <Check className="w-3.5 h-3.5 text-emerald-600" />
-                <span className="text-emerald-700">Proposal Copied</span>
+                <span className="text-emerald-700">Copied</span>
               </>
             ) : (
               <>
                 <Copy className="w-3.5 h-3.5 text-slate-400" />
-                <span>Copy Commercial Proposal</span>
+                <span>Copy Proposal</span>
               </>
             )}
           </button>
@@ -243,15 +240,10 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
             {/* Control A: Enrolled Students Slider */}
             <div className="space-y-3 bg-slate-50/70 p-4.5 rounded-2xl border border-slate-200/70">
               <div className="flex items-center justify-between">
-                <div>
-                  <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
-                    <GraduationCap className="w-4 h-4 text-[#3e83f7]" />
-                    <span>Enrolled Student Count</span>
-                  </span>
-                  <span className="text-[11px] text-slate-400 block mt-0.5">
-                    Active digital dossiers &amp; parent app licenses
-                  </span>
-                </div>
+                <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
+                  <GraduationCap className="w-4 h-4 text-[#3e83f7]" />
+                  <span>Enrolled Students</span>
+                </span>
                 <span className="font-mono text-lg font-black text-slate-900 bg-white px-3 py-1 rounded-xl border border-slate-200 shadow-2xs">
                   {simStudents.toLocaleString('en-IN')} <span className="text-[10px] text-slate-400 font-normal">Students</span>
                 </span>
@@ -259,7 +251,7 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
 
               <input
                 type="range"
-                min="50"
+                min="0"
                 max="5000"
                 step="25"
                 value={simStudents}
@@ -271,10 +263,11 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
               <div className="flex items-center gap-2 flex-wrap pt-1">
                 <span className="text-[10px] font-semibold text-slate-400">Presets:</span>
                 {[
-                  { label: '350 (Primary)', val: 350 },
-                  { label: '750 (Middle)', val: 750 },
-                  { label: '1,500 (K-12)', val: 1500 },
-                  { label: '3,000 (Campus Group)', val: 3000 },
+                  { label: '0 (New)', val: 0 },
+                  { label: '350', val: 350 },
+                  { label: '750', val: 750 },
+                  { label: '1,500', val: 1500 },
+                  { label: '3,000', val: 3000 },
                 ].map((chip) => (
                   <button
                     key={chip.val}
@@ -300,21 +293,21 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {[
                   {
-                    name: 'Standard K-12',
+                    name: 'Standard',
                     rate: 20,
-                    desc: 'CBSE, ICSE & State Boards',
+                    desc: '₹20/seat',
                     recommended: true,
                   },
                   {
-                    name: 'Competitive Academy',
+                    name: 'Advanced',
                     rate: 28,
-                    desc: 'JEE, NEET & Foundation',
+                    desc: '₹28/seat',
                     recommended: false,
                   },
                   {
-                    name: 'Multi-Branch Chain',
+                    name: 'Volume',
                     rate: 16,
-                    desc: 'Volume discount (1,500+)',
+                    desc: '₹16/seat',
                     recommended: false,
                   },
                 ].map((tier) => (
@@ -336,9 +329,8 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
                     <h5 className="font-bold text-xs text-slate-900">{tier.name}</h5>
                     <div className="mt-1 font-mono text-base font-black text-[#3e83f7]">
                       ₹{tier.rate}
-                      <span className="text-[10px] text-slate-400 font-normal"> / student / mo</span>
+                      <span className="text-[10px] text-slate-400 font-normal"> / student</span>
                     </div>
-                    <p className="text-[10px] text-slate-500 mt-1">{tier.desc}</p>
                   </button>
                 ))}
               </div>
@@ -350,10 +342,10 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
                 <div>
                   <span className="text-xs font-bold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-indigo-600" />
-                    <span>Faculty &amp; Teaching Staff</span>
+                    <span>Faculty &amp; Staff</span>
                   </span>
                   <span className="text-[11px] text-emerald-700 font-bold block mt-0.5">
-                    {simFreeStaff} staff seats included free (1:20 ratio)
+                    {simFreeStaff} free seats (1:20 ratio)
                   </span>
                 </div>
                 <span className="font-mono text-lg font-black text-slate-900 bg-white px-3 py-1 rounded-xl border border-slate-200 shadow-2xs">
@@ -363,7 +355,7 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
 
               <input
                 type="range"
-                min="10"
+                min="0"
                 max="250"
                 step="5"
                 value={simStaff}
@@ -372,9 +364,9 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
               />
 
               <div className="flex justify-between text-[10px] text-slate-500 font-medium pt-1">
-                <span>Free Quota: {simFreeStaff} Staff</span>
+                <span>Free: {simFreeStaff}</span>
                 <span>
-                  Billable Extra Staff: {simChargeableStaff} × ₹45/mo = ₹{simStaffSubtotal.toLocaleString('en-IN')}
+                  Extra: {simChargeableStaff} × ₹45 = ₹{simStaffSubtotal.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
@@ -383,10 +375,10 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                  Modular High-Margin Add-on Multipliers
+                  Modular Add-ons
                 </label>
                 <span className="text-[11px] font-mono font-bold text-emerald-600">
-                  Selected: +₹{simAddonsSubtotal.toLocaleString('en-IN')}/mo
+                  +₹{simAddonsSubtotal.toLocaleString('en-IN')}/mo
                 </span>
               </div>
 
@@ -428,12 +420,9 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
           <div className="lg:col-span-5 bg-gradient-to-br from-slate-900 via-slate-900 to-slate-950 text-white rounded-3xl p-6 shadow-xl space-y-5">
             <div>
               <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-400 text-[10px] font-mono font-bold uppercase tracking-wider mb-2">
-                Live Quotation Deck
+                Quotation Deck
               </div>
-              <h4 className="text-xl font-extrabold text-white">Commercial Contract Summary</h4>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Calculated on real-time headcount &amp; feature entitlements
-              </p>
+              <h4 className="text-xl font-extrabold text-white">Commercial Proposal</h4>
             </div>
 
             {/* Cadence Toggle */}
@@ -551,23 +540,20 @@ All inclusive of automated cloud backups, SSL, role governance, and parent acces
         </div>
       </div>
 
-      {/* ── 3. LIVE CAMPUS COMMERCIAL CONTRACTS LEDGER ── */}
+      {/* ── 3. CAMPUS COMMERCIAL CONTRACTS LEDGER ── */}
       <div className="bg-white/95 backdrop-blur-sm rounded-3xl border border-slate-200/90 shadow-2xs overflow-hidden">
         <div className="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-bold uppercase tracking-wider mb-1">
-              Live Tenant Contracts
+              Active Contracts
             </div>
             <h4 className="text-base font-extrabold text-slate-900 tracking-tight">
-              Institutional Headcount &amp; Billing Matrix
+              Campus Contracts Matrix
             </h4>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Live commercial contracts, unit rates, and upcoming invoice schedules across connected campuses.
-            </p>
           </div>
 
           <span className="text-xs font-semibold px-3 py-1 rounded-full bg-slate-100 text-slate-700 border border-slate-200/70 self-start sm:self-auto">
-            {institutions.length} Configured Campus Contract{institutions.length === 1 ? '' : 's'}
+            {institutions.length} Campus Contract{institutions.length === 1 ? '' : 's'}
           </span>
         </div>
 
