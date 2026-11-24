@@ -37,6 +37,7 @@ import { Institution, SubscriptionPlan } from '@/types';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { SetBillingModal } from './SetBillingModal';
+import { InstitutionProfileView } from './views/InstitutionProfileView';
 
 interface InstitutionsViewProps {
   institutions: Institution[];
@@ -75,6 +76,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
   const [sortBy, setSortBy] = useState<'newest' | 'name' | 'students' | 'mrr'>('newest');
   const [copiedDomain, setCopiedDomain] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedInstForProfile, setSelectedInstForProfile] = useState<Institution | null>(null);
   const [selectedInstForDetails, setSelectedInstForDetails] = useState<Institution | null>(null);
   const [selectedInstForBilling, setSelectedInstForBilling] = useState<Institution | null>(null);
   const [deletingInst, setDeletingInst] = useState<Institution | null>(null);
@@ -223,6 +225,19 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
     URL.revokeObjectURL(url);
     success('Tenant registry report exported successfully');
   };
+
+  if (selectedInstForProfile) {
+    return (
+      <InstitutionProfileView
+        institutionId={selectedInstForProfile.id}
+        initialData={selectedInstForProfile}
+        onBack={() => setSelectedInstForProfile(null)}
+        onRefreshDirectory={() => {
+          window.dispatchEvent(new CustomEvent('platform-data-changed'));
+        }}
+      />
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -615,7 +630,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                           <div className="min-w-0 max-w-[280px]">
                             <div className="flex items-center gap-1.5">
                               <h4
-                                onClick={() => setSelectedInstForDetails(inst)}
+                                onClick={() => setSelectedInstForProfile(inst)}
                                 className="font-bold text-slate-900 text-sm hover:text-indigo-600 transition-colors cursor-pointer truncate"
                                 title={inst.name}
                               >
@@ -827,11 +842,11 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                             </button>
                           )}
 
-                          {/* Quick Details View */}
+                          {/* 360° Profile & Dossier View */}
                           <button
                             type="button"
-                            onClick={() => setSelectedInstForDetails(inst)}
-                            title="Inspect Tenant Profile & Analytics"
+                            onClick={() => setSelectedInstForProfile(inst)}
+                            title="Inspect 360° Tenant Dossier & Profile"
                             className="p-1.5 rounded-lg border border-slate-200 text-slate-600 hover:text-indigo-600 hover:border-indigo-300 transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -1031,6 +1046,18 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
               </button>
 
               <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const inst = selectedInstForDetails;
+                    setSelectedInstForDetails(null);
+                    setSelectedInstForProfile(inst);
+                  }}
+                  className="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold transition-all flex items-center gap-1.5 shadow-xs cursor-pointer"
+                >
+                  <Eye className="w-3.5 h-3.5" />
+                  <span>360° Profile</span>
+                </button>
                 {selectedInstForDetails.status === 'active' && (
                   <button
                     type="button"
