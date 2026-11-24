@@ -176,7 +176,7 @@ export default function AttendanceModule() {
               {loading ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600 mb-2" />
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
                     <span>Loading attendance roll call from Supabase...</span>
                   </td>
                 </tr>
@@ -202,7 +202,7 @@ export default function AttendanceModule() {
                         <span
                           className={`px-2 py-0.5 text-[10px] font-semibold rounded-full capitalize ${
                             item.type === 'student'
-                              ? 'bg-purple-50 text-purple-600 border border-purple-100'
+                              ? 'bg-sky-50 text-[#185adb] border border-sky-100'
                               : 'bg-emerald-50 text-emerald-600 border border-emerald-100'
                           }`}
                         >
@@ -211,7 +211,7 @@ export default function AttendanceModule() {
                       </td>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center text-xs">
+                          <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#185adb] font-bold flex items-center justify-center text-xs">
                             {initials}
                           </div>
                           <div>

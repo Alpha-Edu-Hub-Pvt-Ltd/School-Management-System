@@ -170,7 +170,7 @@ export default function FeesModule() {
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600 mb-2" />
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
                     <span>Loading fee ledger from database...</span>
                   </td>
                 </tr>
@@ -219,7 +219,7 @@ export default function FeesModule() {
                       )}
                     </td>
                     <td className="py-3.5 px-4 text-right">
-                      <span className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-600 font-mono text-[11px] font-semibold">
+                      <span className="px-2.5 py-1 rounded-lg bg-sky-50 text-[#185adb] font-mono text-[11px] font-semibold">
                         {inv.receipt_id}
                       </span>
                     </td>
@@ -237,7 +237,7 @@ export default function FeesModule() {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                   <CreditCard className="w-4 h-4" />
                 </div>
                 <div>
@@ -260,7 +260,7 @@ export default function FeesModule() {
                   <select
                     value={newInvoice.student_id}
                     onChange={(e) => setNewInvoice({ ...newInvoice, student_id: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     {students.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -280,7 +280,7 @@ export default function FeesModule() {
                   required
                   value={newInvoice.category}
                   onChange={(e) => setNewInvoice({ ...newInvoice, category: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -292,7 +292,7 @@ export default function FeesModule() {
                     required
                     value={newInvoice.total_amount}
                     onChange={(e) => setNewInvoice({ ...newInvoice, total_amount: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </div>
                 <div>
@@ -300,7 +300,7 @@ export default function FeesModule() {
                   <select
                     value={newInvoice.payment_mode}
                     onChange={(e) => setNewInvoice({ ...newInvoice, payment_mode: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     <option value="Direct Bank Transfer">Direct Bank Transfer</option>
                     <option value="UPI">UPI</option>
@@ -321,7 +321,7 @@ export default function FeesModule() {
                 <button
                   type="submit"
                   disabled={students.length === 0}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl hover:bg-[#1344a8] transition-colors font-semibold shadow-xs flex items-center gap-1.5 disabled:opacity-50"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Generate Invoice</span>

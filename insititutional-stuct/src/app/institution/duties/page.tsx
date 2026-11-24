@@ -189,7 +189,7 @@ export default function DutiesModule() {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                   <Briefcase className="w-4 h-4" />
                 </div>
                 <div>
@@ -211,7 +211,7 @@ export default function DutiesModule() {
                 <select
                   value={newDuty.staff_id}
                   onChange={(e) => setNewDuty({ ...newDuty, staff_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
                   {staff.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -228,7 +228,7 @@ export default function DutiesModule() {
                   required
                   value={newDuty.duty_type}
                   onChange={(e) => setNewDuty({ ...newDuty, duty_type: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -239,7 +239,7 @@ export default function DutiesModule() {
                   required
                   value={newDuty.location}
                   onChange={(e) => setNewDuty({ ...newDuty, location: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -251,7 +251,7 @@ export default function DutiesModule() {
                     required
                     value={newDuty.time_slot}
                     onChange={(e) => setNewDuty({ ...newDuty, time_slot: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </div>
                 <div>
@@ -261,7 +261,7 @@ export default function DutiesModule() {
                     required
                     value={newDuty.frequency}
                     onChange={(e) => setNewDuty({ ...newDuty, frequency: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </div>
               </div>
@@ -276,7 +276,7 @@ export default function DutiesModule() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold shadow-xs transition-colors"
+                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold shadow-xs transition-colors"
                 >
                   Confirm Duty
                 </button>

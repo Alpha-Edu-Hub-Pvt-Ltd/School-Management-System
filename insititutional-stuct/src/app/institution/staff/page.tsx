@@ -368,9 +368,9 @@ export default function StaffDirectoryPage() {
               setBulkResults(null);
               setIsBulkModalOpen(true);
             }}
-            className="px-3.5 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+            className="px-3.5 py-2 text-xs font-semibold text-[#185adb] bg-sky-50 border border-sky-200 hover:bg-sky-100 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
+            <FileSpreadsheet className="w-4 h-4 text-[#185adb]" />
             <span>Import Excel / CSV</span>
           </button>
 
@@ -389,7 +389,7 @@ export default function StaffDirectoryPage() {
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-400">Total Faculty</span>
-            <span className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+            <span className="p-1.5 bg-sky-50 text-[#185adb] border border-sky-100 rounded-lg">
               <Briefcase className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -422,7 +422,7 @@ export default function StaffDirectoryPage() {
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-medium text-slate-400">Email Gateway</span>
-            <span className="p-1.5 bg-violet-50 text-violet-600 rounded-lg">
+            <span className="p-1.5 bg-sky-50 text-[#185adb] rounded-lg">
               <Mail className="w-3.5 h-3.5" />
             </span>
           </div>
@@ -441,7 +441,7 @@ export default function StaffDirectoryPage() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search staff by name, username, email, or registration number..."
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
           />
         </div>
 
@@ -452,8 +452,8 @@ export default function StaffDirectoryPage() {
               key={opt}
               onClick={() => setFilter(opt)}
               className={cn(
-                'px-3 py-1.5 rounded-lg transition-colors',
-                filter === opt ? 'bg-white text-indigo-600 font-semibold shadow-2xs' : 'hover:text-slate-900'
+                'px-3 py-1.5 rounded-lg transition-colors cursor-pointer',
+                filter === opt ? 'bg-white text-[#185adb] font-semibold shadow-2xs' : 'hover:text-slate-900'
               )}
             >
               {opt}
@@ -481,7 +481,7 @@ export default function StaffDirectoryPage() {
               {loading ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-indigo-500" />
+                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#185adb]" />
                     <span>Loading verified staff records...</span>
                   </td>
                 </tr>
@@ -502,7 +502,7 @@ export default function StaffDirectoryPage() {
                       {/* Name & Avatar */}
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-bold text-xs">
+                          <div className="w-8 h-8 rounded-xl bg-sky-100 text-[#185adb] flex items-center justify-center font-bold text-xs">
                             {staff.full_name
                               .split(' ')
                               .map((n) => n[0])
@@ -520,7 +520,7 @@ export default function StaffDirectoryPage() {
 
                       {/* Registration & Login Username */}
                       <td className="py-3.5 px-4">
-                        <span className="font-mono font-semibold text-indigo-600 block text-[11px]">
+                        <span className="font-mono font-semibold text-[#185adb] block text-[11px]">
                           {loginUsername}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono">
@@ -569,7 +569,7 @@ export default function StaffDirectoryPage() {
                         <Link
                           href={`/institution/staff/${staff.staff_code}`}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors cursor-pointer"
                         >
                           <span>Dossier</span>
                           <ChevronRight className="w-3.5 h-3.5" />
@@ -612,7 +612,7 @@ export default function StaffDirectoryPage() {
                   placeholder="e.g. Dr. Rajesh Khanna"
                   value={newStaff.full_name}
                   onChange={(e) => setNewStaff({ ...newStaff, full_name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                 />
               </div>
 
@@ -627,7 +627,7 @@ export default function StaffDirectoryPage() {
                     placeholder="e.g. rajesh.khanna@gmail.com"
                     value={newStaff.email}
                     onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                   <span className="text-[10px] text-slate-400 mt-0.5 block">
                     Credentials will be sent directly to this Gmail
@@ -641,7 +641,7 @@ export default function StaffDirectoryPage() {
                     placeholder="e.g. +91 98765 43210"
                     value={newStaff.phone}
                     onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                 </div>
               </div>
@@ -654,7 +654,7 @@ export default function StaffDirectoryPage() {
                     placeholder={`e.g. ${nextSequentialCode}`}
                     value={newStaff.registration_number}
                     onChange={(e) => setNewStaff({ ...newStaff, registration_number: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500 font-mono text-[11px]"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] font-mono text-[11px]"
                   />
                   <span className="text-[10px] text-slate-400 mt-0.5 block">
                     Auto-generated if left blank
@@ -668,7 +668,7 @@ export default function StaffDirectoryPage() {
                     placeholder="e.g. Senior Physics Faculty"
                     value={newStaff.designation}
                     onChange={(e) => setNewStaff({ ...newStaff, designation: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                 </div>
               </div>
@@ -682,7 +682,7 @@ export default function StaffDirectoryPage() {
                     placeholder="e.g. Science"
                     value={newStaff.department}
                     onChange={(e) => setNewStaff({ ...newStaff, department: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                 </div>
                 <div>
@@ -690,7 +690,7 @@ export default function StaffDirectoryPage() {
                   <select
                     value={newStaff.staff_type}
                     onChange={(e) => setNewStaff({ ...newStaff, staff_type: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   >
                     <option value="Teacher">Teacher / Faculty</option>
                     <option value="HOD">Head of Department (HOD)</option>
@@ -710,7 +710,7 @@ export default function StaffDirectoryPage() {
                     required
                     value={newStaff.monthly_salary}
                     onChange={(e) => setNewStaff({ ...newStaff, monthly_salary: Number(e.target.value) })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                 </div>
                 <div>
@@ -719,21 +719,21 @@ export default function StaffDirectoryPage() {
                     type="text"
                     value={newStaff.reporting_to}
                     onChange={(e) => setNewStaff({ ...newStaff, reporting_to: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                 </div>
               </div>
 
               {/* Dynamic Credential Preview Card */}
-              <div className="p-3.5 bg-indigo-50/80 rounded-xl border border-indigo-100 space-y-1.5">
-                <div className="flex items-center gap-1.5 text-indigo-700 font-semibold text-[11px]">
-                  <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <div className="p-3.5 bg-sky-50/80 rounded-xl border border-sky-100 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[#185adb] font-semibold text-[11px]">
+                  <Sparkles className="w-3.5 h-3.5 text-[#185adb]" />
                   <span>Automated Account Credential Architecture</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                   <div>
                     <span className="text-slate-500 block text-[10px]">Generated Login Username:</span>
-                    <span className="font-mono font-bold text-indigo-900 block truncate">
+                    <span className="font-mono font-bold text-slate-900 block truncate">
                       {previewUsername}
                     </span>
                   </div>
@@ -744,7 +744,7 @@ export default function StaffDirectoryPage() {
                     </span>
                   </div>
                 </div>
-                <p className="text-[10px] text-indigo-600/80 pt-1 border-t border-indigo-100/70">
+                <p className="text-[10px] text-sky-700 pt-1 border-t border-sky-100/70">
                   ⚡ When you click &quot;Onboard &amp; Send Credentials&quot;, a secure random password is generated and automatically dispatched to their Gmail.
                 </p>
               </div>
@@ -753,14 +753,14 @@ export default function StaffDirectoryPage() {
                 <button
                   type="button"
                   onClick={() => setIsOnboardModalOpen(false)}
-                  className="px-4 py-2 font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                  className="px-4 py-2 font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-colors flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>
@@ -821,12 +821,12 @@ export default function StaffDirectoryPage() {
                   Login Username (Registration ID + @alphaeduhub.in)
                 </span>
                 <div className="flex items-center justify-between mt-1">
-                  <span className="font-mono font-bold text-sm text-indigo-700 truncate">
+                  <span className="font-mono font-bold text-sm text-[#185adb] truncate">
                     {createdCredentials.username}
                   </span>
                   <button
                     onClick={() => copyToClipboard(createdCredentials.username, 'username')}
-                    className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-[#185adb] hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
                     title="Copy Username"
                   >
                     {copiedField === 'username' ? (
@@ -848,7 +848,7 @@ export default function StaffDirectoryPage() {
                   </span>
                   <button
                     onClick={() => copyToClipboard(createdCredentials.password, 'password')}
-                    className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                    className="p-1.5 text-slate-400 hover:text-[#185adb] hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
                     title="Copy Password"
                   >
                     {copiedField === 'password' ? (
@@ -872,7 +872,7 @@ export default function StaffDirectoryPage() {
                   const combined = `Username: ${createdCredentials.username}\nPassword: ${createdCredentials.password}\nRegistration: ${createdCredentials.registrationNumber}\nLogin Portal: ${window.location.origin}/login`;
                   copyToClipboard(combined, 'all');
                 }}
-                className="flex-1 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5"
+                className="flex-1 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 {copiedField === 'all' ? (
                   <>
@@ -888,7 +888,7 @@ export default function StaffDirectoryPage() {
               </button>
               <button
                 onClick={() => setCreatedCredentials(null)}
-                className="flex-1 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+                className="flex-1 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-colors cursor-pointer"
               >
                 Done
               </button>
@@ -904,7 +904,7 @@ export default function StaffDirectoryPage() {
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <FileSpreadsheet className="w-5 h-5 text-indigo-600" />
+                  <FileSpreadsheet className="w-5 h-5 text-[#185adb]" />
                   <span>Bulk Onboard Faculty via Excel / CSV</span>
                 </h3>
                 <p className="text-xs text-slate-500">
@@ -913,7 +913,7 @@ export default function StaffDirectoryPage() {
               </div>
               <button
                 onClick={() => setIsBulkModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -927,7 +927,7 @@ export default function StaffDirectoryPage() {
               </div>
               <button
                 onClick={handleDownloadTemplate}
-                className="px-3 py-1.5 font-semibold text-indigo-600 bg-white border border-indigo-200 hover:bg-indigo-50 rounded-lg shadow-2xs transition-colors flex items-center gap-1 text-[11px]"
+                className="px-3 py-1.5 font-semibold text-[#185adb] bg-white border border-sky-200 hover:bg-sky-50 rounded-lg shadow-2xs transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Template (.xlsx)</span>
@@ -937,9 +937,9 @@ export default function StaffDirectoryPage() {
             {/* File Upload Dropzone */}
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-200 hover:border-indigo-400 bg-slate-50/50 hover:bg-indigo-50/20 rounded-2xl p-6 text-center cursor-pointer transition-colors"
+              className="border-2 border-dashed border-slate-200 hover:border-sky-400 bg-slate-50/50 hover:bg-sky-50/20 rounded-2xl p-6 text-center cursor-pointer transition-colors"
             >
-              <Upload className="w-8 h-8 text-indigo-500 mx-auto mb-2" />
+              <Upload className="w-8 h-8 text-[#185adb] mx-auto mb-2" />
               <p className="text-xs font-semibold text-slate-700">
                 {bulkFileName ? bulkFileName : 'Click to select or drag & drop Excel / CSV file'}
               </p>
@@ -976,7 +976,7 @@ export default function StaffDirectoryPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
                   <span>Pre-flight Verification ({parsedRows.length} Faculty Records Found)</span>
-                  <span className="text-[11px] text-indigo-600 font-normal">
+                  <span className="text-[11px] text-[#185adb] font-normal">
                     Usernames formatted as [Registration Number]@alphaeduhub.in
                   </span>
                 </div>
@@ -1034,7 +1034,7 @@ export default function StaffDirectoryPage() {
                       {bulkResults.map((res, i) => (
                         <tr key={i} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-sans font-medium text-slate-900">{res.full_name}</td>
-                          <td className="py-2 px-3 text-indigo-700">{res.username}</td>
+                          <td className="py-2 px-3 text-[#185adb]">{res.username}</td>
                           <td className="py-2 px-3 text-slate-800">{res.temporary_password}</td>
                           <td className="py-2 px-3 font-sans">
                             {res.email_dispatched ? (
@@ -1055,7 +1055,7 @@ export default function StaffDirectoryPage() {
               <button
                 type="button"
                 onClick={() => setIsBulkModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
               >
                 {bulkSuccessMsg ? 'Close' : 'Cancel'}
               </button>
@@ -1065,7 +1065,7 @@ export default function StaffDirectoryPage() {
                   type="button"
                   onClick={handleConfirmBulkUpload}
                   disabled={parsedRows.length === 0 || isUploadingBulk}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs shadow-sky-500/20 transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   {isUploadingBulk ? (
                     <>

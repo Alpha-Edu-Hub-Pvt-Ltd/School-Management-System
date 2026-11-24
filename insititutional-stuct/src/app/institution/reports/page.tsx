@@ -143,7 +143,7 @@ export default function ReportsModule() {
               <tr key={rep.id} className="hover:bg-slate-50/50 transition-colors">
                 <td className="py-3.5 px-4">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                       <FileText className="w-4 h-4" />
                     </div>
                     <div>
@@ -169,7 +169,7 @@ export default function ReportsModule() {
                 <td className="py-3.5 px-4 text-right">
                   <button
                     onClick={() => handleDownload(rep)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-indigo-300 text-slate-700 hover:text-indigo-600 hover:bg-indigo-50/50 transition-all font-semibold flex items-center gap-1.5 ml-auto"
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-300 text-slate-700 hover:text-[#185adb] hover:bg-sky-50/50 transition-all font-semibold flex items-center gap-1.5 ml-auto"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download</span>

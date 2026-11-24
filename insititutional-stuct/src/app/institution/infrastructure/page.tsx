@@ -272,7 +272,7 @@ export default function InfrastructurePage() {
   const getSpaceTypeMeta = (type: SpaceType) => {
     switch (type) {
       case 'classroom':
-        return { label: 'Classroom', icon: BookOpen, color: 'text-indigo-600 bg-indigo-50 border-indigo-200' };
+        return { label: 'Classroom', icon: BookOpen, color: 'text-[#185adb] bg-sky-50 border-sky-200' };
       case 'science_lab':
         return { label: 'Science Lab', icon: FlaskConical, color: 'text-emerald-600 bg-emerald-50 border-emerald-200' };
       case 'computer_lab':
@@ -280,7 +280,7 @@ export default function InfrastructurePage() {
       case 'library':
         return { label: 'Library', icon: Library, color: 'text-amber-600 bg-amber-50 border-amber-200' };
       case 'staff_room':
-        return { label: 'Staff Lounge', icon: Briefcase, color: 'text-purple-600 bg-purple-50 border-purple-200' };
+        return { label: 'Staff Lounge', icon: Briefcase, color: 'text-sky-700 bg-sky-50 border-sky-200' };
       case 'exam_hall':
         return { label: 'Examination Hall', icon: Award, color: 'text-rose-600 bg-rose-50 border-rose-200' };
       case 'restroom':
@@ -299,9 +299,9 @@ export default function InfrastructurePage() {
             <button
               onClick={handleScaffoldTemplate}
               disabled={scaffolding}
-              className="px-3.5 py-2 bg-white border border-indigo-200 text-indigo-600 hover:bg-indigo-50/80 rounded-xl text-xs font-semibold shadow-2xs transition-all flex items-center gap-2"
+              className="px-3.5 py-2 bg-white border border-sky-200 text-[#185adb] hover:bg-sky-50/80 rounded-xl text-xs font-semibold shadow-2xs transition-all flex items-center gap-2 cursor-pointer"
             >
-              {scaffolding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-indigo-500" />}
+              {scaffolding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5 text-[#185adb]" />}
               <span>Scaffold Standard Campus</span>
             </button>
           )}
@@ -309,14 +309,14 @@ export default function InfrastructurePage() {
           <button
             onClick={() => fetchInfrastructure()}
             title="Refresh database records"
-            className="p-2 bg-white border border-slate-200/90 rounded-xl text-slate-500 hover:text-indigo-600 hover:bg-slate-50 shadow-2xs transition-colors"
+            className="p-2 bg-white border border-slate-200/90 rounded-xl text-slate-500 hover:text-[#185adb] hover:bg-slate-50 shadow-2xs transition-colors cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-indigo-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#185adb]' : ''}`} />
           </button>
 
           <button
             onClick={handleOpenAddModal}
-            className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold shadow-xs hover:bg-indigo-700 transition-colors flex items-center gap-1.5"
+            className="px-4 py-2 bg-[#185adb] text-white rounded-xl text-xs font-bold shadow-xs shadow-sky-500/20 hover:bg-[#1344a8] transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Space</span>
@@ -339,13 +339,13 @@ export default function InfrastructurePage() {
         </div>
 
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-indigo-500 tracking-wider block">
+          <span className="text-[10px] uppercase font-bold text-[#185adb] tracking-wider block">
             Regular Seating
           </span>
-          <div className="text-xl font-bold text-indigo-950 mt-1">
+          <div className="text-xl font-bold text-slate-900 mt-1">
             {summary.totalRegularCapacity.toLocaleString('en-IN')}
           </div>
-          <span className="text-[10px] text-indigo-600 block mt-0.5">
+          <span className="text-[10px] text-slate-500 block mt-0.5">
             Standard classroom desks
           </span>
         </div>
@@ -375,13 +375,13 @@ export default function InfrastructurePage() {
         </div>
 
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200/80 shadow-2xs">
-          <span className="text-[10px] uppercase font-bold text-purple-600 tracking-wider block">
+          <span className="text-[10px] uppercase font-bold text-sky-700 tracking-wider block">
             Faculty Desks
           </span>
-          <div className="text-xl font-bold text-purple-950 mt-1">
+          <div className="text-xl font-bold text-slate-900 mt-1">
             {summary.staffWorkstationsCount}
           </div>
-          <span className="text-[10px] text-purple-700 block mt-0.5">
+          <span className="text-[10px] text-slate-500 block mt-0.5">
             Dedicated staff stations
           </span>
         </div>
@@ -409,7 +409,7 @@ export default function InfrastructurePage() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search room number, space name, assigned class, or block..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 text-slate-800 placeholder:text-slate-400 font-normal"
+            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] text-slate-800 placeholder:text-slate-400 font-normal"
           />
         </div>
 
@@ -418,7 +418,7 @@ export default function InfrastructurePage() {
           <select
             value={selectedType}
             onChange={(e) => setSelectedType(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+            className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
           >
             <option value="all">All Space Types</option>
             <option value="classroom">Classrooms</option>
@@ -435,7 +435,7 @@ export default function InfrastructurePage() {
             <select
               value={selectedBlock}
               onChange={(e) => setSelectedBlock(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
             >
               <option value="all">All Blocks</option>
               {distinctBlocks.map((b) => (
@@ -451,7 +451,7 @@ export default function InfrastructurePage() {
             <select
               value={selectedFloor}
               onChange={(e) => setSelectedFloor(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+              className="px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-700 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
             >
               <option value="all">All Floors</option>
               {distinctFloors.map((f) => (
@@ -467,9 +467,9 @@ export default function InfrastructurePage() {
             <button
               onClick={() => setViewMode('grid')}
               title="Architectural Grid View"
-              className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 viewMode === 'grid'
-                  ? 'bg-white text-indigo-600 shadow-2xs'
+                  ? 'bg-white text-[#185adb] shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -478,9 +478,9 @@ export default function InfrastructurePage() {
             <button
               onClick={() => setViewMode('table')}
               title="Enterprise Table View"
-              className={`p-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`p-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
                 viewMode === 'table'
-                  ? 'bg-white text-indigo-600 shadow-2xs'
+                  ? 'bg-white text-[#185adb] shadow-2xs'
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
@@ -505,7 +505,7 @@ export default function InfrastructurePage() {
       {/* 4. Main Body: Grid View, Table View, or Exam Matrix View */}
       {loading ? (
         <div className="h-64 flex flex-col items-center justify-center text-slate-400 bg-white rounded-2xl border border-slate-200">
-          <Loader2 className="w-7 h-7 animate-spin mb-2 text-indigo-600" />
+          <Loader2 className="w-7 h-7 animate-spin mb-2 text-[#185adb]" />
           <p className="text-xs font-medium">Querying campus infrastructure directory...</p>
         </div>
       ) : spaces.length === 0 && (summary.totalSpaces > 0 || searchQuery || selectedType !== 'all' || selectedBlock !== 'all' || selectedFloor !== 'all') ? (
@@ -525,7 +525,7 @@ export default function InfrastructurePage() {
               setSelectedBlock('all');
               setSelectedFloor('all');
             }}
-            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors"
+            className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
           >
             Clear Active Filters
           </button>
@@ -533,7 +533,7 @@ export default function InfrastructurePage() {
       ) : spaces.length === 0 ? (
         /* Empty State */
         <div className="h-96 flex flex-col items-center justify-center text-center p-8 bg-white rounded-3xl border border-slate-200/90 shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mb-4">
+          <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb] mb-4">
             <Building2 className="w-7 h-7" />
           </div>
           <h3 className="text-base font-bold text-slate-900 tracking-tight">
@@ -546,14 +546,14 @@ export default function InfrastructurePage() {
             <button
               onClick={handleScaffoldTemplate}
               disabled={scaffolding}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              className="px-4 py-2.5 bg-[#185adb] hover:bg-[#1344a8] text-white rounded-xl text-xs font-bold shadow-xs shadow-sky-500/20 transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
-              {scaffolding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-indigo-200" />}
+              {scaffolding ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4 text-white" />}
               <span>Scaffold Standard Campus</span>
             </button>
             <button
               onClick={handleOpenAddModal}
-              className="px-4 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5"
+              className="px-4 py-2.5 bg-slate-50 border border-slate-200 text-slate-700 hover:bg-slate-100 rounded-xl text-xs font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Space Manually</span>
@@ -570,7 +570,7 @@ export default function InfrastructurePage() {
             return (
               <div
                 key={space.id}
-                className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-sm hover:border-indigo-300 transition-all flex flex-col justify-between group"
+                className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-2xs hover:shadow-sm hover:border-sky-300 transition-all flex flex-col justify-between group"
               >
                 <div>
                   {/* Card Top: Code & Badges */}
@@ -591,14 +591,14 @@ export default function InfrastructurePage() {
                       <button
                         onClick={() => handleOpenEditModal(space)}
                         title="Edit Space"
-                        className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-50"
+                        className="p-1 rounded-md text-slate-400 hover:text-[#185adb] hover:bg-slate-50 cursor-pointer"
                       >
                         <Edit2 className="w-3 h-3" />
                       </button>
                       <button
                         onClick={() => handleDelete(space)}
                         title="Delete Space"
-                        className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                        className="p-1 rounded-md text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
                       >
                         <Trash2 className="w-3 h-3" />
                       </button>
@@ -615,9 +615,9 @@ export default function InfrastructurePage() {
 
                   {/* Class Linkage (Homeroom) */}
                   {space.assigned_grade && (
-                    <div className="mt-2.5 px-2.5 py-1 rounded-lg bg-indigo-50/70 border border-indigo-100/80 text-[10px] font-medium text-indigo-900 flex items-center justify-between">
+                    <div className="mt-2.5 px-2.5 py-1 rounded-lg bg-sky-50/70 border border-sky-100/80 text-[10px] font-medium text-slate-800 flex items-center justify-between">
                       <span>Designated Homeroom:</span>
-                      <span className="font-bold">
+                      <span className="font-bold text-[#185adb]">
                         Class {space.assigned_grade} {space.assigned_section ? `(${space.assigned_section})` : ''}
                       </span>
                     </div>
@@ -648,7 +648,7 @@ export default function InfrastructurePage() {
                 <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
                   {space.has_smartboard && (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
-                      <Tv className="w-2.5 h-2.5 text-indigo-600" />
+                      <Tv className="w-2.5 h-2.5 text-[#185adb]" />
                       Smartboard
                     </span>
                   )}
@@ -671,7 +671,7 @@ export default function InfrastructurePage() {
                     </span>
                   )}
                   {space.staff_workstations_count > 0 && (
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-100">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-100">
                       <Briefcase className="w-2.5 h-2.5" />
                       {space.staff_workstations_count} Faculty Desks
                     </span>
@@ -728,7 +728,7 @@ export default function InfrastructurePage() {
                       </td>
                       <td className="px-4 py-3">
                         {space.assigned_grade ? (
-                          <span className="font-semibold text-indigo-600">
+                          <span className="font-semibold text-[#185adb]">
                             Class {space.assigned_grade} {space.assigned_section ? `(${space.assigned_section})` : ''}
                           </span>
                         ) : (
@@ -743,7 +743,7 @@ export default function InfrastructurePage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1 text-[11px] text-slate-500">
-                          {space.has_smartboard && <span title="Smartboard" className="px-1 bg-indigo-50 text-indigo-700 rounded font-semibold text-[9px]">Smart</span>}
+                          {space.has_smartboard && <span title="Smartboard" className="px-1 bg-sky-50 text-[#185adb] rounded font-semibold text-[9px]">Smart</span>}
                           {space.has_projector && <span title="Projector" className="px-1 bg-slate-100 text-slate-700 rounded font-semibold text-[9px]">Proj</span>}
                           {space.has_air_conditioning && <span title="Air Conditioned" className="px-1 bg-sky-50 text-sky-700 rounded font-semibold text-[9px]">AC</span>}
                           {space.has_cctv_surveillance && <span title="CCTV" className="px-1 bg-rose-50 text-rose-700 rounded font-semibold text-[9px]">CCTV</span>}
@@ -753,13 +753,13 @@ export default function InfrastructurePage() {
                         <div className="flex items-center justify-end gap-1">
                           <button
                             onClick={() => handleOpenEditModal(space)}
-                            className="p-1 text-slate-400 hover:text-indigo-600 transition-colors"
+                            className="p-1 text-slate-400 hover:text-[#185adb] transition-colors cursor-pointer"
                           >
                             <Edit2 className="w-3.5 h-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(space)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors"
+                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -820,8 +820,8 @@ export default function InfrastructurePage() {
               </div>
               <div className="w-px h-7 bg-slate-200" />
               <div>
-                <span className="text-[10px] uppercase font-bold text-indigo-500 block tracking-wider">Invigilator Need</span>
-                <span className="text-base font-extrabold text-indigo-950">
+                <span className="text-[10px] uppercase font-bold text-[#185adb] block tracking-wider">Invigilator Need</span>
+                <span className="text-base font-extrabold text-slate-900">
                   {spaces.filter((s) => (s.exam_capacity || 0) > 0).length} Staff
                 </span>
                 <span className="text-[9px] text-slate-400 block font-medium">1 per active hall</span>
@@ -880,7 +880,7 @@ export default function InfrastructurePage() {
                         <button
                           onClick={() => handleOpenEditModal(space)}
                           title="Configure Seating & Exam Grid"
-                          className="p-1 rounded-md text-slate-400 hover:text-indigo-600 hover:bg-slate-50 transition-colors"
+                          className="p-1 rounded-md text-slate-400 hover:text-[#185adb] hover:bg-slate-50 transition-colors cursor-pointer"
                         >
                           <Edit2 className="w-3 h-3" />
                         </button>
@@ -1017,7 +1017,7 @@ export default function InfrastructurePage() {
                     value={formData.room_number}
                     onChange={(e) => setFormData({ ...formData, room_number: e.target.value })}
                     placeholder="e.g. 101, LAB-01, LIB-MAIN"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
                 <div>
@@ -1030,7 +1030,7 @@ export default function InfrastructurePage() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Senior Physics Lab, Class 10-A"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
               </div>
@@ -1044,7 +1044,7 @@ export default function InfrastructurePage() {
                   <select
                     value={formData.space_type}
                     onChange={(e) => setFormData({ ...formData, space_type: e.target.value as SpaceType })}
-                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 font-medium"
+                    className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500/20 font-medium"
                   >
                     <option value="classroom">Classroom</option>
                     <option value="science_lab">Science Lab</option>
@@ -1068,7 +1068,7 @@ export default function InfrastructurePage() {
                     value={formData.building_block}
                     onChange={(e) => setFormData({ ...formData, building_block: e.target.value })}
                     placeholder="e.g. Academic Block A"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
                 <div>
@@ -1080,14 +1080,14 @@ export default function InfrastructurePage() {
                     value={formData.floor_number}
                     onChange={(e) => setFormData({ ...formData, floor_number: e.target.value })}
                     placeholder="e.g. Ground Floor, 1st Floor"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
               </div>
 
               {/* Row 3: Class Cohort Homeroom Linkage */}
-              <div className="p-3 bg-indigo-50/50 rounded-xl border border-indigo-100">
-                <span className="font-bold text-indigo-900 block mb-2">
+              <div className="p-3 bg-sky-50/60 rounded-xl border border-sky-100">
+                <span className="font-bold text-slate-900 block mb-2">
                   Designated Homeroom Class (Optional)
                 </span>
                 <div className="grid grid-cols-2 gap-3">
@@ -1182,7 +1182,7 @@ export default function InfrastructurePage() {
                       type="checkbox"
                       checked={formData.has_smartboard}
                       onChange={(e) => setFormData({ ...formData, has_smartboard: e.target.checked })}
-                      className="rounded text-indigo-600"
+                      className="rounded text-[#185adb] accent-[#185adb]"
                     />
                     <span className="text-[11px] font-medium text-slate-700">Interactive Smartboard</span>
                   </label>
@@ -1192,7 +1192,7 @@ export default function InfrastructurePage() {
                       type="checkbox"
                       checked={formData.has_projector}
                       onChange={(e) => setFormData({ ...formData, has_projector: e.target.checked })}
-                      className="rounded text-indigo-600"
+                      className="rounded text-[#185adb] accent-[#185adb]"
                     />
                     <span className="text-[11px] font-medium text-slate-700">Digital Projector</span>
                   </label>
@@ -1202,7 +1202,7 @@ export default function InfrastructurePage() {
                       type="checkbox"
                       checked={formData.has_air_conditioning}
                       onChange={(e) => setFormData({ ...formData, has_air_conditioning: e.target.checked })}
-                      className="rounded text-indigo-600"
+                      className="rounded text-[#185adb] accent-[#185adb]"
                     />
                     <span className="text-[11px] font-medium text-slate-700">Air Conditioning (AC)</span>
                   </label>
@@ -1212,7 +1212,7 @@ export default function InfrastructurePage() {
                       type="checkbox"
                       checked={formData.has_cctv_surveillance}
                       onChange={(e) => setFormData({ ...formData, has_cctv_surveillance: e.target.checked })}
-                      className="rounded text-indigo-600"
+                      className="rounded text-[#185adb] accent-[#185adb]"
                     />
                     <span className="text-[11px] font-medium text-slate-700">CCTV Invigilation</span>
                   </label>
@@ -1230,7 +1230,7 @@ export default function InfrastructurePage() {
                     value={formData.staff_workstations_count}
                     onChange={(e) => setFormData({ ...formData, staff_workstations_count: parseInt(e.target.value, 10) || 0 })}
                     placeholder="0 if general classroom"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
                 <div>
@@ -1242,7 +1242,7 @@ export default function InfrastructurePage() {
                     value={formData.nearest_restroom_distance_m}
                     onChange={(e) => setFormData({ ...formData, nearest_restroom_distance_m: parseInt(e.target.value, 10) || 0 })}
                     placeholder="e.g. 15"
-                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-medium"
+                    className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-medium"
                   />
                 </div>
               </div>
@@ -1252,14 +1252,14 @@ export default function InfrastructurePage() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-colors"
+                  className="px-4 py-2 bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 rounded-xl text-xs font-semibold transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold shadow-xs hover:bg-indigo-700 transition-colors flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl text-xs font-bold shadow-xs shadow-sky-500/20 hover:bg-[#1344a8] transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   {submitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   <span>{editingSpace ? 'Update Space' : 'Provision Space'}</span>

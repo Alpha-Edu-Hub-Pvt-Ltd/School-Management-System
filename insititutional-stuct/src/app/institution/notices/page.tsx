@@ -158,7 +158,7 @@ export default function NoticesModule() {
               {loading ? (
                 <tr>
                   <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600 mb-2" />
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
                     <span>Loading institutional notices from Supabase...</span>
                   </td>
                 </tr>
@@ -173,7 +173,7 @@ export default function NoticesModule() {
                   <tr key={n.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4 max-w-md">
                       <div className="flex items-start gap-2.5">
-                        <Bell className="w-4 h-4 text-indigo-500 mt-0.5 flex-shrink-0" />
+                        <Bell className="w-4 h-4 text-[#185adb] mt-0.5 flex-shrink-0" />
                         <div>
                           <p className="font-semibold text-slate-800 text-sm">{n.title}</p>
                           <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
@@ -183,7 +183,7 @@ export default function NoticesModule() {
                       </div>
                     </td>
                     <td className="py-3.5 px-4 capitalize">
-                      <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                      <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-sky-50 text-[#185adb] border border-sky-100">
                         {n.target_audience}
                       </span>
                     </td>
@@ -216,7 +216,7 @@ export default function NoticesModule() {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                   <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
@@ -241,7 +241,7 @@ export default function NoticesModule() {
                   value={newNotice.title}
                   onChange={(e) => setNewNotice({ ...newNotice, title: e.target.value })}
                   placeholder="e.g. Winter Vacation Schedule or PTM Alert"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -253,7 +253,7 @@ export default function NoticesModule() {
                   value={newNotice.content}
                   onChange={(e) => setNewNotice({ ...newNotice, content: e.target.value })}
                   placeholder="Type official notification body here..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none leading-relaxed"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none leading-relaxed"
                 />
               </div>
 
@@ -263,7 +263,7 @@ export default function NoticesModule() {
                   <select
                     value={newNotice.target_audience}
                     onChange={(e) => setNewNotice({ ...newNotice, target_audience: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     <option value="all">All Stakeholders</option>
                     <option value="parents">Parents</option>
@@ -277,7 +277,7 @@ export default function NoticesModule() {
                   <select
                     value={newNotice.priority}
                     onChange={(e) => setNewNotice({ ...newNotice, priority: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   >
                     <option value="normal">Normal</option>
                     <option value="important">Important</option>
@@ -297,7 +297,7 @@ export default function NoticesModule() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl hover:bg-[#1344a8] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
                 >
                   {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                   <span>Publish Notice</span>
