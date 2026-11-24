@@ -13,9 +13,9 @@ export async function POST(
   try {
     const { id } = params;
     const body = await request.json();
-    const { status } = body; // 'active', 'pending', 'inactive', 'suspended'
+    const { status } = body; // 'active', 'pending', 'inactive', 'suspended', 'maintenance'
 
-    if (!['active', 'pending', 'inactive', 'suspended'].includes(status)) {
+    if (!['active', 'pending', 'inactive', 'suspended', 'maintenance'].includes(status)) {
       return NextResponse.json(
         { success: false, error: 'Invalid status' },
         { status: 400 }
@@ -83,10 +83,12 @@ export async function POST(
     }
 
     // Activity color and text
-    const color = status === 'active' ? 'green' : status === 'pending' ? 'amber' : 'rose';
+    const color = status === 'active' ? 'green' : status === 'maintenance' ? 'amber' : status === 'pending' ? 'amber' : 'rose';
     const title =
       status === 'active'
         ? 'Institution activated'
+        : status === 'maintenance'
+        ? 'Institution placed in maintenance mode'
         : status === 'pending'
         ? 'Institution placed under review'
         : 'Institution deactivated';

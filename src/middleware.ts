@@ -35,7 +35,7 @@ const isPublicRoute = createRouteMatcher([
 ]);
 
 // New institutional routes — only /new-superadmin and new-teacher/new-student are protected
-const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)']);
+const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)', '/super-admin(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)']);
 const isNewStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
