@@ -581,12 +581,12 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                   {/* 2 Enrolled Students & Staff Members Metric Bars */}
                   {(() => {
-                    const enrolled = metrics?.enrolledStudents ?? 0;
-                    const studentCap = metrics?.studentCapacity || 1000;
+                    const enrolled = metrics?.enrolledStudents ?? inst?.student_count ?? 0;
+                    const studentCap = metrics?.studentCapacity || campus?.studentCapacity || inst?.max_student_capacity || 1000;
                     const studentPct = studentCap > 0 ? Math.min(100, Math.round((enrolled / studentCap) * 100)) : 0;
 
-                    const staffCount = metrics?.staffMembers ?? 0;
-                    const staffCap = metrics?.staffCapacity || 60;
+                    const staffCount = metrics?.staffMembers ?? (staffList.length > 0 ? staffList.length : (inst?.staff_count ?? 0));
+                    const staffCap = metrics?.staffCapacity || campus?.staffCapacity || inst?.max_staff_capacity || 75;
                     const staffPct = staffCap > 0 ? Math.min(100, Math.round((staffCount / staffCap) * 100)) : 0;
 
                     const storageTotal = metrics?.storage?.totalAllocatedGb || 100;
