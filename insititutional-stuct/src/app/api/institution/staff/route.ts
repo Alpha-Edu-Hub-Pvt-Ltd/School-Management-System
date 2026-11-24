@@ -188,7 +188,7 @@ export async function POST(request: Request) {
       [instId]
     );
 
-    // Send credentials via EmailJS to faculty's personal Gmail
+    // Send credentials via SMTP directly to faculty's personal Gmail
     const emailResult = await sendFacultyOnboardingEmail({
       toName: full_name,
       toEmail: email,

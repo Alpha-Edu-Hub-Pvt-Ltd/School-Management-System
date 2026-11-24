@@ -3,11 +3,10 @@ import nodemailer from 'nodemailer';
 /**
  * Enterprise Email Dispatcher for Teacher & Institutional Admin Onboarding
  * 
- * Supports high-availability multi-tier delivery:
- * 1. Primary: Direct SMTP / Gmail via Nodemailer
- * 2. Secondary: Resend API
- * 3. Fallback: EmailJS REST API
- * 4. Development / Sandbox: Formatted credential logging with guaranteed non-failing workflow
+ * Supports high-availability direct delivery:
+ * 1. Primary: Direct SMTP / Gmail via Nodemailer with App Password
+ * 2. Secondary: Resend API (if configured)
+ * 3. Development / Sandbox: Formatted credential logging
  */
 
 export interface FacultyEmailParams {
@@ -240,67 +239,7 @@ export async function sendFacultyOnboardingEmail(
     }
   }
 
-  // 3. Fallback: EmailJS REST API
-  const serviceId = process.env.EMAILJS_SERVICE_ID;
-  const publicKey = process.env.EMAILJS_PUBLIC_KEY;
-  const privateKey = process.env.EMAILJS_PRIVATE_KEY;
-  const templateId = process.env.EMAILJS_TEMPLATE_ID || 'template_faculty_onboard';
-
-  if (serviceId && publicKey && privateKey) {
-    try {
-      const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: serviceId,
-          template_id: templateId,
-          user_id: publicKey,
-          accessToken: privateKey,
-          template_params: {
-            to_name: params.toName,
-            name: params.toName,
-            faculty_name: params.toName,
-            to_email: params.toEmail,
-            email: params.toEmail,
-            faculty_email: params.toEmail,
-            recipient_email: params.toEmail,
-            reply_to: params.toEmail,
-            username: params.username,
-            user_name: params.username,
-            login_email: params.username,
-            password: params.password,
-            temporary_password: params.password,
-            pass: params.password,
-            registration_number: params.registrationNumber,
-            faculty_id: params.registrationNumber,
-            institution_name: params.institutionName || 'Educational Institution',
-            school_name: params.institutionName || 'Educational Institution',
-            designation: params.designation || 'Faculty Member',
-            department: params.department || 'Academic Instruction',
-            login_url: loginUrl,
-            dashboard_url: loginUrl,
-            support_email: 'support@alphaeduhub.in',
-          },
-        }),
-      });
-
-      if (res.ok) {
-        console.info(`[EMAILJS-DISPATCH-SUCCESS] Faculty credentials emailed to ${params.toEmail}`);
-        return {
-          success: true,
-          status: res.status,
-          message: `Credentials email sent successfully via EmailJS to ${params.toEmail}`,
-        };
-      } else {
-        const errText = await res.text();
-        console.warn(`[EMAILJS-DISPATCH-WARN] EmailJS responded with ${res.status}: ${errText}`);
-      }
-    } catch (e: any) {
-      console.warn('[EMAILJS-DISPATCH-ERROR] EmailJS request failed:', e?.message || e);
-    }
-  }
-
-  // 4. Secure Development / Sandbox Dispatch
+  // 3. Secure Development / Sandbox Dispatch
   console.info(`================================================================`);
   console.info(`[FACULTY-CREDENTIALS-PROVISIONED]`);
   console.info(`Faculty Name: ${params.toName}`);
@@ -432,69 +371,7 @@ export async function sendInstitutionApprovedEmail(
     }
   }
 
-  // 3. Fallback: EmailJS REST API
-  const serviceId = process.env.EMAILJS_SERVICE_ID;
-  const publicKey = process.env.EMAILJS_PUBLIC_KEY;
-  const privateKey = process.env.EMAILJS_PRIVATE_KEY;
-  const templateId =
-    process.env.EMAILJS_ADMIN_TEMPLATE_ID ||
-    process.env.EMAILJS_TEMPLATE_ID ||
-    'template_institution_app';
-
-  if (serviceId && publicKey && privateKey) {
-    try {
-      const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          service_id: serviceId,
-          template_id: templateId,
-          user_id: publicKey,
-          accessToken: privateKey,
-          template_params: {
-            to_name: params.adminName,
-            admin_name: params.adminName,
-            name: params.adminName,
-            to_email: params.adminEmail,
-            email: params.adminEmail,
-            admin_email: params.adminEmail,
-            user_email: params.adminEmail,
-            recipient_email: params.adminEmail,
-            reply_to: params.adminEmail,
-            institution_name: params.institutionName,
-            school_name: params.institutionName,
-            username: params.username,
-            user_name: params.username,
-            login_email: params.username,
-            password: params.password || 'Admin@123',
-            temporary_password: params.password || 'Admin@123',
-            pass: params.password || 'Admin@123',
-            domain: params.domain || 'alphaeduhub.in',
-            dashboard_url: dashboardUrl,
-            login_url: dashboardUrl,
-            portal_url: dashboardUrl,
-            support_email: 'support@alphaeduhub.in',
-          },
-        }),
-      });
-
-      if (res.ok) {
-        console.info(`[EMAILJS-DISPATCH-SUCCESS] Institution credentials emailed to ${params.adminEmail}`);
-        return {
-          success: true,
-          status: res.status,
-          message: `Institution approval email sent successfully via EmailJS to ${params.adminEmail}`,
-        };
-      } else {
-        const errText = await res.text();
-        console.warn(`[EMAILJS-DISPATCH-WARN] EmailJS responded with ${res.status}: ${errText}`);
-      }
-    } catch (e: any) {
-      console.warn('[EMAILJS-DISPATCH-ERROR] EmailJS request failed:', e?.message || e);
-    }
-  }
-
-  // 4. Secure Development / Sandbox Dispatch
+  // 3. Secure Development / Sandbox Dispatch
   console.info(`================================================================`);
   console.info(`[ADMIN-CREDENTIALS-PROVISIONED]`);
   console.info(`Institution: ${params.institutionName}`);

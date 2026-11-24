@@ -104,7 +104,7 @@ export async function POST(request: Request) {
 
       const inst = updated[0];
 
-      // If approved by Super Admin, issue credentials and dispatch EmailJS notification to Institutional Admin
+      // If approved by Super Admin, issue credentials and dispatch direct SMTP notification to Institutional Admin
       let emailStatus = null;
       let generatedAdminPassword = null;
 
