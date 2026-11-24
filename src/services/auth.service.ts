@@ -1001,42 +1001,134 @@ export class AuthService {
       where: { id: userId },
     });
 
-    if (!user || !user.isActive || user.deletedAt) {
-      return { success: false, error: 'User account not found or deactivated.' };
-    }
+    if (user && user.isActive && !user.deletedAt) {
+      const isCurrentValid = await this.verifyPassword(currentPassword, user.passwordHash);
+      if (!isCurrentValid) {
+        return { success: false, error: 'Current password is incorrect.' };
+      }
 
-    const isCurrentValid = await this.verifyPassword(currentPassword, user.passwordHash);
-    if (!isCurrentValid) {
-      return { success: false, error: 'Current password is incorrect.' };
-    }
+      const newHash = await this.hashPassword(newPassword);
 
-    const newHash = await this.hashPassword(newPassword);
-
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: newHash,
-        mustChangePassword: false,
-      },
-    });
-
-    try {
-      await prisma.auditLog.create({
+      await prisma.user.update({
+        where: { id: user.id },
         data: {
-          tenantId: user.tenantId,
-          userId: user.id,
-          action: 'PASSWORD_CHANGE_SUCCESS',
-          entityType: 'User',
-          entityId: user.id,
+          passwordHash: newHash,
+          mustChangePassword: false,
         },
       });
-    } catch (logErr) {
-      console.error('[AUDIT-LOG-WARN] Failed to write password change audit log:', logErr instanceof Error ? logErr.message : String(logErr));
+
+      try {
+        await prisma.auditLog.create({
+          data: {
+            tenantId: user.tenantId,
+            userId: user.id,
+            action: 'PASSWORD_CHANGE_SUCCESS',
+            entityType: 'User',
+            entityId: user.id,
+          },
+        });
+      } catch (logErr) {
+        console.error('[AUDIT-LOG-WARN] Failed to write password change audit log:', logErr instanceof Error ? logErr.message : String(logErr));
+      }
+
+      return {
+        success: true,
+        message: 'Password changed successfully.',
+      };
     }
 
-    return {
-      success: true,
-      message: 'Password changed successfully.',
-    };
+    // Dynamic PostgreSQL Institutional Staff check (Faculty)
+    try {
+      const { query: queryPg } = await import('../../insititutional-stuct/src/lib/db');
+      const staffRows = await queryPg<any>(
+        `SELECT id, staff_code, full_name, email, institution_id, account_access 
+         FROM institutional_staff 
+         WHERE id::text = $1 OR lower(email) = lower($1)
+         LIMIT 1;`,
+        [userId]
+      );
+
+      if (staffRows && staffRows.length > 0) {
+        const staff = staffRows[0];
+        const acc = staff.account_access || {};
+        const tempPass = acc.temporary_password;
+        const passHash = acc.password_hash;
+
+        let matches = false;
+        if (tempPass && (currentPassword === tempPass || currentPassword.trim() === tempPass.trim())) {
+          matches = true;
+        } else if (passHash) {
+          matches = await bcrypt.compare(currentPassword, passHash);
+        }
+
+        if (!matches) {
+          return { success: false, error: 'Current password is incorrect.' };
+        }
+
+        const newHash = await bcrypt.hash(newPassword, 12);
+        const updatedAcc = {
+          ...acc,
+          password_hash: newHash,
+          temporary_password: null,
+          must_change_password: false,
+          password_updated_at: new Date().toISOString(),
+        };
+
+        await queryPg(
+          `UPDATE institutional_staff SET account_access = $1, updated_at = NOW() WHERE id = $2;`,
+          [JSON.stringify(updatedAcc), staff.id]
+        );
+
+        return { success: true, message: 'Faculty password updated successfully.' };
+      }
+
+      // Dynamic PostgreSQL Institutional Admin check
+      const instRows = await queryPg<any>(
+        `SELECT id, name, domain, contact_email, notes FROM institutions WHERE id::text = $1 OR lower(contact_email) = lower($1) LIMIT 1;`,
+        [userId]
+      );
+
+      if (instRows && instRows.length > 0) {
+        const inst = instRows[0];
+        let notesObj: any = {};
+        try {
+          notesObj = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
+        } catch {}
+
+        const tempPass = notesObj.temporary_password;
+        const passHash = notesObj.password_hash;
+
+        let matches = false;
+        if (tempPass && (currentPassword === tempPass || currentPassword.trim() === tempPass.trim())) {
+          matches = true;
+        } else if (passHash) {
+          matches = await bcrypt.compare(currentPassword, passHash);
+        }
+
+        if (!matches) {
+          return { success: false, error: 'Current password is incorrect.' };
+        }
+
+        const newHash = await bcrypt.hash(newPassword, 12);
+        const updatedNotes = {
+          ...notesObj,
+          password_hash: newHash,
+          temporary_password: null,
+          must_change_password: false,
+          password_updated_at: new Date().toISOString(),
+        };
+
+        await queryPg(
+          `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
+          [JSON.stringify(updatedNotes), inst.id]
+        );
+
+        return { success: true, message: 'Institutional administrator password updated successfully.' };
+      }
+    } catch (pgErr) {
+      console.error('[AUTH-SERVICE-PASSWORD-CHANGE-ERROR]', pgErr);
+    }
+
+    return { success: false, error: 'User account not found or deactivated.' };
   }
 }
