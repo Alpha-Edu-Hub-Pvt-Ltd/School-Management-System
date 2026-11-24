@@ -24,7 +24,8 @@ import {
   CheckCircle2,
   AlertCircle,
   Copy,
-  Check
+  Check,
+  Zap
 } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 
@@ -160,95 +161,124 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Action Bar */}
-      <div className="flex justify-end pb-2 border-b border-slate-200/80">
+      {/* ── KPI METRICS STRIP ── */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
+        <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">
+              Pending Applications
+            </span>
+            <span className="text-2xl font-black text-slate-900 block mt-1">{pendingList.length}</span>
+            <span className={`text-[11px] font-medium mt-0.5 block ${pendingList.length > 0 ? 'text-amber-600 font-bold' : 'text-slate-500'}`}>
+              {pendingList.length > 0 ? 'Action required' : 'Queue cleared'}
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center border border-amber-100/80 shrink-0">
+            <Clock className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">
+              Consultations
+            </span>
+            <span className="text-2xl font-black text-slate-900 block mt-1">
+              {meetingsList.filter((m) => m.status === 'scheduled').length}
+            </span>
+            <span className="text-[11px] text-[#3e83f7] font-medium mt-0.5 block">
+              Google Meet sessions
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center border border-sky-100/80 shrink-0">
+            <Video className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">
+              Provisioning SLA
+            </span>
+            <span className="text-2xl font-black text-slate-900 block mt-1">&lt; 2 hrs</span>
+            <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
+              Automated sharding
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-100/80 shrink-0">
+            <Zap className="w-5 h-5" />
+          </div>
+        </div>
+
+        <div className="bg-white/90 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/80 shadow-2xs flex items-center justify-between">
+          <div>
+            <span className="text-[11px] font-semibold text-slate-400 block uppercase tracking-wider">
+              Verified Campuses
+            </span>
+            <span className="text-2xl font-black text-slate-900 block mt-1">1</span>
+            <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
+              Live on platform
+            </span>
+          </div>
+          <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-100/80 shrink-0">
+            <Building2 className="w-5 h-5" />
+          </div>
+        </div>
+      </div>
+
+      {/* ── ALIGNED TOOLBAR: DUAL TABS + PROVISION BUTTON ── */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Sub-Tabs */}
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 rounded-xl border border-slate-200/80 shadow-2xs">
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('applications')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeSubTab === 'applications'
+                ? 'bg-white text-slate-900 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <FileCheck2 className="w-3.5 h-3.5 text-[#3e83f7]" />
+            <span>Direct Applications</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                activeSubTab === 'applications' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              {pendingList.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveSubTab('meetings')}
+            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+              activeSubTab === 'meetings'
+                ? 'bg-white text-slate-900 shadow-2xs'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <CalendarDays className="w-3.5 h-3.5 text-[#3e83f7]" />
+            <span>Consultations &amp; Demos</span>
+            <span
+              className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
+                activeSubTab === 'meetings' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-200 text-slate-700'
+              }`}
+            >
+              {meetingsList.filter((m) => m.status === 'scheduled').length}
+            </span>
+          </button>
+        </div>
+
+        {/* Provision Institution Button placed cleanly next to the toggle */}
         <button
           type="button"
           onClick={onAddInstitution}
-          className="px-4 py-2 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
+          className="px-4 py-2 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Provision Institution</span>
-        </button>
-      </div>
-
-      {/* ── KPI METRICS STRIP ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
-          <span className="text-[11px] font-medium text-slate-400 block">Pending Applications</span>
-          <span className="text-2xl font-bold text-slate-900 block mt-1">{pendingList.length}</span>
-          <span className="text-[10px] text-amber-600 font-medium mt-0.5 block">
-            {pendingList.length > 0 ? 'Requires Super Admin decision' : 'Queue cleared'}
-          </span>
-        </div>
-
-        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
-          <span className="text-[11px] font-medium text-slate-400 block">Scheduled Consultations</span>
-          <span className="text-2xl font-bold text-slate-900 block mt-1">
-            {meetingsList.filter((m) => m.status === 'scheduled').length}
-          </span>
-          <span className="text-[10px] text-[#3e83f7] font-medium mt-0.5 block">
-            Upcoming Google Meet sessions
-          </span>
-        </div>
-
-        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
-          <span className="text-[11px] font-medium text-slate-400 block">Provisioning SLA</span>
-          <span className="text-2xl font-bold text-slate-900 block mt-1">&lt; 2 hrs</span>
-          <span className="text-[10px] text-emerald-600 font-medium mt-0.5 block">
-            Automated sharding &amp; email
-          </span>
-        </div>
-
-        <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
-          <span className="text-[11px] font-medium text-slate-400 block">Active Verified Tenants</span>
-          <span className="text-2xl font-bold text-slate-900 block mt-1">1</span>
-          <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">
-            Active Educational Institutions
-          </span>
-        </div>
-      </div>
-
-      {/* ── HIGH-CONTRAST DUAL TABS NAVIGATION ── */}
-      <div className="flex items-center gap-2 p-1 bg-slate-200/60 rounded-xl w-fit border border-slate-300/50">
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('applications')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'applications'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-          }`}
-        >
-          <FileCheck2 className="w-3.5 h-3.5 text-[#3e83f7]" />
-          <span>Direct Form Applications</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-              activeSubTab === 'applications' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-300/70 text-slate-700'
-            }`}
-          >
-            {pendingList.length}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveSubTab('meetings')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-            activeSubTab === 'meetings'
-              ? 'bg-white text-slate-900 shadow-xs'
-              : 'text-slate-600 hover:text-slate-900 hover:bg-white/50'
-          }`}
-        >
-          <CalendarDays className="w-3.5 h-3.5 text-[#3e83f7]" />
-          <span>Scheduled Meetings &amp; Demos</span>
-          <span
-            className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-              activeSubTab === 'meetings' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-300/70 text-slate-700'
-            }`}
-          >
-            {meetingsList.filter((m) => m.status === 'scheduled').length}
-          </span>
         </button>
       </div>
 
@@ -265,33 +295,33 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Direct Institutional Registrations
+                  Direct Registrations
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Applications submitted directly via the public onboarding portal
+                  Self-onboarding applications received via the public portal
                 </p>
               </div>
-              <span className="text-xs text-slate-500 font-medium">
-                {pendingList.length} applicant{pendingList.length === 1 ? '' : 's'} waiting
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/60">
+                {pendingList.length} waiting
               </span>
             </div>
 
             {pendingList.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 max-w-sm mx-auto space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
-                  <CheckCircle className="w-6 h-6" />
+              <div className="py-14 text-center max-w-sm mx-auto space-y-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center mx-auto shadow-2xs">
+                  <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <h4 className="text-sm font-semibold text-slate-800">No Pending Applications</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  All direct form registrations have been reviewed. When a school completes the registration form on the public portal, it will show up here for one-click approval.
+                <h4 className="text-sm font-bold text-slate-900">No Pending Applications</h4>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  All direct registrations have been verified. New school signups will appear here for 1-click provisioning.
                 </p>
                 <button
                   type="button"
                   onClick={onAddInstitution}
-                  className="mt-3 px-4 py-2 text-xs font-semibold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors inline-flex items-center gap-1.5 cursor-pointer"
+                  className="mt-2 px-3.5 py-2 text-xs font-bold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 rounded-xl border border-sky-100 transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Open Full Provisioning Studio</span>
+                  <span>Provision Campus Directly</span>
                 </button>
               </div>
             ) : (
@@ -388,25 +418,25 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Scheduled Consultation Meetings
+                  Consultation Meetings
                 </h3>
                 <p className="text-xs text-slate-400">
-                  1-on-1 migration walkthroughs and platform demos booked by prospective schools
+                  1-on-1 walkthroughs and product demos booked by prospective schools
                 </p>
               </div>
-              <span className="text-xs text-slate-500 font-medium">
-                {meetingsList.filter((m) => m.status === 'scheduled').length} upcoming session{meetingsList.filter((m) => m.status === 'scheduled').length === 1 ? '' : 's'}
+              <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/60">
+                {meetingsList.filter((m) => m.status === 'scheduled').length} upcoming
               </span>
             </div>
 
             {meetingsList.length === 0 ? (
-              <div className="py-16 text-center text-slate-400 max-w-sm mx-auto space-y-2">
-                <div className="w-12 h-12 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center mx-auto">
+              <div className="py-14 text-center max-w-sm mx-auto space-y-2.5">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 text-[#3e83f7] flex items-center justify-center mx-auto shadow-2xs">
                   <CalendarCheck className="w-6 h-6" />
                 </div>
-                <h4 className="text-sm font-semibold text-slate-800">No Consultation Meetings Booked</h4>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  When a school or college books a consultation on the public onboarding page, the session details and Google Meet link will appear here instantly.
+                <h4 className="text-sm font-bold text-slate-900">No Consultations Scheduled</h4>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  When a school books a consultation on the public portal, session details and Google Meet links will appear here.
                 </p>
               </div>
             ) : (
