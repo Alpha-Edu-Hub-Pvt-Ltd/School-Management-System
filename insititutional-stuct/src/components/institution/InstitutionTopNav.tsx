@@ -29,6 +29,7 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/infrastructure')) return 'Infrastructure & Rooms';
   if (pathname.startsWith('/institution/students/')) return 'Student Profile';
   if (pathname.startsWith('/institution/students')) return 'Student Admissions';
+  if (pathname.startsWith('/institution/staff/onboard')) return 'Faculty Onboarding Studio';
   if (pathname.startsWith('/institution/staff/')) return 'Faculty Profile';
   if (pathname.startsWith('/institution/staff')) return 'Faculty & Staff';
   if (pathname.startsWith('/institution/classes')) return 'Classes & Sections';
