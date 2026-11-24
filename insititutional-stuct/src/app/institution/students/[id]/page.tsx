@@ -455,7 +455,7 @@ export default function StudentDossierPage() {
       {/* 2. Top Identity & Metric Card */}
       <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div className="flex items-center gap-4">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-blue-600 via-indigo-600 to-blue-700 text-white font-bold text-2xl flex items-center justify-center shadow-md flex-shrink-0">
+          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#185adb] via-sky-600 to-[#1344a8] text-white font-bold text-2xl flex items-center justify-center shadow-md flex-shrink-0">
             {student.full_name?.charAt(0)}
           </div>
           <div>
@@ -518,7 +518,7 @@ export default function StudentDossierPage() {
 
           <div className="p-2.5 rounded-xl bg-slate-50/80 border border-slate-100">
             <span className="text-[10px] font-medium text-slate-400 block">Remarks</span>
-            <span className="text-base font-bold text-indigo-600 block mt-0.5">
+            <span className="text-base font-bold text-[#185adb] block mt-0.5">
               {(student.remarks || []).length}
             </span>
           </div>
@@ -599,7 +599,7 @@ export default function StudentDossierPage() {
           {(student.remarks || []).length > 0 && (
             <span className={cn(
               'px-1.5 py-0.2 rounded-full text-[10px] font-mono',
-              activeTab === 'remarks' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-800'
+              activeTab === 'remarks' ? 'bg-white/20 text-white' : 'bg-sky-100 text-slate-800'
             )}>
               {student.remarks?.length}
             </span>
@@ -1113,7 +1113,7 @@ export default function StudentDossierPage() {
             <div className="bg-slate-50/70 p-5 rounded-2xl border border-slate-200/80 space-y-4">
               <div className="flex items-center justify-between">
                 <h4 className="font-bold text-slate-900 text-sm flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-indigo-600" />
+                  <FileText className="w-4 h-4 text-[#185adb]" />
                   <span>Append Official Observation Remark</span>
                 </h4>
                 <span className="text-xs text-slate-400">Recorded on cumulative file</span>
@@ -1164,7 +1164,7 @@ export default function StudentDossierPage() {
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-colors shadow-xs"
+                    className="px-5 py-2 bg-[#185adb] hover:bg-[#1344a8] text-white font-bold rounded-xl transition-colors shadow-xs"
                   >
                     {isSaving ? 'Appending...' : 'Append Official Remark'}
                   </button>
@@ -1185,7 +1185,7 @@ export default function StudentDossierPage() {
                             'px-2.5 py-0.5 rounded text-[10px] font-bold uppercase',
                             r.category === 'Commendation' ? 'bg-emerald-100 text-emerald-800' :
                             r.category === 'Medical' ? 'bg-rose-100 text-rose-800' :
-                            'bg-indigo-100 text-indigo-800'
+                            'bg-sky-100 text-slate-800'
                           )}>
                             {r.category}
                           </span>

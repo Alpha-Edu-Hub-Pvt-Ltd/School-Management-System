@@ -532,7 +532,7 @@ export default function ResultsModule() {
             {/* PROMINENT ANALYSE RESULTS BUTTON */}
             <button
               onClick={handleOpenAnalytics}
-              className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 rounded-xl shadow-md transition-all flex items-center gap-2"
+              className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#185adb] to-[#3e83f7] hover:from-[#1344a8] hover:to-[#185adb] rounded-xl shadow-md transition-all flex items-center gap-2"
             >
               <BarChart3 className="w-4 h-4" />
               <span>Analyse Results</span>
@@ -563,17 +563,17 @@ export default function ResultsModule() {
           </div>
 
           {/* Card 2: Class Average */}
-          <div className="bg-gradient-to-br from-indigo-50/60 via-white to-white rounded-2xl p-4 border border-indigo-200/80 hover:border-indigo-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          <div className="bg-gradient-to-br from-sky-50/60 via-white to-white rounded-2xl p-4 border border-sky-200/80 hover:border-sky-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-indigo-100/70 text-indigo-700 border border-indigo-200/70">
+              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-sky-100/70 text-[#185adb] border border-sky-200/70">
                 AVERAGE
               </span>
-              <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 text-[#185adb] flex items-center justify-center">
                 <TrendingUp className="w-3.5 h-3.5" />
               </div>
             </div>
             <div className="mt-3">
-              <span className="text-2xl font-bold text-indigo-600 block leading-tight">
+              <span className="text-2xl font-bold text-[#185adb] block leading-tight">
                 {kpis.evaluatedCount > 0 ? `${kpis.classAverage}%` : '—'}
               </span>
               <span className="text-[11px] text-slate-500 block mt-0.5">
@@ -843,8 +843,8 @@ export default function ResultsModule() {
                           </td>
 
                           {/* 2. Reg ID */}
-                          <td className={cn(rowPadding, "font-mono font-bold text-indigo-700 text-[11px] whitespace-nowrap")}>
-                            <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200/70 inline-block">
+                          <td className={cn(rowPadding, "font-mono font-bold text-[#185adb] text-[11px] whitespace-nowrap")}>
+                            <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200/70 inline-block">
                               {stu.student_code}
                             </span>
                           </td>
@@ -997,7 +997,7 @@ export default function ResultsModule() {
                         <span className={cn(
                           'px-2 py-0.5 rounded-full text-[10px] font-bold',
                           ex.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                          ex.status === 'Approved' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                          ex.status === 'Approved' ? 'bg-sky-50 text-[#185adb] border border-sky-200' :
                           ex.status === 'Marks Entry' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                           'bg-slate-100 text-slate-700'
                         )}>
@@ -1060,7 +1060,7 @@ export default function ResultsModule() {
                         {ex.status === 'Ongoing' && (
                           <button
                             onClick={() => handleLifecycleAction(ex.id, 'Marks Entry')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-purple-600 hover:bg-purple-50 border border-purple-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                           >
                             Open Marks Entry
                           </button>
@@ -1068,7 +1068,7 @@ export default function ResultsModule() {
                         {ex.status === 'Marks Entry' && (
                           <button
                             onClick={() => handleLifecycleAction(ex.id, 'Under Evaluation')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                           >
                             Submit for Review
                           </button>
@@ -1260,7 +1260,7 @@ export default function ResultsModule() {
                       return (
                         <tr key={item.student_id} className="hover:bg-slate-50/70 transition-colors text-xs items-center">
                           <td className="py-2 px-3 text-center font-mono text-slate-400">{idx + 1}</td>
-                          <td className="py-2 px-3 font-mono font-bold text-indigo-700">{item.student_code}</td>
+                          <td className="py-2 px-3 font-mono font-bold text-[#185adb]">{item.student_code}</td>
                           <td className="py-2 px-3 font-semibold text-slate-900">{item.student_name}</td>
                           <td className="py-2 px-3 text-center font-mono">{item.roll_number}</td>
 
@@ -1408,7 +1408,7 @@ export default function ResultsModule() {
                       <td className="py-2.5 px-3 text-center font-bold">
                         {stu.class_rank === 1 ? '🥇 #1' : stu.class_rank === 2 ? '🥈 #2' : stu.class_rank === 3 ? '🥉 #3' : `#${stu.class_rank}`}
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-indigo-700">{stu.student_code}</td>
+                      <td className="py-2.5 px-3 font-mono font-bold text-[#185adb]">{stu.student_code}</td>
                       <td className="py-2.5 px-3 font-semibold text-slate-900">{stu.student_name}</td>
                       <td className="py-2.5 px-3">{stu.class_grade} - {stu.section}</td>
                       <td className="py-2.5 px-3 font-mono font-bold text-slate-800">{stu.total_obtained} / {stu.total_max}</td>
@@ -1524,12 +1524,12 @@ export default function ResultsModule() {
                   <span className="text-[11px] text-slate-500 block mt-0.5">Qualifying passing threshold</span>
                 </div>
 
-                <div className="bg-white rounded-2xl p-4.5 border border-indigo-200/80 shadow-2xs hover:border-indigo-300 transition-all">
+                <div className="bg-white rounded-2xl p-4.5 border border-sky-200/80 shadow-2xs hover:border-sky-300 transition-all">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-semibold text-indigo-600 uppercase tracking-wider font-mono">Top Performer</span>
+                    <span className="text-[11px] font-semibold text-[#185adb] uppercase tracking-wider font-mono">Top Performer</span>
                     <Trophy className="w-4 h-4 text-amber-500" />
                   </div>
-                  <span className="text-2xl font-bold text-indigo-600 block mt-1">
+                  <span className="text-2xl font-bold text-[#185adb] block mt-1">
                     {analyticsData?.toppers?.[0]?.percentage ? `${analyticsData.toppers[0].percentage}%` : '—'}
                   </span>
                   <span className="text-[11px] text-slate-500 block mt-0.5 truncate">
@@ -1571,7 +1571,7 @@ export default function ResultsModule() {
                               "h-full rounded-full transition-all",
                               tier.startsWith('A') ? "bg-emerald-500" :
                               tier.startsWith('B') ? "bg-blue-500" :
-                              tier.startsWith('C') ? "bg-indigo-400" :
+                              tier.startsWith('C') ? "bg-sky-400" :
                               tier.startsWith('D') ? "bg-amber-400" : "bg-rose-500"
                             )}
                             style={{ width: `${Math.min(100, (count / Math.max(1, analyticsData.totalEvaluations)) * 100)}%` }}
@@ -1602,7 +1602,7 @@ export default function ResultsModule() {
                             className={cn(
                               "h-full rounded-full transition-all",
                               range.includes('90') ? "bg-blue-600" :
-                              range.includes('75') ? "bg-indigo-500" :
+                              range.includes('75') ? "bg-sky-500" :
                               range.includes('60') ? "bg-teal-500" :
                               range.includes('45') ? "bg-amber-400" : "bg-rose-500"
                             )}
@@ -1918,7 +1918,7 @@ export default function ResultsModule() {
                           {m.is_absent ? 'AB' : m.marks_obtained}
                         </td>
                         <td className="p-2 border-r border-slate-200 text-center font-mono">{m.percentage}%</td>
-                        <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-indigo-700">{m.grade}</td>
+                        <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-[#185adb]">{m.grade}</td>
                         <td className="p-2 text-center font-mono">{m.grade_point}</td>
                       </tr>
                     ))}
@@ -1928,7 +1928,7 @@ export default function ResultsModule() {
                       <td className="p-2 border-r border-slate-300 text-center">—</td>
                       <td className="p-2 border-r border-slate-300 text-center font-mono text-blue-900">{reportCardData.summary?.totalObtained}</td>
                       <td className="p-2 border-r border-slate-300 text-center font-mono">{reportCardData.summary?.aggregatePercentage}%</td>
-                      <td className="p-2 border-r border-slate-300 text-center font-mono text-indigo-700">{reportCardData.summary?.overallGrade}</td>
+                      <td className="p-2 border-r border-slate-300 text-center font-mono text-[#185adb]">{reportCardData.summary?.overallGrade}</td>
                       <td className="p-2 text-center font-mono">{reportCardData.summary?.cgpa} CGPA</td>
                     </tr>
                   </tbody>

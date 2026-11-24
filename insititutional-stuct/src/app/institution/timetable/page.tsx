@@ -335,11 +335,11 @@ export default function MasterTimetableModule() {
   // Color mapper for subjects
   const getSubjectColor = (subject: string) => {
     const s = (subject || '').toLowerCase();
-    if (s.includes('math')) return 'bg-indigo-50 text-indigo-700 border-indigo-200/80 hover:bg-indigo-100/60';
+    if (s.includes('math')) return 'bg-sky-50 text-[#185adb] border-sky-200/80 hover:bg-sky-100/60';
     if (s.includes('sci') || s.includes('phys') || s.includes('chem')) return 'bg-emerald-50 text-emerald-700 border-emerald-200/80 hover:bg-emerald-100/60';
     if (s.includes('eng')) return 'bg-sky-50 text-sky-700 border-sky-200/80 hover:bg-sky-100/60';
     if (s.includes('soc') || s.includes('hist') || s.includes('geo')) return 'bg-amber-50 text-amber-700 border-amber-200/80 hover:bg-amber-100/60';
-    if (s.includes('comp') || s.includes('ai') || s.includes('tech')) return 'bg-purple-50 text-purple-700 border-purple-200/80 hover:bg-purple-100/60';
+    if (s.includes('comp') || s.includes('ai') || s.includes('tech')) return 'bg-blue-50 text-blue-700 border-blue-200/80 hover:bg-blue-100/60';
     if (s.includes('bio') || s.includes('env') || s.includes('life')) return 'bg-teal-50 text-teal-700 border-teal-200/80 hover:bg-teal-100/60';
     if (s.includes('sport') || s.includes('phys ed') || s.includes('pe')) return 'bg-rose-50 text-rose-700 border-rose-200/80 hover:bg-rose-100/60';
     if (s.includes('hin') || s.includes('sans')) return 'bg-orange-50 text-orange-700 border-orange-200/80 hover:bg-orange-100/60';
@@ -424,7 +424,7 @@ export default function MasterTimetableModule() {
   if (loading) {
     return (
       <div className="min-h-[70vh] flex flex-col items-center justify-center space-y-3">
-        <Loader2 className="w-8 h-8 animate-spin text-indigo-600" />
+        <Loader2 className="w-8 h-8 animate-spin text-[#185adb]" />
         <div className="text-xs font-semibold text-slate-700">Connecting to PostgreSQL Master Timetable...</div>
         <div className="text-[11px] text-slate-400">Loading classrooms, faculty subject specialties, and scheduling grids</div>
       </div>
@@ -432,31 +432,31 @@ export default function MasterTimetableModule() {
   }
 
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-12">
+    <div className="space-y-5 max-w-7xl mx-auto pb-12 select-none">
       {/* ========================================================================= */}
-      {/* 1. Master Action Toolbar (Directory Title is centralized in TopNav header) */}
+      {/* 1. Master Action Toolbar                                                  */}
       {/* ========================================================================= */}
-      <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-sky-100/90">
         <div>
           {isPublished ? (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-mono bg-emerald-50 text-emerald-700 border border-emerald-200/80 shadow-2xs">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-              Live & Published Master Schedule
+              Live &amp; Published Master Schedule
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">
-              <Clock className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold font-mono bg-sky-50 text-sky-800 border border-sky-200/80 shadow-2xs">
+              <Clock className="w-3.5 h-3.5 text-[#185adb]" />
               Draft / Unscheduled
             </span>
           )}
         </div>
 
         {/* Master Actions Bar */}
-        <div className="flex items-center flex-wrap gap-2">
+        <div className="flex items-center flex-wrap gap-2.5">
           {/* Export Button */}
           <button
             onClick={handleExportCSV}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors shadow-2xs"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200/90 bg-white text-xs font-bold text-slate-700 hover:text-[#185adb] hover:bg-sky-50/50 hover:border-sky-300 transition-all shadow-2xs cursor-pointer"
           >
             <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export CSV</span>
@@ -466,12 +466,12 @@ export default function MasterTimetableModule() {
           <button
             onClick={handleTriggerGenerate}
             disabled={isGenerating}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors shadow-2xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100/80 text-xs font-bold text-[#185adb] transition-all shadow-2xs cursor-pointer disabled:opacity-50"
           >
             {isGenerating ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
-              <Sparkles className="w-3.5 h-3.5 text-indigo-600" />
+              <Sparkles className="w-3.5 h-3.5 text-[#185adb]" />
             )}
             <span>{isGenerating ? 'Synthesizing...' : 'Generate Schedule'}</span>
           </button>
@@ -480,14 +480,14 @@ export default function MasterTimetableModule() {
           <button
             onClick={() => handlePublishTimetable()}
             disabled={isPublishing}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-95 transition-all shadow-xs disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-xs font-bold text-white transition-all shadow-xs shadow-sky-500/20 active:scale-95 disabled:opacity-50 cursor-pointer"
           >
             {isPublishing ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
             ) : (
               <Send className="w-3.5 h-3.5" />
             )}
-            <span>{isPublishing ? 'Publishing to DB...' : 'One-Click Publish to All'}</span>
+            <span>{isPublishing ? 'Publishing...' : 'Publish to Campus'}</span>
           </button>
         </div>
       </div>
@@ -503,7 +503,7 @@ export default function MasterTimetableModule() {
           </div>
           <button
             onClick={() => setPublishSuccessMessage(null)}
-            className="text-emerald-600 hover:text-emerald-800 p-0.5 rounded"
+            className="text-emerald-600 hover:text-emerald-800 p-0.5 rounded cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -511,60 +511,70 @@ export default function MasterTimetableModule() {
       )}
 
       {/* ========================================================================= */}
-      {/* 3. KEY METRICS ROW (Compact 5-KPI Strip)                                  */}
+      {/* 3. REFINED 5-KPI METRIC STRIP (LIGHT & CLEAN SKY-BLUE THEME)               */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-        <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="bg-white p-3.5 rounded-2xl border border-sky-100/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Classes Configured</span>
-            <Building className="w-3.5 h-3.5 text-indigo-500" />
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Classes Configured</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb]">
+              <Building className="w-3.5 h-3.5 text-[#185adb]" />
+            </div>
           </div>
-          <div className="text-lg font-bold text-slate-900">{classrooms.length} Classes</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">Rooms 101 – 111 (100% active)</div>
+          <div className="text-xl font-black text-slate-900 tracking-tight mt-1">{classrooms.length} Classes</div>
+          <div className="text-[10.5px] text-slate-500 font-medium truncate mt-0.5">Rooms 101 – 111 (100% active)</div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="bg-white p-3.5 rounded-2xl border border-sky-100/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Teaching Faculty</span>
-            <Users className="w-3.5 h-3.5 text-emerald-500" />
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Teaching Faculty</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb]">
+              <Users className="w-3.5 h-3.5 text-[#185adb]" />
+            </div>
           </div>
-          <div className="text-lg font-bold text-slate-900">{teachers.length} Active Staff</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">All 8 core departments covered</div>
+          <div className="text-xl font-black text-slate-900 tracking-tight mt-1">{teachers.length} Active Staff</div>
+          <div className="text-[10.5px] text-slate-500 font-medium truncate mt-0.5">All 8 core departments covered</div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="bg-white p-3.5 rounded-2xl border border-sky-100/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Weekly Periods</span>
-            <Calendar className="w-3.5 h-3.5 text-sky-500" />
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Weekly Periods</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb]">
+              <Calendar className="w-3.5 h-3.5 text-[#185adb]" />
+            </div>
           </div>
-          <div className="text-lg font-bold text-slate-900">{slots.length} Periods</div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-xl font-black text-slate-900 tracking-tight mt-1">{slots.length} Periods</div>
+          <div className="text-[10.5px] text-slate-500 font-medium truncate mt-0.5">
             {slots.length > 0
               ? `${periodSlots.filter((p) => !p.is_break).length} Periods/Day Scheduled`
               : 'Unscheduled Draft'}
           </div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="bg-white p-3.5 rounded-2xl border border-sky-100/90 shadow-2xs flex flex-col justify-between">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Double-Bookings</span>
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" />
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Double-Bookings</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+            </div>
           </div>
-          <div className="text-lg font-bold text-emerald-700">0 Conflicts</div>
-          <div className="text-[10px] text-emerald-600 mt-0.5">Overlaps mathematically zero</div>
+          <div className="text-xl font-black text-emerald-700 tracking-tight mt-1">0 Conflicts</div>
+          <div className="text-[10.5px] text-emerald-600 font-medium truncate mt-0.5">Overlaps mathematically zero</div>
         </div>
 
-        <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs col-span-2 sm:col-span-1">
+        <div className="bg-white p-3.5 rounded-2xl border border-sky-100/90 shadow-2xs flex flex-col justify-between col-span-2 sm:col-span-1">
           <div className="flex items-center justify-between text-slate-400 mb-1">
-            <span className="text-[10px] font-bold uppercase tracking-wider">Instruction Shift</span>
-            <Clock className="w-3.5 h-3.5 text-amber-500" />
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-500">Instruction Shift</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb]">
+              <Clock className="w-3.5 h-3.5 text-[#185adb]" />
+            </div>
           </div>
-          <div className="text-lg font-bold text-slate-900">
+          <div className="text-xl font-black text-slate-900 tracking-tight mt-1">
             {periodSlots.length > 0
               ? `${periodSlots[0].start_time} – ${periodSlots[periodSlots.length - 1].end_time}`
-              : 'Not Configured'}
+              : 'Standard Shift'}
           </div>
-          <div className="text-[10px] text-slate-500 mt-0.5">
+          <div className="text-[10.5px] text-slate-500 font-medium truncate mt-0.5">
             {periodSlots.length > 0
               ? `${periodSlots.filter((p) => !p.is_break).length} Teaching Periods Configured`
               : 'Personalized Daily Schedule'}
@@ -572,118 +582,110 @@ export default function MasterTimetableModule() {
         </div>
       </div>
 
-      {/* Fresh / Unscheduled Campus Onboarding Banner */}
+      {/* ========================================================================= */}
+      {/* 4. SLEEK SCHEDULING BANNER (COMPACT, LIGHT & ELEGANT)                     */}
+      {/* ========================================================================= */}
       {!isPublished && slots.length === 0 && (
-        <div className="bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-purple-50/60 rounded-2xl border border-indigo-200/80 p-5 shadow-2xs">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-            <div className="space-y-1 max-w-2xl">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-mono text-[10px] font-bold uppercase tracking-wider">
-                <Sparkles className="w-3 h-3 text-indigo-600" />
-                <span>Zero-Clash Scheduling Engine Ready</span>
-              </div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
-                Synthesize Master Academic Timetable for {institution?.name || 'Your Campus'}
-              </h2>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                The constraint solver will match your {classrooms.length} academic classrooms and {teachers.length} teaching faculty across 5 weekdays (Monday – Friday) using your school's configured period bell timings and zero double-bookings.
-              </p>
+        <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/40 to-white rounded-2xl border border-sky-200/80 p-4 shadow-2xs flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-[#185adb] font-mono text-[10px] font-bold uppercase tracking-wider">
+              <Sparkles className="w-3 h-3 text-[#185adb]" />
+              <span>Zero-Clash Scheduling Engine</span>
             </div>
+            <h2 className="text-sm font-bold text-slate-900 tracking-tight">
+              Synthesize Master Academic Timetable for {institution?.name || 'Your Campus'}
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Match {classrooms.length} academic classrooms and {teachers.length} teaching faculty across weekdays with zero conflict overlap.
+            </p>
+          </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
-              {classrooms.length === 0 ? (
-                <Link
-                  href="/institution/infrastructure"
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition-colors flex items-center gap-1.5"
-                >
-                  <Building className="w-4 h-4" />
-                  <span>Scaffold Classrooms First</span>
-                </Link>
-              ) : (
-                <button
-                  onClick={handleTriggerGenerate}
-                  disabled={isGenerating}
-                  className="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50"
-                >
-                  {isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                  <span>Generate Master Timetable</span>
-                </button>
-              )}
-            </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {classrooms.length === 0 ? (
+              <Link
+                href="/institution/infrastructure"
+                className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-bold text-xs shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+              >
+                <Building className="w-4 h-4" />
+                <span>Scaffold Classrooms First</span>
+              </Link>
+            ) : (
+              <button
+                onClick={handleTriggerGenerate}
+                disabled={isGenerating}
+                className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-bold text-xs shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                {isGenerating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
+                <span>Generate Master Timetable</span>
+              </button>
+            )}
           </div>
         </div>
       )}
 
       {/* ========================================================================= */}
-      {/* 4. NAVIGATION TABS                                                        */}
+      {/* 5. SLEEK NAVIGATION SEGMENTED PILLS                                       */}
       {/* ========================================================================= */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          <button
-            onClick={() => setActiveTab('class')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'class'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Building className="w-3.5 h-3.5" />
-            <span>Class-Wise Timetable</span>
-          </button>
+      <div className="flex items-center gap-1.5 p-1 bg-white border border-slate-200/90 rounded-2xl shadow-2xs overflow-x-auto">
+        <button
+          onClick={() => setActiveTab('class')}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'class'
+              ? 'bg-[#185adb] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Building className="w-3.5 h-3.5" />
+          <span>Class-Wise Timetable</span>
+        </button>
 
-          <button
-            onClick={() => setActiveTab('teacher')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'teacher'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Teacher Workload Matrix</span>
-          </button>
+        <button
+          onClick={() => setActiveTab('teacher')}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'teacher'
+              ? 'bg-[#185adb] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          <span>Teacher Workload Matrix</span>
+        </button>
 
-          <button
-            onClick={() => setActiveTab('master_matrix')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'master_matrix'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Campus Overview ({classrooms.length} Classes)</span>
-          </button>
+        <button
+          onClick={() => setActiveTab('master_matrix')}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'master_matrix'
+              ? 'bg-[#185adb] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Layers className="w-3.5 h-3.5" />
+          <span>Campus Overview ({classrooms.length} Classes)</span>
+        </button>
 
-          <button
-            onClick={() => setActiveTab('curriculum')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'curriculum'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Curriculum & Period Quotas</span>
-          </button>
+        <button
+          onClick={() => setActiveTab('curriculum')}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'curriculum'
+              ? 'bg-[#185adb] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" />
+          <span>Curriculum &amp; Period Quotas</span>
+        </button>
 
-          <button
-            onClick={() => setActiveTab('periods')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-              activeTab === 'periods'
-                ? 'bg-indigo-600 text-white shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-            }`}
-          >
-            <Clock className="w-3.5 h-3.5" />
-            <span>Bell Timings & Shift Config</span>
-          </button>
-        </div>
-
-        {/* Real-time sync indicator */}
-        <div className="hidden sm:flex items-center gap-1 text-[11px] font-medium text-slate-500">
-          <Check className="w-3 h-3 text-emerald-600" />
-          <span>Realtime Supabase Sync Active</span>
-        </div>
+        <button
+          onClick={() => setActiveTab('periods')}
+          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeTab === 'periods'
+              ? 'bg-[#185adb] text-white shadow-xs'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
+          }`}
+        >
+          <Clock className="w-3.5 h-3.5" />
+          <span>Bell Timings &amp; Shift Config</span>
+        </button>
       </div>
 
       {/* ========================================================================= */}
@@ -703,7 +705,7 @@ export default function MasterTimetableModule() {
                   onClick={() => setSelectedClass(clsName)}
                   className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                     selectedClass === clsName
-                      ? 'bg-indigo-50 text-indigo-700 border border-indigo-200 shadow-2xs'
+                      ? 'bg-sky-50 text-[#185adb] border border-sky-200 shadow-2xs'
                       : 'bg-slate-50 text-slate-600 border border-slate-200/60 hover:bg-slate-100'
                   }`}
                 >
@@ -715,7 +717,7 @@ export default function MasterTimetableModule() {
             {/* Room details badge */}
             {currentClassroom && (
               <div className="flex items-center gap-2 text-[11px] text-slate-600 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200/60 flex-shrink-0">
-                <MapPin className="w-3 h-3 text-indigo-600" />
+                <MapPin className="w-3 h-3 text-[#185adb]" />
                 <span className="font-semibold text-slate-900">Room {currentClassroom.room_number}</span>
                 <span className="text-slate-400">•</span>
                 <span>{currentClassroom.building_block}</span>
@@ -729,7 +731,7 @@ export default function MasterTimetableModule() {
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {periodSlots.length === 0 ? (
               <div className="p-10 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb] mx-auto">
                   <Clock className="w-6 h-6" />
                 </div>
                 <div>
@@ -740,7 +742,7 @@ export default function MasterTimetableModule() {
                 </div>
                 <button
                   onClick={() => setActiveTab('periods')}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>Configure Schedule Timings</span>
@@ -840,7 +842,7 @@ export default function MasterTimetableModule() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search faculty by name, department, or subject..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb] focus:border-[#185adb]"
                 />
               </div>
 
@@ -857,7 +859,7 @@ export default function MasterTimetableModule() {
                   onClick={() => setSelectedTeacherId(t.id)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors flex items-center gap-2 ${
                     currentTeacher?.id === t.id
-                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      ? 'bg-[#185adb] text-white shadow-2xs'
                       : 'bg-slate-50 text-slate-700 border border-slate-200/60 hover:bg-slate-100'
                   }`}
                 >
@@ -887,7 +889,7 @@ export default function MasterTimetableModule() {
           {currentTeacher && (
             <div className="bg-white p-3 rounded-xl border border-slate-200/80 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-sm">
+                <div className="w-10 h-10 rounded-xl bg-sky-100 border border-sky-200 flex items-center justify-center text-[#185adb] font-bold text-sm">
                   {currentTeacher.name
                     .split(' ')
                     .map((n) => n[0])
@@ -915,7 +917,7 @@ export default function MasterTimetableModule() {
                 {currentTeacher.subjects.map((subj) => (
                   <span
                     key={subj}
-                    className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100 text-[10px] font-semibold"
+                    className="px-2 py-0.5 rounded-md bg-sky-50 text-[#185adb] border border-sky-100 text-[10px] font-semibold"
                   >
                     {subj}
                   </span>
@@ -935,7 +937,7 @@ export default function MasterTimetableModule() {
                 <div className="h-7 w-px bg-slate-200" />
                 <Link
                   href={`/teacher`}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-800"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#185adb] hover:text-sky-900"
                 >
                   <span>Open Teacher View</span>
                   <ArrowUpRight className="w-3.5 h-3.5" />
@@ -948,7 +950,7 @@ export default function MasterTimetableModule() {
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {periodSlots.length === 0 ? (
               <div className="p-10 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb] mx-auto">
                   <Clock className="w-6 h-6" />
                 </div>
                 <div>
@@ -959,7 +961,7 @@ export default function MasterTimetableModule() {
                 </div>
                 <button
                   onClick={() => setActiveTab('periods')}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>Configure Schedule Timings</span>
@@ -1059,7 +1061,7 @@ export default function MasterTimetableModule() {
                   onClick={() => setSelectedDay(day)}
                   className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
                     selectedDay === day
-                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      ? 'bg-[#185adb] text-white shadow-2xs'
                       : 'bg-slate-50 text-slate-700 border border-slate-200/60 hover:bg-slate-100'
                   }`}
                 >
@@ -1077,7 +1079,7 @@ export default function MasterTimetableModule() {
           <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden">
             {periodSlots.length === 0 ? (
               <div className="p-10 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+                <div className="w-12 h-12 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb] mx-auto">
                   <Clock className="w-6 h-6" />
                 </div>
                 <div>
@@ -1088,7 +1090,7 @@ export default function MasterTimetableModule() {
                 </div>
                 <button
                   onClick={() => setActiveTab('periods')}
-                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-1.5"
                 >
                   <Clock className="w-3.5 h-3.5" />
                   <span>Configure Schedule Timings</span>
@@ -1191,7 +1193,7 @@ export default function MasterTimetableModule() {
               </div>
               <button
                 onClick={handleTriggerGenerate}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#185adb] text-white text-xs font-semibold hover:bg-[#1344a8] shadow-2xs"
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Re-Synthesize Schedule with Rules</span>
@@ -1208,7 +1210,7 @@ export default function MasterTimetableModule() {
                   <div key={grade} className="border border-slate-200 rounded-xl p-3 bg-slate-50/50 space-y-3">
                     <div className="flex items-center justify-between">
                       <div className="font-bold text-xs text-slate-900">Grade {grade} Curriculum</div>
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-100">
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-sky-50 text-[#185adb] border border-sky-100">
                         {totalPeriods} Periods / Wk
                       </span>
                     </div>
@@ -1220,7 +1222,7 @@ export default function MasterTimetableModule() {
                           className="flex items-center justify-between bg-white p-2 rounded-lg border border-slate-200/80 text-xs"
                         >
                           <span className="font-semibold text-slate-800">{rule.subject}</span>
-                          <span className="font-mono text-xs font-bold text-indigo-600 bg-indigo-50/70 px-2 py-0.5 rounded">
+                          <span className="font-mono text-xs font-bold text-[#185adb] bg-sky-50/70 px-2 py-0.5 rounded">
                             {rule.periodsPerWeek} P/wk
                           </span>
                         </div>
@@ -1247,7 +1249,7 @@ export default function MasterTimetableModule() {
                   <h3 className="font-bold text-sm text-slate-900">
                     Institutional Bell Timings & Shift Configurator
                   </h3>
-                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100">
+                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-[#185adb] border border-sky-100">
                     {periodSlots.filter((p) => !p.is_break).length} Teaching Periods
                   </span>
                 </div>
@@ -1260,9 +1262,9 @@ export default function MasterTimetableModule() {
               <div className="flex items-center flex-wrap gap-2">
                 <button
                   onClick={handleAddPeriod}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-sky-200 bg-sky-50 text-xs font-semibold text-[#185adb] hover:bg-sky-100 transition-colors"
                 >
-                  <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                  <Plus className="w-3.5 h-3.5 text-[#185adb]" />
                   <span>Add Slot</span>
                 </button>
 
@@ -1295,7 +1297,7 @@ export default function MasterTimetableModule() {
                 <button
                   onClick={handleSavePeriods}
                   disabled={savingPeriods}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 active:scale-95 transition-all shadow-xs disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#185adb] text-xs font-semibold text-white hover:bg-[#1344a8] active:scale-95 transition-all shadow-xs disabled:opacity-50"
                 >
                   {savingPeriods ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1323,7 +1325,7 @@ export default function MasterTimetableModule() {
               </div>
               <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200/70">
                 <span className="text-[10px] font-bold text-slate-400 uppercase">Teaching Periods</span>
-                <div className="text-base font-bold text-indigo-600 mt-0.5">
+                <div className="text-base font-bold text-[#185adb] mt-0.5">
                   {periodSlots.filter((p) => !p.is_break).length} Periods
                 </div>
               </div>
@@ -1347,7 +1349,7 @@ export default function MasterTimetableModule() {
           {/* Slots Editor List */}
           {periodSlots.length === 0 ? (
             <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs p-10 text-center space-y-4">
-              <div className="w-14 h-14 rounded-2xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600 mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb] mx-auto">
                 <Clock className="w-7 h-7" />
               </div>
               <div className="space-y-1">
@@ -1359,7 +1361,7 @@ export default function MasterTimetableModule() {
               <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
                 <button
                   onClick={handleAddPeriod}
-                  className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-2"
+                  className="px-4 py-2.5 bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold text-xs rounded-xl shadow-xs transition-colors inline-flex items-center gap-2"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Create Custom Period from Scratch</span>
@@ -1428,7 +1430,7 @@ export default function MasterTimetableModule() {
                             className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider transition-colors border ${
                               p.is_break
                                 ? 'bg-amber-100 text-amber-800 border-amber-300'
-                                : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-sky-50 text-[#185adb] border-sky-200'
                             }`}
                           >
                             {p.is_break ? 'Recess / Break' : 'Teaching'}
@@ -1442,7 +1444,7 @@ export default function MasterTimetableModule() {
                             value={p.label}
                             onChange={(e) => handleUpdatePeriod(idx, 'label', e.target.value)}
                             placeholder="e.g. Period 1 or Lunch Break"
-                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb] focus:border-[#185adb]"
                           />
                         </td>
 
@@ -1453,7 +1455,7 @@ export default function MasterTimetableModule() {
                             value={p.start_time}
                             onChange={(e) => handleUpdatePeriod(idx, 'start_time', e.target.value)}
                             placeholder="e.g. 08:30 AM"
-                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-[#185adb] focus:border-[#185adb]"
                           />
                         </td>
 
@@ -1464,7 +1466,7 @@ export default function MasterTimetableModule() {
                             value={p.end_time}
                             onChange={(e) => handleUpdatePeriod(idx, 'end_time', e.target.value)}
                             placeholder="e.g. 09:15 AM"
-                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                            className="w-full px-2.5 py-1 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono focus:outline-none focus:ring-1 focus:ring-[#185adb] focus:border-[#185adb]"
                           />
                         </td>
 
@@ -1519,13 +1521,13 @@ export default function MasterTimetableModule() {
                     onClick={handleAddPeriod}
                     className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
                   >
-                    <Plus className="w-3.5 h-3.5 text-indigo-600" />
+                    <Plus className="w-3.5 h-3.5 text-[#185adb]" />
                     <span>Add Another Slot</span>
                   </button>
                   <button
                     onClick={handleSavePeriods}
                     disabled={savingPeriods}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-indigo-600 text-xs font-semibold text-white hover:bg-indigo-700 shadow-2xs disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#185adb] text-xs font-semibold text-white hover:bg-[#1344a8] shadow-2xs disabled:opacity-50"
                   >
                     {savingPeriods ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                     <span>{savingPeriods ? 'Saving...' : 'Save Bell Timings'}</span>
@@ -1545,7 +1547,7 @@ export default function MasterTimetableModule() {
           <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-5 space-y-4 animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-600">
+                <div className="w-8 h-8 rounded-lg bg-sky-100 border border-sky-200 flex items-center justify-center text-[#185adb]">
                   <Sparkles className="w-4 h-4" />
                 </div>
                 <div>
@@ -1581,7 +1583,7 @@ export default function MasterTimetableModule() {
               </div>
               <div>
                 <div className="text-[10px] font-bold text-slate-400 uppercase">Active Faculty</div>
-                <div className="text-base font-bold text-indigo-600">
+                <div className="text-base font-bold text-[#185adb]">
                   {previewResult.teachersCount} Teachers
                 </div>
               </div>
@@ -1598,7 +1600,7 @@ export default function MasterTimetableModule() {
                       <span className="text-[10px] text-slate-400 ml-1.5">({t.designation})</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono text-indigo-700 font-bold">{t.periods} P/wk</span>
+                      <span className="font-mono text-[#185adb] font-bold">{t.periods} P/wk</span>
                       <span className="text-[10px] text-slate-400">({t.hours} hrs)</span>
                     </div>
                   </div>
@@ -1617,7 +1619,7 @@ export default function MasterTimetableModule() {
               <button
                 onClick={() => handlePublishTimetable(previewResult.slots)}
                 disabled={isPublishing}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 active:scale-95 transition-all shadow-xs disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#185adb] text-white text-xs font-semibold hover:bg-[#1344a8] active:scale-95 transition-all shadow-xs disabled:opacity-50"
               >
                 {isPublishing ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />

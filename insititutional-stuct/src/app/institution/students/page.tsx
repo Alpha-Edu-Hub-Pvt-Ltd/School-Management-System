@@ -644,8 +644,8 @@ export default function StudentsModule() {
                       </td>
 
                       {/* 2. Registration ID */}
-                      <td className={cn(rowPadding, "font-mono font-bold text-indigo-700 text-[11px] whitespace-nowrap")}>
-                        <span className="px-2 py-0.5 rounded bg-indigo-50 border border-indigo-200/70 inline-block">
+                      <td className={cn(rowPadding, "font-mono font-bold text-[#185adb] text-[11px] whitespace-nowrap")}>
+                        <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200/70 inline-block">
                           {stu.student_code}
                         </span>
                       </td>

@@ -275,7 +275,7 @@ export default function InstitutionSettingsModule() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
             {/* Campus Avatar / Seal */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-indigo-500 to-purple-600 text-white font-extrabold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-indigo-50">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#185adb] to-[#3e83f7] text-white font-extrabold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-sky-50">
               {formData.name
                 ? formData.name
                     .split(' ')
@@ -306,7 +306,7 @@ export default function InstitutionSettingsModule() {
                   <button
                     type="button"
                     onClick={() => copyToClipboard(inst?.domain || `${inst?.slug || 'campus'}.alphaeduhub.in`, 'domain')}
-                    className="hover:text-indigo-600 cursor-pointer transition-colors"
+                    className="hover:text-[#185adb] cursor-pointer transition-colors"
                     title="Copy domain"
                   >
                     {copiedField === 'domain' ? (
@@ -322,7 +322,7 @@ export default function InstitutionSettingsModule() {
                 {/* Plan Badge */}
                 <div className="flex items-center gap-1">
                   <span className="text-slate-500 font-medium">Plan:</span>
-                  <span className="px-2 py-0.5 bg-purple-50 border border-purple-200/80 text-purple-700 rounded-md font-semibold text-[11px]">
+                  <span className="px-2 py-0.5 bg-sky-50 border border-sky-200/80 text-[#185adb] rounded-md font-semibold text-[11px]">
                     {inst?.plan_id ? (inst.plan_id.charAt(0).toUpperCase() + inst.plan_id.slice(1)) : 'Standard'}
                   </span>
                 </div>
@@ -342,7 +342,7 @@ export default function InstitutionSettingsModule() {
             <button
               onClick={() => handleSaveProfile()}
               disabled={saving}
-              className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
+              className="px-4 py-2.5 bg-[#185adb] hover:bg-[#1344a8] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
             >
               {saving ? (
                 <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -363,7 +363,7 @@ export default function InstitutionSettingsModule() {
         <div className="bg-white rounded-3xl border border-slate-200/90 p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-              <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#185adb] flex items-center justify-center">
                 <Building2 className="w-4 h-4" />
               </div>
               <h3 className="font-bold text-sm text-slate-900">Campus Identity</h3>
@@ -392,7 +392,7 @@ export default function InstitutionSettingsModule() {
                 <span className="text-slate-400 font-medium flex items-center gap-1.5">
                   <Globe className="w-3.5 h-3.5" /> Website
                 </span>
-                <span className="font-semibold text-indigo-600 text-right max-w-[160px] truncate">
+                <span className="font-semibold text-[#185adb] text-right max-w-[160px] truncate">
                   {formData.website || (inst?.domain ? `https://${inst.domain}` : 'Not Provided')}
                 </span>
               </div>
@@ -405,19 +405,19 @@ export default function InstitutionSettingsModule() {
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
-                <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 flex items-center justify-center">
+                <div className="w-7 h-7 rounded-lg bg-sky-50 text-[#185adb] flex items-center justify-center">
                   <Users className="w-4 h-4" />
                 </div>
                 <h3 className="font-bold text-sm text-slate-900">Primary Administrator</h3>
               </div>
 
-              <span className="text-[10px] font-bold uppercase tracking-wider bg-purple-50 text-purple-700 px-2 py-0.5 rounded-full border border-purple-200/60">
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-sky-50 text-[#185adb] px-2 py-0.5 rounded-full border border-sky-200/60">
                 Institutional Admin
               </span>
             </div>
 
             <div className="mt-4 flex items-start gap-3">
-              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-indigo-600 to-purple-600 text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+              <div className="w-10 h-10 rounded-full bg-gradient-to-br from-[#185adb] to-[#3e83f7] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
                 {formData.admin_name
                   ? formData.admin_name.split(' ').map((p) => p[0]).slice(0, 2).join('').toUpperCase()
                   : 'AD'}
@@ -463,7 +463,7 @@ export default function InstitutionSettingsModule() {
                   <span className="font-mono font-bold text-slate-800">{studentCount} / {maxStudents} ({studentPct}%)</span>
                 </div>
                 <div className="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
-                  <div className="bg-purple-600 h-1.5 rounded-full" style={{ width: `${studentPct}%` }} />
+                  <div className="bg-[#185adb] h-1.5 rounded-full" style={{ width: `${studentPct}%` }} />
                 </div>
               </div>
 
@@ -490,14 +490,14 @@ export default function InstitutionSettingsModule() {
             className={cn(
               'pb-3 pt-1 px-3.5 text-xs font-bold transition-all relative cursor-pointer flex items-center gap-2',
               activeTab === 'profile'
-                ? 'text-indigo-600'
+                ? 'text-[#185adb]'
                 : 'text-slate-500 hover:text-slate-800'
             )}
           >
             <School className="w-3.5 h-3.5" />
             <span>Campus Profile &amp; Information</span>
             {activeTab === 'profile' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#185adb] rounded-full" />
             )}
           </button>
 
@@ -507,14 +507,14 @@ export default function InstitutionSettingsModule() {
             className={cn(
               'pb-3 pt-1 px-3.5 text-xs font-bold transition-all relative cursor-pointer flex items-center gap-2',
               activeTab === 'capacity'
-                ? 'text-indigo-600'
+                ? 'text-[#185adb]'
                 : 'text-slate-500 hover:text-slate-800'
             )}
           >
             <HardDrive className="w-3.5 h-3.5" />
             <span>Capacity &amp; Storage</span>
             {activeTab === 'capacity' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#185adb] rounded-full" />
             )}
           </button>
 
@@ -524,14 +524,14 @@ export default function InstitutionSettingsModule() {
             className={cn(
               'pb-3 pt-1 px-3.5 text-xs font-bold transition-all relative cursor-pointer flex items-center gap-2',
               activeTab === 'security'
-                ? 'text-indigo-600'
+                ? 'text-[#185adb]'
                 : 'text-slate-500 hover:text-slate-800'
             )}
           >
             <KeyRound className="w-3.5 h-3.5" />
             <span>Security &amp; Credentials</span>
             {activeTab === 'security' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#185adb] rounded-full" />
             )}
           </button>
 
@@ -541,14 +541,14 @@ export default function InstitutionSettingsModule() {
             className={cn(
               'pb-3 pt-1 px-3.5 text-xs font-bold transition-all relative cursor-pointer flex items-center gap-2',
               activeTab === 'audit'
-                ? 'text-indigo-600'
+                ? 'text-[#185adb]'
                 : 'text-slate-500 hover:text-slate-800'
             )}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
             <span>Campus Audit Trail</span>
             {activeTab === 'audit' && (
-              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-indigo-600 rounded-full" />
+              <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#185adb] rounded-full" />
             )}
           </button>
         </nav>
@@ -561,7 +561,7 @@ export default function InstitutionSettingsModule() {
             {/* Card 1: Institutional Legal Information */}
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                <School className="w-4 h-4 text-indigo-600" />
+                <School className="w-4 h-4 text-[#185adb]" />
                 <h3 className="font-bold text-sm text-slate-900">Institutional Identity</h3>
               </div>
 
@@ -576,7 +576,7 @@ export default function InstitutionSettingsModule() {
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                     placeholder="e.g. Delhi Public School"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                   />
                 </div>
 
@@ -590,7 +590,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.affiliation}
                       onChange={(e) => setFormData({ ...formData, affiliation: e.target.value })}
                       placeholder="e.g. CBSE, ICSE, IB"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -603,7 +603,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.website}
                       onChange={(e) => setFormData({ ...formData, website: e.target.value })}
                       placeholder="https://myschool.edu.in"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -640,7 +640,7 @@ export default function InstitutionSettingsModule() {
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     placeholder="Plot 12, Institutional Area, Knowledge Park"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                   />
                 </div>
 
@@ -654,7 +654,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.city}
                       onChange={(e) => setFormData({ ...formData, city: e.target.value })}
                       placeholder="e.g. Gurugram"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -667,7 +667,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.state}
                       onChange={(e) => setFormData({ ...formData, state: e.target.value })}
                       placeholder="e.g. Haryana"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -681,7 +681,7 @@ export default function InstitutionSettingsModule() {
                     value={formData.location}
                     onChange={(e) => setFormData({ ...formData, location: e.target.value })}
                     placeholder="e.g. Sector 45 Campus, Near Metro Station"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                   />
                 </div>
               </div>
@@ -690,7 +690,7 @@ export default function InstitutionSettingsModule() {
             {/* Card 3: Primary Institutional Administrator */}
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
               <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-                <User className="w-4 h-4 text-purple-600" />
+                <User className="w-4 h-4 text-[#185adb]" />
                 <h3 className="font-bold text-sm text-slate-900">Administrator Contact Dossier</h3>
               </div>
 
@@ -706,7 +706,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.admin_name}
                       onChange={(e) => setFormData({ ...formData, admin_name: e.target.value })}
                       placeholder="e.g. Rajesh Gupta"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -719,7 +719,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.admin_designation}
                       onChange={(e) => setFormData({ ...formData, admin_designation: e.target.value })}
                       placeholder="e.g. Principal / Director"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -735,7 +735,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.admin_email}
                       onChange={(e) => setFormData({ ...formData, admin_email: e.target.value, contact_email: e.target.value })}
                       placeholder="admin@school.in"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -748,7 +748,7 @@ export default function InstitutionSettingsModule() {
                       value={formData.admin_phone}
                       onChange={(e) => setFormData({ ...formData, admin_phone: e.target.value, contact_phone: e.target.value })}
                       placeholder="+91 98765 43210"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -789,12 +789,12 @@ export default function InstitutionSettingsModule() {
                           className={cn(
                             'p-3 rounded-xl border text-left font-semibold text-xs transition-all flex items-center justify-between cursor-pointer',
                             isSelected
-                              ? 'bg-indigo-50/70 border-indigo-200 text-indigo-700 shadow-2xs'
+                              ? 'bg-sky-50/70 border-sky-200 text-[#185adb] shadow-2xs'
                               : 'bg-slate-50/70 border-slate-200/80 text-slate-600 hover:bg-slate-100/70'
                           )}
                         >
                           <span>{level}</span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-indigo-600" />}
+                          {isSelected && <Check className="w-3.5 h-3.5 text-[#185adb]" />}
                         </button>
                       );
                     })}
@@ -806,7 +806,7 @@ export default function InstitutionSettingsModule() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
+                  className="px-5 py-2.5 bg-[#185adb] hover:bg-[#1344a8] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
                 >
                   {saving ? (
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
@@ -841,7 +841,7 @@ export default function InstitutionSettingsModule() {
             <div className="p-5 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-purple-100 text-purple-700 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-sky-100 text-[#185adb] flex items-center justify-center">
                     <GraduationCap className="w-4 h-4" />
                   </div>
                   <span className="text-xs font-bold text-slate-700">Enrolled Students</span>
@@ -853,7 +853,7 @@ export default function InstitutionSettingsModule() {
 
               <div className="w-full bg-slate-200 h-2.5 rounded-full overflow-hidden">
                 <div
-                  className="bg-gradient-to-r from-purple-500 to-indigo-600 h-2.5 rounded-full transition-all duration-500"
+                  className="bg-gradient-to-r from-sky-500 to-[#185adb] h-2.5 rounded-full transition-all duration-500"
                   style={{ width: `${studentPct}%` }}
                 />
               </div>
@@ -896,7 +896,7 @@ export default function InstitutionSettingsModule() {
           <div className="p-5 bg-slate-50/70 border border-slate-200/60 rounded-2xl space-y-3.5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
-                <HardDrive className="w-4 h-4 text-purple-600" />
+                <HardDrive className="w-4 h-4 text-[#185adb]" />
                 <span>Cloud Storage Usage</span>
               </div>
               <span className="text-xs font-bold text-slate-700 font-mono">
@@ -908,7 +908,7 @@ export default function InstitutionSettingsModule() {
 
             <div className="flex flex-wrap items-center gap-4 text-[11px] text-slate-600 pt-1 font-medium">
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-purple-600"></span>
+                <span className="w-2 h-2 rounded-full bg-[#185adb]"></span>
                 <span>Homework <strong className="font-semibold text-slate-800">0 GB</strong></span>
               </div>
               <div className="flex items-center gap-1.5">
@@ -933,7 +933,7 @@ export default function InstitutionSettingsModule() {
         <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6 max-w-2xl animate-in fade-in duration-200">
           <div className="pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                 <KeyRound className="w-4 h-4" />
               </div>
               <div>
@@ -969,7 +969,7 @@ export default function InstitutionSettingsModule() {
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   placeholder="Enter current password or temporary onboarding key"
-                  className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                  className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                 />
                 <button
                   type="button"
@@ -994,7 +994,7 @@ export default function InstitutionSettingsModule() {
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Min 6 characters"
-                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                   <button
                     type="button"
@@ -1018,7 +1018,7 @@ export default function InstitutionSettingsModule() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter new password"
-                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
                   <button
                     type="button"
@@ -1035,7 +1035,7 @@ export default function InstitutionSettingsModule() {
               <button
                 type="submit"
                 disabled={isUpdatingPassword}
-                className="px-5 py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 bg-[#185adb] hover:bg-[#1344a8] text-white rounded-xl text-xs font-bold transition-all shadow-xs flex items-center gap-2 cursor-pointer"
               >
                 {isUpdatingPassword ? (
                   <>

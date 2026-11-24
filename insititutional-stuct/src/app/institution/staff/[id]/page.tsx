@@ -173,7 +173,7 @@ export default function StaffProfilePage() {
   if (loading) {
     return (
       <div className="py-24 text-center">
-        <RefreshCw className="w-8 h-8 animate-spin mx-auto text-indigo-600 mb-3" />
+        <RefreshCw className="w-8 h-8 animate-spin mx-auto text-[#185adb] mb-3" />
         <h3 className="text-sm font-semibold text-slate-800">Loading Staff Profile...</h3>
         <p className="text-xs text-slate-400 mt-1">Retrieving official records from database</p>
       </div>
@@ -192,7 +192,7 @@ export default function StaffProfilePage() {
         </p>
         <Link
           href="/institution/staff"
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white text-xs font-semibold rounded-xl"
+          className="inline-flex items-center gap-1.5 px-4 py-2 bg-[#185adb] text-white text-xs font-semibold rounded-xl"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Staff Directory</span>
@@ -253,7 +253,7 @@ export default function StaffProfilePage() {
       <div className="flex items-center justify-between">
         <Link
           href="/institution/staff"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-indigo-600 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 hover:text-[#185adb] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Back to Staff & Faculty Directory</span>
@@ -269,7 +269,7 @@ export default function StaffProfilePage() {
           {/* Left Avatar & Identity */}
           <div className="flex items-start sm:items-center gap-4">
             <div className="relative">
-              <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-violet-500 text-white font-bold text-2xl flex items-center justify-center shadow-md">
+              <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-[#185adb] via-sky-600 to-[#3e83f7] text-white font-bold text-2xl flex items-center justify-center shadow-md">
                 {initials}
               </div>
               <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center" title="Active Staff">
@@ -286,7 +286,7 @@ export default function StaffProfilePage() {
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   Active
                 </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-[#185adb] border border-sky-100">
                   {staff.staff_type === 'Teacher' ? 'Teaching Staff' : `${staff.staff_type} Staff`}
                 </span>
               </div>
@@ -323,7 +323,7 @@ export default function StaffProfilePage() {
           <div className="flex items-center gap-2.5 self-start md:self-center shrink-0">
             <button
               onClick={() => setIsEditModalOpen(true)}
-              className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
             >
               <Edit3 className="w-3.5 h-3.5" />
               <span>Edit Profile</span>
@@ -398,7 +398,7 @@ export default function StaffProfilePage() {
                 className={cn(
                   'px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2',
                   isActive
-                    ? 'bg-indigo-600 text-white shadow-xs'
+                    ? 'bg-[#185adb] text-white shadow-xs'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
                 )}
               >
@@ -408,7 +408,7 @@ export default function StaffProfilePage() {
                   <span
                     className={cn(
                       'text-[10px] px-1.5 py-0.2 rounded-full font-bold',
-                      isActive ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-700'
+                      isActive ? 'bg-[#1344a8] text-white' : 'bg-slate-200 text-slate-700'
                     )}
                   >
                     {tab.count}
@@ -418,7 +418,7 @@ export default function StaffProfilePage() {
                   <span
                     className={cn(
                       'text-[9px] px-1.5 py-0.2 rounded-md font-bold uppercase tracking-wider',
-                      isActive ? 'bg-indigo-500 text-indigo-100' : 'bg-indigo-50 text-indigo-600'
+                      isActive ? 'bg-sky-500 text-sky-100' : 'bg-sky-50 text-[#185adb]'
                     )}
                   >
                     {tab.badge}
@@ -488,10 +488,10 @@ export default function StaffProfilePage() {
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Building2 className="w-4 h-4 text-indigo-600" />
+                      <Building2 className="w-4 h-4 text-[#185adb]" />
                       <span>Employment Summary</span>
                     </h3>
-                    <span className="text-xs text-indigo-600 font-semibold bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                    <span className="text-xs text-[#185adb] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full">
                       Confirmed Staff
                     </span>
                   </div>
@@ -544,11 +544,11 @@ export default function StaffProfilePage() {
                 {/* Recent Activity Log */}
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                   <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-indigo-600" />
+                    <Clock className="w-4 h-4 text-[#185adb]" />
                     <span>Recent Activity</span>
                   </h3>
 
-                  <div className="space-y-3 relative pl-4 border-l-2 border-indigo-100 text-xs">
+                  <div className="space-y-3 relative pl-4 border-l-2 border-sky-100 text-xs">
                     <div className="py-4 text-center text-slate-400 text-xs italic">
                       No recent activity events logged for this staff member.
                     </div>
@@ -560,7 +560,7 @@ export default function StaffProfilePage() {
                   <h3 className="text-sm font-bold text-slate-900">Contact Snapshot</h3>
                   <div className="space-y-2 text-xs">
                     <div className="flex items-center gap-2 text-slate-700">
-                      <Mail className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
+                      <Mail className="w-3.5 h-3.5 text-[#185adb] shrink-0" />
                       <span className="truncate">{staff.email}</span>
                     </div>
                     <div className="flex items-center gap-2 text-slate-700">
@@ -593,7 +593,7 @@ export default function StaffProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
               {/* Identity Details */}
               <div className="space-y-4 bg-slate-50/70 p-5 rounded-2xl border border-slate-100">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                   Legal Identity
                 </h3>
 
@@ -663,7 +663,7 @@ export default function StaffProfilePage() {
 
               {/* Contact & Address */}
               <div className="md:col-span-2 bg-slate-50/70 p-5 rounded-2xl border border-slate-100 space-y-4">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                   Residential & Communication Address
                 </h3>
 
@@ -701,7 +701,7 @@ export default function StaffProfilePage() {
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 text-xs">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Institutional Staff ID</span>
-                <span className="font-mono font-bold text-indigo-600 text-sm mt-0.5 block">{staff.staff_code}</span>
+                <span className="font-mono font-bold text-[#185adb] text-sm mt-0.5 block">{staff.staff_code}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
@@ -755,18 +755,18 @@ export default function StaffProfilePage() {
         {activeTab === 'duties' && (
           <div className="space-y-6">
             {/* Designation Adaptive Control Strip */}
-            <div className="bg-indigo-50/70 border border-indigo-100 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="bg-sky-50/70 border border-sky-100 rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-indigo-600" />
-                  <span className="text-xs font-bold text-indigo-900">Designation-Adaptive Duties View</span>
+                  <Sparkles className="w-4 h-4 text-[#185adb]" />
+                  <span className="text-xs font-bold text-slate-900">Designation-Adaptive Duties View</span>
                 </div>
-                <p className="text-[11px] text-indigo-700 mt-0.5">
+                <p className="text-[11px] text-[#185adb] mt-0.5">
                   The Academic & Duties section dynamically morphs its structure based on whether the staff is a Teacher, Accountant, Administrator, Cleaner, Guard, etc.
                 </p>
               </div>
 
-              <div className="flex items-center gap-1.5 self-start md:self-auto bg-white p-1 rounded-xl border border-indigo-200">
+              <div className="flex items-center gap-1.5 self-start md:self-auto bg-white p-1 rounded-xl border border-sky-200">
                 <span className="text-[10px] font-bold text-slate-400 px-2 uppercase">Role View:</span>
                 {(['Teacher', 'Accountant', 'Office Administrator', 'Cleaner', 'Security Guard', 'Librarian', 'Driver'] as const).map((role) => (
                   <button
@@ -775,7 +775,7 @@ export default function StaffProfilePage() {
                     className={cn(
                       'px-2.5 py-1 rounded-lg text-[11px] font-medium transition-colors',
                       previewDesignation === role
-                        ? 'bg-indigo-600 text-white font-semibold shadow-xs'
+                        ? 'bg-[#185adb] text-white font-semibold shadow-xs'
                         : 'text-slate-600 hover:text-slate-900'
                     )}
                   >
@@ -791,7 +791,7 @@ export default function StaffProfilePage() {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                   {/* Classes Taught & Class Teacher */}
                   <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb] flex items-center gap-1.5">
                       <GraduationCap className="w-4 h-4" />
                       <span>Classes & Subjects Taught</span>
                     </h3>
@@ -801,7 +801,7 @@ export default function StaffProfilePage() {
                       <div className="flex flex-wrap gap-1.5">
                         {(academic.classes_taught || []).length > 0 ? (
                           academic.classes_taught.map((cls: string) => (
-                            <span key={cls} className="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 text-xs font-semibold">
+                            <span key={cls} className="px-2.5 py-1 rounded-lg bg-sky-50 text-[#185adb] text-xs font-semibold">
                               {cls}
                             </span>
                           ))
@@ -817,7 +817,7 @@ export default function StaffProfilePage() {
                         {(academic.subjects || []).length > 0 ? (
                           academic.subjects.map((sub: string) => (
                             <div key={sub} className="text-xs font-medium text-slate-800 flex items-center gap-1.5">
-                              <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                              <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                               <span>{sub}</span>
                             </div>
                           ))
@@ -837,7 +837,7 @@ export default function StaffProfilePage() {
 
                   {/* Workload & Examination Duties */}
                   <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600 flex items-center gap-1.5">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb] flex items-center gap-1.5">
                       <BookMarked className="w-4 h-4" />
                       <span>Workload & Examination Duties</span>
                     </h3>
@@ -867,7 +867,7 @@ export default function StaffProfilePage() {
 
                   {/* Teaching Methodology / Notes */}
                   <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3">
-                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                    <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                       Faculty Notes & Lab Duties
                     </h3>
                     <p className="text-xs text-slate-600 leading-relaxed">
@@ -883,7 +883,7 @@ export default function StaffProfilePage() {
                 <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                     <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <Calendar className="w-4 h-4 text-indigo-600" />
+                      <Calendar className="w-4 h-4 text-[#185adb]" />
                       <span>Weekly Class Timetable Schedule</span>
                     </h3>
                     <span className="text-xs text-slate-400">Academic Session 2026-27</span>
@@ -907,7 +907,7 @@ export default function StaffProfilePage() {
                             <tr key={idx} className="hover:bg-slate-50/60">
                               <td className="py-2.5 px-3 font-semibold text-slate-800">{slot.day}</td>
                               <td className="py-2.5 px-3 font-mono text-slate-600">{slot.time}</td>
-                              <td className="py-2.5 px-3 font-medium text-indigo-700">{slot.subject}</td>
+                              <td className="py-2.5 px-3 font-medium text-[#185adb]">{slot.subject}</td>
                               <td className="py-2.5 px-3">
                                 <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold text-[11px]">
                                   {slot.class}
@@ -951,7 +951,7 @@ export default function StaffProfilePage() {
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
                     <span className="font-bold text-slate-800 block text-sm">Ledger Reconciliation</span>
                     <p className="text-slate-500">Daily bank slip verification with HDFC Institutional Merchant Account.</p>
-                    <span className="text-indigo-700 font-semibold bg-indigo-50 px-2 py-0.5 rounded-md inline-block">Daily at 04:30 PM</span>
+                    <span className="text-[#185adb] font-semibold bg-sky-50 px-2 py-0.5 rounded-md inline-block">Daily at 04:30 PM</span>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
                     <span className="font-bold text-slate-800 block text-sm">Payment Records Handled</span>
@@ -1042,7 +1042,7 @@ export default function StaffProfilePage() {
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[11px] text-slate-400 block">Books Issued / Returned</span>
-                    <span className="font-bold text-indigo-600 text-sm mt-1 block">Active circulation registered</span>
+                    <span className="font-bold text-[#185adb] text-sm mt-1 block">Active circulation registered</span>
                   </div>
                   <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                     <span className="text-[11px] text-slate-400 block">Inventory Audit</span>
@@ -1106,7 +1106,7 @@ export default function StaffProfilePage() {
             {/* Daily Biometric Punch Log */}
             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-indigo-600" />
+                <Clock className="w-4 h-4 text-[#185adb]" />
                 <span>Daily Biometric Punch Register</span>
               </h3>
 
@@ -1157,10 +1157,10 @@ export default function StaffProfilePage() {
                     <div key={idx} className="p-4 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
                       <div className="flex justify-between items-center">
                         <span className="font-bold text-slate-800">{m.month}</span>
-                        <span className="font-bold text-indigo-600">{m.rate}</span>
+                        <span className="font-bold text-[#185adb]">{m.rate}</span>
                       </div>
                       <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                        <div className="bg-indigo-600 h-full rounded-full" style={{ width: m.rate }} />
+                        <div className="bg-[#185adb] h-full rounded-full" style={{ width: m.rate }} />
                       </div>
                       <span className="text-[10px] text-slate-400 block">{m.present} Present • {m.absent} Absent</span>
                     </div>
@@ -1184,7 +1184,7 @@ export default function StaffProfilePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Casual Leave (CL)</span>
-                <span className="text-2xl font-bold text-indigo-600 block mt-1">{leave.casual_leave_balance || 8} Days</span>
+                <span className="text-2xl font-bold text-[#185adb] block mt-1">{leave.casual_leave_balance || 8} Days</span>
                 <span className="text-[10px] text-slate-400 block mt-0.5">Remaining from 12 total</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -1194,7 +1194,7 @@ export default function StaffProfilePage() {
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Earned Leave (EL)</span>
-                <span className="text-2xl font-bold text-purple-600 block mt-1">{leave.earned_leave_balance || 14} Days</span>
+                <span className="text-2xl font-bold text-[#185adb] block mt-1">{leave.earned_leave_balance || 14} Days</span>
                 <span className="text-[10px] text-slate-400 block mt-0.5">Carried forward eligible</span>
               </div>
             </div>
@@ -1203,12 +1203,12 @@ export default function StaffProfilePage() {
             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <Calendar className="w-4 h-4 text-indigo-600" />
+                  <Calendar className="w-4 h-4 text-[#185adb]" />
                   <span>Leave Applications & Approvals</span>
                 </h3>
                 <button
                   onClick={() => alert('Leave application modal for admin')}
-                  className="px-3 py-1.5 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors"
+                  className="px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors"
                 >
                   Apply Leave on Behalf
                 </button>
@@ -1236,7 +1236,7 @@ export default function StaffProfilePage() {
                           <td className="py-2.5 px-3 text-slate-600">{app.dates}</td>
                           <td className="py-2.5 px-3 font-medium text-slate-700">{app.days} Day</td>
                           <td className="py-2.5 px-3 text-slate-500 max-w-xs">{app.reason}</td>
-                          <td className="py-2.5 px-3 text-indigo-700 text-[11px]">{app.substitute}</td>
+                          <td className="py-2.5 px-3 text-[#185adb] text-[11px]">{app.substitute}</td>
                           <td className="py-2.5 px-3 text-right">
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
                               {app.status} by {app.approved_by}
@@ -1319,25 +1319,25 @@ export default function StaffProfilePage() {
               </div>
 
               {/* Net Payout Card */}
-              <div className="bg-gradient-to-br from-indigo-600 to-indigo-800 rounded-2xl p-5 text-white flex flex-col justify-between shadow-md">
+              <div className="bg-gradient-to-br from-[#185adb] to-[#1344a8] rounded-2xl p-5 text-white flex flex-col justify-between shadow-md">
                 <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-indigo-200 block">Monthly Net Take-Home</span>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">Monthly Net Take-Home</span>
                   <div className="text-xl font-bold mt-1">
                     ₹{Number(salary.net_salary || 40960).toLocaleString('en-IN')}
                   </div>
-                  <span className="text-xs text-indigo-200 block mt-1">Disbursed on 1st of every month</span>
+                  <span className="text-xs text-sky-200 block mt-1">Disbursed on 1st of every month</span>
                 </div>
 
-                <div className="pt-4 border-t border-indigo-500/40 space-y-1.5 text-xs">
-                  <div className="flex justify-between text-indigo-100">
+                <div className="pt-4 border-t border-[#185adb]/40 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-sky-100">
                     <span>Payment Channel:</span>
                     <span className="font-semibold">{salary.payment_method || 'Direct Bank Transfer'}</span>
                   </div>
-                  <div className="flex justify-between text-indigo-100">
+                  <div className="flex justify-between text-sky-100">
                     <span>Account Number:</span>
                     <span className="font-mono font-semibold">{salary.account_number || '•••• 4892'}</span>
                   </div>
-                  <div className="flex justify-between text-indigo-100">
+                  <div className="flex justify-between text-sky-100">
                     <span>Last Paid:</span>
                     <span className="font-semibold">{salary.last_paid_date || '01 Nov 2026'}</span>
                   </div>
@@ -1348,7 +1348,7 @@ export default function StaffProfilePage() {
             {/* Payslips History */}
             <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                <FileText className="w-4 h-4 text-indigo-600" />
+                <FileText className="w-4 h-4 text-[#185adb]" />
                 <span>Payslip & Disbursement History</span>
               </h3>
 
@@ -1367,7 +1367,7 @@ export default function StaffProfilePage() {
                         </span>
                         <button
                           onClick={() => alert(`Downloading payslip for ${ps.month}`)}
-                          className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                          className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
                           title="Download PDF"
                         >
                           <Download className="w-4 h-4" />
@@ -1397,7 +1397,7 @@ export default function StaffProfilePage() {
               </div>
               <button
                 onClick={() => alert('Document upload modal')}
-                className="px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl transition-colors"
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl transition-colors"
               >
                 + Upload New File
               </button>
@@ -1412,7 +1412,7 @@ export default function StaffProfilePage() {
               ]).map((doc: any, idx: number) => (
                 <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold">
+                    <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center font-bold">
                       <FileCheck className="w-5 h-5" />
                     </div>
                     <div>
@@ -1441,7 +1441,7 @@ export default function StaffProfilePage() {
                     </button>
                     <button
                       onClick={() => alert(`Downloading: ${doc.name}`)}
-                      className="p-1.5 text-indigo-600 hover:bg-indigo-50 rounded-lg"
+                      className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
                       title="Download File"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -1461,15 +1461,15 @@ export default function StaffProfilePage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Appraisal Summary */}
               <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                   Annual Faculty Performance Appraisal
                 </h3>
-                <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-100 space-y-1">
-                  <span className="text-xs font-medium text-indigo-800">Overall Annual Rating</span>
-                  <div className="text-lg font-bold text-indigo-950">
+                <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100 space-y-1">
+                  <span className="text-xs font-medium text-slate-800">Overall Annual Rating</span>
+                  <div className="text-lg font-bold text-slate-900">
                     {performance.annual_rating || '4.9 / 5.0 (Outstanding)'}
                   </div>
-                  <span className="text-[11px] text-indigo-600 font-medium">Ranked #1 in Senior Secondary Mathematics</span>
+                  <span className="text-[11px] text-[#185adb] font-medium">Ranked #1 in Senior Secondary Mathematics</span>
                 </div>
 
                 <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-1">
@@ -1483,7 +1483,7 @@ export default function StaffProfilePage() {
 
               {/* Achievements & Awards */}
               <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                   Key Achievements & Honours
                 </h3>
                 <div className="space-y-2.5 text-xs">
@@ -1506,14 +1506,14 @@ export default function StaffProfilePage() {
             {/* Certifications & Disciplinary */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-3 text-xs">
-                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-indigo-600">
+                <h3 className="text-xs font-bold text-slate-900 uppercase tracking-wider text-[#185adb]">
                   Pedagogical Certifications & Badges
                 </h3>
                 <div className="space-y-2">
                   {(performance.certifications || []).length > 0 ? (
                     (performance.certifications || []).map((cert: string, idx: number) => (
                       <div key={idx} className="p-3 bg-slate-50 rounded-xl text-slate-800 font-medium flex items-center gap-2">
-                        <Sparkle className="w-3.5 h-3.5 text-indigo-600" />
+                        <Sparkle className="w-3.5 h-3.5 text-[#185adb]" />
                         <span>{cert}</span>
                       </div>
                     ))
@@ -1561,7 +1561,7 @@ export default function StaffProfilePage() {
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Assigned Security Role</span>
-                <span className="font-semibold text-indigo-600 text-sm mt-0.5 block">{account.assigned_role || 'Teacher & Class Coordinator'}</span>
+                <span className="font-semibold text-[#185adb] text-sm mt-0.5 block">{account.assigned_role || 'Teacher & Class Coordinator'}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
@@ -1588,7 +1588,7 @@ export default function StaffProfilePage() {
             <div className="pt-4 border-t border-slate-100 flex flex-wrap gap-3">
               <button
                 onClick={() => setFeedbackMsg('Password reset link sent to ' + staff.email)}
-                className="px-4 py-2 text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors"
+                className="px-4 py-2 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors"
               >
                 Reset Password
               </button>
@@ -1612,7 +1612,7 @@ export default function StaffProfilePage() {
               <p className="text-xs text-slate-400">Promotions, designation adjustments, salary appraisals, and confirmation milestones</p>
             </div>
 
-            <div className="space-y-6 relative pl-6 border-l-2 border-indigo-100 text-xs">
+            <div className="space-y-6 relative pl-6 border-l-2 border-sky-100 text-xs">
               {(history.length > 0 ? history : [
                 { date: staff?.date_joined || '12 June 2023', event: `Joined ${institution?.name || 'institution'} as ${staff?.designation || 'Faculty'}` },
                 { date: '15 Dec 2023', event: 'Probation completed and confirmed permanent faculty' },
@@ -1620,8 +1620,8 @@ export default function StaffProfilePage() {
                 { date: '01 April 2025', event: `Salary revised to ₹${Number(staff?.monthly_salary || 45000).toLocaleString('en-IN')}/mo following appraisal` },
               ]).map((item: any, idx: number) => (
                 <div key={idx} className="relative">
-                  <div className="w-3.5 h-3.5 rounded-full bg-indigo-600 border-2 border-white shadow-xs absolute -left-[31px] top-0.5" />
-                  <span className="font-mono text-[11px] text-indigo-600 font-bold block">{item.date}</span>
+                  <div className="w-3.5 h-3.5 rounded-full bg-[#185adb] border-2 border-white shadow-xs absolute -left-[31px] top-0.5" />
+                  <span className="font-mono text-[11px] text-[#185adb] font-bold block">{item.date}</span>
                   <p className="font-semibold text-slate-900 text-sm mt-0.5">{item.event}</p>
                 </div>
               ))}
@@ -1655,7 +1655,7 @@ export default function StaffProfilePage() {
                   required
                   value={editForm.full_name}
                   onChange={(e) => setEditForm({ ...editForm, full_name: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                 />
               </div>
 
@@ -1667,7 +1667,7 @@ export default function StaffProfilePage() {
                     required
                     value={editForm.email}
                     onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
                 <div>
@@ -1677,7 +1677,7 @@ export default function StaffProfilePage() {
                     required
                     value={editForm.phone}
                     onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
               </div>
@@ -1690,7 +1690,7 @@ export default function StaffProfilePage() {
                     required
                     value={editForm.designation}
                     onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
                 <div>
@@ -1700,7 +1700,7 @@ export default function StaffProfilePage() {
                     required
                     value={editForm.department}
                     onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
               </div>
@@ -1712,7 +1712,7 @@ export default function StaffProfilePage() {
                     type="text"
                     value={editForm.reporting_to}
                     onChange={(e) => setEditForm({ ...editForm, reporting_to: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
                 <div>
@@ -1721,7 +1721,7 @@ export default function StaffProfilePage() {
                     type="number"
                     value={editForm.monthly_salary}
                     onChange={(e) => setEditForm({ ...editForm, monthly_salary: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-indigo-500"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
                   />
                 </div>
               </div>
@@ -1737,7 +1737,7 @@ export default function StaffProfilePage() {
                 <button
                   type="submit"
                   disabled={saveLoading}
-                  className="px-4 py-2 font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+                  className="px-4 py-2 font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
                 >
                   {saveLoading ? (
                     <>

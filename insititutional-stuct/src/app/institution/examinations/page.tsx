@@ -174,7 +174,7 @@ export default function ExaminationsModule() {
             href="/institution/results"
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
           >
-            <FileSpreadsheet className="w-4 h-4 text-indigo-600" />
+            <FileSpreadsheet className="w-4 h-4 text-[#185adb]" />
             <span>Marks & Results Overview</span>
           </Link>
 
@@ -221,17 +221,17 @@ export default function ExaminationsModule() {
           </div>
         </div>
 
-        <div className="bg-gradient-to-br from-indigo-50/60 via-white to-white rounded-2xl p-4 border border-indigo-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+        <div className="bg-gradient-to-br from-sky-50/60 via-white to-white rounded-2xl p-4 border border-sky-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-indigo-100/70 text-indigo-700 border border-indigo-200/70">
+            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-sky-100/70 text-[#185adb] border border-sky-200/70">
               ACADEMIC YEAR
             </span>
-            <div className="w-7 h-7 rounded-lg bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+            <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 text-[#185adb] flex items-center justify-center">
               <Award className="w-3.5 h-3.5" />
             </div>
           </div>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-indigo-700 block leading-tight">2026–27</span>
+            <span className="text-2xl font-bold text-[#185adb] block leading-tight">2026–27</span>
             <span className="text-[11px] text-slate-500 block mt-0.5">CBSE Affiliation AY</span>
           </div>
         </div>
@@ -325,7 +325,7 @@ export default function ExaminationsModule() {
                   <span className={cn(
                     'px-2 py-0.5 rounded-full text-[10px] font-bold',
                     ex.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                    ex.status === 'Approved' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' :
+                    ex.status === 'Approved' ? 'bg-sky-50 text-[#185adb] border border-sky-200' :
                     ex.status === 'Marks Entry' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
                     'bg-slate-100 text-slate-700'
                   )}>
@@ -382,7 +382,7 @@ export default function ExaminationsModule() {
                   {ex.status === 'Ongoing' && (
                     <button
                       onClick={() => handleStatusTransition(ex.id, 'Marks Entry')}
-                      className="px-2.5 py-1 text-[11px] font-semibold text-purple-600 hover:bg-purple-50 border border-purple-200 rounded-lg transition-colors"
+                      className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                     >
                       Open Marks Entry
                     </button>
@@ -390,7 +390,7 @@ export default function ExaminationsModule() {
                   {ex.status === 'Marks Entry' && (
                     <button
                       onClick={() => handleStatusTransition(ex.id, 'Under Evaluation')}
-                      className="px-2.5 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors"
+                      className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
                     >
                       Submit Evaluation
                     </button>

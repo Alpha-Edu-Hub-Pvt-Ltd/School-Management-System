@@ -160,7 +160,7 @@ export default function LeaveManagementModule() {
                       <p className="text-[11px] text-slate-400">{r.staff_code}</p>
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-slate-700">
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 text-[11px]">
+                      <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[#185adb] text-[11px]">
                         {r.leave_type}
                       </span>
                     </td>
@@ -201,7 +201,7 @@ export default function LeaveManagementModule() {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
                   <CalendarDays className="w-4 h-4" />
                 </div>
                 <div>
@@ -223,7 +223,7 @@ export default function LeaveManagementModule() {
                 <select
                   value={newRequest.staff_id}
                   onChange={(e) => setNewRequest({ ...newRequest, staff_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
                   {staff.map((s) => (
                     <option key={s.id} value={s.id}>
@@ -238,7 +238,7 @@ export default function LeaveManagementModule() {
                 <select
                   value={newRequest.leave_type}
                   onChange={(e) => setNewRequest({ ...newRequest, leave_type: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
                   <option value="Casual Leave">Casual Leave (8 days balance)</option>
                   <option value="Medical Leave">Medical Leave (10 days balance)</option>
@@ -255,7 +255,7 @@ export default function LeaveManagementModule() {
                     value={newRequest.dates}
                     onChange={(e) => setNewRequest({ ...newRequest, dates: e.target.value })}
                     placeholder="e.g. 24 Dec 2026"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </div>
                 <div>
@@ -266,7 +266,7 @@ export default function LeaveManagementModule() {
                     value={newRequest.duration}
                     onChange={(e) => setNewRequest({ ...newRequest, duration: e.target.value })}
                     placeholder="e.g. 1 Day"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                   />
                 </div>
               </div>
@@ -279,7 +279,7 @@ export default function LeaveManagementModule() {
                   value={newRequest.reason}
                   onChange={(e) => setNewRequest({ ...newRequest, reason: e.target.value })}
                   placeholder="Specify brief reason for leave..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-indigo-500/20 resize-none leading-relaxed"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none leading-relaxed"
                 />
               </div>
 
@@ -293,7 +293,7 @@ export default function LeaveManagementModule() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl hover:bg-[#1344a8] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Submit Application</span>

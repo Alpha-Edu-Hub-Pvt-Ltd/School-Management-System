@@ -145,7 +145,7 @@ export default function PayrollModule() {
               {loading ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-indigo-600 mb-2" />
+                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
                     <span>Loading payroll register from database...</span>
                   </td>
                 </tr>
@@ -160,7 +160,7 @@ export default function PayrollModule() {
                   <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 font-bold flex items-center justify-center text-xs">
+                        <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] font-bold flex items-center justify-center text-xs">
                           {p.staff_name
                             .split(' ')
                             .filter(Boolean)
@@ -201,7 +201,7 @@ export default function PayrollModule() {
                     <td className="py-3.5 px-4 text-right">
                       <Link
                         href={`/institution/staff/${p.staff_id}`}
-                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-[#185adb] hover:text-[#185adb] inline-flex items-center gap-1"
                       >
                         <span>View Payslip</span>
                         <ArrowRight className="w-3 h-3" />

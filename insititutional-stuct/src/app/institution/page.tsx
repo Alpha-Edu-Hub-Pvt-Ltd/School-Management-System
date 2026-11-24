@@ -221,11 +221,11 @@ export default function InstitutionalDashboard() {
     <div className="space-y-6">
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
       {(studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
-        <div className="bg-gradient-to-r from-blue-50/90 via-indigo-50/70 to-purple-50/70 rounded-2xl border border-indigo-200/90 p-5 shadow-2xs">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-indigo-100">
+        <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-5 shadow-2xs">
+          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-sky-100">
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-700 font-mono text-[10px] font-bold uppercase tracking-wider mb-1">
-                <Sparkles className="w-3 h-3 text-indigo-600" />
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-[#185adb] font-mono text-[10px] font-bold uppercase tracking-wider mb-1">
+                <Sparkles className="w-3 h-3 text-[#185adb]" />
                 <span>Client Onboarding Engine</span>
               </div>
               <h2 className="text-base font-bold text-slate-900 tracking-tight">
@@ -235,17 +235,17 @@ export default function InstitutionalDashboard() {
                 Complete these 3 foundational onboarding steps to activate your academic infrastructure, enroll cohorts, and deploy your master timetable.
               </p>
             </div>
-            <div className="text-xs font-semibold px-3 py-1 bg-white border border-indigo-200 text-indigo-700 rounded-xl shadow-2xs">
+            <div className="text-xs font-semibold px-3 py-1 bg-white border border-sky-200 text-[#185adb] rounded-xl shadow-2xs">
               {[staffCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length} of 3 Steps Ready
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
             {/* Step 1: 1-Click Campus Template Scaffolding */}
-            <div className="bg-white p-4 rounded-xl border border-indigo-100 shadow-2xs flex flex-col justify-between hover:border-indigo-300 transition-colors">
+            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-blue-50 text-blue-700 rounded-md">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-sky-50 text-[#185adb] rounded-md">
                     STEP 1 • ARCHITECTURE
                   </span>
                   {staffCount > 0 ? (
@@ -265,7 +265,7 @@ export default function InstitutionalDashboard() {
               </div>
               <Link
                 href="/institution/infrastructure"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Scaffold Campus</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -273,7 +273,7 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Step 2: Bulk Ingestion via Excel/CSV */}
-            <div className="bg-white p-4 rounded-xl border border-indigo-100 shadow-2xs flex flex-col justify-between hover:border-indigo-300 transition-colors">
+            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div>
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md">
@@ -296,7 +296,7 @@ export default function InstitutionalDashboard() {
               </div>
               <Link
                 href="/institution/students"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Bulk Upload (.xlsx)</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -304,10 +304,10 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Step 3: Automated Timetable Generation */}
-            <div className="bg-white p-4 rounded-xl border border-indigo-100 shadow-2xs flex flex-col justify-between hover:border-indigo-300 transition-colors">
+            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-purple-50 text-purple-700 rounded-md">
+                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-sky-50 text-[#185adb] rounded-md">
                     STEP 3 • SCHEDULE
                   </span>
                   {schedules.length > 0 ? (
@@ -327,7 +327,7 @@ export default function InstitutionalDashboard() {
               </div>
               <Link
                 href="/institution/timetable"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5"
+                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Generate Master Schedule</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -339,21 +339,21 @@ export default function InstitutionalDashboard() {
 
       {/* 2. 5 KPI Stat Cards (Directly Connected to Database) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {/* 1. Total Students — Subtle Purple Card */}
-        <div className="rounded-2xl p-4 border border-purple-300/80 hover:border-purple-400/90 bg-gradient-to-br from-purple-50/70 via-white to-purple-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
+        {/* 1. Total Students — Subtle Sky Card */}
+        <div className="rounded-2xl p-4 border border-sky-200/80 hover:border-sky-300 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-purple-200/90 shadow-2xs flex items-center justify-center text-purple-600">
+            <div className="w-8 h-8 rounded-xl bg-white border border-sky-200/90 shadow-2xs flex items-center justify-center text-[#185adb]">
               <Users className="w-4 h-4" />
             </div>
-            <span className="px-2 py-0.5 rounded-full border border-purple-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-purple-800 shadow-2xs">
+            <span className="px-2 py-0.5 rounded-full border border-sky-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-[#185adb] shadow-2xs">
               STUDENTS
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-purple-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-black text-slate-900 tracking-tight leading-none">
               {studentsCount}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-purple-900/80 mt-1 truncate">
+            <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 mt-1 truncate">
               Total Students
             </p>
             <p className="text-[10px] text-slate-500 font-medium pt-0.5 truncate">
@@ -463,7 +463,7 @@ export default function InstitutionalDashboard() {
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50/80 text-indigo-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
                   <BarChart2 className="w-5 h-5" />
                 </div>
                 <div>
@@ -478,7 +478,7 @@ export default function InstitutionalDashboard() {
 
               <Link
                 href="/institution/attendance"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
+                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Full Register</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -509,16 +509,16 @@ export default function InstitutionalDashboard() {
               </div>
             </div>
 
-            <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2 text-indigo-900">
-                <Check className="w-4 h-4 text-indigo-600 shrink-0" />
+            <div className="p-3 bg-sky-50/70 rounded-xl border border-sky-100 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 text-slate-800">
+                <Check className="w-4 h-4 text-[#185adb] shrink-0" />
                 <span>
                   {classesCount > 0
                     ? "Today's digital roll call complete for all active classes."
                     : "No active class roll calls scheduled for today."}
                 </span>
               </div>
-              <span className="text-[10px] text-indigo-600 font-medium">
+              <span className="text-[10px] text-[#185adb] font-medium">
                 {classesCount > 0 ? 'Reconciled' : 'Standby'}
               </span>
             </div>
@@ -528,7 +528,7 @@ export default function InstitutionalDashboard() {
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50/80 text-indigo-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
                   <Calendar className="w-5 h-5" />
                 </div>
                 <div>
@@ -543,7 +543,7 @@ export default function InstitutionalDashboard() {
 
               <Link
                 href="/institution/timetable"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
+                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>View Full Timetable</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -566,7 +566,7 @@ export default function InstitutionalDashboard() {
                       className="p-3 rounded-xl border border-slate-100 hover:border-slate-200 bg-slate-50/40 hover:bg-slate-50 flex items-center justify-between transition-colors text-xs"
                     >
                       <div className="flex items-center gap-3">
-                        <span className="px-2.5 py-1 text-[11px] font-mono font-semibold text-indigo-700 bg-indigo-50 rounded-lg">
+                        <span className="px-2.5 py-1 text-[11px] font-mono font-semibold text-[#185adb] bg-sky-50 border border-sky-100 rounded-lg">
                           {item.time_slot}
                         </span>
                         <Icon className="w-4 h-4 text-slate-400" />
@@ -594,7 +594,7 @@ export default function InstitutionalDashboard() {
           {/* Card 1: Quick Actions */}
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
             <div className="flex items-center gap-2.5 mb-5">
-              <SlidersHorizontal className="w-4 h-4 text-indigo-600" />
+              <SlidersHorizontal className="w-4 h-4 text-[#185adb]" />
               <h3 className="text-sm font-semibold text-slate-900">Quick Actions</h3>
             </div>
 
@@ -605,12 +605,12 @@ export default function InstitutionalDashboard() {
                   <Link
                     key={act.label}
                     href={act.href}
-                    className="p-3.5 rounded-xl border border-slate-100 hover:border-indigo-100 hover:bg-slate-50/70 transition-all flex flex-col items-center justify-center text-center gap-2 group"
+                    className="p-3.5 rounded-xl border border-slate-100 hover:border-sky-200 hover:bg-sky-50/40 transition-all flex flex-col items-center justify-center text-center gap-2 group cursor-pointer"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-indigo-50/80 text-indigo-600 flex items-center justify-center group-hover:scale-105 transition-transform">
+                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center group-hover:scale-105 transition-transform">
                       <Icon className="w-4 h-4" />
                     </div>
-                    <span className="text-xs font-semibold text-slate-700 group-hover:text-indigo-600 transition-colors">
+                    <span className="text-xs font-semibold text-slate-700 group-hover:text-[#185adb] transition-colors">
                       {act.label}
                     </span>
                   </Link>
@@ -623,7 +623,7 @@ export default function InstitutionalDashboard() {
           <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-indigo-50/80 text-indigo-600 flex items-center justify-center">
+                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
                   <Megaphone className="w-5 h-5" />
                 </div>
                 <div>
@@ -636,7 +636,7 @@ export default function InstitutionalDashboard() {
 
               <Link
                 href="/institution/notices"
-                className="text-xs font-semibold text-indigo-600 hover:text-indigo-700 flex items-center gap-1 transition-colors"
+                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>View All</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -657,7 +657,7 @@ export default function InstitutionalDashboard() {
                   >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <Bell className="w-3.5 h-3.5 text-indigo-500" />
+                        <Bell className="w-3.5 h-3.5 text-[#185adb]" />
                         <h4 className="font-semibold text-slate-800">{n.title}</h4>
                       </div>
                       <span className="text-[10px] text-slate-500 font-medium capitalize">
