@@ -109,12 +109,12 @@ export const ReviewApplicationsModal: React.FC<ReviewApplicationsModalProps> = (
             pendingList.map((inst) => (
               <div
                 key={inst.id}
-                className="p-4 rounded-2xl border border-slate-200/80 hover:border-indigo-200 hover:shadow-sm bg-slate-50/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                className="p-4 rounded-2xl border border-slate-200/80 hover:border-sky-200 hover:shadow-sm bg-slate-50/40 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2">
                     <h4 className="text-sm font-bold text-slate-900">{inst.name}</h4>
-                    <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-indigo-50 text-indigo-600 uppercase">
+                    <span className="px-2 py-0.5 text-[10px] font-semibold rounded-full bg-sky-50 text-[#3e83f7] uppercase">
                       {inst.plan_id}
                     </span>
                   </div>

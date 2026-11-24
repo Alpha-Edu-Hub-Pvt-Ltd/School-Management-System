@@ -64,7 +64,7 @@ export const ManagePlansModal: React.FC<ManagePlansModalProps> = ({
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
               <GraduationCap className="w-5 h-5" />
             </div>
             <div>
@@ -93,12 +93,12 @@ export const ManagePlansModal: React.FC<ManagePlansModalProps> = ({
                 key={plan.id}
                 className={`rounded-2xl p-5 border relative flex flex-col justify-between transition-all ${
                   isPopular
-                    ? 'border-indigo-500 bg-indigo-50/20 shadow-md ring-1 ring-indigo-500'
+                    ? 'border-[#3e83f7] bg-sky-50/20 shadow-md ring-1 ring-[#3e83f7]'
                     : 'border-slate-200 bg-white hover:border-slate-300'
                 }`}
               >
                 {isPopular && (
-                  <span className="absolute -top-3 right-4 px-2 py-0.5 text-[10px] font-bold text-white bg-indigo-600 rounded-full shadow-sm flex items-center gap-1">
+                  <span className="absolute -top-3 right-4 px-2 py-0.5 text-[10px] font-bold text-white bg-[#3e83f7] rounded-full shadow-sm flex items-center gap-1">
                     <CheckCircle2 className="w-2.5 h-2.5" /> Popular
                   </span>
                 )}
@@ -147,7 +147,7 @@ export const ManagePlansModal: React.FC<ManagePlansModalProps> = ({
                 </div>
 
                 <div className="pt-4 mt-4 border-t border-slate-100">
-                  <span className="w-full block py-1.5 text-center text-xs font-semibold text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-xl transition-colors cursor-pointer">
+                  <span className="w-full block py-1.5 text-center text-xs font-semibold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors cursor-pointer">
                     Configured Active
                   </span>
                 </div>

@@ -44,7 +44,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
             Billing Ledger
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -74,7 +74,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
 
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
           <span className="text-[11px] font-medium text-slate-400 block">Next Billing Cycle</span>
-          <span className="text-2xl font-bold text-indigo-600 block mt-1">01 Dec 2026</span>
+          <span className="text-2xl font-bold text-[#3e83f7] block mt-1">01 Dec 2026</span>
           <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">Automated direct debit</span>
         </div>
 
@@ -117,7 +117,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                     {activeInstitution.name}
                   </td>
                   <td className="py-3.5 px-4 capitalize">
-                    <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                    <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-sky-50 text-[#3e83f7] border border-sky-100">
                       {activeInstitution.plan_id}
                     </span>
                   </td>
@@ -134,7 +134,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                     </span>
                   </td>
                   <td className="py-3.5 px-4 text-right">
-                    <button className="text-xs font-semibold text-indigo-600 hover:text-indigo-700">
+                    <button className="text-xs font-semibold text-[#3e83f7] hover:text-[#3e83f7]">
                       Download PDF
                     </button>
                   </td>

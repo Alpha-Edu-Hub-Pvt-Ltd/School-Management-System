@@ -23,7 +23,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
           Analytics & Intelligence
         </div>
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -50,7 +50,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
           <span className="text-[11px] font-medium text-slate-400 block">Quota Utilization</span>
-          <span className="text-2xl font-bold text-indigo-600 block mt-1">{capUsage}%</span>
+          <span className="text-2xl font-bold text-[#3e83f7] block mt-1">{capUsage}%</span>
           <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">{students} of {maxCap} allocated cap</span>
         </div>
 
@@ -70,10 +70,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
               <div className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="font-semibold text-slate-800">{activeInst.name}</span>
-                  <span className="text-[11px] text-indigo-600 font-bold">{capUsage}% Quota Used</span>
+                  <span className="text-[11px] text-[#3e83f7] font-bold">{capUsage}% Quota Used</span>
                 </div>
                 <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
-                  <div className="bg-indigo-600 h-full rounded-full" style={{ width: `${capUsage}%` }} />
+                  <div className="bg-[#3e83f7] h-full rounded-full" style={{ width: `${capUsage}%` }} />
                 </div>
                 <div className="flex justify-between text-[11px] text-slate-400 pt-0.5">
                   <span>Enrolled: {activeInst.student_count} students</span>

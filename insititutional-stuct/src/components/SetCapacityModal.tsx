@@ -60,7 +60,7 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
         {/* Header */}
         <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
               <Sliders className="w-5 h-5" />
             </div>
             <div>
@@ -78,8 +78,8 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
 
         {/* Content */}
         <form onSubmit={handleSave} className="p-6 space-y-4">
-          <div className="p-3 bg-indigo-50/60 rounded-2xl border border-indigo-100 text-xs text-indigo-900 space-y-1">
-            <p className="font-semibold">Current Enrolment Usage:</p>
+          <div className="p-3 bg-sky-50/60 rounded-2xl border border-sky-100 text-xs text-slate-900 space-y-1">
+            <p className="font-semibold text-[#3e83f7]">Current Enrolment Usage:</p>
             <p>
               Students: <span className="font-bold">{institution.student_count || 0}</span> currently enrolled
             </p>
@@ -99,7 +99,7 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
               required
               value={studentCapacity}
               onChange={(e) => setStudentCapacity(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-semibold"
+              className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-semibold"
             />
             <p className="text-[11px] text-slate-400 mt-1">
               Limits admissions and student roster entries for this tenant.
@@ -117,7 +117,7 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
               required
               value={staffCapacity}
               onChange={(e) => setStaffCapacity(e.target.value)}
-              className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 text-slate-800 font-semibold"
+              className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-semibold"
             />
             <p className="text-[11px] text-slate-400 mt-1">
               Limits teacher and administrative logins across tenant modules.
@@ -135,7 +135,7 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
             <button
               type="submit"
               disabled={loading}
-              className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
+              className="px-5 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-sm transition-colors flex items-center gap-1.5 disabled:opacity-50"
             >
               {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
               Save Quotas

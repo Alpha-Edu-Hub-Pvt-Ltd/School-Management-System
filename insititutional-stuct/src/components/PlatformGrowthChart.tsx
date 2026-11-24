@@ -74,7 +74,7 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs flex-shrink-0">
+          <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shadow-2xs flex-shrink-0">
             <Building className="w-4.5 h-4.5" />
           </div>
           <div>
@@ -88,7 +88,7 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
         {/* Range Selector */}
         <div className="flex items-center gap-2">
           <button
-            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs transition-colors cursor-pointer"
             onClick={() =>
               setSelectedRange(selectedRange === 'Last 6 Months' ? 'Last 12 Months' : 'Last 6 Months')
             }
@@ -103,13 +103,13 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
       <div className="relative w-full overflow-hidden select-none">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
           <defs>
-            <linearGradient id="purpleGradient" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#6366F1" stopOpacity="0.25" />
-              <stop offset="60%" stopColor="#818CF8" stopOpacity="0.06" />
-              <stop offset="100%" stopColor="#C7D2FE" stopOpacity="0.0" />
+            <linearGradient id="skyBlueGradient" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#3e83f7" stopOpacity="0.28" />
+              <stop offset="60%" stopColor="#60a5fa" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.0" />
             </linearGradient>
             <filter id="shadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#4338CA" floodOpacity="0.2" />
+              <feDropShadow dx="0" dy="2" stdDeviation="2" floodColor="#2563eb" floodOpacity="0.25" />
             </filter>
           </defs>
 
@@ -140,13 +140,13 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
           })}
 
           {/* Area fill */}
-          <path d={areaD} fill="url(#purpleGradient)" />
+          <path d={areaD} fill="url(#skyBlueGradient)" />
 
           {/* Line stroke */}
           <path
             d={pathD}
             fill="none"
-            stroke="#6366F1"
+            stroke="#3e83f7"
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -164,14 +164,14 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
               >
                 <circle cx={coord.x} cy={coord.y} r="12" fill="transparent" />
                 {isHovered && (
-                  <circle cx={coord.x} cy={coord.y} r="7" fill="#6366F1" fillOpacity="0.2" />
+                  <circle cx={coord.x} cy={coord.y} r="7" fill="#3e83f7" fillOpacity="0.25" />
                 )}
                 <circle
                   cx={coord.x}
                   cy={coord.y}
                   r={isHovered ? 4.5 : 3.5}
                   fill="#ffffff"
-                  stroke="#4F46E5"
+                  stroke="#2563eb"
                   strokeWidth="2.5"
                 />
                 <text
@@ -179,7 +179,7 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
                   y={height - 12}
                   textAnchor="middle"
                   className={`text-[10px] ${
-                    isHovered ? 'fill-indigo-600 font-semibold' : 'fill-slate-400 font-normal'
+                    isHovered ? 'fill-[#3e83f7] font-semibold' : 'fill-slate-400 font-normal'
                   }`}
                 >
                   {coord.month_label}
@@ -194,8 +194,8 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
               transform={`translate(${coords[activeIdx].x}, ${coords[activeIdx].y - 28})`}
               filter="url(#shadow)"
             >
-              <rect x="-42" y="-13" width="84" height="22" rx="6" fill="#4F46E5" />
-              <polygon points="-5,9 5,9 0,13" fill="#4F46E5" />
+              <rect x="-42" y="-13" width="84" height="22" rx="6" fill="#3e83f7" />
+              <polygon points="-5,9 5,9 0,13" fill="#3e83f7" />
               <text x="0" y="2" textAnchor="middle" className="text-[10px] fill-white font-medium">
                 {coords[activeIdx].active_institutions} Institution{Number(coords[activeIdx].active_institutions) === 1 ? '' : 's'}
               </text>

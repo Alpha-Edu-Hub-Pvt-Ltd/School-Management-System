@@ -27,8 +27,8 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     {
       label: 'Add Institution',
       icon: Plus,
-      iconColor: 'text-indigo-600',
-      iconBg: 'bg-indigo-50',
+      iconColor: 'text-[#3e83f7]',
+      iconBg: 'bg-sky-50',
       onClick: onAddInstitution,
     },
     {
@@ -41,15 +41,15 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     {
       label: 'Manage Plans',
       icon: GraduationCap,
-      iconColor: 'text-indigo-600',
-      iconBg: 'bg-indigo-50',
+      iconColor: 'text-[#3e83f7]',
+      iconBg: 'bg-sky-50',
       onClick: onManagePlans,
     },
     {
       label: 'Generate Report',
       icon: BarChart2,
-      iconColor: 'text-purple-600',
-      iconBg: 'bg-purple-50',
+      iconColor: 'text-[#2563eb]',
+      iconBg: 'bg-blue-50',
       onClick: onGenerateReport,
     },
   ];
@@ -58,8 +58,8 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
     <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-6 border border-slate-200/70 shadow-2xs hover:shadow-md transition-all duration-200">
       {/* Header */}
       <div className="flex items-center gap-3 mb-5">
-        <div className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shadow-2xs flex-shrink-0">
-          <Zap className="w-4.5 h-4.5 fill-indigo-600" />
+        <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shadow-2xs flex-shrink-0">
+          <Zap className="w-4.5 h-4.5 fill-[#3e83f7]" />
         </div>
         <div>
           <h3 className="text-sm font-bold text-slate-900 leading-tight">Quick Actions</h3>
@@ -75,7 +75,7 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
             <button
               key={act.label}
               onClick={act.onClick}
-              className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/70 hover:border-indigo-200 hover:bg-indigo-50/40 hover:shadow-2xs transition-all group text-left"
+              className="w-full flex items-center justify-between p-3 rounded-xl border border-slate-200/70 hover:border-sky-300 hover:bg-sky-50/50 hover:shadow-2xs transition-all group text-left cursor-pointer"
             >
               <div className="flex items-center gap-3">
                 <div
@@ -83,11 +83,11 @@ export const QuickActionsCard: React.FC<QuickActionsCardProps> = ({
                 >
                   <Icon className="w-4 h-4" />
                 </div>
-                <span className="text-xs font-semibold text-slate-800 group-hover:text-indigo-700 transition-colors">
+                <span className="text-xs font-semibold text-slate-800 group-hover:text-[#3e83f7] transition-colors">
                   {act.label}
                 </span>
               </div>
-              <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-indigo-600 group-hover:translate-x-0.5 transition-all" />
+              <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-[#3e83f7] group-hover:translate-x-0.5 transition-all" />
             </button>
           );
         })}

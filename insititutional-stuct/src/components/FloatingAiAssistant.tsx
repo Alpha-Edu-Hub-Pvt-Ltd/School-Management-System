@@ -237,10 +237,10 @@ export const FloatingAiAssistant: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="group flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-indigo-200/60 hover:border-indigo-400 hover:shadow-indigo-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
+          className="group flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
         >
           <div className="relative flex items-center justify-center">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#6366F1] to-[#4338CA] flex items-center justify-center text-white shadow-xs">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-xs">
               <AlphaCopilotSparkle className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
@@ -248,7 +248,7 @@ export const FloatingAiAssistant: React.FC = () => {
           <span className="text-xs font-bold text-slate-900 tracking-tight">
             Alpha AI
           </span>
-          <span className="text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100 hidden sm:inline">
+          <span className="text-[11px] font-semibold text-[#3e83f7] bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100 hidden sm:inline">
             Copilot
           </span>
         </button>
@@ -267,11 +267,11 @@ export const FloatingAiAssistant: React.FC = () => {
           style={{ borderRadius: '24px' }}
         >
           {/* Luminous Ambient Glow Background Accents */}
-          <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-gradient-to-br from-indigo-300/25 via-purple-300/20 to-transparent blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-gradient-to-tr from-blue-300/25 via-indigo-200/20 to-transparent blur-3xl pointer-events-none" />
+          <div className="absolute -top-20 -right-20 w-64 h-64 rounded-full bg-gradient-to-br from-sky-300/25 via-blue-300/20 to-transparent blur-3xl pointer-events-none" />
+          <div className="absolute -bottom-20 -left-20 w-64 h-64 rounded-full bg-gradient-to-tr from-sky-200/25 via-blue-200/20 to-transparent blur-3xl pointer-events-none" />
 
           {/* 1. TOP macOS WINDOW TITLEBAR (Permanently Fixed at Top, flex-shrink-0) */}
-          <div className="flex-shrink-0 relative z-20 px-5 pt-4 pb-3 border-b border-indigo-100/50 bg-white/40 backdrop-blur-md flex items-center justify-between select-none">
+          <div className="flex-shrink-0 relative z-20 px-5 pt-4 pb-3 border-b border-sky-100/50 bg-white/40 backdrop-blur-md flex items-center justify-between select-none">
             {/* Window Traffic Lights */}
             <div className="flex items-center gap-2">
               <button
@@ -293,7 +293,7 @@ export const FloatingAiAssistant: React.FC = () => {
 
             {/* Header Identity */}
             <div className="flex items-center gap-2 min-w-0 px-2">
-              <div className="w-6 h-6 rounded-lg bg-gradient-to-b from-[#6366F1] to-[#4338CA] flex items-center justify-center text-white shadow-2xs flex-shrink-0">
+              <div className="w-6 h-6 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-2xs flex-shrink-0">
                 <AlphaCopilotSparkle className="w-3 h-3" />
               </div>
               <span className="text-xs font-bold text-slate-900 tracking-tight truncate">
@@ -308,7 +308,7 @@ export const FloatingAiAssistant: React.FC = () => {
                 <button
                   onClick={handleResetChat}
                   title="Return to Capabilities"
-                  className="px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-semibold flex items-center gap-1 transition-colors border border-indigo-200/60 shadow-2xs"
+                  className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#3e83f7] text-[10px] font-semibold flex items-center gap-1 transition-colors border border-sky-200/60 shadow-2xs"
                 >
                   <ArrowLeft className="w-3 h-3" />
                   <span className="hidden sm:inline">Capabilities</span>
@@ -368,7 +368,7 @@ export const FloatingAiAssistant: React.FC = () => {
                   {/* Platform Engine Initialized Header */}
                   <div className="flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-500 via-indigo-600 to-purple-600 flex items-center justify-center text-white shadow-md shadow-indigo-300/40 flex-shrink-0">
+                      <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#3e83f7] via-[#2b73eb] to-[#1d4ed8] flex items-center justify-center text-white shadow-md shadow-sky-300/40 flex-shrink-0">
                         <Layers className="w-5 h-5 text-white" />
                       </div>
                       <div className="min-w-0">
@@ -395,13 +395,13 @@ export const FloatingAiAssistant: React.FC = () => {
                         <button
                           key={item.id}
                           onClick={() => handleSend(item.prompt)}
-                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-indigo-50/60 transition-all text-left group"
+                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-sky-50/60 transition-all text-left group"
                         >
-                          <div className="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100/80 flex items-center justify-center flex-shrink-0 transition-colors">
+                          <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] group-hover:bg-sky-100/80 flex items-center justify-center flex-shrink-0 transition-colors">
                             <Icon className="w-4 h-4" />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 group-hover:text-indigo-950 transition-colors">
+                            <div className="text-xs font-bold text-slate-900 group-hover:text-slate-900 transition-colors">
                               {item.title}
                             </div>
                             <div className="text-[10px] text-slate-500 group-hover:text-slate-600 transition-colors line-clamp-1">
@@ -437,7 +437,7 @@ export const FloatingAiAssistant: React.FC = () => {
                       className={cn(
                         'text-xs leading-relaxed transition-all',
                         m.role === 'user'
-                          ? 'bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 text-white px-4 py-2.5 max-w-[85%] rounded-2xl rounded-br-xs shadow-xs font-medium'
+                          ? 'bg-gradient-to-r from-[#3e83f7] to-[#2563eb] text-white px-4 py-2.5 max-w-[85%] rounded-2xl rounded-br-xs shadow-xs font-medium'
                           : 'alpha-ai-container bg-white/95 text-slate-800 p-4 max-w-[96%] rounded-2xl rounded-bl-xs shadow-2xs w-full'
                       )}
                     >
@@ -514,7 +514,7 @@ export const FloatingAiAssistant: React.FC = () => {
                 {/* Loading Pulse Shimmer */}
                 {loading && (
                   <div className="flex items-center gap-2.5 text-slate-500 text-xs py-3 px-3 alpha-ai-container bg-white/90 rounded-2xl w-fit shadow-2xs animate-fade-in-up">
-                    <div className="w-5 h-5 rounded-lg bg-indigo-600 text-white flex items-center justify-center animate-spin">
+                    <div className="w-5 h-5 rounded-lg bg-[#3e83f7] text-white flex items-center justify-center animate-spin">
                       <AlphaCopilotSparkle className="w-3 h-3" />
                     </div>
                     <span className="font-medium text-slate-700">
@@ -527,9 +527,9 @@ export const FloatingAiAssistant: React.FC = () => {
           </div>
 
           {/* 3. PERMANENT BOTTOM PILL INPUT BAR (Permanently Fixed at Bottom, flex-shrink-0) */}
-          <div className="flex-shrink-0 relative z-20 px-5 pt-2 pb-4 bg-white/40 border-t border-indigo-100/50 backdrop-blur-md">
-            <div className="alpha-ai-container bg-white/90 px-4 py-1.5 flex items-center gap-3 backdrop-blur-md focus-within:border-indigo-400 focus-within:ring-2 focus-within:ring-indigo-500/20 transition-all rounded-full">
-              <AlphaCopilotSparkle className="w-4 h-4 text-indigo-500 flex-shrink-0 animate-pulse" />
+          <div className="flex-shrink-0 relative z-20 px-5 pt-2 pb-4 bg-white/40 border-t border-sky-100/50 backdrop-blur-md">
+            <div className="alpha-ai-container bg-white/90 px-4 py-1.5 flex items-center gap-3 backdrop-blur-md focus-within:border-sky-400 focus-within:ring-2 focus-within:ring-sky-500/20 transition-all rounded-full">
+              <AlphaCopilotSparkle className="w-4 h-4 text-[#3e83f7] flex-shrink-0 animate-pulse" />
               <input
                 ref={inputRef}
                 type="text"
@@ -547,7 +547,7 @@ export const FloatingAiAssistant: React.FC = () => {
               <button
                 onClick={() => handleSend()}
                 disabled={!input.trim() || loading}
-                className="w-8 h-8 rounded-full bg-gradient-to-r from-indigo-600 via-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white flex items-center justify-center shadow-md shadow-indigo-300/50 flex-shrink-0 transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
+                className="w-8 h-8 rounded-full bg-gradient-to-r from-[#3e83f7] to-[#2563eb] hover:from-[#2e74e6] hover:to-[#1d4ed8] text-white flex items-center justify-center shadow-md shadow-sky-300/50 flex-shrink-0 transition-transform active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Send className="w-3.5 h-3.5 text-white -rotate-12 translate-x-px" />
               </button>

@@ -8,8 +8,8 @@ import { useRoleAuth } from '@/context/RoleAuthContext';
 import { NavigationTab } from '@/components/Sidebar';
 
 interface TopNavProps {
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
+  searchQuery?: string;
+  onSearchChange?: (query: string) => void;
   onOpenNotifications?: () => void;
   onTabChange?: (tab: NavigationTab) => void;
 }
@@ -22,24 +22,14 @@ export const TopNav: React.FC<TopNavProps> = ({
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
-  const searchInputRef = useRef<HTMLInputElement>(null);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
   const { info, success } = useToast();
 
-  // 1. Non-functional requirement: Global Keyboard Shortcut Engine (Cmd+K / Ctrl+K and Escape)
+  // Escape to dismiss open popups
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Cmd+K or Ctrl+K to focus search bar
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
-      }
-
-      // Escape to blur and dismiss open popups
       if (e.key === 'Escape') {
-        searchInputRef.current?.blur();
         setShowProfileMenu(false);
         setShowNotifications(false);
       }
@@ -49,7 +39,7 @@ export const TopNav: React.FC<TopNavProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // 2. Non-functional requirement: Click-outside listeners for resilient popup dismissal
+  // Click-outside listeners for resilient popup dismissal
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
       if (
@@ -84,24 +74,16 @@ export const TopNav: React.FC<TopNavProps> = ({
 
   return (
     <header className="h-[70px] min-h-[70px] shrink-0 px-8 flex items-center justify-between bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
-      {/* Search Input Bar with Keyboard Focus Ref */}
-      <div className="relative w-full max-w-md">
-        <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-          <Search className="w-4 h-4" />
+      {/* Platform Breadcrumb Navigation (Search bar removed for clean UI) */}
+      <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
+        <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#3e83f7] flex items-center justify-center font-bold shadow-2xs">
+          <ShieldCheck className="w-4 h-4 text-[#3e83f7]" />
         </div>
-        <input
-          ref={searchInputRef}
-          type="text"
-          value={searchQuery}
-          onChange={(e) => onSearchChange(e.target.value)}
-          placeholder="Search institutions, tenants, or invoices..."
-          className="w-full h-10 pl-10 pr-14 py-2 text-xs bg-slate-50/80 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all shadow-2xs"
-        />
-        <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-          <kbd className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-medium text-slate-400 bg-white border border-slate-200 rounded shadow-3xs">
-            ⌘ K
-          </kbd>
-        </div>
+        <span className="font-semibold text-slate-900 tracking-tight">Root Console</span>
+        <span className="text-slate-300 font-mono">/</span>
+        <span className="text-[#3e83f7] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
+          Super Admin Platform
+        </span>
       </div>
 
       {/* Right Controls */}
@@ -125,7 +107,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 <div className="flex items-center gap-2">
                   <h4 className="text-sm font-semibold text-slate-900">Notifications</h4>
                   {unreadCount > 0 && (
-                    <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.2 rounded-full">
+                    <span className="text-[10px] font-bold text-[#3e83f7] bg-sky-50 px-1.5 py-0.2 rounded-full border border-sky-100">
                       {unreadCount} new
                     </span>
                   )}
@@ -133,7 +115,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                 {unreadCount > 0 ? (
                   <button
                     onClick={handleMarkAllRead}
-                    className="text-[11px] font-medium text-indigo-600 hover:text-indigo-800 flex items-center gap-1"
+                    className="text-[11px] font-medium text-[#3e83f7] hover:text-[#2563eb] flex items-center gap-1 cursor-pointer"
                   >
                     <Check className="w-3 h-3" /> Mark read
                   </button>
@@ -165,14 +147,14 @@ export const TopNav: React.FC<TopNavProps> = ({
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs"
           >
-            <div className="w-7 h-7 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow-xs">
+            <div className="w-7 h-7 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-xs shadow-xs">
               {user.name.split(' ').map((n: string) => n[0]).join('')}
             </div>
             <div className="text-left">
               <div className="text-xs font-semibold text-slate-800 leading-tight">
                 {user.name}
               </div>
-              <div className="text-[10px] text-indigo-600 leading-tight font-mono font-medium uppercase">
+              <div className="text-[10px] text-[#3e83f7] leading-tight font-mono font-medium uppercase">
                 {user.role.replace('_', ' ')}
               </div>
             </div>
@@ -199,7 +181,7 @@ export const TopNav: React.FC<TopNavProps> = ({
                   }}
                   className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors font-medium"
                 >
-                  <Shield className="w-3.5 h-3.5 text-indigo-500" /> Security & Audit Logs
+                  <Shield className="w-3.5 h-3.5 text-[#3e83f7]" /> Security & Audit Logs
                 </button>
                 <button
                   onClick={handleSignOut}

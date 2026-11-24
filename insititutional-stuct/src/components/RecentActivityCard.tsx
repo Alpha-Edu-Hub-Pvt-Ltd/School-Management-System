@@ -25,9 +25,9 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = ({ activiti
   const getDotColor = (color: string) => {
     switch (color) {
       case 'purple':
-        return 'bg-purple-600 ring-4 ring-purple-50';
+        return 'bg-[#3e83f7] ring-4 ring-sky-50';
       case 'blue':
-        return 'bg-sky-500 ring-4 ring-sky-50';
+        return 'bg-[#3e83f7] ring-4 ring-sky-50';
       case 'green':
         return 'bg-emerald-500 ring-4 ring-emerald-50';
       case 'amber':
@@ -35,7 +35,7 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = ({ activiti
       case 'rose':
         return 'bg-rose-500 ring-4 ring-rose-50';
       default:
-        return 'bg-indigo-600 ring-4 ring-indigo-50';
+        return 'bg-[#3e83f7] ring-4 ring-sky-50';
     }
   };
 

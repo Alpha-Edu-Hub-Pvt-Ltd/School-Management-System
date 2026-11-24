@@ -71,7 +71,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
     <div className="space-y-6">
       {/* Header */}
       <div>
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
           SaaS Monetization
         </div>
         <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -96,7 +96,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
 
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
           <span className="text-[11px] font-medium text-slate-400 block">Active Subscription Tier</span>
-          <span className="text-2xl font-bold text-indigo-600 block mt-1 capitalize">
+          <span className="text-2xl font-bold text-[#3e83f7] block mt-1 capitalize">
             {institutions[0]?.plan_id || 'Professional'}
           </span>
           <span className="text-[10px] text-slate-500 font-medium mt-0.5 block">
@@ -126,12 +126,12 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
               key={plan.id}
               className={`rounded-2xl p-5 border relative flex flex-col justify-between transition-all ${
                 isCurrentTier
-                  ? 'border-indigo-500 bg-indigo-50/20 shadow-md ring-1 ring-indigo-500'
+                  ? 'border-[#3e83f7] bg-sky-50/20 shadow-md ring-1 ring-[#3e83f7]'
                   : 'border-slate-200 bg-white hover:border-slate-300'
               }`}
             >
               {isCurrentTier && (
-                <span className="absolute -top-3 right-4 px-2.5 py-0.5 text-[10px] font-bold text-white bg-indigo-600 rounded-full shadow-sm flex items-center gap-1">
+                <span className="absolute -top-3 right-4 px-2.5 py-0.5 text-[10px] font-bold text-white bg-[#3e83f7] rounded-full shadow-sm flex items-center gap-1">
                   <CheckCircle2 className="w-2.5 h-2.5" /> Selected Tier
                 </span>
               )}
@@ -164,7 +164,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-400">Active Tenants:</span>
-                    <span className="font-semibold text-indigo-600">
+                    <span className="font-semibold text-[#3e83f7]">
                       {subscribersCount} institution{subscribersCount === 1 ? '' : 's'}
                     </span>
                   </div>
@@ -186,7 +186,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
               </div>
 
               <div className="pt-4 mt-4 border-t border-slate-100">
-                <span className="w-full block py-1.5 text-center text-xs font-semibold text-indigo-600 bg-indigo-50 rounded-xl">
+                <span className="w-full block py-1.5 text-center text-xs font-semibold text-[#3e83f7] bg-sky-50 rounded-xl">
                   {subscribersCount > 0 ? `${subscribersCount} Active Tenant` : 'Available Tier'}
                 </span>
               </div>

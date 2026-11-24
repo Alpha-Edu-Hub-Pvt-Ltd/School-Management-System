@@ -93,7 +93,7 @@ export const PlatformUsersView: React.FC = () => {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
             Access Management
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -106,7 +106,7 @@ export const PlatformUsersView: React.FC = () => {
 
         <button
           onClick={() => setIsInviteModalOpen(true)}
-          className="px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-2xs transition-all flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-4 py-2.5 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-2xs transition-all flex items-center gap-1.5 self-start sm:self-auto"
         >
           <Plus className="w-4 h-4" />
           <span>Invite Administrator</span>
@@ -124,7 +124,7 @@ export const PlatformUsersView: React.FC = () => {
       <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
         {loading ? (
           <div className="py-12 flex justify-center items-center text-slate-400">
-            <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
+            <Loader2 className="w-6 h-6 animate-spin text-[#3e83f7]" />
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -144,7 +144,7 @@ export const PlatformUsersView: React.FC = () => {
                   <tr key={u.id} className="hover:bg-slate-50/50 transition-colors">
                     <td className="py-3.5 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-xl bg-indigo-100 text-indigo-700 font-bold text-xs flex items-center justify-center">
+                        <div className="w-8 h-8 rounded-xl bg-sky-100 text-[#3e83f7] font-bold text-xs flex items-center justify-center">
                           {u.initials}
                         </div>
                         <div>
@@ -155,7 +155,7 @@ export const PlatformUsersView: React.FC = () => {
                     </td>
 
                     <td className="py-3.5 px-4">
-                      <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-indigo-50 text-indigo-600 border border-indigo-100">
+                      <span className="px-2.5 py-0.5 text-xs font-semibold rounded-full bg-sky-50 text-[#3e83f7] border border-sky-100">
                         {u.role}
                       </span>
                     </td>
@@ -178,7 +178,7 @@ export const PlatformUsersView: React.FC = () => {
                     <td className="py-3.5 px-4 text-right">
                       <button
                         onClick={() => setSelectedUserForPerms(u)}
-                        className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
+                        className="text-xs font-semibold text-[#3e83f7] hover:text-[#3e83f7]"
                       >
                         Manage Permissions
                       </button>
@@ -197,7 +197,7 @@ export const PlatformUsersView: React.FC = () => {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                   <Users2 className="w-4 h-4" />
                 </div>
                 <div>
@@ -222,7 +222,7 @@ export const PlatformUsersView: React.FC = () => {
                   value={inviteForm.name}
                   onChange={(e) => setInviteForm({ ...inviteForm, name: e.target.value })}
                   placeholder="e.g. Administrator Full Name"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -234,7 +234,7 @@ export const PlatformUsersView: React.FC = () => {
                   value={inviteForm.email}
                   onChange={(e) => setInviteForm({ ...inviteForm, email: e.target.value })}
                   placeholder="e.g. priya@alphaeduhub.com"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -243,7 +243,7 @@ export const PlatformUsersView: React.FC = () => {
                 <select
                   value={inviteForm.role}
                   onChange={(e) => setInviteForm({ ...inviteForm, role: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
                   <option value="Super Administrator">Super Administrator</option>
                   <option value="Platform Operations Admin">Platform Operations Admin</option>
@@ -257,7 +257,7 @@ export const PlatformUsersView: React.FC = () => {
                 <select
                   value={inviteForm.access}
                   onChange={(e) => setInviteForm({ ...inviteForm, access: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
                   <option value="Full Access (All Tenants & Infrastructure)">Full Access (All Tenants & Infrastructure)</option>
                   <option value="Tenant Provisioning & Support">Tenant Provisioning & Support</option>
@@ -276,7 +276,7 @@ export const PlatformUsersView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#3e83f7] text-white rounded-xl hover:bg-[#2563eb] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Send Invitation</span>
@@ -293,7 +293,7 @@ export const PlatformUsersView: React.FC = () => {
           <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
             <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
@@ -318,7 +318,7 @@ export const PlatformUsersView: React.FC = () => {
                   onChange={(e) =>
                     setSelectedUserForPerms({ ...selectedUserForPerms, role: e.target.value })
                   }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -330,7 +330,7 @@ export const PlatformUsersView: React.FC = () => {
                   onChange={(e) =>
                     setSelectedUserForPerms({ ...selectedUserForPerms, access: e.target.value })
                   }
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 />
               </div>
 
@@ -344,7 +344,7 @@ export const PlatformUsersView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 text-white rounded-xl hover:bg-indigo-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-4 py-2 bg-[#3e83f7] text-white rounded-xl hover:bg-[#2563eb] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
                 >
                   <Check className="w-3.5 h-3.5" />
                   <span>Update Permissions</span>

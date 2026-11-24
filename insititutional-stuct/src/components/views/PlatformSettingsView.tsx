@@ -64,7 +64,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-indigo-50/90 border border-indigo-100 text-indigo-700 text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
+          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
             System Configuration
           </div>
           <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
@@ -77,7 +77,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
 
         <button
           onClick={handleSave}
-          className="px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-4 py-2.5 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5 self-start sm:self-auto"
         >
           {saved ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
           <span>{saved ? 'Configuration Saved' : 'Save Configuration'}</span>
@@ -102,7 +102,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
             disabled={refreshing}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-indigo-600' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin text-[#3e83f7]' : ''}`} />
             <span>Ping Systems</span>
           </button>
         </div>
@@ -155,7 +155,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
       {/* Global Platform Policies & Toggles */}
       <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
         <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
-          <Shield className="w-5 h-5 text-indigo-600" />
+          <Shield className="w-5 h-5 text-[#3e83f7]" />
           <h3 className="text-sm font-semibold text-slate-900">Platform-Wide Governance & Policies</h3>
         </div>
 
@@ -169,10 +169,10 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
             </div>
             <button
               onClick={() => setSelfServeOnboarding(!selfServeOnboarding)}
-              className="text-indigo-600 hover:text-indigo-700"
+              className="text-[#3e83f7] hover:text-[#3e83f7]"
             >
               {selfServeOnboarding ? (
-                <ToggleRight className="w-7 h-7 text-indigo-600" />
+                <ToggleRight className="w-7 h-7 text-[#3e83f7]" />
               ) : (
                 <ToggleLeft className="w-7 h-7 text-slate-300" />
               )}
@@ -188,7 +188,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
             </div>
             <button
               onClick={() => setMaintenanceMode(!maintenanceMode)}
-              className="text-indigo-600 hover:text-indigo-700"
+              className="text-[#3e83f7] hover:text-[#3e83f7]"
             >
               {maintenanceMode ? (
                 <ToggleRight className="w-7 h-7 text-rose-600" />
@@ -207,7 +207,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
                 type="number"
                 value={sessionTimeout}
                 onChange={(e) => setSessionTimeout(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
               />
             </div>
             <div>
@@ -217,7 +217,7 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
               <select
                 value={auditLoggingLevel}
                 onChange={(e) => setAuditLoggingLevel(e.target.value)}
-                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500/20"
+                className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
               >
                 <option value="verbose">Verbose (All mutations & logins)</option>
                 <option value="standard">Standard (Administrative actions only)</option>

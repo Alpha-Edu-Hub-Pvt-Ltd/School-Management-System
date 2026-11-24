@@ -107,7 +107,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
         {/* Modal Header */}
         <div className="px-6 py-5 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center text-white shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#3e83f7] flex items-center justify-center text-white shadow-xs">
               <IndianRupee className="w-5 h-5" />
             </div>
             <div>
@@ -166,7 +166,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   value={perStudentFee}
                   onChange={(e) => setPerStudentFee(parseFloat(e.target.value) || 0)}
                   placeholder="e.g. 50"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-indigo-600"
+                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
                   required
                 />
               </div>
@@ -188,7 +188,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   value={baseFee}
                   onChange={(e) => setBaseFee(parseFloat(e.target.value) || 0)}
                   placeholder="e.g. 0"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-indigo-600"
+                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
                 />
               </div>
               <span className="text-[10px] text-slate-400 mt-1 block">
@@ -207,7 +207,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 type="date"
                 value={nextDueDate}
                 onChange={(e) => setNextDueDate(e.target.value)}
-                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-indigo-600"
+                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
                 required
               />
             </div>
@@ -219,7 +219,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
               <select
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value as any)}
-                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-indigo-600"
+                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
               >
                 <option value="paid">Paid • In Good Standing</option>
                 <option value="pending">Pending • Reminder Active</option>
@@ -235,7 +235,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
             <select
               value={billingCycle}
               onChange={(e) => setBillingCycle(e.target.value)}
-              className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-indigo-600"
+              className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
             >
               <option value="monthly">Monthly Cycle</option>
               <option value="quarterly">Quarterly (3 Months)</option>
@@ -244,16 +244,16 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
           </div>
 
           {/* Real-time Calculated Total Preview */}
-          <div className="p-4 rounded-2xl bg-indigo-50/60 border border-indigo-100 space-y-2">
-            <div className="flex items-center justify-between text-indigo-950 font-bold">
+          <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-100 space-y-2">
+            <div className="flex items-center justify-between text-slate-900 font-bold">
               <span>Calculated Billing Total</span>
-              <span className="font-mono text-sm text-indigo-700">
+              <span className="font-mono text-sm text-[#3e83f7]">
                 ₹{calculatedTotal.toLocaleString('en-IN')} / cycle
               </span>
             </div>
-            <p className="text-[11px] text-indigo-800 leading-relaxed">
+            <p className="text-[11px] text-slate-600 leading-relaxed">
               Calculation: ({studentCount} students × ₹{perStudentFee}) + ₹{baseFee} base ={' '}
-              <span className="font-bold">₹{calculatedTotal.toLocaleString('en-IN')}</span>. This amount will be charged when the institution admin proceeds to payment.
+              <span className="font-bold text-slate-900">₹{calculatedTotal.toLocaleString('en-IN')}</span>. This amount will be charged when the institution admin proceeds to payment.
             </p>
           </div>
 
@@ -269,7 +269,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+              className="px-5 py-2 rounded-xl bg-[#3e83f7] hover:bg-[#2563eb] text-white font-bold transition-colors flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <>

@@ -80,7 +80,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {/* Signature Brand & Role Authority Header (Flat 2-D) */}
         <div className="mb-6 pb-4 border-b border-slate-800/80">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-base flex-shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-base flex-shrink-0 shadow-sm shadow-blue-500/30">
               α
             </div>
             <div className="min-w-0 flex-1">
@@ -91,8 +91,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <span className="text-[11px] font-mono text-slate-400">v2.4</span>
               </div>
               <div className="flex items-center gap-1.5 mt-1">
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tracking-wider uppercase bg-slate-800 text-indigo-300 border border-slate-700">
-                  <ShieldCheck className="w-3 h-3 text-indigo-400" />
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tracking-wider uppercase bg-slate-800 text-sky-300 border border-slate-700">
+                  <ShieldCheck className="w-3 h-3 text-[#3e83f7]" />
                   SUPER ADMIN
                 </span>
                 <span className="text-xs text-slate-400 font-medium">Root Console</span>
@@ -117,7 +117,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     isActive
-                      ? 'bg-indigo-600 text-white font-semibold'
+                      ? 'bg-[#3e83f7] text-white font-semibold shadow-sm shadow-blue-500/20'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
                   )}
                 >
@@ -136,7 +136,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         'px-2 py-0.5 text-xs font-bold rounded-md',
                         isActive
                           ? 'bg-white/20 text-white'
-                          : 'bg-slate-800 text-indigo-300 border border-slate-700'
+                          : 'bg-slate-800 text-sky-300 border border-slate-700'
                       )}
                     >
                       {item.badge}
@@ -164,7 +164,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   className={cn(
                     'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                     isActive
-                      ? 'bg-indigo-600 text-white font-semibold'
+                      ? 'bg-[#3e83f7] text-white font-semibold shadow-sm shadow-blue-500/20'
                       : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
                   )}
                 >
