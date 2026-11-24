@@ -11,7 +11,6 @@ import {
   Settings,
   ShieldCheck,
   Headphones,
-  Server,
   GraduationCap,
   LogOut,
   Loader2,
@@ -75,35 +74,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   return (
-    <aside className="w-[316px] flex-shrink-0 bg-[#0B0F19] text-slate-300 border-r border-slate-800/80 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none">
-      <div className="p-5">
-        {/* Signature Brand & Role Authority Header (Flat 2-D) */}
-        <div className="mb-6 pb-4 border-b border-slate-800/80">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-base flex-shrink-0 shadow-sm shadow-blue-500/30">
-              α
+    <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
+      {/* 1. Fixed Signature Brand & Authority Header */}
+      <div className="p-5 pb-4 border-b border-sky-100/80 shrink-0 bg-[#F4F9FD]">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] shadow-xs flex items-center justify-center text-white font-bold text-base shrink-0">
+            α
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between">
+              <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
+                Alpha Edu Hub
+              </h1>
+              <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded">
+                v2.4
+              </span>
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center justify-between">
-                <h1 className="text-[15px] font-bold text-white tracking-tight leading-tight truncate">
-                  Alpha Edu Hub
-                </h1>
-                <span className="text-[11px] font-mono text-slate-400">v2.4</span>
-              </div>
-              <div className="flex items-center gap-1.5 mt-1">
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tracking-wider uppercase bg-slate-800 text-sky-300 border border-slate-700">
-                  <ShieldCheck className="w-3 h-3 text-[#3e83f7]" />
-                  SUPER ADMIN
-                </span>
-                <span className="text-xs text-slate-400 font-medium">Platform Console</span>
-              </div>
+            <div className="flex items-center gap-1.5 mt-1">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-50 text-[#3e83f7] border border-sky-200/80">
+                <ShieldCheck className="w-3 h-3 text-[#3e83f7]" />
+                SUPER ADMIN
+              </span>
             </div>
           </div>
         </div>
+      </div>
 
+      {/* 2. Scrollable Navigation List (Isolated Scroll, Never Moves Header or Footer) */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {/* Section 1: Platform Operations */}
         <div className="space-y-1">
-          <div className="px-3 pb-2 text-[11px] font-mono font-bold tracking-wider text-slate-400 uppercase">
+          <div className="px-3 pb-2 text-[10.5px] font-mono font-bold tracking-wider text-sky-800 uppercase">
             Platform Operations
           </div>
           <nav className="space-y-1">
@@ -115,17 +116,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
                   className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
+                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
                     isActive
-                      ? 'bg-[#3e83f7] text-white font-semibold shadow-sm shadow-blue-500/20'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                      ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'
+                        'w-4 h-4 shrink-0 transition-colors',
+                        isActive ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
                       )}
                     />
                     <span className="truncate">{item.label}</span>
@@ -133,10 +134,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   {item.badge !== undefined && (
                     <span
                       className={cn(
-                        'px-2 py-0.5 text-xs font-bold rounded-md',
+                        'px-2 py-0.5 text-[10px] font-bold rounded-full',
                         isActive
-                          ? 'bg-white/20 text-white'
-                          : 'bg-slate-800 text-sky-300 border border-slate-700'
+                          ? 'bg-white/25 text-white'
+                          : 'bg-sky-100 text-[#3e83f7] border border-sky-200/70'
                       )}
                     >
                       {item.badge}
@@ -149,9 +150,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         {/* Section 2: Governance & Controls */}
-        <div className="pt-6 space-y-1">
-          <div className="px-3 pb-2 text-[11px] font-mono font-bold tracking-wider text-slate-400 uppercase">
-            Governance & Controls
+        <div className="space-y-1">
+          <div className="px-3 pb-2 text-[10.5px] font-mono font-bold tracking-wider text-sky-800 uppercase">
+            Governance &amp; Controls
           </div>
           <nav className="space-y-1">
             {governanceNav.map((item) => {
@@ -162,17 +163,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   key={item.id}
                   onClick={() => onTabChange(item.id)}
                   className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
+                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
                     isActive
-                      ? 'bg-[#3e83f7] text-white font-semibold shadow-sm shadow-blue-500/20'
-                      : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/60'
+                      ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
                   )}
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <Icon
                       className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'
+                        'w-4 h-4 shrink-0 transition-colors',
+                        isActive ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
                       )}
                     />
                     <span className="truncate">{item.label}</span>
@@ -184,27 +185,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
-      {/* Clean Flat 2-D Footer */}
-      <div className="p-4 border-t border-slate-800/80 space-y-2">
-        <div className="px-3 py-2 rounded-xl bg-slate-900/60 border border-slate-800/80 text-[11px] text-slate-400 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-emerald-500" />
-          <span className="font-medium text-slate-300">Root Governance Active</span>
-        </div>
-
+      {/* 3. Fixed Footer with Subtle Logout (Zero Fillers) */}
+      <div className="p-4 border-t border-sky-100/80 bg-white/60 shrink-0">
         <button
           onClick={handleLogout}
           disabled={isLoggingOut}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800/50 text-rose-300 hover:text-rose-100 text-xs font-semibold transition-all shadow-xs cursor-pointer disabled:opacity-50"
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50/80 border border-slate-200/80 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 group"
           title="Sign out securely"
         >
           {isLoggingOut ? (
             <>
-              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-300" />
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
               <span>Signing Out...</span>
             </>
           ) : (
             <>
-              <LogOut className="w-3.5 h-3.5 text-rose-300" />
+              <LogOut className="w-3.5 h-3.5 text-slate-400 group-hover:text-rose-500 transition-colors" />
               <span>Log Out</span>
             </>
           )}
