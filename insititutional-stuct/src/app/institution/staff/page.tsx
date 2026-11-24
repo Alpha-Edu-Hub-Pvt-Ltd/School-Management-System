@@ -374,14 +374,14 @@ export default function StaffDirectoryPage() {
             <span>Import Excel / CSV</span>
           </button>
 
-          {/* Single Onboard Staff Button */}
-          <button
-            onClick={() => setIsOnboardModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
+          {/* Dedicated Onboarding Studio Navigation */}
+          <Link
+            href="/institution/staff/onboard"
+            className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Onboard Faculty</span>
-          </button>
+            <span>Onboard Faculty Studio</span>
+          </Link>
         </div>
 
       {/* 2. Stats Strip */}
