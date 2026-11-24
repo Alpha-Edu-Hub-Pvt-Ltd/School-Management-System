@@ -19,7 +19,7 @@ export default function InstitutionLayout({
       <RoleAuthProvider>
         <InstitutionProvider>
           <div className="flex h-screen overflow-hidden bg-gradient-to-br from-[#F8FAFD] via-slate-50 to-blue-50/25">
-            {/* 1. Constant Fixed Sidebar (Flat 2-D, 316px) */}
+            {/* 1. Constant Fixed Sidebar (Flat 2-D, 272px) */}
             <InstitutionSidebar />
 
             {/* 2. Main Area with Constant Header & Dynamic Body */}

@@ -796,38 +796,42 @@ export default function TeacherLandingPage() {
       {/* ========================================================= */}
       {/* 1. LEFT SIDEBAR NAVIGATION (Signature Faculty Workspace)   */}
       {/* ========================================================= */}
-      <aside className="w-[316px] flex-shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100 flex flex-col justify-between h-screen sticky top-0 overflow-y-auto select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
-        <div className="p-5">
-          {/* Signature Faculty Profile & Authority Header (Flat 2-D) */}
-          <div className="mb-5 pb-4 border-b border-sky-100">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-sky-600 shadow-xs flex items-center justify-center text-white font-bold text-xs flex-shrink-0">
-                {teacherInitials}
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
-                    {teacher?.full_name || 'Riya Sharma'}
-                  </h1>
-                  <span className="text-[11px] font-mono text-sky-600 font-semibold">AY 2026-27</span>
-                </div>
-                <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                  {teacher?.designation || 'Mathematics Teacher'}
-                </div>
-              </div>
+      <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
+        {/* 1. Fixed Faculty Profile & Authority Header */}
+        <div className="p-5 pb-3.5 border-b border-sky-100/80 shrink-0 bg-[#F4F9FD]">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] shadow-xs flex items-center justify-center text-white font-bold text-xs shrink-0">
+              {teacherInitials}
             </div>
-
-            {/* Role & Campus Context Capsule (Flat 2-D) */}
-            <div className="mt-3.5 flex items-center justify-between px-3 py-2 rounded-xl bg-white border border-sky-200/80 shadow-2xs text-xs font-semibold text-slate-800">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 flex-shrink-0" />
-                <span className="truncate text-slate-800 font-bold">{institution.name || 'Educational Institution'}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between">
+                <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
+                  {teacher?.full_name || 'Riya Sharma'}
+                </h1>
+                <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded">
+                  AY 26-27
+                </span>
               </div>
-              <span className="text-[10px] font-mono text-sky-700 bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded font-bold shrink-0 ml-1">FACULTY</span>
+              <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
+                {teacher?.designation || 'Faculty Member'}
+              </div>
             </div>
           </div>
 
-          {/* Navigation Groups */}
+          {/* Campus Context Capsule */}
+          <div className="mt-3 flex items-center justify-between px-3 py-1.5 rounded-xl bg-white border border-sky-200/80 shadow-2xs text-xs font-bold text-slate-800">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span className="truncate">{institution.name || 'Educational Institution'}</span>
+            </div>
+            <span className="text-[10px] font-mono text-[#3e83f7] bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded font-bold shrink-0 ml-1">
+              FACULTY
+            </span>
+          </div>
+        </div>
+
+        {/* 2. Scrollable Navigation Groups (Isolated Scroll) */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <nav className="space-y-4">
             {/* Classroom & Instruction */}
             <div className="space-y-1">
@@ -1250,17 +1254,12 @@ export default function TeacherLandingPage() {
           </nav>
         </div>
 
-        {/* Sidebar Footer Portal Links (Flat 2-D) */}
-        <div className="p-3 border-t border-sky-100 bg-white/80 space-y-2">
-          <div className="px-3 py-2 rounded-xl bg-sky-50 border border-sky-200/80 text-[11px] text-sky-900 flex items-center gap-2 font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            <span className="font-semibold text-slate-800">Pedagogical Suite Active</span>
-          </div>
-
+        {/* 3. Fixed Footer with Subtle Logout (Zero Fillers) */}
+        <div className="p-4 border-t border-sky-100/80 bg-white/60 shrink-0">
           <button
             onClick={handleLogout}
             disabled={isLoggingOut}
-            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl bg-white hover:bg-rose-50 border border-slate-200 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-semibold transition-all shadow-2xs cursor-pointer disabled:opacity-50"
+            className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-white hover:bg-rose-50/80 border border-slate-200/80 hover:border-rose-200 text-slate-600 hover:text-rose-600 text-xs font-bold transition-all shadow-2xs cursor-pointer disabled:opacity-50 group"
             title="Sign out securely"
           >
             {isLoggingOut ? (
@@ -1270,7 +1269,7 @@ export default function TeacherLandingPage() {
               </>
             ) : (
               <>
-                <LogOut className="w-3.5 h-3.5 text-rose-500" />
+                <LogOut className="w-3.5 h-3.5 text-slate-400 group-hover:text-rose-500 transition-colors" />
                 <span>Log Out</span>
               </>
             )}
