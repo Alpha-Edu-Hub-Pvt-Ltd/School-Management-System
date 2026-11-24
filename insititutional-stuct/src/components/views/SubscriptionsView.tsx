@@ -69,19 +69,6 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-          SaaS Monetization
-        </div>
-        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Subscriptions & Billing Plans
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Configure multi-tenant pricing tiers, student/staff capacity caps, and feature entitlements
-        </p>
-      </div>
-
       {/* KPI Stats Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">

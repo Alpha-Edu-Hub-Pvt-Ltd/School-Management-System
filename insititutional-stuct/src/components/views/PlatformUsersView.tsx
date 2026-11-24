@@ -90,23 +90,11 @@ export const PlatformUsersView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            Access Management
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Platform Administrators & Operators ({users.length})
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Manage super admin credentials, support agent privileges, and RBAC security policies
-          </p>
-        </div>
-
+      {/* Action Bar */}
+      <div className="flex justify-end pb-2 border-b border-slate-200/80">
         <button
           onClick={() => setIsInviteModalOpen(true)}
-          className="px-4 py-2.5 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-2xs transition-all flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-4 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-2xs transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Invite Administrator</span>

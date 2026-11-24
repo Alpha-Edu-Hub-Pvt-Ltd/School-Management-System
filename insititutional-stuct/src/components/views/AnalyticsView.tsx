@@ -21,19 +21,6 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-          Analytics & Intelligence
-        </div>
-        <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-          Platform Analytics & Capacity Metrics
-        </h2>
-        <p className="text-xs text-slate-500 mt-0.5">
-          Aggregated tenant growth metrics, student-to-faculty ratios, and infrastructure load
-        </p>
-      </div>
-
       {/* Analytics Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">

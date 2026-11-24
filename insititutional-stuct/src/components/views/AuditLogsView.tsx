@@ -79,24 +79,12 @@ export const AuditLogsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            Security & Governance
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Audit & Security Event Logs
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Immutable audit record of all super admin actions, quota modifications, and tenant state changes
-          </p>
-        </div>
-
+      {/* Action Bar */}
+      <div className="flex justify-end pb-2 border-b border-slate-200/80">
         <button
           onClick={fetchLogs}
           disabled={loading}
-          className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 self-start sm:self-auto"
+          className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3e83f7]' : ''}`} />
           <span>Refresh Logs</span>

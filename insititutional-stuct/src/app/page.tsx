@@ -246,6 +246,8 @@ export default function SuperAdminDashboard() {
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden relative z-10">
         {/* Constant Top Navbar - Strict 70px Fixed Height, Zero Layout Shift */}
         <TopNav
+          currentTab={currentTab}
+          isProvisioningScreen={isProvisioningScreen}
           searchQuery={searchQuery}
           onSearchChange={(query) => {
             setSearchQuery(query);

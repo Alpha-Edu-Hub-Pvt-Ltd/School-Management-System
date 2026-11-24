@@ -174,36 +174,22 @@ export const PlatformSupportView: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-50/90 border border-sky-100 text-[#3e83f7] text-[10px] font-mono font-semibold tracking-wider uppercase mb-1">
-            Help & Operations
-          </div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Support & Institutional Onboarding Desk
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Direct assistance for school principals, technical support tickets, and onboarding guidance
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 self-start sm:self-auto">
-          <button
-            onClick={() => setIsDocsOpen(true)}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
-          >
-            <LifeBuoy className="w-3.5 h-3.5 text-slate-400" />
-            <span>Migration Docs</span>
-          </button>
-          <button
-            onClick={() => setIsTicketModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Open Support Ticket</span>
-          </button>
-        </div>
+      {/* Action Bar */}
+      <div className="flex justify-end items-center gap-2.5 pb-2 border-b border-slate-200/80">
+        <button
+          onClick={() => setIsDocsOpen(true)}
+          className="px-3.5 py-1.5 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <LifeBuoy className="w-3.5 h-3.5 text-slate-400" />
+          <span>Migration Docs</span>
+        </button>
+        <button
+          onClick={() => setIsTicketModalOpen(true)}
+          className="px-4 py-1.5 text-xs font-semibold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Open Support Ticket</span>
+        </button>
       </div>
 
       {/* Support Cards */}

@@ -160,26 +160,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* ── TOP HEADER ── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-100 text-[#3e83f7] text-[10.5px] font-mono font-semibold tracking-wider uppercase mb-1.5 shadow-2xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#3e83f7] animate-pulse" />
-            Tenant Onboarding Hub
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-            Tenant Onboarding &amp; Consultation Pipeline
-          </h2>
-          <p className="text-xs text-slate-500 mt-1">
-            Review live direct applications from schools or manage scheduled 1-on-1 migration consultations
-          </p>
-        </div>
-
-        {/* Action Button: Opens Full-Screen Provisioning Studio */}
+      {/* Action Bar */}
+      <div className="flex justify-end pb-2 border-b border-slate-200/80">
         <button
           type="button"
           onClick={onAddInstitution}
-          className="px-5 py-2.5 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-2 self-start sm:self-auto cursor-pointer"
+          className="px-4 py-2 text-xs font-bold text-white bg-[#3e83f7] hover:bg-[#2563eb] rounded-xl shadow-xs hover:shadow-md transition-all flex items-center gap-1.5 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
           <span>Provision Institution</span>
