@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { sendApplicationReceivedEmail } from '@/lib/emailjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,11 +57,14 @@ export async function POST(request: Request) {
         .replace(/(^-|-$)+/g, '');
     const domain = `${generatedSlug}.alphaeduhub.in`;
 
+    const referenceNumber = `APP-${Math.floor(100000 + Math.random() * 900000)}`;
+
     const notesObj = {
       institution_type,
       admin_name: admin_name || `${name} Admin`,
       website: website || null,
       academic_levels: academic_levels || [],
+      application_number: referenceNumber,
       registered_at: new Date().toISOString(),
       source: 'public_onboarding_form',
     };
@@ -101,11 +105,27 @@ export async function POST(request: Request) {
       );
     } catch {}
 
+    // Dispatch Application Confirmation Email with Reference Number & Direct Tracking Link
+    const statusUrl = `https://alphaeduhub.in/register/institution/status/${encodeURIComponent(referenceNumber)}`;
+    try {
+      await sendApplicationReceivedEmail({
+        adminName: admin_name || `${name} Administrator`,
+        adminEmail: cleanEmail,
+        institutionName: name.trim(),
+        referenceNumber,
+        statusUrl,
+        status: 'Under Review',
+      });
+    } catch (emailErr) {
+      console.warn('[REGISTRATION-REFERENCE-EMAIL-FAILED]:', emailErr);
+    }
+
     return NextResponse.json({
       success: true,
       institution: insertResult[0],
-      referenceNumber: `APP-${Date.now().toString().slice(-6)}`,
-      message: 'Institution registration application received! Super admin review in progress.',
+      referenceNumber,
+      statusUrl,
+      message: 'Institution registration application received! Reference number and tracking link sent to your email.',
     });
   } catch (err: any) {
     console.error('Registration error:', err);
