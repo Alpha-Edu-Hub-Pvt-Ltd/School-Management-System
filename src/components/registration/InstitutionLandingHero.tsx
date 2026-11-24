@@ -72,7 +72,7 @@ export default function InstitutionLandingHero() {
         }`}
       >
         <div className="w-full max-w-7xl mx-auto px-6 sm:px-8 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3 group">
+          <Link href="/" prefetch={true} className="flex items-center gap-3 group">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-indigo-600 to-indigo-500 flex items-center justify-center text-white shadow-md shadow-indigo-600/20 group-hover:scale-105 transition-transform">
               <span className="font-black text-lg">α</span>
             </div>
@@ -99,6 +99,7 @@ export default function InstitutionLandingHero() {
           <div className="flex items-center gap-4">
             <Link
               href="/login"
+              prefetch={true}
               className={`text-xs sm:text-sm font-semibold transition-colors duration-300 flex items-center gap-1 ${
                 isDarkNav
                   ? 'text-slate-300 hover:text-white'

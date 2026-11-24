@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import React from 'react';
+import Link from 'next/link';
 
 interface GetStartedButtonProps {
   children?: React.ReactNode;
@@ -16,29 +16,15 @@ export default function GetStartedButton({
   onClick,
   ariaLabel = 'Get Started',
 }: GetStartedButtonProps) {
-  const router = useRouter();
-
-  // Eager prefetch in background as soon as component mounts
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      router.prefetch('/register/institution');
-    }
-  }, [router]);
-
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    if (onClick) onClick();
-    router.push('/register/institution');
-  };
-
   return (
-    <button
-      type="button"
-      onClick={handleClick}
+    <Link
+      href="/register/institution"
+      prefetch={true}
+      onClick={onClick}
       className={className}
       aria-label={ariaLabel}
     >
       {children}
-    </button>
+    </Link>
   );
 }

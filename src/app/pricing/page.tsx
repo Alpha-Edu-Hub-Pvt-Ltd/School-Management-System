@@ -26,16 +26,20 @@ export const metadata: Metadata = {
 import { prisma } from '@/lib/db';
 import type { PricingPlan } from '@/components/landing/PricingSection';
 
-export const dynamic = 'force-dynamic';
+export const revalidate = 3600;
 
 export default async function PricingPage() {
   let customPlans: PricingPlan[] | undefined = undefined;
 
   try {
-    const dbPlans = await prisma.subscriptionPlan.findMany({
+    const dbQuery = prisma.subscriptionPlan.findMany({
       where: { isActive: true },
       orderBy: { priceMonthly: 'asc' },
     });
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Pricing DB query timeout')), 1200)
+    );
+    const dbPlans = await Promise.race([dbQuery, timeout]);
 
     if (dbPlans.length > 0) {
       customPlans = dbPlans.map((p) => {

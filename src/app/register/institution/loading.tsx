@@ -1,6 +1,7 @@
 import React from 'react';
-import BrandLoader from '@/components/ui/BrandLoader';
 
 export default function RegisterInstitutionLoading() {
-  return <BrandLoader message="Loading registration portal" sublabel="Alpha Edu Hub" />;
+  return (
+    <div className="fixed inset-x-0 top-0 z-[9999] h-1 bg-gradient-to-r from-blue-500 via-indigo-500 to-sky-400 animate-pulse" />
+  );
 }

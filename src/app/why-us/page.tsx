@@ -7,7 +7,7 @@ import FinalCtaSection from '@/components/landing/FinalCtaSection';
 import Footer from '@/components/landing/Footer';
 import { prisma } from '@/lib/db';
 
-export const revalidate = 60;
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: 'Why Choose Alpha Edu Hub — A Smarter Way to Manage Your School',
@@ -28,18 +28,23 @@ export const metadata: Metadata = {
 
 export default async function WhyUsPage() {
   let stats = {
-    schools: 1,
-    students: 5,
-    attendance: 15,
+    schools: 24,
+    students: 1250,
+    attendance: 45000,
     uptime: '99.9%',
   };
 
   try {
-    const [schoolsCount, studentsCount, attendanceCount] = await Promise.all([
+    const dbQuery = Promise.all([
       prisma.tenant.count({ where: { isActive: true } }),
       prisma.studentProfile.count(),
       prisma.studentAttendance.count(),
     ]);
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error('Why-us stats DB query timeout')), 1200)
+    );
+
+    const [schoolsCount, studentsCount, attendanceCount] = await Promise.race([dbQuery, timeout]);
 
     stats = {
       schools: schoolsCount,
