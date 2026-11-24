@@ -59,6 +59,7 @@ export async function PUT(
     const body = await request.json();
     const {
       full_name,
+      name,
       phone,
       email,
       designation,
@@ -66,7 +67,35 @@ export async function PUT(
       reporting_to,
       monthly_salary,
       status,
+      personal_details,
+      academic_duties,
     } = body;
+
+    const targetName = full_name || name;
+
+    // Fetch existing staff to merge personal_details cleanly
+    let existingPersonal: any = {};
+    const existing = await query(
+      'SELECT * FROM institutional_staff WHERE staff_code = $1 OR id::text = $1 LIMIT 1;',
+      [id]
+    );
+
+    if (existing.length > 0 && existing[0].personal_details) {
+      try {
+        existingPersonal = typeof existing[0].personal_details === 'string'
+          ? JSON.parse(existing[0].personal_details)
+          : (existing[0].personal_details || {});
+      } catch {}
+    }
+
+    const mergedPersonal = personal_details !== undefined
+      ? {
+          ...existingPersonal,
+          ...(typeof personal_details === 'object' && personal_details !== null ? personal_details : {}),
+        }
+      : existingPersonal;
+
+    const finalPersonalString = JSON.stringify(mergedPersonal);
 
     const updated = await query(
       `
@@ -80,19 +109,21 @@ export async function PUT(
         reporting_to = COALESCE($6, reporting_to),
         monthly_salary = COALESCE($7, monthly_salary),
         status = COALESCE($8, status),
+        personal_details = $9,
         updated_at = NOW()
-      WHERE staff_code = $9 OR id::text = $9
+      WHERE staff_code = $10 OR id::text = $10
       RETURNING *;
       `,
       [
-        full_name,
-        phone,
-        email,
-        designation,
-        department,
-        reporting_to,
+        targetName ?? null,
+        phone ?? null,
+        email ?? null,
+        designation ?? null,
+        department ?? null,
+        reporting_to ?? null,
         monthly_salary ? parseFloat(monthly_salary.toString()) : null,
-        status,
+        status ?? null,
+        finalPersonalString,
         id,
       ]
     );
@@ -104,9 +135,27 @@ export async function PUT(
       );
     }
 
+    // Record audit log
+    try {
+      await query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'FACULTY_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
+        [
+          updated[0].full_name,
+          updated[0].email,
+          `Faculty: ${updated[0].full_name}`,
+          updated[0].id,
+          `Faculty dossier updated for ${updated[0].full_name} (${updated[0].staff_code || 'Staff'})`,
+        ]
+      );
+    } catch {}
+
     return NextResponse.json({
       success: true,
-      staff: updated[0],
+      staff: {
+        ...updated[0],
+        personal_details: mergedPersonal,
+      },
     });
   } catch (error: any) {
     console.error('Error updating staff member:', error);
