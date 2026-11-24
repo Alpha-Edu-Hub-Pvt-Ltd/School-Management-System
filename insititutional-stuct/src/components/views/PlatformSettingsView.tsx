@@ -51,6 +51,15 @@ export const PlatformSettingsView: React.FC<PlatformSettingsViewProps> = ({ serv
 
   useEffect(() => {
     fetchHealth();
+    const handlePlatformRefresh = () => {
+      fetchHealth();
+    };
+    window.addEventListener('platform-data-changed', handlePlatformRefresh);
+    window.addEventListener('refresh-active-view', handlePlatformRefresh);
+    return () => {
+      window.removeEventListener('platform-data-changed', handlePlatformRefresh);
+      window.removeEventListener('refresh-active-view', handlePlatformRefresh);
+    };
   }, []);
 
   const handleSave = (e: React.FormEvent) => {

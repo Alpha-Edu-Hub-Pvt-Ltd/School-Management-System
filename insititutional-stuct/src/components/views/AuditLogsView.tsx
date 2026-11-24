@@ -37,6 +37,15 @@ export const AuditLogsView: React.FC = () => {
 
   useEffect(() => {
     fetchLogs();
+    const handlePlatformRefresh = () => {
+      fetchLogs();
+    };
+    window.addEventListener('platform-data-changed', handlePlatformRefresh);
+    window.addEventListener('refresh-active-view', handlePlatformRefresh);
+    return () => {
+      window.removeEventListener('platform-data-changed', handlePlatformRefresh);
+      window.removeEventListener('refresh-active-view', handlePlatformRefresh);
+    };
   }, []);
 
   const filteredLogs = useMemo(() => {
@@ -79,18 +88,6 @@ export const AuditLogsView: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Action Bar */}
-      <div className="flex justify-end pb-2 border-b border-slate-200/80">
-        <button
-          onClick={fetchLogs}
-          disabled={loading}
-          className="px-3.5 py-1.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-[#3e83f7]' : ''}`} />
-          <span>Refresh Logs</span>
-        </button>
-      </div>
-
       {/* Search and Severity Filter */}
       <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
         <div className="relative flex-1 min-w-[240px]">
