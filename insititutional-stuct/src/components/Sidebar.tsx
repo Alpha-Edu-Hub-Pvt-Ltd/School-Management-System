@@ -95,7 +95,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   <ShieldCheck className="w-3 h-3 text-[#3e83f7]" />
                   SUPER ADMIN
                 </span>
-                <span className="text-xs text-slate-400 font-medium">Root Console</span>
+                <span className="text-xs text-slate-400 font-medium">Platform Console</span>
               </div>
             </div>
           </div>

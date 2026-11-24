@@ -32,41 +32,41 @@ interface SetBillingModalProps {
 export const ADDON_MODULES = [
   {
     id: 'ai_copilot',
-    name: 'Alpha AI Exam & Copilot Suite',
+    name: 'Alpha AI Exam Suite',
     price: 3499,
-    description: 'Automated CBSE/ICSE question papers, AI rubric grading & report card remarks',
+    description: 'AI Exam Grading',
     icon: Bot,
     color: 'text-sky-500 bg-sky-50 border-sky-100',
   },
   {
     id: 'whitelabel',
-    name: 'White-Label Apex Domain & Branding',
+    name: 'White-Label Branding',
     price: 2499,
-    description: 'Custom domain (portal.school.in), branded SSL certificate & custom SMTP sender',
+    description: 'Custom Domain & SSL',
     icon: Globe,
     color: 'text-indigo-500 bg-indigo-50 border-indigo-100',
   },
   {
     id: 'whatsapp_gateway',
-    name: 'WhatsApp & SMS Broadcast Gateway',
+    name: 'WhatsApp Gateway',
     price: 1999,
-    description: 'Instant attendance alerts, circulars, and Razorpay automated fee links via WhatsApp',
+    description: 'Instant Alerts',
     icon: MessageSquare,
     color: 'text-emerald-500 bg-emerald-50 border-emerald-100',
   },
   {
     id: 'cloud_vault',
-    name: 'Cloud Storage Vault (+500 GB CDN)',
+    name: 'Cloud Vault Storage',
     price: 999,
-    description: 'Digitized student dossiers, assignment media, and high-speed lecture streaming',
+    description: '500 GB Storage',
     icon: HardDrive,
     color: 'text-amber-500 bg-amber-50 border-amber-100',
   },
   {
     id: 'priority_sla',
-    name: '24/7 Priority SLA & Dedicated Account Manager',
+    name: 'Priority SLA',
     price: 4999,
-    description: '1-hour guaranteed ticket turnaround, dedicated WhatsApp group for Principal',
+    description: '24/7 Support',
     icon: ShieldCheck,
     color: 'text-purple-500 bg-purple-50 border-purple-100',
   },
@@ -80,9 +80,9 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
 }) => {
   const { success, error: toastError } = useToast();
 
-  const [perStudentFee, setPerStudentFee] = useState<number>(20);
+  const [perStudentFee, setPerStudentFee] = useState<number>(0);
   const [baseFee, setBaseFee] = useState<number>(0);
-  const [staffRate, setStaffRate] = useState<number>(45);
+  const [staffRate, setStaffRate] = useState<number>(0);
   const [paymentStatus, setPaymentStatus] = useState<'paid' | 'pending' | 'overdue'>('paid');
   const [nextDueDate, setNextDueDate] = useState<string>('');
   const [billingCycle, setBillingCycle] = useState<string>('monthly');
@@ -92,7 +92,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
   useEffect(() => {
     if (institution) {
       const existingFee = parseFloat(institution.per_student_fee?.toString() || '0');
-      setPerStudentFee(existingFee > 0 ? existingFee : 20);
+      setPerStudentFee(existingFee);
       setBaseFee(parseFloat(institution.base_fee?.toString() || '0'));
       setPaymentStatus((institution.payment_status as any) || 'paid');
       setBillingCycle(institution.billing_cycle || 'monthly');
@@ -103,11 +103,21 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
           const parsed = typeof institution.notes === 'string' ? JSON.parse(institution.notes) : institution.notes;
           if (Array.isArray(parsed.active_addons)) {
             setActiveAddons(parsed.active_addons);
+          } else {
+            setActiveAddons([]);
           }
           if (parsed.staff_rate !== undefined) {
-            setStaffRate(parseFloat(parsed.staff_rate) || 45);
+            setStaffRate(parseFloat(parsed.staff_rate) || 0);
+          } else {
+            setStaffRate(0);
           }
-        } catch {}
+        } catch {
+          setActiveAddons([]);
+          setStaffRate(0);
+        }
+      } else {
+        setActiveAddons([]);
+        setStaffRate(0);
       }
 
       if (institution.next_due_date) {
@@ -185,7 +195,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        success(`Commercial contract updated for ${institution.name}`);
+        success(`Billing updated for ${institution.name}`);
         if (typeof window !== 'undefined') {
           window.dispatchEvent(new CustomEvent('platform-data-changed'));
         }
@@ -205,20 +215,20 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
     <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8">
         {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+        <div className="px-6 py-4.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-[#3e83f7] flex items-center justify-center text-white shadow-xs">
+            <div className="w-10 h-10 rounded-2xl bg-[#3e83f7] flex items-center justify-center text-white shadow-xs">
               <IndianRupee className="w-5 h-5" />
             </div>
             <div>
-              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-sky-100/70 text-[#3e83f7] text-[10px] font-bold uppercase tracking-wider mb-1">
-                Commercial Contract &amp; Pricing Studio
-              </div>
+              <span className="text-[10px] font-bold uppercase tracking-wider text-[#3e83f7]">
+                Billing
+              </span>
               <h3 className="font-extrabold text-base text-slate-900 leading-tight">
                 {institution.name}
               </h3>
               <p className="text-xs text-slate-500 font-medium">
-                {institution.domain || `${institution.slug}.alphaeduhub.in`} • Headcount &amp; Usage Licensing
+                {institution.domain || `${institution.slug}.alphaeduhub.in`}
               </p>
             </div>
           </div>
@@ -322,9 +332,6 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 ))}
               </div>
             </div>
-            <p className="text-[10px] text-slate-500">
-              Only active registered students are billed. Direct formula: ({studentCount} students × ₹{perStudentFee}).
-            </p>
           </div>
 
           {/* 3. Faculty Licensing & Base Infrastructure Fee */}
@@ -335,7 +342,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   Faculty Seats Rate
                 </label>
                 <span className="text-[10px] font-mono text-slate-500">
-                  {chargeableStaff} billable staff
+                  {chargeableStaff} staff
                 </span>
               </div>
               <div className="relative">
@@ -346,12 +353,12 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   step="5"
                   value={staffRate}
                   onChange={(e) => setStaffRate(parseFloat(e.target.value) || 0)}
-                  placeholder="e.g. 45"
+                  placeholder="0"
                   className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-bold focus:outline-hidden focus:border-[#3e83f7]"
                 />
               </div>
               <span className="text-[10px] text-slate-400 block">
-                Subtotal: {chargeableStaff} extra staff × ₹{staffRate} = ₹{staffSubtotal.toLocaleString('en-IN')}/mo
+                Subtotal: ₹{staffSubtotal.toLocaleString('en-IN')}/mo
               </span>
             </div>
 
@@ -360,7 +367,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 <label className="text-[11px] font-bold text-slate-800 uppercase">
                   Base Platform Fee
                 </label>
-                <span className="text-[10px] font-mono text-slate-500">Optional fixed fee</span>
+                <span className="text-[10px] font-mono text-slate-500">Optional</span>
               </div>
               <div className="relative">
                 <span className="absolute left-3 top-2.5 text-slate-400 font-mono text-xs">₹</span>
@@ -370,12 +377,12 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   step="500"
                   value={baseFee}
                   onChange={(e) => setBaseFee(parseFloat(e.target.value) || 0)}
-                  placeholder="e.g. 0"
+                  placeholder="0"
                   className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-bold focus:outline-hidden focus:border-[#3e83f7]"
                 />
               </div>
               <span className="text-[10px] text-slate-400 block">
-                Dedicated infrastructure &amp; server maintenance base charge.
+                Subtotal: ₹{baseFee.toLocaleString('en-IN')}/mo
               </span>
             </div>
           </div>
@@ -384,7 +391,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                2. Enterprise Value Add-ons &amp; Multipliers
+                2. Enterprise Add-ons
               </label>
               <span className="font-mono text-xs font-bold text-emerald-600">
                 Add-ons: +₹{addonsSubtotal.toLocaleString('en-IN')}/mo
