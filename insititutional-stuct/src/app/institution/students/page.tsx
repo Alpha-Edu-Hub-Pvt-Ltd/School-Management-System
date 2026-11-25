@@ -101,8 +101,8 @@ export default function StudentsModule() {
   const [newStudent, setNewStudent] = useState({
     full_name: '',
     student_email: '',
-    class_grade: 'Class 10',
-    section: 'A',
+    class_grade: '',
+    section: '',
     gender: 'Male',
     dob: '2011-05-10',
     blood_group: 'B+',
@@ -110,10 +110,19 @@ export default function StudentsModule() {
     parent_phone: '+91 ',
     parent_email: '',
     emergency_contact: '',
-    address: 'Ludhiana, Punjab',
+    address: '',
     fee_status: 'paid',
     fee_amount_due: 0,
   });
+
+  // Dynamic Infrastructure-linked Classes & Cohorts
+  interface InfrastructureCohort {
+    grade: string;
+    sections: string[];
+    rooms: { room_number: string; section: string }[];
+  }
+  const [infraCohorts, setInfraCohorts] = useState<InfrastructureCohort[]>([]);
+  const [isCustomClassMode, setIsCustomClassMode] = useState(false);
 
   const cacheKey = `students_${institution?.id || 'default'}`;
 
@@ -142,6 +151,38 @@ export default function StudentsModule() {
           setStats(data.stats);
         }
       }
+
+      // Concurrently fetch campus infrastructure to get real configured homerooms/classes
+      fetch('/api/institution/infrastructure')
+        .then((r) => r.json())
+        .then((infraData) => {
+          if (infraData.success && Array.isArray(infraData.spaces)) {
+            const classrooms = infraData.spaces.filter(
+              (s: any) => s.space_type === 'classroom' && s.assigned_grade
+            );
+            const cohortMap: { [grade: string]: { sections: Set<string>; rooms: { room_number: string; section: string }[] } } = {};
+            classrooms.forEach((sp: any) => {
+              const gradeClean = String(sp.assigned_grade).trim();
+              const formattedGrade = gradeClean.toLowerCase().startsWith('class') || gradeClean.toLowerCase().startsWith('grade')
+                ? gradeClean
+                : `Class ${gradeClean}`;
+              const sec = String(sp.assigned_section || 'A').toUpperCase().trim();
+              if (!cohortMap[formattedGrade]) {
+                cohortMap[formattedGrade] = { sections: new Set(), rooms: [] };
+              }
+              cohortMap[formattedGrade].sections.add(sec);
+              cohortMap[formattedGrade].rooms.push({ room_number: sp.room_number, section: sec });
+            });
+
+            const cohorts: InfrastructureCohort[] = Object.keys(cohortMap).map((g) => ({
+              grade: g,
+              sections: Array.from(cohortMap[g].sections),
+              rooms: cohortMap[g].rooms,
+            }));
+            setInfraCohorts(cohorts);
+          }
+        })
+        .catch(() => {});
     } catch (err) {
       console.error('Failed to fetch students:', err);
     } finally {
@@ -340,6 +381,14 @@ export default function StudentsModule() {
   // Single admit submit
   const handleAdmitSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!newStudent.class_grade.trim()) {
+      alert('Please select or specify a Class & Grade for this student.');
+      return;
+    }
+    if (!newStudent.section.trim()) {
+      alert('Please specify an Academic Section (e.g. A, B, or Rose).');
+      return;
+    }
     try {
       setIsSubmitting(true);
       const res = await fetch('/api/institution/students', {
@@ -366,8 +415,8 @@ export default function StudentsModule() {
         setNewStudent({
           full_name: '',
           student_email: '',
-          class_grade: 'Class 10',
-          section: 'A',
+          class_grade: '',
+          section: '',
           gender: 'Male',
           dob: '2011-05-10',
           blood_group: 'B+',
@@ -375,10 +424,11 @@ export default function StudentsModule() {
           parent_phone: '+91 ',
           parent_email: '',
           emergency_contact: '',
-          address: 'Ludhiana, Punjab',
+          address: '',
           fee_status: 'paid',
           fee_amount_due: 0,
         });
+        setIsCustomClassMode(false);
         invalidateClientNavCache('students_');
         fetchStudents(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
@@ -1014,35 +1064,147 @@ export default function StudentsModule() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Class &amp; Grade
-                  </label>
-                  <select
-                    value={newStudent.class_grade}
-                    onChange={(e) => setNewStudent({ ...newStudent, class_grade: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  >
-                    <option value="Class 8">Class 8</option>
-                    <option value="Class 9">Class 9</option>
-                    <option value="Class 10">Class 10</option>
-                    <option value="Class 11">Class 11</option>
-                    <option value="Class 12">Class 12</option>
-                  </select>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-semibold text-slate-700">
+                      Class &amp; Grade *
+                    </label>
+                    {infraCohorts.length > 0 && (
+                      <span className="text-[10px] text-[#185adb] font-medium flex items-center gap-1">
+                        <Building2 className="w-3 h-3" /> Campus Infrastructure
+                      </span>
+                    )}
+                  </div>
+
+                  {infraCohorts.length > 0 ? (
+                    <div className="space-y-1.5">
+                      {!isCustomClassMode ? (
+                        <>
+                          <select
+                            required
+                            value={newStudent.class_grade}
+                            onChange={(e) => {
+                              if (e.target.value === '__custom__') {
+                                setIsCustomClassMode(true);
+                                setNewStudent({ ...newStudent, class_grade: '', section: '' });
+                              } else {
+                                const selectedG = e.target.value;
+                                const cohort = infraCohorts.find((c) => c.grade === selectedG);
+                                const defaultSec = cohort?.sections?.[0] || 'A';
+                                setNewStudent({ ...newStudent, class_grade: selectedG, section: defaultSec });
+                              }
+                            }}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                          >
+                            <option value="">-- Select Class from Infrastructure --</option>
+                            {infraCohorts.map((c) => (
+                              <option key={c.grade} value={c.grade}>
+                                {c.grade} ({c.sections.length} Section{c.sections.length > 1 ? 's' : ''}: {c.sections.join(', ')})
+                              </option>
+                            ))}
+                            <option value="__custom__">+ Enter Custom / Other Class...</option>
+                          </select>
+                          <span className="text-[10px] text-slate-400 block">
+                            Classes configured by admin in Infrastructure &amp; Rooms.
+                          </span>
+                        </>
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              required
+                              placeholder="Type Class (e.g. Class 1, Grade 5, Nursery)"
+                              value={newStudent.class_grade}
+                              onChange={(e) => setNewStudent({ ...newStudent, class_grade: e.target.value })}
+                              className="w-full px-3 py-2 bg-white border border-sky-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsCustomClassMode(false);
+                                setNewStudent({ ...newStudent, class_grade: '', section: '' });
+                              }}
+                              className="px-2.5 py-2 text-[11px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold shrink-0 cursor-pointer"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                          <span className="text-[10px] text-slate-400 block">
+                            Entering a custom class standard.
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div>
+                      <input
+                        type="text"
+                        required
+                        list="available-grades-list"
+                        placeholder="e.g. Class 1, Grade 6, Nursery"
+                        value={newStudent.class_grade}
+                        onChange={(e) => setNewStudent({ ...newStudent, class_grade: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                      />
+                      <datalist id="available-grades-list">
+                        {uniqueClasses.map((cls) => (
+                          <option key={cls} value={cls} />
+                        ))}
+                      </datalist>
+                      <span className="text-[10px] text-slate-400 mt-1 block">
+                        Decided by admin. You can also configure formal homerooms in{' '}
+                        <Link href="/institution/infrastructure" className="text-[#185adb] underline">
+                          Infrastructure
+                        </Link>.
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Section
+                    Section *
                   </label>
-                  <select
-                    value={newStudent.section}
-                    onChange={(e) => setNewStudent({ ...newStudent, section: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  >
-                    <option value="A">Section A</option>
-                    <option value="B">Section B</option>
-                    <option value="C">Section C</option>
-                  </select>
+                  {(() => {
+                    const matchedCohort = infraCohorts.find((c) => c.grade === newStudent.class_grade);
+                    if (!isCustomClassMode && matchedCohort && matchedCohort.sections.length > 0) {
+                      return (
+                        <div>
+                          <select
+                            required
+                            value={newStudent.section}
+                            onChange={(e) => setNewStudent({ ...newStudent, section: e.target.value })}
+                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                          >
+                            <option value="">-- Select Section --</option>
+                            {matchedCohort.sections.map((sec) => (
+                              <option key={sec} value={sec}>
+                                Section {sec}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="text-[10px] text-slate-400 mt-0.5 block">
+                            Configured in room infrastructure
+                          </span>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div>
+                        <input
+                          type="text"
+                          required
+                          placeholder="e.g. A, B, C or Rose"
+                          value={newStudent.section}
+                          onChange={(e) => setNewStudent({ ...newStudent, section: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                        />
+                        <span className="text-[10px] text-slate-400 mt-0.5 block">
+                          Academic section designation
+                        </span>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 <div>
