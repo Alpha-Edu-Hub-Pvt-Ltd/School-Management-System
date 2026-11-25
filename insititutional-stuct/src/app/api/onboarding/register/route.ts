@@ -74,8 +74,8 @@ export async function POST(request: Request) {
       INSERT INTO institutions (
         name, slug, domain, location, city, state, contact_email, contact_phone,
         status, plan_id, student_count, staff_count, max_student_capacity,
-        max_staff_capacity, logo_icon, monthly_fee, notes
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, 0, 0, $10, $11, 'school', 14999.0, $12)
+        max_staff_capacity, logo_icon, per_student_fee, base_fee, monthly_fee, notes
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', $9, 0, 0, $10, $11, 'school', 20.0, 0.0, 0.0, $12)
       RETURNING *;
     `,
       [

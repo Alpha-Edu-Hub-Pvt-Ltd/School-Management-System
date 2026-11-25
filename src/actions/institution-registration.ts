@@ -122,8 +122,8 @@ export async function submitInstitutionRegistrationAction(
         INSERT INTO institutions (
           name, slug, domain, location, city, state, contact_email, contact_phone,
           status, plan_id, student_count, staff_count, max_student_capacity,
-          max_staff_capacity, logo_icon, monthly_fee, notes
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'professional', $9, $10, $11, $12, 'school', 14999.0, $13)
+          max_staff_capacity, logo_icon, per_student_fee, base_fee, monthly_fee, notes
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'pending', 'growth', $9, $10, $11, $12, 'school', 20.0, 0.0, $13, $14)
         RETURNING id;
       `,
         [
@@ -139,6 +139,7 @@ export async function submitInstitutionRegistrationAction(
           data.staffCount || 0,
           data.studentCount || 1200,
           data.staffCount || 90,
+          (data.studentCount || 0) * 20.0,
           JSON.stringify(notesPayload),
         ]
       );
