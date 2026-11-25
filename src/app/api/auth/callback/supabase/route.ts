@@ -123,6 +123,8 @@ export async function GET(request: Request) {
         'sandeepsl0603@gmail.com',
         'saritamalasamudra@gmail.com',
         'chetankumarsounshi@gmail.com',
+        'bilalhyder889@gmail.com',
+        'alphaeduhub360@gmail.com',
         ...envSuperAdmins,
       ]);
 

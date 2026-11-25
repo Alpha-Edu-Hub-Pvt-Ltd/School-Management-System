@@ -14,6 +14,8 @@ const SUPER_ADMIN_EMAILS = new Set([
   'sandeepsl0603@gmail.com',
   'saritamalasamudra@gmail.com',
   'chetankumarsounshi@gmail.com',
+  'bilalhyder889@gmail.com',
+  'alphaeduhub360@gmail.com',
 ]);
 
 export async function POST(request: Request) {
