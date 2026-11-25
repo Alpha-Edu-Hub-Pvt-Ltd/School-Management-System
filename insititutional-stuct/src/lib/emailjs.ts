@@ -212,17 +212,20 @@ export async function sendFacultyOnboardingEmail(
       ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
       : 'https://alphaeduhub.in/login');
 
-  const subject = `Welcome to ${params.institutionName || 'Alpha Edu Hub'} — Your Faculty Portal Credentials`;
+  const institution = params.institutionName || 'Alpha Edu Hub';
+  const subject = `Welcome to ${institution} — Your Faculty Login Credentials`;
   const text = `Dear ${params.toName},\n\n` +
-    `Welcome to ${params.institutionName || 'the academic faculty'}. Your instructor account has been created.\n\n` +
-    `Access URL: ${loginUrl}\n` +
+    `Welcome to ${institution}! Your faculty account has been created.\n\n` +
+    `Portal URL: ${loginUrl}\n` +
+    `Faculty ID: ${params.registrationNumber}\n` +
     `Username: ${params.username}\n` +
     `Temporary Password: ${params.password}\n` +
-    `Faculty ID: ${params.registrationNumber}\n` +
     `Designation: ${params.designation || 'Faculty Member'}\n` +
     `Department: ${params.department || 'Academic Instruction'}\n\n` +
     `For security, please change your password upon your first sign in.\n\n` +
-    `Best regards,\nAlpha Edu Hub Academic Operations`;
+    `Best regards,\n${institution} Administration & Alpha Edu Hub`;
+
+  const preheaderText = `Welcome ${params.toName}! Your faculty access credentials and portal login link for ${institution} are ready.`;
 
   const html = `
     <!DOCTYPE html>
@@ -232,23 +235,31 @@ export async function sendFacultyOnboardingEmail(
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${subject}</title>
     </head>
-    <body style="margin: 0; padding: 0; background-color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f5f5f7; padding: 36px 16px;">
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <!-- Hidden Preheader for clean email client and mobile notification previews -->
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
+      </div>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
+      </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
         <tr>
           <td align="center">
-            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e5e5e7; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
               
-              <!-- Brand Header -->
+              <!-- Clean Brand Header -->
               <tr>
-                <td style="padding: 32px 36px 20px 36px; border-bottom: 1px solid #f0f0f2;">
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
                   <table width="100%" border="0" cellpadding="0" cellspacing="0">
                     <tr>
                       <td>
-                        <span style="font-size: 16px; font-weight: 700; letter-spacing: -0.02em; color: #1d1d1f; display: block;">Alpha Edu Hub</span>
-                        <span style="font-size: 12px; color: #86868b; font-weight: 400; margin-top: 2px; display: block;">Academic Governance Systems</span>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Faculty &amp; Staff Portal</span>
                       </td>
-                      <td align="right" style="vertical-align: top;">
-                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #86868b; background-color: #f5f5f7; padding: 4px 10px; border-radius: 20px;">Faculty Portal</span>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #0284c7; background-color: #f0f9ff; border: 1px solid #bae6fd; padding: 4px 10px; border-radius: 12px; display: inline-block;">Instructor Account</span>
                       </td>
                     </tr>
                   </table>
@@ -257,71 +268,72 @@ export async function sendFacultyOnboardingEmail(
 
               <!-- Main Content Body -->
               <tr>
-                <td style="padding: 32px 36px 36px 36px;">
+                <td style="padding: 32px;">
                   
-                  <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #86868b; display: block; margin-bottom: 8px;">Account Provisioning</span>
-                  <h1 style="font-size: 22px; font-weight: 600; line-height: 1.3; color: #1d1d1f; letter-spacing: -0.02em; margin: 0 0 16px 0;">Faculty Access Credentials</h1>
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    Welcome to ${institution}!
+                  </h1>
                   
-                  <p style="font-size: 14px; line-height: 1.6; color: #515154; margin: 0 0 24px 0;">
-                    Dear ${params.toName},<br><br>
-                    Your instructor profile has been registered for <strong>${params.institutionName || 'your assigned institution'}</strong>. You now have access to record student attendance, view assigned timetables, manage grade registers, and publish curriculum notices.
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${params.toName}</strong>,<br><br>
+                    Your faculty account has been registered for <strong>${institution}</strong>. You now have access to record student attendance, view class schedules, grade examinations, and publish notices.
                   </p>
 
-                  <!-- Structured Credential Ledger -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #e5e5e7; border-radius: 8px; background-color: #fafafc; margin-bottom: 28px;">
+                  <!-- High Distinction Credential Card -->
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc; margin-bottom: 24px; overflow: hidden;">
                     <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;" width="40%">Faculty Name</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f;">${params.toName}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Faculty ID / Reg No</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.registrationNumber}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Designation</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #1d1d1f;">${params.designation || 'Faculty Member'} (${params.department || 'Academic Instruction'})</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Portal Username</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 14px 16px; font-size: 13px; color: #86868b; vertical-align: middle;">Temporary Password</td>
-                      <td style="padding: 14px 16px;">
-                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: #1d1d1f; background-color: #ffffff; border: 1px solid #d2d2d7; padding: 5px 10px; border-radius: 6px; display: inline-block;">${params.password}</span>
+                      <td colspan="2" style="padding: 12px 18px; background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
+                        Your Login Credentials
                       </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;" width="38%">Faculty ID</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.registrationNumber}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Username / Login</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;">Temporary Password</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0;">
+                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: #0369a1; background-color: #ffffff; border: 1.5px solid #0284c7; padding: 5px 12px; border-radius: 6px; display: inline-block;">${params.password}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #64748b;">Role &amp; Department</td>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #334155;">${params.designation || 'Faculty Member'} &middot; ${params.department || 'Academic Instruction'}</td>
                     </tr>
                   </table>
 
                   <!-- Primary CTA Button -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 28px;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
                     <tr>
                       <td align="left">
-                        <a href="${loginUrl}" target="_blank" style="background-color: #1d1d1f; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: -0.01em;">Sign in to Faculty Portal &rarr;</a>
+                        <a href="${loginUrl}" target="_blank" style="background-color: #0284c7; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 13px 28px; border-radius: 8px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 2px 4px rgba(2, 132, 199, 0.25);">Sign In to Faculty Portal &rarr;</a>
                       </td>
                     </tr>
                   </table>
 
-                  <!-- Editorial Security Footnote -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-left: 2px solid #86868b; padding-left: 14px; margin-bottom: 28px;">
-                    <tr>
-                      <td style="font-size: 12px; line-height: 1.5; color: #6e6e73;">
-                        <strong>Security Reminder:</strong> Please sign in and update your temporary password on your initial session. Do not share your login credentials with unauthorized personnel.
-                      </td>
-                    </tr>
-                  </table>
+                  <!-- Helpful Security Note -->
+                  <div style="background-color: #fffbeb; border: 1px solid #fef3c7; border-left: 3px solid #f59e0b; border-radius: 6px; padding: 12px 16px; margin-bottom: 24px;">
+                    <p style="font-size: 12px; line-height: 1.5; color: #92400e; margin: 0;">
+                      <strong>Security Tip:</strong> Please sign in and update your temporary password under your profile settings upon your first login.
+                    </p>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    If you have any questions or require help accessing your account, please contact your school administrator or reply to this email.
+                  </p>
 
                 </td>
               </tr>
 
-              <!-- Footer -->
+              <!-- Minimalist Footer -->
               <tr>
-                <td style="padding: 24px 36px; background-color: #fafafc; border-top: 1px solid #f0f0f2;">
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0 0 6px 0;">
-                    This is an automated administrative notification dispatched by Alpha Edu Hub Institutional Systems.
-                  </p>
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0;">
-                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; Educational Systems Governance &middot; <a href="https://alphaeduhub.in" style="color: #6e6e73; text-decoration: underline;">alphaeduhub.in</a>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
                   </p>
                 </td>
               </tr>
@@ -411,15 +423,20 @@ export async function sendInstitutionApprovedEmail(
       ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
       : 'https://alphaeduhub.in/login');
 
-  const subject = `Your Institution Has Been Approved! Access Credentials — Alpha Edu Hub`;
+  const subject = `Congratulations! Your campus workspace is ready — Alpha Edu Hub`;
   const text = `Dear ${params.adminName},\n\n` +
-    `Congratulations! Your institution "${params.institutionName}" has been approved by Alpha Edu Hub platform administration.\n\n` +
-    `Your dedicated campus workspace has been provisioned.\n\n` +
-    `Dashboard URL: ${dashboardUrl}\n` +
+    `Congratulations! Your institution "${params.institutionName}" has been approved.\n\n` +
+    `Your dedicated administrator workspace is provisioned and ready for your team.\n\n` +
+    `Portal URL: ${dashboardUrl}\n` +
     `Administrator Email / Username: ${params.username}\n` +
     `Temporary Password: ${params.password}\n\n` +
-    `Please sign in and configure your academic year, classes, and staff directory.\n\n` +
-    `Best regards,\nAlpha Edu Hub Executive Board`;
+    `Quick Start Steps:\n` +
+    `1. Sign in and change your temporary password under Settings.\n` +
+    `2. Configure your academic year, classes, and sections.\n` +
+    `3. Onboard your faculty and staff to give them portal access.\n\n` +
+    `Best regards,\nAlpha Edu Hub Team`;
+
+  const preheaderText = `Congratulations! ${params.institutionName} has been approved. Your administrator portal credentials and access link are ready.`;
 
   const html = `
     <!DOCTYPE html>
@@ -429,23 +446,31 @@ export async function sendInstitutionApprovedEmail(
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${subject}</title>
     </head>
-    <body style="margin: 0; padding: 0; background-color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f5f5f7; padding: 36px 16px;">
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <!-- Hidden Preheader for clean email client and mobile notification previews -->
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
+      </div>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
+      </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
         <tr>
           <td align="center">
-            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e5e5e7; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
               
-              <!-- Brand Header -->
+              <!-- Clean Brand Header -->
               <tr>
-                <td style="padding: 32px 36px 20px 36px; border-bottom: 1px solid #f0f0f2;">
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
                   <table width="100%" border="0" cellpadding="0" cellspacing="0">
                     <tr>
                       <td>
-                        <span style="font-size: 16px; font-weight: 700; letter-spacing: -0.02em; color: #1d1d1f; display: block;">Alpha Edu Hub</span>
-                        <span style="font-size: 12px; color: #86868b; font-weight: 400; margin-top: 2px; display: block;">Multi-Tenant Institutional Infrastructure</span>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Campus Administration</span>
                       </td>
-                      <td align="right" style="vertical-align: top;">
-                        <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #065f46; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 5px 12px; border-radius: 20px; display: inline-block;">● Approved &amp; Active</span>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #047857; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 12px; display: inline-block;">● Approved &amp; Active</span>
                       </td>
                     </tr>
                   </table>
@@ -454,79 +479,86 @@ export async function sendInstitutionApprovedEmail(
 
               <!-- Main Content Body -->
               <tr>
-                <td style="padding: 32px 36px 36px 36px;">
+                <td style="padding: 32px;">
                   
-                  <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: #059669; display: block; margin-bottom: 8px;">Governance Authorization</span>
-                  <h1 style="font-size: 23px; font-weight: 700; line-height: 1.25; color: #1d1d1f; letter-spacing: -0.02em; margin: 0 0 16px 0;">Congratulations! Your Campus Workspace Is Active</h1>
-
-                  <!-- Celebratory Satisfaction Banner -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; margin-bottom: 24px;">
-                    <tr>
-                      <td style="padding: 16px 20px;">
-                        <span style="font-size: 14px; font-weight: 700; color: #166534; display: block; margin-bottom: 4px;">✓ Application Verified &amp; Provisioned</span>
-                        <span style="font-size: 13px; line-height: 1.5; color: #15803d; display: block;">
-                          Congratulations to <strong>${params.institutionName}</strong>. Your campus has officially passed governance review and your dedicated administrative portal is active.
-                        </span>
-                      </td>
-                    </tr>
-                  </table>
-
-                  <p style="font-size: 14px; line-height: 1.6; color: #515154; margin: 0 0 24px 0;">
-                    Dear ${params.adminName},<br><br>
-                    Below are your primary administrative credentials to access your institutional dashboard. You can begin onboarding faculty, configuring class cohorts, and generating academic timetables immediately.
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    Congratulations! Your campus workspace is ready
+                  </h1>
+                  
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${params.adminName}</strong>,<br><br>
+                    We are pleased to inform you that <strong>${params.institutionName}</strong> has been officially approved! Your dedicated administrator workspace is provisioned and ready for setup.
                   </p>
 
-                  <!-- Structured Credential Ledger -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #e5e5e7; border-radius: 8px; background-color: #fafafc; margin-bottom: 28px;">
+                  <!-- High Distinction Credential Card -->
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc; margin-bottom: 24px; overflow: hidden;">
                     <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;" width="40%">Institution</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f;">${params.institutionName}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Assigned Domain</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.domain || 'alphaeduhub.in'}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Administrator Email</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
-                    </tr>
-                    <tr>
-                      <td style="padding: 14px 16px; font-size: 13px; color: #86868b; vertical-align: middle;">Temporary Password</td>
-                      <td style="padding: 14px 16px;">
-                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: #065f46; background-color: #f0fdf4; border: 1px solid #86efac; padding: 5px 12px; border-radius: 6px; display: inline-block;">${params.password}</span>
+                      <td colspan="2" style="padding: 12px 18px; background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
+                        Your Administrator Credentials
                       </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;" width="38%">Institution</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${params.institutionName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Administrator Email</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;">Temporary Password</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0;">
+                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: #047857; background-color: #ffffff; border: 1.5px solid #10b981; padding: 5px 12px; border-radius: 6px; display: inline-block;">${params.password}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #64748b;">Assigned Domain</td>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #334155; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.domain || 'alphaeduhub.in'}</td>
                     </tr>
                   </table>
 
                   <!-- Primary CTA Button -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 28px;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
                     <tr>
                       <td align="left">
-                        <a href="${dashboardUrl}" target="_blank" style="background-color: #059669; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 12px 26px; border-radius: 6px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 1px 3px rgba(5, 150, 105, 0.25);">Open Administrator Portal &rarr;</a>
+                        <a href="${dashboardUrl}" target="_blank" style="background-color: #047857; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 13px 28px; border-radius: 8px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 2px 4px rgba(4, 120, 87, 0.25);">Sign In to Administrator Portal &rarr;</a>
                       </td>
                     </tr>
                   </table>
 
-                  <!-- Editorial Security Footnote -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-left: 3px solid #10b981; padding-left: 14px; margin-bottom: 28px;">
-                    <tr>
-                      <td style="font-size: 12px; line-height: 1.5; color: #4b5563;">
-                        <strong>Important:</strong> Please log in and change your temporary password under <em>Campus Settings</em> upon your initial session. Configure your academic cohorts, timetable, and faculty directory to commence operations.
-                      </td>
-                    </tr>
-                  </table>
+                  <!-- Quick Start Checklist -->
+                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 16px 20px; margin-bottom: 24px;">
+                    <p style="font-size: 13px; font-weight: 700; color: #0f172a; margin: 0 0 10px 0;">
+                      Quick Start Checklist:
+                    </p>
+                    <table width="100%" border="0" cellpadding="0" cellspacing="0" style="font-size: 13px; color: #475569; line-height: 1.6;">
+                      <tr>
+                        <td width="22" valign="top" style="color: #047857; font-weight: 700;">1.</td>
+                        <td style="padding-bottom: 6px;">Sign in and update your temporary password under <strong>Settings</strong>.</td>
+                      </tr>
+                      <tr>
+                        <td width="22" valign="top" style="color: #047857; font-weight: 700;">2.</td>
+                        <td style="padding-bottom: 6px;">Set up your academic year, classes, and sections.</td>
+                      </tr>
+                      <tr>
+                        <td width="22" valign="top" style="color: #047857; font-weight: 700;">3.</td>
+                        <td>Onboard your faculty and staff to give them portal access.</td>
+                      </tr>
+                    </table>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    Have questions or need assistance? Reply directly to this email or contact us at <a href="mailto:support@alphaeduhub.in" style="color: #047857; text-decoration: underline;">support@alphaeduhub.in</a>.
+                  </p>
 
                 </td>
               </tr>
 
-              <!-- Footer -->
+              <!-- Minimalist Footer -->
               <tr>
-                <td style="padding: 24px 36px; background-color: #fafafc; border-top: 1px solid #f0f0f2;">
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0 0 6px 0;">
-                    This is an automated administrative notification dispatched by Alpha Edu Hub Institutional Systems.
-                  </p>
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0;">
-                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; Institutional Governance Infrastructure &middot; <a href="https://alphaeduhub.in" style="color: #6e6e73; text-decoration: underline;">alphaeduhub.in</a>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
                   </p>
                 </td>
               </tr>
@@ -623,6 +655,8 @@ export async function sendApplicationReceivedEmail(
     `Once approved, your administrator workspace will be activated and login credentials will be emailed to you.\n\n` +
     `Best regards,\nAlpha Edu Hub Onboarding Team`;
 
+  const preheaderText = `Thank you for registering ${params.institutionName}. Your application [Ref: ${params.referenceNumber}] has been received and is under review.`;
+
   const html = `
     <!DOCTYPE html>
     <html lang="en">
@@ -631,23 +665,31 @@ export async function sendApplicationReceivedEmail(
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>${subject}</title>
     </head>
-    <body style="margin: 0; padding: 0; background-color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased;">
-      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f5f5f7; padding: 36px 16px;">
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <!-- Hidden Preheader for clean email client and mobile notification previews -->
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
+      </div>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
+      </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
         <tr>
           <td align="center">
-            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e5e5e7; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
               
-              <!-- Brand Header -->
+              <!-- Clean Brand Header -->
               <tr>
-                <td style="padding: 32px 36px 20px 36px; border-bottom: 1px solid #f0f0f2;">
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
                   <table width="100%" border="0" cellpadding="0" cellspacing="0">
                     <tr>
                       <td>
-                        <span style="font-size: 16px; font-weight: 700; letter-spacing: -0.02em; color: #1d1d1f; display: block;">Alpha Edu Hub</span>
-                        <span style="font-size: 12px; color: #86868b; font-weight: 400; margin-top: 2px; display: block;">Multi-Tenant Institutional Infrastructure</span>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Institution Onboarding</span>
                       </td>
-                      <td align="right" style="vertical-align: top;">
-                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: #86868b; background-color: #f5f5f7; padding: 4px 10px; border-radius: 20px;">In Review</span>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; background-color: #f1f5f9; border: 1px solid #cbd5e1; padding: 4px 10px; border-radius: 12px; display: inline-block;">Under Review</span>
                       </td>
                     </tr>
                   </table>
@@ -656,67 +698,72 @@ export async function sendApplicationReceivedEmail(
 
               <!-- Main Content Body -->
               <tr>
-                <td style="padding: 32px 36px 36px 36px;">
+                <td style="padding: 32px;">
                   
-                  <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: #86868b; display: block; margin-bottom: 8px;">Onboarding Registry</span>
-                  <h1 style="font-size: 22px; font-weight: 600; line-height: 1.3; color: #1d1d1f; letter-spacing: -0.02em; margin: 0 0 16px 0;">Application Received &amp; Logged</h1>
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    We've Received Your Application
+                  </h1>
                   
-                  <p style="font-size: 14px; line-height: 1.6; color: #515154; margin: 0 0 24px 0;">
-                    Dear ${params.adminName},<br><br>
-                    Thank you for submitting your onboarding registration for <strong>${params.institutionName}</strong>. Your application has been recorded in the platform registry and queued for administrative review.
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${params.adminName}</strong>,<br><br>
+                    Thank you for submitting your onboarding registration for <strong>${params.institutionName}</strong>. Your application has been logged and our team is currently reviewing your submission.
                   </p>
 
-                  <!-- Structured Reference Ledger -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #e5e5e7; border-radius: 8px; background-color: #fafafc; margin-bottom: 28px;">
+                  <!-- High Distinction Reference Card -->
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc; margin-bottom: 24px; overflow: hidden;">
                     <tr>
-                      <td style="padding: 14px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b; vertical-align: middle;" width="40%">Reference Number</td>
-                      <td style="padding: 14px 16px; border-bottom: 1px solid #f0f0f2;">
-                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.06em; color: #1d1d1f; background-color: #ffffff; border: 1px solid #d2d2d7; padding: 5px 10px; border-radius: 6px; display: inline-block;">${params.referenceNumber}</span>
+                      <td colspan="2" style="padding: 12px 18px; background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
+                        Application Summary
                       </td>
                     </tr>
                     <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Institution Name</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f;">${params.institutionName}</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;" width="38%">Reference Number</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0;">
+                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: #0f172a; background-color: #ffffff; border: 1.5px solid #cbd5e1; padding: 5px 12px; border-radius: 6px; display: inline-block;">${params.referenceNumber}</span>
+                      </td>
                     </tr>
                     <tr>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; color: #86868b;">Contact Email</td>
-                      <td style="padding: 12px 16px; border-bottom: 1px solid #f0f0f2; font-size: 13px; font-weight: 600; color: #1d1d1f; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.adminEmail}</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Institution Name</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${params.institutionName}</td>
                     </tr>
                     <tr>
-                      <td style="padding: 12px 16px; font-size: 13px; color: #86868b;">Review Status</td>
-                      <td style="padding: 12px 16px; font-size: 13px; font-weight: 600; color: #1d1d1f;">${params.status || 'Under Review'}</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Contact Email</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.adminEmail}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #64748b;">Review Status</td>
+                      <td style="padding: 12px 18px; font-size: 13px; font-weight: 600; color: #0284c7;">${params.status || 'Under Review'}</td>
                     </tr>
                   </table>
 
                   <!-- Primary CTA Button -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 28px;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
                     <tr>
                       <td align="left">
-                        <a href="${statusUrl}" target="_blank" style="background-color: #1d1d1f; color: #ffffff; font-size: 13px; font-weight: 600; text-decoration: none; padding: 12px 24px; border-radius: 6px; display: inline-block; letter-spacing: -0.01em;">Track Application Status &rarr;</a>
+                        <a href="${statusUrl}" target="_blank" style="background-color: #0f172a; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 13px 28px; border-radius: 8px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 2px 4px rgba(15, 23, 42, 0.2);">Track Application Status &rarr;</a>
                       </td>
                     </tr>
                   </table>
 
-                  <!-- Editorial Security Footnote -->
-                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border-left: 2px solid #86868b; padding-left: 14px; margin-bottom: 28px;">
-                    <tr>
-                      <td style="font-size: 12px; line-height: 1.5; color: #6e6e73;">
-                        <strong>Next Steps:</strong> Once your application is reviewed and approved by the Super Admin, your institutional workspace will be provisioned and your administrator access credentials will be delivered to this email address automatically.
-                      </td>
-                    </tr>
-                  </table>
+                  <!-- Next Steps Note -->
+                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px;">
+                    <p style="font-size: 13px; line-height: 1.5; color: #475569; margin: 0;">
+                      <strong>What happens next?</strong> As soon as your application is approved by the Super Admin, your institutional portal will be activated and your access credentials will be delivered to this email address automatically.
+                    </p>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    Need help or want to update your application? Reply to this email or reach us at <a href="mailto:support@alphaeduhub.in" style="color: #0f172a; text-decoration: underline;">support@alphaeduhub.in</a>.
+                  </p>
 
                 </td>
               </tr>
 
-              <!-- Footer -->
+              <!-- Minimalist Footer -->
               <tr>
-                <td style="padding: 24px 36px; background-color: #fafafc; border-top: 1px solid #f0f0f2;">
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0 0 6px 0;">
-                    This is an automated administrative notification dispatched by Alpha Edu Hub Institutional Systems.
-                  </p>
-                  <p style="font-size: 11px; line-height: 1.6; color: #86868b; margin: 0;">
-                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; Institutional Governance Infrastructure &middot; <a href="https://alphaeduhub.in" style="color: #6e6e73; text-decoration: underline;">alphaeduhub.in</a>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
                   </p>
                 </td>
               </tr>
