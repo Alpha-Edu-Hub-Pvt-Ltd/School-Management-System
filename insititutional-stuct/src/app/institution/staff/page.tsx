@@ -211,8 +211,8 @@ export default function StaffDirectoryPage() {
   const handleDownloadTemplate = () => {
     const sampleData = [
       {
-        'Full Name': 'Dr. Rajesh Khanna',
-        'Gmail': 'rajesh.khanna@gmail.com',
+        'Full Name': 'Faculty Name',
+        'Gmail': 'faculty.name@gmail.com',
         'Phone': '+91 98111 22334',
         'Designation': 'Senior Physics Lecturer',
         'Department': 'Science',
@@ -388,46 +388,46 @@ export default function StaffDirectoryPage() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Total Faculty</span>
+            <span className="text-xs font-medium text-slate-500">Total Faculty</span>
             <span className="p-1.5 bg-sky-50 text-[#185adb] border border-sky-100 rounded-lg">
               <Briefcase className="w-3.5 h-3.5" />
             </span>
           </div>
           <span className="text-xl font-bold text-slate-900 block mt-2">{stats.totalFaculty}</span>
-          <span className="text-[10px] text-slate-500 block mt-0.5">Approved quota: 120</span>
+          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Approved quota: 120</span>
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Teaching Staff</span>
+            <span className="text-xs font-medium text-slate-500">Teaching Staff</span>
             <span className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
               <GraduationCap className="w-3.5 h-3.5" />
             </span>
           </div>
           <span className="text-xl font-bold text-slate-900 block mt-2">{stats.teachingStaff}</span>
-          <span className="text-[10px] text-slate-500 block mt-0.5">Active classroom teachers</span>
+          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Active classroom teachers</span>
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Admin & Support</span>
+            <span className="text-xs font-medium text-slate-500">Admin & Support</span>
             <span className="p-1.5 bg-sky-50 text-sky-600 rounded-lg">
               <UserCheck className="w-3.5 h-3.5" />
             </span>
           </div>
           <span className="text-xl font-bold text-slate-900 block mt-2">{stats.adminSupport}</span>
-          <span className="text-[10px] text-slate-500 block mt-0.5">Coordinators & Operations</span>
+          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Coordinators & Operations</span>
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-slate-400">Email Gateway</span>
+            <span className="text-xs font-medium text-slate-500">Email Gateway</span>
             <span className="p-1.5 bg-sky-50 text-[#185adb] rounded-lg">
               <Mail className="w-3.5 h-3.5" />
             </span>
           </div>
           <span className="text-xl font-bold text-slate-900 block mt-2">Active</span>
-          <span className="text-[10px] text-emerald-600 font-medium block mt-0.5">service_pwxnygm linked</span>
+          <span className="text-xs text-emerald-600 font-semibold block mt-0.5">Automated Gmail Dispatch</span>
         </div>
       </div>
 
@@ -467,7 +467,7 @@ export default function StaffDirectoryPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-slate-100 bg-slate-50/60 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+              <tr className="border-b border-slate-200/90 bg-slate-50/80 text-xs font-semibold text-slate-500 uppercase tracking-wider">
                 <th className="py-3 px-4">Faculty Member</th>
                 <th className="py-3 px-4">Registration & Login Username</th>
                 <th className="py-3 px-4">Personal Gmail</th>
@@ -488,7 +488,7 @@ export default function StaffDirectoryPage() {
               ) : filteredStaff.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-400">
-                    No faculty found matching the criteria. Click &quot;Onboard Faculty&quot; or &quot;Import Excel&quot; to register teachers.
+                    No faculty found matching the criteria. Click &quot;Onboard Faculty Studio&quot; to register teachers.
                   </td>
                 </tr>
               ) : (
@@ -510,47 +510,47 @@ export default function StaffDirectoryPage() {
                               .slice(0, 2)}
                           </div>
                           <div>
-                            <span className="font-semibold text-slate-900 block leading-tight">
+                            <span className="font-semibold text-slate-900 block leading-tight text-xs">
                               {staff.full_name}
                             </span>
-                            <span className="text-[11px] text-slate-400 block">{staff.designation}</span>
+                            <span className="text-xs text-slate-400 block mt-0.5">{staff.designation}</span>
                           </div>
                         </div>
                       </td>
 
                       {/* Registration & Login Username */}
                       <td className="py-3.5 px-4">
-                        <span className="font-mono font-semibold text-[#185adb] block text-[11px]">
+                        <span className="font-mono font-semibold text-[#185adb] block text-xs">
                           {loginUsername}
                         </span>
-                        <span className="text-[10px] text-slate-400 font-mono">
+                        <span className="text-xs text-slate-400 font-mono block mt-0.5">
                           ID: {staff.staff_code}
                         </span>
                       </td>
 
                       {/* Gmail */}
                       <td className="py-3.5 px-4">
-                        <span className="text-slate-800 flex items-center gap-1.5">
+                        <span className="text-slate-800 flex items-center gap-1.5 text-xs font-medium">
                           <Mail className="w-3.5 h-3.5 text-slate-400" />
                           <span>{staff.email}</span>
                         </span>
-                        <span className="text-[10px] text-slate-400">{staff.phone}</span>
+                        <span className="text-xs text-slate-400 block mt-0.5">{staff.phone}</span>
                       </td>
 
                       {/* Department & Staff Type */}
                       <td className="py-3.5 px-4">
-                        <span className="font-medium text-slate-800 block">{staff.department}</span>
-                        <span className="text-[10px] text-slate-400">{staff.staff_type}</span>
+                        <span className="font-semibold text-slate-800 block text-xs">{staff.department}</span>
+                        <span className="text-xs text-slate-400 block mt-0.5">{staff.staff_type}</span>
                       </td>
 
                       {/* Account Access & Email Dispatch Status */}
                       <td className="py-3.5 px-4">
                         {staff.account_access?.email_dispatched ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
+                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
                             <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Email Sent
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
                             <Key className="w-3 h-3 text-slate-400" /> Active Pass
                           </span>
                         )}
@@ -558,7 +558,7 @@ export default function StaffDirectoryPage() {
 
                       {/* Status */}
                       <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-100/60">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100/60">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                           {staff.status === 'active' ? 'Active' : staff.status}
                         </span>
@@ -609,7 +609,7 @@ export default function StaffDirectoryPage() {
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Dr. Rajesh Khanna"
+                  placeholder="Faculty Name"
                   value={newStaff.full_name}
                   onChange={(e) => setNewStaff({ ...newStaff, full_name: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
@@ -624,7 +624,7 @@ export default function StaffDirectoryPage() {
                   <input
                     type="email"
                     required
-                    placeholder="e.g. rajesh.khanna@gmail.com"
+                    placeholder="faculty.name@gmail.com"
                     value={newStaff.email}
                     onChange={(e) => setNewStaff({ ...newStaff, email: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
@@ -638,7 +638,7 @@ export default function StaffDirectoryPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. +91 98765 43210"
+                    placeholder="+91 98765 43210"
                     value={newStaff.phone}
                     onChange={(e) => setNewStaff({ ...newStaff, phone: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
@@ -651,7 +651,7 @@ export default function StaffDirectoryPage() {
                   <label className="block font-semibold text-slate-700 mb-1">Registration / Employee ID</label>
                   <input
                     type="text"
-                    placeholder={`e.g. ${nextSequentialCode}`}
+                    placeholder={nextSequentialCode}
                     value={newStaff.registration_number}
                     onChange={(e) => setNewStaff({ ...newStaff, registration_number: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] font-mono text-[11px]"
@@ -665,7 +665,7 @@ export default function StaffDirectoryPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Senior Physics Faculty"
+                    placeholder="Senior Mathematics Teacher"
                     value={newStaff.designation}
                     onChange={(e) => setNewStaff({ ...newStaff, designation: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
@@ -679,7 +679,7 @@ export default function StaffDirectoryPage() {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Science"
+                    placeholder="Mathematics"
                     value={newStaff.department}
                     onChange={(e) => setNewStaff({ ...newStaff, department: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"

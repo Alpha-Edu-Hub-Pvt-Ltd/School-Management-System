@@ -86,37 +86,17 @@ export default function FacultyOnboardingStudioPage() {
 
   const [activeTab, setActiveTab] = useState<'batch' | 'single'>('batch');
 
-  // Batch Rows State (Default: 3 clean rows ready for fast onboarding)
+  // Batch Rows State (Default: exactly 1 vacant row ready for onboarding)
   const [batchRows, setBatchRows] = useState<FacultyRow[]>([
     {
       id: 'row-1',
       full_name: '',
       email: '',
-      phone: '+91 98765 43210',
+      phone: '',
       designation: 'Senior Mathematics Teacher',
       department: 'Mathematics',
       staff_type: 'Teacher',
       monthly_salary: 48000,
-    },
-    {
-      id: 'row-2',
-      full_name: '',
-      email: '',
-      phone: '+91 98765 43211',
-      designation: 'PGT Physics Faculty',
-      department: 'Science',
-      staff_type: 'Teacher',
-      monthly_salary: 46000,
-    },
-    {
-      id: 'row-3',
-      full_name: '',
-      email: '',
-      phone: '+91 98765 43212',
-      designation: 'Computer Science & AI Mentor',
-      department: 'Computer Science & AI',
-      staff_type: 'Teacher',
-      monthly_salary: 50000,
     },
   ]);
 
@@ -157,9 +137,9 @@ export default function FacultyOnboardingStudioPage() {
         id: newId,
         full_name: '',
         email: '',
-        phone: '+91 98765 43210',
-        designation: 'TGT Science Teacher',
-        department: 'Science',
+        phone: '',
+        designation: 'Senior Mathematics Teacher',
+        department: 'Mathematics',
         staff_type: 'Teacher',
         monthly_salary: 45000,
       },
@@ -392,7 +372,7 @@ export default function FacultyOnboardingStudioPage() {
         id: `row-${Date.now()}-1`,
         full_name: '',
         email: '',
-        phone: '+91 98765 43210',
+        phone: '',
         designation: 'Senior Mathematics Teacher',
         department: 'Mathematics',
         staff_type: 'Teacher',
@@ -692,28 +672,19 @@ export default function FacultyOnboardingStudioPage() {
                     <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
                       <span>Multi-Faculty Candidate Ledger</span>
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-100 text-[#185adb]">
-                        {batchRows.length} Rows Configured
+                        {batchRows.length} Row{batchRows.length > 1 ? 's' : ''} Configured
                       </span>
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Add as many teachers as you need. Fill names and personal Gmails; IDs and login passkeys will be generated automatically.
+                      Fill faculty name and personal Gmail. Login username, employee ID, and random temporary passwords will be generated and dispatched automatically.
                     </p>
                   </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAddRow}
-                    className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-sky-50 border border-slate-200/90 text-[#185adb] hover:border-sky-300 text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add Faculty Row</span>
-                  </button>
                 </div>
 
                 {/* Interactive Multi-Row Table */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-50 text-slate-500 font-mono text-[10px] uppercase border-b border-slate-200/80">
+                    <thead className="bg-slate-50/90 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-200">
                       <tr>
                         <th className="py-3 px-3 w-10 text-center">#</th>
                         <th className="py-3 px-3 min-w-[200px]">Full Name *</th>
@@ -726,11 +697,14 @@ export default function FacultyOnboardingStudioPage() {
                         <th className="py-3 px-3 w-12 text-center"></th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-200">
                       {batchRows.map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-sky-50/20 transition-colors">
-                          <td className="py-3 px-3 text-center font-mono text-slate-400 font-bold">
-                            {idx + 1}
+                        <tr key={row.id} className="hover:bg-sky-50/30 transition-colors group">
+                          {/* Row Index with Sleek Visual Badge */}
+                          <td className="py-3 px-3 text-center">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 text-slate-600 font-mono font-bold text-xs group-hover:bg-sky-100 group-hover:text-[#185adb] transition-colors">
+                              {idx + 1}
+                            </span>
                           </td>
 
                           {/* Full Name */}
@@ -738,10 +712,10 @@ export default function FacultyOnboardingStudioPage() {
                             <input
                               type="text"
                               required
-                              placeholder="e.g. Dr. Rajesh Khanna"
+                              placeholder="Faculty Name"
                               value={row.full_name}
                               onChange={(e) => handleUpdateRow(row.id, 'full_name', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:border-[#185adb] transition-all"
+                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </td>
 
@@ -750,10 +724,10 @@ export default function FacultyOnboardingStudioPage() {
                             <input
                               type="email"
                               required
-                              placeholder="e.g. rajesh.khanna@gmail.com"
+                              placeholder="faculty.name@gmail.com"
                               value={row.email}
                               onChange={(e) => handleUpdateRow(row.id, 'email', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:outline-none focus:border-[#185adb] transition-all"
+                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </td>
 
@@ -762,10 +736,10 @@ export default function FacultyOnboardingStudioPage() {
                             <input
                               type="text"
                               list="designation-suggestions"
-                              placeholder="e.g. Senior Faculty"
+                              placeholder="Senior Mathematics Teacher"
                               value={row.designation}
                               onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#185adb] transition-all"
+                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </td>
 
@@ -774,7 +748,7 @@ export default function FacultyOnboardingStudioPage() {
                             <select
                               value={row.department}
                               onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#185adb] transition-all cursor-pointer"
+                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
                             >
                               {DEFAULT_DEPARTMENTS.map((dept) => (
                                 <option key={dept} value={dept}>
@@ -789,7 +763,7 @@ export default function FacultyOnboardingStudioPage() {
                             <select
                               value={row.staff_type}
                               onChange={(e) => handleUpdateRow(row.id, 'staff_type', e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#185adb] transition-all cursor-pointer"
+                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
                             >
                               <option value="Teacher">Teacher / Faculty</option>
                               <option value="HOD">Head of Dept (HOD)</option>
@@ -806,7 +780,7 @@ export default function FacultyOnboardingStudioPage() {
                               placeholder="+91 98765 43210"
                               value={row.phone}
                               onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-700 focus:outline-none focus:border-[#185adb] transition-all"
+                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </td>
 
@@ -820,7 +794,7 @@ export default function FacultyOnboardingStudioPage() {
                               onChange={(e) =>
                                 handleUpdateRow(row.id, 'monthly_salary', Number(e.target.value) || 0)
                               }
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:border-[#185adb] transition-all"
+                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </td>
 
@@ -842,23 +816,21 @@ export default function FacultyOnboardingStudioPage() {
                   </table>
                 </div>
 
-                {/* Bottom Add Row Bar */}
-                <div className="p-4 bg-slate-50/50 border-t border-slate-100 flex items-center justify-between">
+                {/* Bottom Add Row Bar (Unified Single Action Button) */}
+                <div className="p-4 bg-slate-50/60 border-t border-slate-200/90 flex items-center justify-between flex-wrap gap-3">
                   <button
                     type="button"
                     onClick={handleAddRow}
-                    className="px-4 py-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 text-[#185adb] text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+                    className="px-4 py-2 rounded-xl bg-white hover:bg-sky-50 border border-sky-200 hover:border-sky-400 text-[#185adb] text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
-                    <span>Add Another Faculty Member</span>
+                    <span>Add Faculty Row</span>
                   </button>
 
-                  <div className="text-xs text-slate-500 font-medium">
-                    Total Salary Budget: ₹
-                    {batchRows
+                  <div className="text-xs text-slate-600 font-medium font-sans">
+                    Total Salary Budget: <span className="font-bold text-slate-900">₹{batchRows
                       .reduce((acc, r) => acc + (Number(r.monthly_salary) || 0), 0)
-                      .toLocaleString('en-IN')}
-                    /month
+                      .toLocaleString('en-IN')}</span> /month
                   </div>
                 </div>
               </div>
@@ -871,7 +843,7 @@ export default function FacultyOnboardingStudioPage() {
               </datalist>
 
               {/* Deployment Action Bar */}
-              <div className="p-5 rounded-2xl bg-gradient-to-r from-sky-50 via-white to-blue-50/40 border border-sky-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="p-5 rounded-2xl bg-gradient-to-r from-sky-50 via-white to-blue-50/40 border border-sky-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-4 sm:pr-32">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 rounded-xl bg-sky-100 text-[#185adb] flex items-center justify-center font-bold shrink-0">
                     <Sparkles className="w-5 h-5 text-[#185adb]" />
@@ -937,7 +909,7 @@ export default function FacultyOnboardingStudioPage() {
                     <input
                       type="text"
                       required
-                      placeholder="e.g. Dr. Rajesh Khanna"
+                      placeholder="Faculty Name"
                       value={singleStaff.full_name}
                       onChange={(e) => setSingleStaff({ ...singleStaff, full_name: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs font-semibold"
@@ -952,7 +924,7 @@ export default function FacultyOnboardingStudioPage() {
                     <input
                       type="email"
                       required
-                      placeholder="e.g. rajesh.khanna@gmail.com"
+                      placeholder="faculty.name@gmail.com"
                       value={singleStaff.email}
                       onChange={(e) => setSingleStaff({ ...singleStaff, email: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
@@ -980,7 +952,7 @@ export default function FacultyOnboardingStudioPage() {
                     <input
                       type="text"
                       list="designation-suggestions"
-                      placeholder="e.g. Senior Mathematics Teacher"
+                      placeholder="Senior Mathematics Teacher"
                       value={singleStaff.designation}
                       onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
@@ -1024,7 +996,7 @@ export default function FacultyOnboardingStudioPage() {
                     <label className="block font-bold text-slate-700 mb-1">Qualifications</label>
                     <input
                       type="text"
-                      placeholder="e.g. M.Sc. Mathematics, B.Ed. (Gold Medalist)"
+                      placeholder="M.Sc. Mathematics, B.Ed. (Gold Medalist)"
                       value={singleStaff.qualifications}
                       onChange={(e) => setSingleStaff({ ...singleStaff, qualifications: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
@@ -1036,7 +1008,7 @@ export default function FacultyOnboardingStudioPage() {
                     <label className="block font-bold text-slate-700 mb-1">Experience</label>
                     <input
                       type="text"
-                      placeholder="e.g. 8 years teaching CBSE senior secondary"
+                      placeholder="8 years teaching CBSE senior secondary"
                       value={singleStaff.experience_years}
                       onChange={(e) => setSingleStaff({ ...singleStaff, experience_years: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"

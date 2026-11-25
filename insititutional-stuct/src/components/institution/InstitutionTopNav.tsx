@@ -558,7 +558,7 @@ export const InstitutionTopNav: React.FC = () => {
   // 2. SLIM 70PX HEADER (FOR ALL OTHER DIRECTORIES ACROSS THE CAMPUS APP)
   // =========================================================================
   return (
-    <header className="h-[70px] min-h-[70px] shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-8 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30 select-none">
+    <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30 select-none flex-wrap gap-2.5">
       {/* 1. Platform Breadcrumb Navigation */}
       <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
         <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#185adb] flex items-center justify-center font-bold shadow-2xs">
@@ -574,7 +574,7 @@ export const InstitutionTopNav: React.FC = () => {
       </div>
 
       {/* 2. Right Side Context & User Controls */}
-      <div className="flex items-center gap-3">
+      <div className="flex items-center flex-wrap gap-2 sm:gap-2.5">
         {/* Daily Date */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
           <Calendar className="w-3.5 h-3.5 text-sky-500" />
@@ -659,12 +659,9 @@ export const InstitutionTopNav: React.FC = () => {
               {adminInitials}
             </div>
             <div className="text-left">
-              <div className="text-xs font-semibold text-slate-800 leading-tight group-hover:text-sky-700 transition-colors max-w-[130px] truncate">
+              <span className="text-xs font-semibold text-slate-800 group-hover:text-sky-700 transition-colors max-w-[150px] truncate block">
                 {adminName}
-              </div>
-              <div className="text-[10px] text-sky-600 leading-tight font-mono font-medium uppercase tracking-tight">
-                {adminRole}
-              </div>
+              </span>
             </div>
           </button>
 
