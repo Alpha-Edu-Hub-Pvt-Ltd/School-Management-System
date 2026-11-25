@@ -40,6 +40,20 @@ export interface ApplicationReceivedEmailParams {
   status?: string;
 }
 
+export interface StudentEmailParams {
+  toName: string;
+  toEmail: string; // Personal Gmail of student or parent
+  username: string; // [student_code]@alphaeduhub.in
+  password: string; // Temporary password
+  registrationNumber: string; // student_code
+  institutionName?: string;
+  classGrade?: string;
+  section?: string;
+  rollNumber?: string;
+  parentName?: string;
+  loginUrl?: string;
+}
+
 export interface EmailDispatchResult {
   success: boolean;
   status: number;
@@ -428,6 +442,225 @@ export async function sendFacultyOnboardingEmail(
     success: true,
     status: 200,
     message: `Faculty credentials provisioned for ${params.toEmail} (Development Sandbox).`,
+  };
+}
+
+/**
+ * Dispatches onboarding credentials to student's entered personal Gmail.
+ * Supports direct SMTP (Gmail Nodemailer), Resend, and development logging.
+ */
+export async function sendStudentOnboardingEmail(
+  params: StudentEmailParams
+): Promise<EmailDispatchResult> {
+  const loginUrl =
+    params.loginUrl ||
+    (process.env.NEXT_PUBLIC_APP_URL && !process.env.NEXT_PUBLIC_APP_URL.includes('localhost')
+      ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
+      : 'https://alphaeduhub.in/login');
+
+  const institution = params.institutionName || 'Alpha Edu Hub';
+  const subject = `Welcome to ${institution} — Your Student Login Credentials`;
+  const text = `Dear ${params.toName},\n\n` +
+    `Congratulations! Your student account has been created for ${institution}.\n\n` +
+    `Your Login Credentials:\n` +
+    `Portal URL: ${loginUrl}\n` +
+    `Student ID: ${params.registrationNumber}\n` +
+    `Username: ${params.username}\n` +
+    `Temporary Password: ${params.password}\n` +
+    `Class & Section: ${params.classGrade || 'N/A'}${params.section ? ` - Section ${params.section}` : ''}\n` +
+    `Roll Number: ${params.rollNumber || 'N/A'}\n\n` +
+    `Your official student portal is undergoing scheduled setup and will be active soon. Please keep these credentials confidential.\n\n` +
+    `Best regards,\n${institution} Administration & Alpha Edu Hub`;
+
+  const preheaderText = `Congratulations ${params.toName}! Your official student access credentials and portal login for ${institution} are ready.`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${subject}</title>
+    </head>
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <!-- Hidden Preheader for clean email previews -->
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
+      </div>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
+      </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
+        <tr>
+          <td align="center">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+              
+              <!-- Clean Brand Header -->
+              <tr>
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Student &amp; Academic Portal</span>
+                      </td>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #059669; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 12px; display: inline-block;">Student Account</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- Main Content Body -->
+              <tr>
+                <td style="padding: 32px;">
+                  
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    Welcome to ${institution}!
+                  </h1>
+                  
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${params.toName}</strong>,<br><br>
+                    Congratulations on your admission to <strong>${institution}</strong>! Your student enrollment has been officially confirmed and your digital academic account has been created.
+                  </p>
+
+                  <!-- High Distinction Credential Card -->
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc; margin-bottom: 24px; overflow: hidden;">
+                    <tr>
+                      <td colspan="2" style="padding: 12px 18px; background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
+                        Your Student Login Credentials
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;" width="38%">Student ID / Reg No</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.registrationNumber}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Username / Login</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;">Temporary Password</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0;">
+                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: #059669; background-color: #ffffff; border: 1.5px solid #10b981; padding: 5px 12px; border-radius: 6px; display: inline-block;">${params.password}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #64748b;">Class &amp; Section</td>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #334155; font-weight: 600;">${params.classGrade || 'Class 10'}${params.section ? ` &middot; Section ${params.section}` : ''}${params.rollNumber ? ` &middot; Roll #${params.rollNumber}` : ''}</td>
+                    </tr>
+                  </table>
+
+                  <!-- Primary CTA Button -->
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
+                    <tr>
+                      <td align="left">
+                        <a href="${loginUrl}" target="_blank" style="background-color: #059669; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 13px 28px; border-radius: 8px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 2px 4px rgba(5, 150, 105, 0.25);">Sign In to Student Portal &rarr;</a>
+                      </td>
+                    </tr>
+                  </table>
+
+                  <!-- Student Portal Status Notice -->
+                  <div style="background-color: #f0fdf4; border: 1px solid #dcfce7; border-left: 3px solid #10b981; border-radius: 6px; padding: 12px 16px; margin-bottom: 24px;">
+                    <p style="font-size: 12px; line-height: 1.5; color: #166534; margin: 0;">
+                      <strong>Student Dashboard Status:</strong> Your digital student workspace is currently being prepared for the upcoming academic cycle. Please keep your credentials secure. Once the student dashboard goes live, you will use these details to view attendance, timetables, assignments, and examination results.
+                    </p>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    If you have questions regarding your enrollment or classes, please contact your campus administrator or reply directly to this email.
+                  </p>
+
+                </td>
+              </tr>
+
+              <!-- Minimalist Footer -->
+              <tr>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  // 1. Primary: Direct SMTP / Gmail Nodemailer
+  const smtpResult = await dispatchSmtpEmail({
+    to: params.toEmail,
+    subject,
+    text,
+    html,
+    logLabel: 'Student credentials',
+  });
+  if (smtpResult?.success) {
+    return smtpResult;
+  }
+
+  // 2. Secondary: Resend API
+  const resendApiKey = process.env.RESEND_API_KEY || '';
+  if (resendApiKey && !resendApiKey.includes('placeholder')) {
+    try {
+      const fromAddress = process.env.RESEND_FROM || 'Alpha Edu Hub <onboarding@resend.dev>';
+      const resendRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddress,
+          to: [params.toEmail],
+          subject,
+          text,
+          html,
+        }),
+      });
+      const data = await resendRes.json();
+      if (resendRes.ok) {
+        return {
+          success: true,
+          status: 200,
+          message: `Student credentials sent to ${params.toEmail} via Resend.`,
+          details: data,
+        };
+      }
+    } catch (resendErr: any) {
+      console.warn('[RESEND-DISPATCH-WARN] Resend delivery failed for student credentials:', resendErr?.message);
+    }
+  }
+
+  // 3. Fallback / Dev Sandbox
+  console.info(`================================================================`);
+  console.info(`[STUDENT-CREDENTIALS-PROVISIONED]`);
+  console.info(`Student Name: ${params.toName}`);
+  console.info(`Personal Email: ${params.toEmail}`);
+  console.info(`Student ID: ${params.registrationNumber}`);
+  console.info(`Portal Username: ${params.username}`);
+  console.info(`Temporary Password: ${params.password}`);
+  console.info(`Login URL: ${loginUrl}`);
+  console.info(`================================================================`);
+
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      success: false,
+      status: 500,
+      message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.`,
+    };
+  }
+
+  return {
+    success: true,
+    status: 200,
+    message: `Student credentials provisioned for ${params.toEmail} (Development Sandbox).`,
   };
 }
 
