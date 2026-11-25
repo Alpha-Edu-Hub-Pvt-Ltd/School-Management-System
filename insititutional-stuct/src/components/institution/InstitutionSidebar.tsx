@@ -23,6 +23,7 @@ import {
   LogOut,
   Loader2,
   LifeBuoy,
+  Receipt,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -74,8 +75,9 @@ export const InstitutionSidebar: React.FC = () => {
     {
       title: 'CAMPUS OPERATIONS & FINANCE',
       items: [
-        { label: 'Fees & Invoicing', href: '/institution/fees', icon: CreditCard },
-        { label: 'Support & Help Desk', href: '/institution/support', icon: LifeBuoy },
+        { label: 'Student Fees & Invoicing', href: '/institution/fees', icon: CreditCard },
+        { label: 'Campus Platform Billing', href: '/institution/billing', icon: Receipt },
+        { label: 'Support & Queries Desk', href: '/institution/support', icon: LifeBuoy },
         { label: 'Payroll & Compensation', href: '/institution/payroll', icon: Wallet },
         { label: 'Leave Management', href: '/institution/leaves', icon: CalendarDays },
         { label: 'Staff Duties & Substitutions', href: '/institution/duties', icon: Briefcase },
