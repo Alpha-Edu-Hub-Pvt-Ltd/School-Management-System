@@ -25,6 +25,7 @@ import {
   Check,
   RefreshCw,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
@@ -88,6 +89,20 @@ export default function InstitutionalDashboard() {
     }
     return !cachedDashboardData;
   });
+
+  const [isOnboardingDismissed, setIsOnboardingDismissed] = useState(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('dismiss_institutional_onboarding') === 'true';
+    }
+    return false;
+  });
+
+  const handleDismissOnboarding = () => {
+    setIsOnboardingDismissed(true);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('dismiss_institutional_onboarding', 'true');
+    }
+  };
 
   const fetchData = async (force = false) => {
     try {
@@ -220,52 +235,55 @@ export default function InstitutionalDashboard() {
   return (
     <div className="space-y-6">
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
-      {(studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
-        <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-5 shadow-2xs">
-          <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 pb-4 border-b border-sky-100">
-            <div>
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-100 text-[#185adb] font-mono text-[10px] font-bold uppercase tracking-wider mb-1">
+      {!isOnboardingDismissed && (studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
+        <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-3.5 shadow-2xs">
+          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-sky-100">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-100 text-[#185adb] font-mono text-[10px] font-bold uppercase tracking-wider">
                 <Sparkles className="w-3 h-3 text-[#185adb]" />
                 <span>Client Onboarding Engine</span>
               </div>
-              <h2 className="text-base font-bold text-slate-900 tracking-tight">
+              <h2 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
                 Welcome to {institutionData?.name || 'Your New Campus'} • Institutional Launchpad
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Complete these 3 foundational onboarding steps to activate your academic infrastructure, enroll cohorts, and deploy your master timetable.
-              </p>
             </div>
-            <div className="text-xs font-semibold px-3 py-1 bg-white border border-sky-200 text-[#185adb] rounded-xl shadow-2xs">
-              {[staffCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length} of 3 Steps Ready
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="text-[11px] font-semibold px-2.5 py-0.5 bg-white border border-sky-200 text-[#185adb] rounded-lg shadow-2xs">
+                {[staffCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length} of 3 Steps Ready
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissOnboarding}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
+                title="Dismiss Onboarding"
+                aria-label="Dismiss Onboarding"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 mt-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2.5">
             {/* Step 1: 1-Click Campus Template Scaffolding */}
-            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-sky-50 text-[#185adb] rounded-md">
-                    STEP 1 • ARCHITECTURE
+            <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-sky-50 text-[#185adb] rounded">
+                  STEP 1 • ARCHITECTURE
+                </span>
+                {staffCount > 0 ? (
+                  <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                    <Check className="w-3 h-3" /> Provisioned
                   </span>
-                  {staffCount > 0 ? (
-                    <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                      <Check className="w-3 h-3" /> Provisioned
-                    </span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  )}
-                </div>
-                <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                  1-Click Campus Template Scaffolding
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  Auto-provision 16 standard spaces: academic classrooms, STEM & AI labs, central library, exam halls, and faculty desks.
-                </p>
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                )}
               </div>
+              <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                1-Click Campus Template Scaffolding
+              </h3>
               <Link
                 href="/institution/infrastructure"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Scaffold Campus</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -273,30 +291,25 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Step 2: Bulk Ingestion via Excel/CSV */}
-            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-emerald-50 text-emerald-700 rounded-md">
-                    STEP 2 • ADMISSIONS
+            <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded">
+                  STEP 2 • ADMISSIONS
+                </span>
+                {studentsCount > 0 ? (
+                  <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                    <Check className="w-3 h-3" /> {studentsCount} Enrolled
                   </span>
-                  {studentsCount > 0 ? (
-                    <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                      <Check className="w-3 h-3" /> {studentsCount} Enrolled
-                    </span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  )}
-                </div>
-                <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                  Bulk Ingestion via Excel/CSV
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  Import entire student cohorts in one go with automated registration IDs, parent contacts, and fee ledger reconciliation.
-                </p>
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                )}
               </div>
+              <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                Bulk Ingestion via Excel/CSV
+              </h3>
               <Link
                 href="/institution/students"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Bulk Upload (.xlsx)</span>
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -304,30 +317,25 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Step 3: Automated Timetable Generation */}
-            <div className="bg-white p-4 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-sky-50 text-[#185adb] rounded-md">
-                    STEP 3 • SCHEDULE
+            <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-sky-50 text-[#185adb] rounded">
+                  STEP 3 • SCHEDULE
+                </span>
+                {schedules.length > 0 ? (
+                  <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
+                    <Check className="w-3 h-3" /> Live & Published
                   </span>
-                  {schedules.length > 0 ? (
-                    <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                      <Check className="w-3 h-3" /> Live & Published
-                    </span>
-                  ) : (
-                    <span className="w-2 h-2 rounded-full bg-amber-400" />
-                  )}
-                </div>
-                <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                  Automated Timetable Generation
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                  Synthesize a mathematically zero-clash master schedule matching faculty subject specialties, rooms, and weekly period quotas.
-                </p>
+                ) : (
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                )}
               </div>
+              <h3 className="text-xs font-bold text-slate-900 leading-tight">
+                Automated Timetable Generation
+              </h3>
               <Link
                 href="/institution/timetable"
-                className="mt-3.5 w-full py-2 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>Generate Master Schedule</span>
                 <ArrowRight className="w-3.5 h-3.5" />
