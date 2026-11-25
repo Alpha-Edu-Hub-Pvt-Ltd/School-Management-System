@@ -58,7 +58,7 @@ export const InstitutionSidebar: React.FC = () => {
       items: [
         { label: 'Campus Dashboard', href: '/institution', icon: LayoutDashboard },
         { label: 'Infrastructure & Rooms', href: '/institution/infrastructure', icon: Building2 },
-        { label: 'Student Admissions', href: '/institution/students', icon: GraduationCap, badge: stats?.studentCount },
+        { label: 'Students', href: '/institution/students', icon: GraduationCap, badge: stats?.studentCount },
         { label: 'Faculty & Staff', href: '/institution/staff', icon: Users2, badge: stats?.staffCount },
         { label: 'Classes & Sections', href: '/institution/classes', icon: BookOpen },
         { label: 'Master Timetable', href: '/institution/timetable', icon: Calendar },

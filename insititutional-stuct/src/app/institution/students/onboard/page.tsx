@@ -430,7 +430,7 @@ export default function StudentAdmissionsStudioPage() {
               className="hover:text-[#185adb] transition-colors flex items-center gap-1 text-slate-600"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Student Admissions</span>
+              <span>Students</span>
             </Link>
             <span className="text-slate-300 font-mono">/</span>
             <span className="text-[#185adb] font-bold">Admissions Studio</span>
