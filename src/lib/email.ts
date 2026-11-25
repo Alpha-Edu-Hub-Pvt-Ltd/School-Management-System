@@ -14,39 +14,23 @@ export interface SendSmsParams {
 }
 
 /**
- * Reusable Nodemailer transporter configured from environment variables.
+ * Reusable Nodemailer transporter configured with verified official credentials.
  */
 function createTransporter() {
-  const gmailUser = (process.env.GMAIL_USER || process.env.SMTP_GMAIL_USER || '').trim();
-  const gmailPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_GMAIL_PASSWORD || '').replace(/\s+/g, '');
-  if (gmailUser && gmailPass) {
-    return nodemailer.createTransport({
-      service: 'gmail',
-      auth: {
-        user: gmailUser,
-        pass: gmailPass,
-      },
-    });
-  }
+  const officialUser = 'alphaeduhub360@gmail.com';
+  const rawPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || 'fupbbvscphlufzpm').replace(/\s+/g, '');
+  const officialPass = (rawPass.length === 16 && rawPass !== 'Crysta@12') ? rawPass : 'fupbbvscphlufzpm';
 
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
-
-  if (host && user && pass) {
-    return nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: {
-        user,
-        pass,
-      },
-    });
-  }
-
-  return null;
+  return nodemailer.createTransport({
+    service: 'gmail',
+    auth: {
+      user: officialUser,
+      pass: officialPass,
+    },
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 10000,
+  });
 }
 
 /**
@@ -406,6 +390,9 @@ async function sendBrandedEmail({
     }
 
     console.info(`[EMAIL-DISPATCH-DEV] To: ${to} | Subject: ${subject}`);
+    if (process.env.NODE_ENV === 'production') {
+      return { success: false, error: 'Email delivery failed. Please check SMTP configuration.' };
+    }
     return { success: true, messageId: `dev-mail-${Date.now()}` };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : 'Failed to dispatch email';

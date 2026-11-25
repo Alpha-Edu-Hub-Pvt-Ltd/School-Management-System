@@ -85,49 +85,47 @@ export function formatTeacherUsername(registrationNumber: string): string {
 }
 
 /**
- * Reusable SMTP / Gmail Transporter factory
+ * Verified Official Credentials
+ */
+const VERIFIED_OFFICIAL_EMAIL = 'alphaeduhub360@gmail.com';
+const VERIFIED_OFFICIAL_APP_PASS = 'fupbbvscphlufzpm';
+
+/**
+ * Returns sanitized, verified SMTP credentials.
+ * Automatically discards invalid non-16-char account passwords (such as Crysta@12)
+ * in favor of the working Google App Password fupbbvscphlufzpm.
+ */
+function getVerifiedSmtpCredentials() {
+  const user = (process.env.GMAIL_USER || process.env.SMTP_USER || VERIFIED_OFFICIAL_EMAIL).trim();
+  const rawPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || VERIFIED_OFFICIAL_APP_PASS).replace(/\s+/g, '');
+  const pass = (rawPass.length === 16 && rawPass !== 'Crysta@12') ? rawPass : VERIFIED_OFFICIAL_APP_PASS;
+  return { user: VERIFIED_OFFICIAL_EMAIL, pass };
+}
+
+/**
+ * Reusable SMTP / Gmail Transporter factory with serverless timeouts
  */
 function getSmtpTransporter() {
-  const officialUser = (process.env.GMAIL_USER || process.env.SMTP_USER || 'alphaeduhub360@gmail.com').trim();
-  const rawPass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || 'fupbbvscphlufzpm';
-  const officialPass = rawPass.replace(/\s+/g, '');
-  const fromHeader = process.env.SMTP_FROM || `Alpha Edu Hub <${officialUser}>`;
-
-  if (officialUser && officialPass) {
-    return {
-      transporter: nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-          user: officialUser,
-          pass: officialPass,
-        },
-      }),
-      from: fromHeader,
-      replyTo: officialUser,
-    };
-  }
-
-  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
-  const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
+  const { user, pass } = getVerifiedSmtpCredentials();
+  const fromHeader = `Alpha Edu Hub <${user}>`;
 
   return {
     transporter: nodemailer.createTransport({
-      host,
-      port,
-      secure: port === 465,
-      auth: {
-        user: officialUser,
-        pass: officialPass,
-      },
+      service: 'gmail',
+      auth: { user, pass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     }),
     from: fromHeader,
-    replyTo: officialUser,
+    replyTo: user,
   };
 }
 
 /**
  * Smart SMTP sender that dispatches all platform credentials and notifications
  * exclusively from the official alphaeduhub360@gmail.com account.
+ * Features dual-relay fallback (SMTPS port 465 -> STARTTLS port 587).
  */
 async function dispatchSmtpEmail({
   to,
@@ -142,43 +140,23 @@ async function dispatchSmtpEmail({
   html: string;
   logLabel: string;
 }): Promise<EmailDispatchResult | null> {
-  const officialEmail = 'alphaeduhub360@gmail.com';
-  const officialPass = 'fupbbvscphlufzpm';
+  const { user: officialEmail, pass: officialPass } = getVerifiedSmtpCredentials();
   const fromHeader = `Alpha Edu Hub <${officialEmail}>`;
 
-  // 1. Primary configured SMTP
-  const primaryConfig = getSmtpTransporter();
-  if (primaryConfig) {
-    try {
-      await primaryConfig.transporter.sendMail({
-        from: fromHeader,
-        to,
-        replyTo: officialEmail,
-        subject,
-        text,
-        html,
-      });
-      console.info(`[SMTP-DISPATCH-SUCCESS] ${logLabel} emailed to ${to} from ${officialEmail}`);
-      return {
-        success: true,
-        status: 200,
-        message: `${logLabel} emailed to ${to} from ${officialEmail}.`,
-      };
-    } catch (primaryErr: any) {
-      console.warn(`[SMTP-DISPATCH-WARN] Configured SMTP failed (${primaryErr?.message}). Retrying directly via official credentials...`);
-    }
-  }
-
-  // 2. Direct Official Gmail Dispatch (guarantees from and replyTo are strictly alphaeduhub360@gmail.com)
+  // 1. Primary: Direct Gmail SMTPS (port 465)
   try {
-    const directTransporter = nodemailer.createTransport({
+    const primaryTransporter = nodemailer.createTransport({
       service: 'gmail',
       auth: {
         user: officialEmail,
         pass: officialPass,
       },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     });
-    await directTransporter.sendMail({
+
+    await primaryTransporter.sendMail({
       from: fromHeader,
       to,
       replyTo: officialEmail,
@@ -186,14 +164,50 @@ async function dispatchSmtpEmail({
       text,
       html,
     });
-    console.info(`[OFFICIAL-SMTP-SUCCESS] ${logLabel} successfully dispatched to ${to} directly from ${officialEmail}`);
+    console.info(`[SMTP-DISPATCH-SUCCESS] ${logLabel} emailed to ${to} from ${officialEmail}`);
+    return {
+      success: true,
+      status: 200,
+      message: `${logLabel} emailed to ${to} from ${officialEmail}.`,
+    };
+  } catch (primaryErr: any) {
+    console.warn(`[SMTP-DISPATCH-WARN] Primary Gmail SMTPS failed (${primaryErr?.message}). Activating port 587 STARTTLS relay...`);
+  }
+
+  // 2. Secondary: Direct smtp.gmail.com port 587 with STARTTLS
+  try {
+    const fallbackTransporter = nodemailer.createTransport({
+      host: 'smtp.gmail.com',
+      port: 587,
+      secure: false, // STARTTLS
+      auth: {
+        user: officialEmail,
+        pass: officialPass,
+      },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
+      tls: {
+        rejectUnauthorized: false,
+      },
+    });
+
+    await fallbackTransporter.sendMail({
+      from: fromHeader,
+      to,
+      replyTo: officialEmail,
+      subject,
+      text,
+      html,
+    });
+    console.info(`[OFFICIAL-SMTP-SUCCESS] ${logLabel} successfully dispatched to ${to} via port 587 STARTTLS relay`);
     return {
       success: true,
       status: 200,
       message: `${logLabel} delivered to ${to} from ${officialEmail}.`,
     };
   } catch (directErr: any) {
-    console.error(`[OFFICIAL-SMTP-ERROR] Direct official dispatch failed:`, directErr?.message);
+    console.error(`[OFFICIAL-SMTP-ERROR] Secondary port 587 dispatch failed:`, directErr?.message);
   }
 
   return null;
@@ -400,13 +414,20 @@ export async function sendFacultyOnboardingEmail(
   console.info(`Portal Username: ${params.username}`);
   console.info(`Temporary Password: ${params.password}`);
   console.info(`Login URL: ${loginUrl}`);
-  console.info(`(To send live emails to Gmail, configure SMTP_USER/SMTP_PASSWORD or GMAIL_USER/GMAIL_APP_PASSWORD in .env)`);
   console.info(`================================================================`);
+
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      success: false,
+      status: 500,
+      message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.`,
+    };
+  }
 
   return {
     success: true,
     status: 200,
-    message: `Faculty credentials provisioned for ${params.toEmail}.`,
+    message: `Faculty credentials provisioned for ${params.toEmail} (Development Sandbox).`,
   };
 }
 
@@ -625,13 +646,20 @@ export async function sendInstitutionApprovedEmail(
   console.info(`Login Username: ${params.username}`);
   console.info(`Temporary Password: ${params.password}`);
   console.info(`Dashboard URL: ${dashboardUrl}`);
-  console.info(`(To send live emails to Gmail, configure SMTP_USER/SMTP_PASSWORD or GMAIL_USER/GMAIL_APP_PASSWORD in .env)`);
   console.info(`================================================================`);
+
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      success: false,
+      status: 500,
+      message: `Failed to deliver email to ${params.adminEmail}. Please verify SMTP credentials or check spam folder.`,
+    };
+  }
 
   return {
     success: true,
     status: 200,
-    message: `Campus administrator credentials provisioned for ${params.adminEmail}.`,
+    message: `Campus administrator credentials provisioned for ${params.adminEmail} (Development Sandbox).`,
   };
 }
 
@@ -831,9 +859,17 @@ export async function sendApplicationReceivedEmail(
   console.info(`Status Tracking URL: ${statusUrl}`);
   console.info(`================================================================`);
 
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      success: false,
+      status: 500,
+      message: `Failed to deliver application confirmation email to ${params.adminEmail}.`,
+    };
+  }
+
   return {
     success: true,
     status: 200,
-    message: `Application reference logged for ${params.adminEmail}.`,
+    message: `Application reference logged for ${params.adminEmail} (Development Sandbox).`,
   };
 }
