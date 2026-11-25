@@ -53,7 +53,9 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     cleanEmail === 'viveksingaraddi@gmail.com' ||
     cleanEmail === 'sandeepsl0603@gmail.com' ||
     cleanEmail === 'saritamalasamudra@gmail.com' ||
-    cleanEmail === 'chetankumarsounshi@gmail.com'
+    cleanEmail === 'chetankumarsounshi@gmail.com' ||
+    cleanEmail === 'bilalhyder889@gmail.com' ||
+    cleanEmail === 'alphaeduhub360@gmail.com'
   ) {
     return {
       success: false,
