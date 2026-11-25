@@ -425,26 +425,106 @@ export async function sendRegistrationReceivedEmail({
   institutionName: string;
   applicationNumber: string;
 }) {
-  const subject = `Application Received: ${institutionName} (${applicationNumber}) — Alpha Edu Hub`;
-  const text = `Hello ${recipientName},\n\nThank you for submitting your application to onboard ${institutionName} onto Alpha Edu Hub. Your application number is ${applicationNumber}.\n\nOur platform team will review your application and contact you soon.`;
+  const subject = `Application Received: ${institutionName} [Ref: ${applicationNumber}] — Alpha Edu Hub`;
+  const text = `Dear ${recipientName},\n\nThank you for submitting your application to onboard ${institutionName} onto Alpha Edu Hub.\n\nYour application reference number is: ${applicationNumber}.\n\nOur platform team is currently reviewing your registration. Once approved, you will receive your administrator workspace credentials.\n\nBest regards,\nAlpha Edu Hub Onboarding Team`;
+  const preheaderText = `Thank you for registering ${institutionName}. Your application [Ref: ${applicationNumber}] is under review.`;
+
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h2 style="color: #0b72e7; margin: 0; font-size: 24px; font-weight: 800;">Alpha Edu Hub</h2>
-        <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Next-Gen Multi-Tenant School & College ERP</p>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${subject}</title>
+    </head>
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
       </div>
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
-        <h3 style="color: #0f172a; margin-top: 0; font-size: 18px;">Application Received</h3>
-        <p style="color: #475569; font-size: 14px; line-height: 1.6;">Hello <strong>${recipientName}</strong>,</p>
-        <p style="color: #475569; font-size: 14px; line-height: 1.6;">Thank you for registering <strong>${institutionName}</strong> with Alpha Edu Hub. Your institution onboarding application has been successfully logged.</p>
-        <div style="background-color: #ffffff; border: 1px dashed #cbd5e1; border-radius: 8px; padding: 14px; text-align: center; margin: 16px 0;">
-          <span style="font-size: 12px; color: #64748b; text-transform: uppercase; font-weight: 600; display: block; margin-bottom: 4px;">Application Reference Number</span>
-          <span style="font-family: monospace; font-size: 22px; font-weight: 700; color: #0b72e7; letter-spacing: 2px;">${applicationNumber}</span>
-        </div>
-        <p style="color: #475569; font-size: 14px; line-height: 1.6;">Our platform verification team is currently reviewing your application. Once approved, you will receive an invitation link to set your administrator credentials and access your dashboard.</p>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
       </div>
-      <p style="color: #94a3b8; font-size: 11px; text-align: center; margin: 0;">&copy; ${new Date().getFullYear()} Alpha Edu Hub. All rights reserved.</p>
-    </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
+        <tr>
+          <td align="center">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+              
+              <tr>
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Institution Onboarding</span>
+                      </td>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; background-color: #f1f5f9; border: 1px solid #cbd5e1; padding: 4px 10px; border-radius: 12px; display: inline-block;">Under Review</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 32px;">
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    We've Received Your Application
+                  </h1>
+                  
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${recipientName}</strong>,<br><br>
+                    Thank you for submitting your onboarding registration for <strong>${institutionName}</strong>. Your application has been logged and our team is currently reviewing your submission.
+                  </p>
+
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="border: 1px solid #cbd5e1; border-radius: 8px; background-color: #f8fafc; margin-bottom: 24px; overflow: hidden;">
+                    <tr>
+                      <td colspan="2" style="padding: 12px 18px; background-color: #f1f5f9; border-bottom: 1px solid #e2e8f0; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #475569;">
+                        Application Summary
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;" width="38%">Reference Number</td>
+                      <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0;">
+                        <span style="font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: #0f172a; background-color: #ffffff; border: 1.5px solid #cbd5e1; padding: 5px 12px; border-radius: 6px; display: inline-block;">${applicationNumber}</span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Institution Name</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a;">${institutionName}</td>
+                    </tr>
+                    <tr>
+                      <td style="padding: 12px 18px; font-size: 13px; color: #64748b;">Current Status</td>
+                      <td style="padding: 12px 18px; font-size: 13px; font-weight: 600; color: #0284c7;">Under Review</td>
+                    </tr>
+                  </table>
+
+                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 18px; margin-bottom: 24px;">
+                    <p style="font-size: 13px; line-height: 1.5; color: #475569; margin: 0;">
+                      <strong>What's next?</strong> Our platform team is verifying your application details. Once approved, you will receive an email with your administrator workspace login link and credentials.
+                    </p>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    Have questions? Reply directly to this email or write to <a href="mailto:support@alphaeduhub.in" style="color: #0f172a; text-decoration: underline;">support@alphaeduhub.in</a>.
+                  </p>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendBrandedEmail({ to, subject, html, text });
@@ -461,29 +541,97 @@ export async function sendApplicationApprovedEmail({
   institutionName: string;
   activationLink: string;
 }) {
-  const subject = `Your Institution Has Been Approved! Activate Your Administrator Account — Alpha Edu Hub`;
-  const text = `Hello ${recipientName},\n\nGreat news! Your application for ${institutionName} has been approved.\n\nPlease activate your administrator account by visiting the link below:\n${activationLink}\n\nThis activation link is valid for 7 days.`;
+  const subject = `Congratulations! Your campus workspace is ready — Alpha Edu Hub`;
+  const text = `Dear ${recipientName},\n\nCongratulations! Your application for ${institutionName} has been approved.\n\nYour administrator workspace is ready. Activate your administrator account here:\n${activationLink}\n\nThis activation link is valid for 7 days.\n\nBest regards,\nAlpha Edu Hub Team`;
+  const preheaderText = `Congratulations! ${institutionName} has been approved. Activate your administrator account inside.`;
+
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h2 style="color: #0b72e7; margin: 0; font-size: 24px; font-weight: 800;">Alpha Edu Hub</h2>
-        <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Next-Gen Multi-Tenant School & College ERP</p>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${subject}</title>
+    </head>
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
       </div>
-      <div style="background-color: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
-        <h3 style="color: #166534; margin-top: 0; font-size: 18px;">Institution Approved</h3>
-        <p style="color: #374151; font-size: 14px; line-height: 1.6;">Hello <strong>${recipientName}</strong>,</p>
-        <p style="color: #374151; font-size: 14px; line-height: 1.6;">Congratulations! Your institution application for <strong>${institutionName}</strong> has been reviewed and approved by the Super Admin team.</p>
-        <p style="color: #374151; font-size: 14px; line-height: 1.6;">Your multi-tenant workspace is ready. To complete setup and activate your Institution Administrator account, click the button below:</p>
-        <div style="text-align: center; margin: 26px 0;">
-          <a href="${activationLink}" style="display: inline-block; background-color: #0b72e7; color: #ffffff; text-decoration: none; padding: 14px 32px; font-size: 15px; font-weight: 700; border-radius: 10px; box-shadow: 0 4px 12px rgba(11, 114, 231, 0.35);">
-            Activate Administrator Account &rarr;
-          </a>
-        </div>
-        <p style="color: #6b7280; font-size: 12px; line-height: 1.5; margin-top: 20px;">Or copy and paste this URL into your browser:<br/><a href="${activationLink}" style="color: #0b72e7; word-break: break-all;">${activationLink}</a></p>
-        <p style="color: #9ca3af; font-size: 11px; margin-top: 14px;">This activation link is securely signed and will expire in 7 days.</p>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
       </div>
-      <p style="color: #94a3b8; font-size: 11px; text-align: center; margin: 0;">&copy; ${new Date().getFullYear()} Alpha Edu Hub. All rights reserved.</p>
-    </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
+        <tr>
+          <td align="center">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+              
+              <tr>
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Campus Administration</span>
+                      </td>
+                      <td align="right" style="vertical-align: middle;">
+                        <span style="font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #047857; background-color: #ecfdf5; border: 1px solid #a7f3d0; padding: 4px 10px; border-radius: 12px; display: inline-block;">● Approved &amp; Active</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 32px;">
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    Congratulations! Your campus workspace is ready
+                  </h1>
+                  
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${recipientName}</strong>,<br><br>
+                    Congratulations! Your application for <strong>${institutionName}</strong> has been reviewed and officially approved. Your administrator workspace is provisioned and ready for activation.
+                  </p>
+
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0" style="margin-bottom: 24px;">
+                    <tr>
+                      <td align="left">
+                        <a href="${activationLink}" target="_blank" style="background-color: #047857; color: #ffffff; font-size: 14px; font-weight: 600; text-decoration: none; padding: 13px 28px; border-radius: 8px; display: inline-block; letter-spacing: -0.01em; box-shadow: 0 2px 4px rgba(4, 120, 87, 0.25);">Activate Administrator Account &rarr;</a>
+                      </td>
+                    </tr>
+                  </table>
+
+                  <p style="font-size: 12px; line-height: 1.5; color: #64748b; margin: 0 0 20px 0; word-break: break-all;">
+                    Or copy and paste this link into your browser:<br/>
+                    <a href="${activationLink}" style="color: #047857;">${activationLink}</a>
+                  </p>
+
+                  <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 24px;">
+                    <p style="font-size: 12px; line-height: 1.5; color: #64748b; margin: 0;">
+                      🔒 This activation link is securely signed and will expire in <strong>7 days</strong>.
+                    </p>
+                  </div>
+
+                  <p style="font-size: 13px; line-height: 1.5; color: #64748b; margin: 0;">
+                    Have questions? Reply directly to this email or reach us at <a href="mailto:support@alphaeduhub.in" style="color: #047857; text-decoration: underline;">support@alphaeduhub.in</a>.
+                  </p>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendBrandedEmail({ to, subject, html, text });
@@ -501,29 +649,83 @@ export async function sendApplicationRejectedEmail({
   reason?: string;
 }) {
   const subject = `Update Regarding Your Application for ${institutionName} — Alpha Edu Hub`;
-  const text = `Hello ${recipientName},\n\nThank you for your interest in Alpha Edu Hub. After careful review, we are unable to approve your application for ${institutionName} at this time.\n\nReason: ${reason || 'Details could not be verified'}\n\nIf you have questions, please contact support@alphaeduhub.in.`;
+  const text = `Dear ${recipientName},\n\nThank you for your interest in Alpha Edu Hub. After review, we are unable to approve your application for ${institutionName} at this time.\n\nReason: ${reason || 'Details could not be verified'}\n\nIf you have questions, please contact support@alphaeduhub.in.`;
+  const preheaderText = `Update regarding your onboarding application for ${institutionName}.`;
+
   const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 600px; margin: 0 auto; padding: 28px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h2 style="color: #0b72e7; margin: 0; font-size: 24px; font-weight: 800;">Alpha Edu Hub</h2>
-        <p style="color: #64748b; font-size: 13px; margin-top: 4px;">Next-Gen Multi-Tenant School & College ERP</p>
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8">
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <title>${subject}</title>
+    </head>
+    <body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; color: #1e293b;">
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        ${preheaderText}
       </div>
-      <div style="background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 20px; margin-bottom: 20px;">
-        <h3 style="color: #991b1b; margin-top: 0; font-size: 18px;">Application Status Update</h3>
-        <p style="color: #374151; font-size: 14px; line-height: 1.6;">Hello <strong>${recipientName}</strong>,</p>
-        <p style="color: #374151; font-size: 14px; line-height: 1.6;">Thank you for your interest in onboarding <strong>${institutionName}</strong> onto Alpha Edu Hub. After review, we are unable to approve your application at this time.</p>
-        ${
-          reason
-            ? `<div style="background-color: #ffffff; border: 1px solid #f87171; border-radius: 8px; padding: 14px; margin: 16px 0;">
-                <strong style="color: #991b1b; font-size: 13px; display: block; margin-bottom: 4px;">Reason provided:</strong>
-                <p style="color: #4b5563; font-size: 13px; margin: 0; line-height: 1.5;">${reason}</p>
-              </div>`
-            : ''
-        }
-        <p style="color: #4b5563; font-size: 13px; line-height: 1.6;">If you believe this decision was made in error or wish to submit updated documentation, please contact our onboarding support team at <a href="mailto:support@alphaeduhub.in" style="color: #0b72e7;">support@alphaeduhub.in</a>.</p>
+      <div style="display:none;font-size:1px;color:#f8fafc;line-height:1px;max-height:0px;max-width:0px;opacity:0;overflow:hidden;mso-hide:all;">
+        &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy; &#847; &zwnj; &nbsp; &#8199; &shy;
       </div>
-      <p style="color: #94a3b8; font-size: 11px; text-align: center; margin: 0;">&copy; ${new Date().getFullYear()} Alpha Edu Hub. All rights reserved.</p>
-    </div>
+
+      <table width="100%" border="0" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 16px;">
+        <tr>
+          <td align="center">
+            <table width="100%" border="0" cellpadding="0" cellspacing="0" style="max-width: 580px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
+              
+              <tr>
+                <td style="padding: 24px 32px; border-bottom: 1px solid #f1f5f9;">
+                  <table width="100%" border="0" cellpadding="0" cellspacing="0">
+                    <tr>
+                      <td>
+                        <span style="font-size: 18px; font-weight: 700; letter-spacing: -0.02em; color: #0f172a; display: block;">Alpha Edu Hub</span>
+                        <span style="font-size: 12px; color: #64748b; font-weight: 500; margin-top: 2px; display: block;">Institution Onboarding</span>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 32px;">
+                  <h1 style="font-size: 22px; font-weight: 700; line-height: 1.3; color: #0f172a; letter-spacing: -0.02em; margin: 0 0 16px 0;">
+                    Application Status Update
+                  </h1>
+                  
+                  <p style="font-size: 15px; line-height: 1.6; color: #334155; margin: 0 0 24px 0;">
+                    Dear <strong>${recipientName}</strong>,<br><br>
+                    Thank you for your interest in onboarding <strong>${institutionName}</strong> onto Alpha Edu Hub. After review, we are unable to approve your application at this time.
+                  </p>
+
+                  ${
+                    reason
+                      ? `<div style="background-color: #fef2f2; border: 1px solid #fecaca; border-left: 3px solid #ef4444; border-radius: 6px; padding: 12px 16px; margin-bottom: 24px;">
+                          <strong style="color: #991b1b; font-size: 13px; display: block; margin-bottom: 4px;">Reason for decision:</strong>
+                          <p style="color: #7f1d1d; font-size: 13px; margin: 0; line-height: 1.5;">${reason}</p>
+                        </div>`
+                      : ''
+                  }
+
+                  <p style="font-size: 13px; line-height: 1.6; color: #475569; margin: 0 0 16px 0;">
+                    If you believe this decision was made in error or wish to submit updated documentation, please contact our onboarding support team at <a href="mailto:support@alphaeduhub.in" style="color: #0284c7; text-decoration: underline;">support@alphaeduhub.in</a>.
+                  </p>
+                </td>
+              </tr>
+
+              <tr>
+                <td style="padding: 20px 32px; background-color: #f8fafc; border-top: 1px solid #f1f5f9; text-align: center;">
+                  <p style="font-size: 11px; line-height: 1.5; color: #94a3b8; margin: 0;">
+                    &copy; ${new Date().getFullYear()} Alpha Edu Hub &middot; <a href="https://alphaeduhub.in" style="color: #64748b; text-decoration: none;">alphaeduhub.in</a>
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
   `;
 
   return sendBrandedEmail({ to, subject, html, text });
