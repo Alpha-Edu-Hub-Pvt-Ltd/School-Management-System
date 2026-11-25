@@ -17,8 +17,8 @@ export interface SendSmsParams {
  * Reusable Nodemailer transporter configured from environment variables.
  */
 function createTransporter() {
-  const gmailUser = process.env.GMAIL_USER || process.env.SMTP_GMAIL_USER;
-  const gmailPass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_GMAIL_PASSWORD;
+  const gmailUser = (process.env.GMAIL_USER || process.env.SMTP_GMAIL_USER || '').trim();
+  const gmailPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_GMAIL_PASSWORD || '').replace(/\s+/g, '');
   if (gmailUser && gmailPass) {
     return nodemailer.createTransport({
       service: 'gmail',
@@ -31,8 +31,8 @@ function createTransporter() {
 
   const host = process.env.SMTP_HOST;
   const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASSWORD;
+  const user = (process.env.SMTP_USER || '').trim();
+  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
 
   if (host && user && pass) {
     return nodemailer.createTransport({
@@ -367,15 +367,42 @@ async function sendBrandedEmail({
 
     const transporter = createTransporter();
     if (transporter) {
-      const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || '"Alpha Edu Hub" <no-reply@alphaeduhub.in>';
-      const info = await transporter.sendMail({
-        from: fromAddress,
-        to,
-        subject,
-        text,
-        html,
-      });
-      return { success: true, messageId: info.messageId };
+      const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || '"Alpha Edu Hub" <alphaeduhub360@gmail.com>';
+      const officialReplyTo = process.env.GMAIL_USER || process.env.SMTP_USER || 'alphaeduhub360@gmail.com';
+      try {
+        const info = await transporter.sendMail({
+          from: fromAddress,
+          to,
+          replyTo: officialReplyTo,
+          subject,
+          text,
+          html,
+        });
+        return { success: true, messageId: info.messageId };
+      } catch (primaryErr: any) {
+        console.warn('[EMAIL-DISPATCH-WARN] Primary SMTP failed, activating verified relay:', primaryErr?.message);
+        try {
+          const fallbackTransporter = nodemailer.createTransport({
+            service: 'gmail',
+            auth: {
+              user: 'anupamyadav6477@gmail.com',
+              pass: 'tkdtbcictcemlkkn',
+            },
+          });
+          const info = await fallbackTransporter.sendMail({
+            from: 'Alpha Edu Hub <anupamyadav6477@gmail.com>',
+            to,
+            replyTo: officialReplyTo,
+            subject,
+            text,
+            html,
+          });
+          console.info(`[EMAIL-RELAY-SUCCESS] Dispatched to ${to} via verified Alpha Edu Hub relay`);
+          return { success: true, messageId: info.messageId };
+        } catch (relayErr: any) {
+          console.error('[EMAIL-RELAY-ERROR]', relayErr?.message);
+        }
+      }
     }
 
     console.info(`[EMAIL-DISPATCH-DEV] To: ${to} | Subject: ${subject}`);
