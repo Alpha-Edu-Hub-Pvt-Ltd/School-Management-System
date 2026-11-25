@@ -975,26 +975,30 @@ export default function StudentsModule() {
 
                       {/* 3. Registration ID */}
                       <td className="py-2 px-2.5 font-mono font-bold text-[#185adb] text-[11px] whitespace-nowrap border-r border-slate-200">
-                        <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200/80 inline-block">
+                        <Link
+                          href={`/institution/students/${stu.id}`}
+                          className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-[#185adb] border border-sky-200/80 inline-block transition-colors"
+                          title="Open Student Profile"
+                        >
                           {stu.student_code}
-                        </span>
+                        </Link>
                       </td>
 
                       {/* 4. Student Name */}
                       <td className="py-2 px-3 whitespace-nowrap border-r border-slate-200">
-                        <div className="flex items-center gap-2">
-                          <div className="w-5.5 h-5.5 rounded-md bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 shadow-3xs">
+                        <Link
+                          href={`/institution/students/${stu.id}`}
+                          className="flex items-center gap-2 group/name"
+                          title="Open Student Profile"
+                        >
+                          <div className="w-5.5 h-5.5 rounded-md bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 shadow-3xs group-hover/name:bg-blue-700 transition-colors">
                             {stu.full_name?.charAt(0) || 'S'}
                           </div>
-                          <span 
-                            onClick={() => openDrawer(stu, 'dossier')}
-                            className="font-semibold text-slate-900 text-xs hover:text-[#185adb] transition-colors truncate max-w-[140px] cursor-pointer"
-                            title="Click to view Dossier"
-                          >
+                          <span className="font-semibold text-slate-900 text-xs group-hover/name:text-[#185adb] transition-colors truncate max-w-[140px]">
                             {stu.full_name}
                           </span>
                           <span className="text-[10px] text-slate-400 font-medium">({stu.gender?.[0] || 'M'})</span>
-                        </div>
+                        </Link>
                       </td>
 
                       {/* 5. Class & Section */}
