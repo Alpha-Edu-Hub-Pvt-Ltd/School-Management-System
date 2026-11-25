@@ -183,7 +183,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                 {/* Price Display */}
                 <div className="mt-6 flex flex-col gap-1">
                   <div className="flex items-baseline gap-2">
-                    <span className="text-[30px] sm:text-[34px] font-black tracking-tight leading-none bg-gradient-to-r from-blue-600 via-[#0B72E7] to-indigo-600 bg-clip-text text-transparent">
+                    <span className="text-[30px] py-2 sm:text-[34px] font-black tracking-tight leading-none bg-gradient-to-r from-blue-600 via-[#0B72E7] to-indigo-600 bg-clip-text text-transparent">
                       {plan.price || 'Coming Soon'}
                     </span>
                   </div>
