@@ -77,8 +77,8 @@ export default function Navbar() {
             >
               Login
             </Link>
-            <GetStartedButton className="inline-flex items-center justify-center px-4.5 py-1.5 rounded-full text-[13px] font-bold text-white bg-[#0B72E7] hover:bg-blue-600 active:bg-blue-700 shadow-xs hover:shadow-sm transition-all cursor-pointer">
-              Get Started
+            <GetStartedButton className="inline-flex items-center justify-center px-4 py-1.5 rounded-full text-[13px] font-bold text-white bg-[#0B72E7] hover:bg-blue-600 active:bg-blue-700 shadow-xs hover:shadow-sm transition-all cursor-pointer">
+              Get Started 
             </GetStartedButton>
           </div>
 
