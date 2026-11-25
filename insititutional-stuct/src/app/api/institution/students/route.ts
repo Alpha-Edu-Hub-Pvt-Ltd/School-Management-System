@@ -3,6 +3,11 @@ import { query } from '@/lib/db';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import bcrypt from 'bcryptjs';
+import {
+  generateRandomPassword,
+  sendStudentOnboardingEmail,
+} from '@/lib/emailjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +62,7 @@ export async function GET(request: Request) {
         COALESCE(fee_history, '[]'::jsonb) as fee_history,
         COALESCE(grievances, '[]'::jsonb) as grievances,
         COALESCE(remarks, '[]'::jsonb) as remarks,
+        COALESCE(account_access, '{}'::jsonb) as account_access,
         status, created_at, updated_at
       FROM institutional_students
       WHERE institution_id = $1
@@ -157,7 +163,24 @@ export async function POST(request: Request) {
     const nextNum = parseInt(countRes[0].count, 10) + 101;
     const student_code = body.student_code || `STU-2026-${String(nextNum).padStart(3, '0')}`;
     const assignedRoll = roll_number || String(nextNum % 50 || 1);
-    const assignedEmail = student_email || `${full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
+    const cleanPersonalEmail = (student_email || '').trim();
+    const assignedEmail = cleanPersonalEmail || `${full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
+
+    // Generate secure random temporary credentials for student
+    const rawPassword = body.password || generateRandomPassword(10);
+    const passwordHash = await bcrypt.hash(rawPassword, 12);
+    const login_username = `${student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+
+    const account_access: Record<string, any> = {
+      login_username,
+      password_hash: passwordHash,
+      temporary_password: rawPassword,
+      must_change_password: true,
+      email_dispatched: false,
+      email_dispatched_at: null,
+      email_status: 'pending',
+      created_at: new Date().toISOString(),
+    };
 
     const res = await query(
       `
@@ -165,8 +188,8 @@ export async function POST(request: Request) {
         institution_id, student_code, full_name, student_email, class_grade, section, roll_number,
         dob, gender, blood_group, parent_name, parent_phone, parent_email, emergency_contact, address, fee_status,
         fee_amount_due, fee_amount_paid, fee_history, grievances, remarks,
-        attendance_percentage, status, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', NOW(), NOW())
+        attendance_percentage, status, account_access, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', $19, NOW(), NOW())
       RETURNING *;
       `,
       [
@@ -188,8 +211,53 @@ export async function POST(request: Request) {
         fee_status,
         parseFloat(fee_amount_due) || 0,
         parseFloat(fee_amount_paid) || 0,
+        JSON.stringify(account_access),
       ]
     );
+
+    const insertedStudent = res[0];
+
+    // Determine target recipient Gmail for credentials
+    // Priority: entered student personal Gmail -> parent email
+    const candidateEmail = cleanPersonalEmail || (parent_email || '').trim();
+    const hasValidDeliveryTarget = candidateEmail && candidateEmail.includes('@') && !candidateEmail.endsWith('@student.alphaeduhub.com') && !candidateEmail.includes('example.com');
+
+    if (hasValidDeliveryTarget) {
+      try {
+        const emailResult = await sendStudentOnboardingEmail({
+          toName: full_name,
+          toEmail: candidateEmail,
+          username: login_username,
+          password: rawPassword,
+          registrationNumber: student_code,
+          institutionName: tenant.name,
+          classGrade: class_grade,
+          section: section,
+          rollNumber: assignedRoll,
+          parentName: parent_name,
+        });
+
+        if (emailResult.success) {
+          account_access.email_dispatched = true;
+          account_access.email_dispatched_at = new Date().toISOString();
+          account_access.email_status = 'delivered';
+        } else {
+          account_access.email_status = emailResult.message;
+        }
+
+        await query(
+          `UPDATE institutional_students SET account_access = $1 WHERE id = $2;`,
+          [JSON.stringify(account_access), insertedStudent.id]
+        );
+      } catch (emailErr: any) {
+        console.error('Failed to dispatch student credentials email:', emailErr);
+        account_access.email_status = `Failed: ${emailErr?.message || 'SMTP delivery issue'}`;
+        await query(
+          `UPDATE institutional_students SET account_access = $1 WHERE id = $2;`,
+          [JSON.stringify(account_access), insertedStudent.id]
+        );
+      }
+    }
 
     // Update student_count in institutions table
     await query(
@@ -202,6 +270,7 @@ export async function POST(request: Request) {
     // Invalidate affected caches immediately
     invalidateCache(`api_institution_students_${instId}`);
     invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache('api_institution_students');
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
 
@@ -210,14 +279,25 @@ export async function POST(request: Request) {
       actorEmail: tenant.domain || 'admin@institution.edu.in',
       action: 'ENROLL_STUDENT',
       entity: 'institutional_students',
-      details: `Enrolled new student ${full_name} (${student_code}) into class ${class_grade}-${section}`,
+      details: `Enrolled new student ${full_name} (${student_code}) into class ${class_grade}-${section} with credentials`,
       ciaPillar: 'INTEGRITY',
       institutionId: instId,
     });
 
     return NextResponse.json({
       success: true,
-      student: res[0],
+      student: {
+        ...insertedStudent,
+        account_access,
+      },
+      credentials: {
+        username: login_username,
+        temporary_password: rawPassword,
+        registration_number: student_code,
+        email_dispatched: account_access.email_dispatched,
+        email_status: account_access.email_status,
+        target_email: candidateEmail || '',
+      },
       message: `Student ${full_name} successfully admitted.`,
     });
   } catch (error: any) {

@@ -8,7 +8,7 @@ import {
   Mail, MapPin, CheckCircle2, X, AlertCircle, ChevronRight,
   FileSpreadsheet, ShieldAlert, CreditCard, DollarSign,
   FileText, Check, AlertTriangle, Building2, UserCheck,
-  BookOpen, Eye
+  BookOpen, Eye, Key, Copy, Sparkles, ShieldCheck
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { cn } from '@/lib/utils';
@@ -38,9 +38,22 @@ interface StudentRecord {
   fee_history?: any[];
   grievances?: any[];
   remarks?: any[];
+  account_access?: any;
   status: string;
   created_at: string;
   updated_at?: string;
+}
+
+interface NewlyCreatedCredentials {
+  name: string;
+  email: string; // Personal Gmail
+  username: string; // [student_code]@alphaeduhub.in
+  password: string;
+  registrationNumber: string;
+  classGrade: string;
+  section: string;
+  emailDispatched: boolean;
+  emailStatus?: string;
 }
 
 let cachedStudentsList: StudentRecord[] | null = null;
@@ -70,6 +83,10 @@ export default function StudentsModule() {
   // Modals state (utility only)
   const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
+
+  // Post-Admit Credentials Modal State
+  const [createdCredentials, setCreatedCredentials] = useState<NewlyCreatedCredentials | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
   
   // Bulk upload state
   const [parsedRows, setParsedRows] = useState<any[]>([]);
@@ -310,6 +327,16 @@ export default function StudentsModule() {
     }
   };
 
+  const copyToClipboard = (text: string, fieldName: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldName);
+    setTimeout(() => setCopiedField(null), 2500);
+  };
+
+  // Sequential student ID preview
+  const nextSequentialStudentCode = `STU-2026-${String(students.length + 101).padStart(3, '0')}`;
+  const studentPreviewUsername = `${nextSequentialStudentCode.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+
   // Single admit submit
   const handleAdmitSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -323,6 +350,19 @@ export default function StudentsModule() {
       const data = await res.json();
       if (data.success) {
         setIsAdmitModalOpen(false);
+        if (data.credentials) {
+          setCreatedCredentials({
+            name: newStudent.full_name,
+            email: data.credentials.target_email || newStudent.student_email || newStudent.parent_email,
+            username: data.credentials.username,
+            password: data.credentials.temporary_password,
+            registrationNumber: data.credentials.registration_number,
+            classGrade: newStudent.class_grade,
+            section: newStudent.section,
+            emailDispatched: !!data.credentials.email_dispatched,
+            emailStatus: data.credentials.email_status,
+          });
+        }
         setNewStudent({
           full_name: '',
           student_email: '',
@@ -342,9 +382,12 @@ export default function StudentsModule() {
         invalidateClientNavCache('students_');
         fetchStudents(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      } else {
+        alert(data.error || 'Failed to admit student.');
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      alert('Error admitting student: ' + (err?.message || 'Network error'));
     } finally {
       setIsSubmitting(false);
     }
@@ -580,12 +623,11 @@ export default function StudentsModule() {
                 <th className="py-2 px-2.5 min-w-[160px]">Student Name</th>
                 <th className="py-2 px-2.5 w-[100px]">Class & Sec</th>
                 <th className="py-2 px-2.5 w-[55px] text-center">Roll</th>
-                <th className="py-2 px-2.5 w-[90px]">DOB</th>
                 <th className="py-2 px-2.5 min-w-[170px]">Parent Contact</th>
-                <th className="py-2 px-2.5 min-w-[170px]">Email</th>
+                <th className="py-2 px-2.5 min-w-[190px]">Login &amp; Personal Gmail</th>
                 <th className="py-2 px-2.5 w-[95px]">Attendance</th>
                 <th className="py-2 px-2.5 w-[105px]">Fee Status</th>
-                <th className="py-2 px-2.5 w-[80px]">Status</th>
+                <th className="py-2 px-2.5 w-[110px]">Account Access</th>
                 <th className="py-2 px-2.5 text-right w-[70px]">Action</th>
               </tr>
             </thead>
@@ -675,24 +717,24 @@ export default function StudentsModule() {
                         {stu.roll_number || '—'}
                       </td>
 
-                      {/* 6. DOB */}
-                      <td className={cn(rowPadding, "font-mono text-[11px] text-slate-600 whitespace-nowrap")}>
-                        {stu.dob}
+                      {/* 6. Parent Contact */}
+                      <td className={cn(rowPadding, "text-xs text-slate-700 truncate max-w-[170px]")} title={`${stu.parent_name}: ${stu.parent_phone}`}>
+                        <span className="font-semibold text-slate-900 block truncate">{stu.parent_name}</span>
+                        <span className="text-slate-400 font-mono text-[11px] block mt-0.5">{stu.parent_phone}</span>
                       </td>
 
-                      {/* 7. Parent Contact */}
-                      <td className={cn(rowPadding, "text-xs text-slate-700 truncate max-w-[180px]")} title={`${stu.parent_name}: ${stu.parent_phone}`}>
-                        <span className="font-medium">{stu.parent_name}</span>
-                        <span className="text-slate-400 mx-1">•</span>
-                        <span className="text-slate-500 font-mono text-[11px]">{stu.parent_phone}</span>
+                      {/* 7. Login Username & Personal Gmail */}
+                      <td className={cn(rowPadding, "text-xs")}>
+                        <span className="font-mono font-semibold text-[#185adb] block text-[11px] truncate max-w-[185px]">
+                          {stu.account_access?.login_username || `${stu.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase()}
+                        </span>
+                        <span className="text-slate-600 flex items-center gap-1 text-[11px] font-medium truncate max-w-[185px] mt-0.5" title={stu.student_email || stu.parent_email || ''}>
+                          <Mail className="w-3 h-3 text-slate-400 shrink-0" />
+                          <span className="truncate">{stu.student_email || stu.parent_email || 'No email provided'}</span>
+                        </span>
                       </td>
 
-                      {/* 8. Student Email */}
-                      <td className={cn(rowPadding, "text-[11px] font-mono text-slate-500 truncate max-w-[170px]")} title={stu.student_email || ''}>
-                        {stu.student_email || `${stu.full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`}
-                      </td>
-
-                      {/* 9. Attendance */}
+                      {/* 8. Attendance */}
                       <td className={cn(rowPadding, "whitespace-nowrap")}>
                         <span className="inline-flex items-center gap-1 font-mono font-semibold text-xs text-slate-800">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -700,7 +742,7 @@ export default function StudentsModule() {
                         </span>
                       </td>
 
-                      {/* 10. Fee Status */}
+                      {/* 9. Fee Status */}
                       <td className={cn(rowPadding, "whitespace-nowrap")}>
                         {stu.fee_status === 'paid' ? (
                           <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
@@ -715,15 +757,24 @@ export default function StudentsModule() {
                         )}
                       </td>
 
-                      {/* 11. Status */}
+                      {/* 10. Account Access & Email Dispatch Status */}
                       <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-0.5 rounded-md border border-emerald-100">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Active
-                        </span>
+                        {stu.account_access?.email_dispatched ? (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Email Sent
+                          </span>
+                        ) : stu.account_access?.temporary_password ? (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-600 bg-slate-100 px-2 py-0.5 rounded-full">
+                            <Key className="w-3 h-3 text-slate-400" /> Active Pass
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-slate-400 bg-slate-50 px-2 py-0.5 rounded-full">
+                            Active
+                          </span>
+                        )}
                       </td>
 
-                      {/* 12. Actions */}
+                      {/* 11. Actions */}
                       <td className={cn(rowPadding, "text-right whitespace-nowrap")}>
                         <Link
                           href={`/institution/students/${stu.id}`}
@@ -940,27 +991,31 @@ export default function StudentsModule() {
                     required
                     value={newStudent.full_name}
                     onChange={(e) => setNewStudent({ ...newStudent, full_name: e.target.value })}
-                    placeholder="e.g. Samarth Singhania"
+                    placeholder="Student Name"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
                 </div>
 
                 <div className="col-span-2">
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Student Email
+                    Student Personal Gmail Address *
                   </label>
                   <input
                     type="email"
+                    required
                     value={newStudent.student_email}
                     onChange={(e) => setNewStudent({ ...newStudent, student_email: e.target.value })}
-                    placeholder="student@alphaeduhub.com"
+                    placeholder="student.name@gmail.com"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
                   />
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Access passkey and login credentials will be dispatched directly to this Gmail
+                  </span>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Class & Grade
+                    Class &amp; Grade
                   </label>
                   <select
                     value={newStudent.class_grade}
@@ -1012,7 +1067,7 @@ export default function StudentsModule() {
                     type="text"
                     value={newStudent.blood_group}
                     onChange={(e) => setNewStudent({ ...newStudent, blood_group: e.target.value })}
-                    placeholder="e.g. B+, O+"
+                    placeholder="B+, O+"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                   />
                 </div>
@@ -1053,23 +1108,48 @@ export default function StudentsModule() {
                     required
                     value={newStudent.parent_name}
                     onChange={(e) => setNewStudent({ ...newStudent, parent_name: e.target.value })}
-                    placeholder="e.g. Vikram Singhania"
+                    placeholder="Parent / Guardian Name"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                   />
                 </div>
 
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
-                    Parent Phone *
+                    Parent Contact Phone *
                   </label>
                   <input
                     type="text"
                     required
                     value={newStudent.parent_phone}
                     onChange={(e) => setNewStudent({ ...newStudent, parent_phone: e.target.value })}
-                    placeholder="+91 98111 22334"
+                    placeholder="+91 98765 43210"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                   />
+                </div>
+
+                {/* Dynamic Credential Preview Card */}
+                <div className="col-span-2 p-3.5 bg-emerald-50/80 rounded-2xl border border-emerald-100 space-y-1.5 mt-1">
+                  <div className="flex items-center gap-1.5 text-emerald-800 font-semibold text-[11px]">
+                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Automated Account Credential Architecture</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">Generated Login Username:</span>
+                      <span className="font-mono font-bold text-slate-900 block truncate">
+                        {studentPreviewUsername}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-500 block text-[10px]">Credential Delivery Target:</span>
+                      <span className="text-slate-800 font-medium block truncate">
+                        {newStudent.student_email || 'Awaiting student Gmail...'}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-[10px] text-emerald-700 pt-1 border-t border-emerald-100/70">
+                    ⚡ When you click &quot;Confirm &amp; Send Credentials&quot;, a temporary password is created, securely saved in the database, and dispatched to their Gmail.
+                  </p>
                 </div>
               </div>
 
@@ -1077,19 +1157,148 @@ export default function StudentsModule() {
                 <button
                   type="button"
                   onClick={() => setIsAdmitModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors"
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-5 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs"
+                  className="px-5 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  {isSubmitting ? 'Enrolling...' : 'Confirm Admission'}
+                  {isSubmitting ? (
+                    <>
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      <span>Enrolling &amp; Sending Email...</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 className="w-4 h-4" />
+                      <span>Confirm &amp; Send Credentials</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* 7. POST-ADMISSION CREDENTIALS MODAL                      */}
+      {/* ========================================================= */}
+      {createdCredentials && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-2xl border border-slate-100 space-y-4">
+            <div className="text-center space-y-1.5">
+              <div className="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-2xl flex items-center justify-center mx-auto shadow-xs">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <h3 className="text-lg font-bold text-slate-900">Student Account Provisioned!</h3>
+              <p className="text-xs text-slate-500">
+                Credentials created for <strong className="text-slate-800">{createdCredentials.name}</strong> ({createdCredentials.classGrade} - {createdCredentials.section})
+              </p>
+            </div>
+
+            {/* Email Dispatch Badge */}
+            <div className={cn(
+              'p-2.5 rounded-xl border text-xs flex items-center gap-2',
+              createdCredentials.emailDispatched 
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                : 'bg-amber-50 border-amber-200 text-amber-800'
+            )}>
+              <Mail className="w-4 h-4 flex-shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-[11px]">
+                  {createdCredentials.emailDispatched
+                    ? 'Credentials Email Dispatched via Gmail'
+                    : 'Credentials Saved in Database'}
+                </p>
+                <p className="text-[10px] text-slate-600 truncate">
+                  Target: {createdCredentials.email || 'Saved in Database'}
+                </p>
+              </div>
+            </div>
+
+            {/* Credentials Card */}
+            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-200/90 space-y-3">
+              <div>
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                  Login Username (Registration ID + @alphaeduhub.in)
+                </span>
+                <div className="flex items-center justify-between mt-1">
+                  <span className="font-mono font-bold text-sm text-[#185adb] truncate">
+                    {createdCredentials.username}
+                  </span>
+                  <button
+                    onClick={() => copyToClipboard(createdCredentials.username, 'username')}
+                    className="p-1.5 text-slate-400 hover:text-[#185adb] hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                    title="Copy Username"
+                  >
+                    {copiedField === 'username' ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200/70 pt-2.5">
+                <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">
+                  Generated Temporary Password
+                </span>
+                <div className="flex items-center justify-between mt-1">
+                  <span className="font-mono font-bold text-sm text-slate-800 tracking-wider">
+                    {createdCredentials.password}
+                  </span>
+                  <button
+                    onClick={() => copyToClipboard(createdCredentials.password, 'password')}
+                    className="p-1.5 text-slate-400 hover:text-[#185adb] hover:bg-sky-50 rounded-lg transition-colors cursor-pointer"
+                    title="Copy Password"
+                  >
+                    {copiedField === 'password' ? (
+                      <Check className="w-4 h-4 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div className="border-t border-slate-200/70 pt-2.5 flex items-center justify-between text-[11px] text-slate-500">
+                <span>Student Registration ID:</span>
+                <span className="font-mono font-semibold text-slate-700">{createdCredentials.registrationNumber}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                onClick={() => {
+                  const combined = `Student Name: ${createdCredentials.name}\nUsername: ${createdCredentials.username}\nPassword: ${createdCredentials.password}\nStudent ID: ${createdCredentials.registrationNumber}\nClass: ${createdCredentials.classGrade} - ${createdCredentials.section}\nPortal: https://alphaeduhub.in/login`;
+                  copyToClipboard(combined, 'all');
+                }}
+                className="flex-1 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                {copiedField === 'all' ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Copied!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>Copy All Details</span>
+                  </>
+                )}
+              </button>
+              <button
+                onClick={() => setCreatedCredentials(null)}
+                className="flex-1 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-colors cursor-pointer"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       )}
