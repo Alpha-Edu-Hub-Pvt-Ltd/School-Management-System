@@ -661,31 +661,27 @@ export default function StudentDossierPage() {
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Class Grade</label>
-                <select
-                  value={editProfile.class_grade || 'Class 10'}
+                <label className="block text-slate-700 font-semibold mb-1.5">Class / Standard</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Class 10, Grade 6, Nursery"
+                  value={editProfile.class_grade || ''}
                   onChange={(e) => setEditProfile({ ...editProfile, class_grade: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none"
-                >
-                  <option value="Class 8">Class 8</option>
-                  <option value="Class 9">Class 9</option>
-                  <option value="Class 10">Class 10</option>
-                  <option value="Class 11">Class 11</option>
-                  <option value="Class 12">Class 12</option>
-                </select>
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
               </div>
 
               <div>
                 <label className="block text-slate-700 font-semibold mb-1.5">Section</label>
-                <select
-                  value={editProfile.section || 'A'}
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. A, B, C or Rose"
+                  value={editProfile.section || ''}
                   onChange={(e) => setEditProfile({ ...editProfile, section: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none"
-                >
-                  <option value="A">Section A</option>
-                  <option value="B">Section B</option>
-                  <option value="C">Section C</option>
-                </select>
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
+                />
               </div>
 
               <div>
