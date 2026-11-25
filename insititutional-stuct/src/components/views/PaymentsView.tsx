@@ -33,17 +33,19 @@ import {
 import { Institution } from '@/types';
 import { useToast } from '@/context/ToastContext';
 import { TaxInvoiceModal, TaxInvoiceData } from '../TaxInvoiceModal';
+import { SetBillingModal, ADDON_MODULES } from '../SetBillingModal';
 
 interface PaymentsViewProps {
   institutions: Institution[];
 }
 
 export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
-  const { success } = useToast();
+  const { success, info } = useToast();
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'pending' | 'overdue'>('all');
   const [selectedInvoiceForModal, setSelectedInvoiceForModal] = useState<TaxInvoiceData | null>(null);
+  const [selectedInstForBilling, setSelectedInstForBilling] = useState<Institution | null>(null);
 
   // Compute live financial totals across active institutions
   const totalCollected = useMemo(() => {
@@ -73,12 +75,24 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
       const earliest = new Date(Math.min(...dates));
       return earliest.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
     }
-    return '01 Dec 2026';
+    const now = new Date();
+    const nextMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1);
+    return nextMonth.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
   }, [institutions]);
 
-  // Generate dynamic itemized invoices from real institutions
+  // Generate dynamic itemized invoices from real institutions aligned with the subscription modal
   const invoiceList: TaxInvoiceData[] = useMemo(() => {
     if (institutions.length === 0) return [];
+
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+    const monthStart = new Date(currentYear, currentMonth, 1);
+    const monthEnd = new Date(currentYear, currentMonth + 1, 0);
+
+    const formattedMonthStart = monthStart.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const formattedMonthEnd = monthEnd.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const dynamicBillingPeriod = `${formattedMonthStart} – ${formattedMonthEnd}`;
 
     return institutions.map((inst, idx) => {
       let parsedNotes: any = {};
@@ -88,17 +102,51 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
         }
       } catch {}
 
-      const invNum = `INV-2026-${String(idx + 1).padStart(3, '0')}`;
-      const amount = parseFloat(inst.monthly_fee?.toString() || '0');
+      const invNum = `INV-${currentYear}-${String(idx + 1).padStart(3, '0')}`;
       const studentCount = inst.student_count || 0;
+      const staffCount = inst.staff_count || 0;
       const perStudent = parseFloat(inst.per_student_fee?.toString() || '0');
       const baseFee = parseFloat(inst.base_fee?.toString() || '0');
-      const activeAddons = Array.isArray(parsedNotes.active_addons) ? parsedNotes.active_addons : [];
+      const staffRate = parseFloat(parsedNotes.staff_rate?.toString() || '0');
+      const billingCycle = inst.billing_cycle || (parsedNotes.billing_cycle || 'monthly');
+
+      const rawAddonIds = Array.isArray(parsedNotes.active_addons) ? parsedNotes.active_addons : [];
+      const activeAddonDetails = rawAddonIds
+        .map((id: string) => {
+          const mod = ADDON_MODULES.find((m) => m.id === id);
+          return mod ? { id: mod.id, name: mod.name, price: mod.price } : null;
+        })
+        .filter(Boolean) as { id: string; name: string; price: number }[];
+
+      // Accurate subscription total based on the subscription modal formula
+      const studentSubtotal = studentCount * perStudent;
+      const freeStaff = Math.floor(studentCount / 20);
+      const chargeableStaff = Math.max(0, staffCount - freeStaff);
+      const staffSubtotal = chargeableStaff * staffRate;
+      const addonsSubtotal = activeAddonDetails.reduce((sum, a) => sum + a.price, 0);
+      const grossMonthly = studentSubtotal + staffSubtotal + baseFee + addonsSubtotal;
+      const isAnnual = billingCycle === 'annual';
+      const calculatedSubscriptionFee = Math.round(grossMonthly * (isAnnual ? 0.85 : 1));
+
+      // Use stored monthly_fee if present and > 0, otherwise calculated fee
+      const rawStoredFee = parseFloat(inst.monthly_fee?.toString() || '0');
+      const finalAmount = rawStoredFee > 0 ? rawStoredFee : calculatedSubscriptionFee;
+
+      const issueDate = inst.last_paid_at
+        ? new Date(inst.last_paid_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        : inst.created_at
+        ? new Date(inst.created_at).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        : formattedMonthStart;
+
+      const dueDate = inst.next_due_date
+        ? new Date(inst.next_due_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+        : formattedMonthEnd;
 
       return {
+        institutionId: inst.id,
         invoiceNumber: invNum,
-        issueDate: '01 Nov 2026',
-        dueDate: inst.next_due_date ? new Date(inst.next_due_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '30 Nov 2026',
+        issueDate,
+        dueDate,
         institutionName: inst.name,
         institutionDomain: inst.domain || `${inst.slug}.alphaeduhub.in`,
         institutionLocation: inst.location || (inst.city ? `${inst.city}, ${inst.state}` : 'Institutional Hub'),
@@ -106,12 +154,15 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
         studentCount,
         perStudentFee: perStudent,
         baseFee,
-        staffCount: inst.staff_count || 0,
-        activeAddons,
-        totalAmount: amount,
+        staffCount,
+        staffRate,
+        activeAddons: rawAddonIds,
+        activeAddonDetails,
+        billingCycle,
+        totalAmount: finalAmount,
         status: (inst.payment_status as any) || 'paid',
-        paymentId: `pay_rzp_${inst.id.slice(0, 8)}`,
-        billingPeriod: '01 Nov 2026 – 30 Nov 2026',
+        paymentId: parsedNotes.razorpay_payment_id || `pay_rzp_${inst.id.slice(0, 8)}`,
+        billingPeriod: dynamicBillingPeriod,
       };
     });
   }, [institutions]);
@@ -378,22 +429,49 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
 
                       {/* Usage Breakdown */}
                       <td className="py-3.5 px-4 whitespace-nowrap">
-                        <span className="font-semibold text-slate-800 block">
-                          {inv.studentCount > 0 && inv.perStudentFee > 0
-                            ? `${inv.studentCount} Students @ ₹${inv.perStudentFee}`
-                            : inv.totalAmount > 0
-                            ? 'Campus License'
-                            : 'Standard Plan'}
-                        </span>
-                        <span className="text-[10.5px] text-slate-500 font-medium block">
-                          {inv.activeAddons && inv.activeAddons.length > 0
-                            ? `${inv.activeAddons.length} Add-on${inv.activeAddons.length > 1 ? 's' : ''}`
-                            : 'Base Plan'}
-                        </span>
+                        {inv.studentCount > 0 && inv.perStudentFee > 0 ? (
+                          <div>
+                            <span className="font-semibold text-slate-800 block">
+                              {inv.studentCount.toLocaleString('en-IN')} Students @ ₹{inv.perStudentFee}/mo
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              {inv.baseFee > 0 && (
+                                <span className="text-[10px] text-slate-500 font-medium">
+                                  +₹{inv.baseFee.toLocaleString('en-IN')} Base
+                                </span>
+                              )}
+                              {inv.activeAddonDetails && inv.activeAddonDetails.length > 0 ? (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#3e83f7] bg-sky-50 px-1.5 py-0.5 rounded border border-sky-100">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  <span>{inv.activeAddonDetails.length} Pack{inv.activeAddonDetails.length > 1 ? 's' : ''}</span>
+                                </span>
+                              ) : (
+                                <span className="text-[10px] text-slate-400">Core Suite</span>
+                              )}
+                            </div>
+                          </div>
+                        ) : (
+                          <div>
+                            <span className="font-semibold text-slate-800 block">
+                              {inv.totalAmount > 0 ? 'Campus License' : 'Standard Tier'}
+                            </span>
+                            <div className="flex items-center gap-1.5 mt-0.5">
+                              <span className="text-[10px] text-slate-500 capitalize">
+                                {inv.billingCycle || 'Monthly'} Cycle
+                              </span>
+                              {inv.activeAddonDetails && inv.activeAddonDetails.length > 0 && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#3e83f7] bg-sky-50 px-1.5 py-0.5 rounded border border-sky-100">
+                                  <Sparkles className="w-2.5 h-2.5" />
+                                  <span>{inv.activeAddonDetails.length} Pack{inv.activeAddonDetails.length > 1 ? 's' : ''}</span>
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        )}
                       </td>
 
                       {/* Billing Period */}
-                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-500">
+                      <td className="py-3.5 px-4 whitespace-nowrap text-slate-500 font-mono text-[11px]">
                         {inv.billingPeriod}
                       </td>
 
@@ -430,6 +508,20 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
+                          {/* Edit Contract with Subscription Modal */}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const inst = institutions.find((i) => i.id === inv.institutionId);
+                              if (inst) setSelectedInstForBilling(inst);
+                            }}
+                            title="Edit Contract & Subscription Plan"
+                            className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-slate-50 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200 flex items-center gap-1 cursor-pointer"
+                          >
+                            <Sliders className="w-3 h-3 text-[#3e83f7]" />
+                            <span>Contract</span>
+                          </button>
+
                           {/* View Tax Invoice Modal */}
                           <button
                             type="button"
@@ -471,12 +563,28 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
       </div>
 
       {/* ── 3. INTERACTIVE MODALS ── */}
-      {/* B2B GST Tax Invoice Modal */}
+      {/* A. B2B GST Tax Invoice Modal */}
       {selectedInvoiceForModal && (
         <TaxInvoiceModal
           invoice={selectedInvoiceForModal}
           isOpen={true}
           onClose={() => setSelectedInvoiceForModal(null)}
+        />
+      )}
+
+      {/* B. Institutional Contract & Subscription Modal */}
+      {selectedInstForBilling && (
+        <SetBillingModal
+          institution={selectedInstForBilling}
+          isOpen={true}
+          onClose={() => setSelectedInstForBilling(null)}
+          onUpdated={() => {
+            setSelectedInstForBilling(null);
+            info('Contract updated and synchronized.');
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new CustomEvent('platform-data-changed'));
+            }
+          }}
         />
       )}
     </div>

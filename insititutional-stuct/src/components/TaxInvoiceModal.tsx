@@ -16,7 +16,14 @@ import {
 } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 
+export interface TaxInvoiceAddonDetail {
+  id: string;
+  name: string;
+  price: number;
+}
+
 export interface TaxInvoiceData {
+  institutionId?: string;
   invoiceNumber: string;
   issueDate: string;
   dueDate: string;
@@ -28,7 +35,10 @@ export interface TaxInvoiceData {
   perStudentFee: number;
   baseFee: number;
   staffCount?: number;
+  staffRate?: number;
   activeAddons?: string[];
+  activeAddonDetails?: TaxInvoiceAddonDetail[];
+  billingCycle?: string;
   totalAmount: number;
   status: 'paid' | 'pending' | 'overdue';
   paymentId?: string;
@@ -69,7 +79,18 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
   };
 
   // Calculations
-  const studentsCost = invoice.studentCount * invoice.perStudentFee;
+  const studentCount = invoice.studentCount || 0;
+  const perStudentFee = invoice.perStudentFee || 0;
+  const studentsCost = studentCount * perStudentFee;
+  const staffCount = invoice.staffCount || 0;
+  const freeStaff = Math.floor(studentCount / 20);
+  const chargeableStaff = Math.max(0, staffCount - freeStaff);
+  const staffRate = invoice.staffRate || 0;
+  const staffCost = chargeableStaff * staffRate;
+  const baseFee = invoice.baseFee || 0;
+  const addonDetails = invoice.activeAddonDetails || [];
+  const isAnnual = invoice.billingCycle === 'annual';
+
   const subtotal = invoice.totalAmount;
   const taxableAmount = Math.round(subtotal / 1.18); // 18% GST inclusive
   const totalGst = subtotal - taxableAmount;
@@ -202,14 +223,15 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 font-medium">
-                {invoice.studentCount > 0 ? (
+                {studentCount > 0 && perStudentFee > 0 ? (
                   <tr>
                     <td className="py-3 px-3">
                       <span className="font-bold text-slate-900 block">Student Platform Licenses</span>
+                      <span className="text-[10px] text-slate-500 font-mono">Academic Portal Access, Attendance &amp; LMS</span>
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
-                    <td className="py-3 px-3 text-center font-mono">{invoice.studentCount.toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-3 text-right font-mono">₹{invoice.perStudentFee}</td>
+                    <td className="py-3 px-3 text-center font-mono">{studentCount.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{perStudentFee}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
                       ₹{studentsCost.toLocaleString('en-IN')}
                     </td>
@@ -218,6 +240,9 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                   <tr>
                     <td className="py-3 px-3">
                       <span className="font-bold text-slate-900 block">Institutional Campus License</span>
+                      <span className="text-[10px] text-slate-500 font-mono">
+                        {isAnnual ? 'Annual Institutional Contract (15% Pre-pay Applied)' : 'Monthly Standard Platform Contract'}
+                      </span>
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
                     <td className="py-3 px-3 text-center font-mono">1</td>
@@ -228,21 +253,54 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                   </tr>
                 )}
 
-                {invoice.baseFee > 0 && invoice.studentCount > 0 && (
+                {chargeableStaff > 0 && staffRate > 0 && (
                   <tr>
                     <td className="py-3 px-3">
-                      <span className="font-bold text-slate-900 block">Dedicated Platform Infrastructure</span>
+                      <span className="font-bold text-slate-900 block">Faculty Quota Licenses</span>
+                      <span className="text-[10px] text-emerald-600 font-medium">
+                        {freeStaff} free staff included @ 1:20 ratio &middot; {chargeableStaff} chargeable seats
+                      </span>
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
-                    <td className="py-3 px-3 text-center font-mono">1</td>
-                    <td className="py-3 px-3 text-right font-mono">₹{invoice.baseFee}</td>
+                    <td className="py-3 px-3 text-center font-mono">{chargeableStaff}</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{staffRate}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{invoice.baseFee.toLocaleString('en-IN')}
+                      ₹{staffCost.toLocaleString('en-IN')}
                     </td>
                   </tr>
                 )}
 
-                {invoice.activeAddons && invoice.activeAddons.length > 0 && (
+                {baseFee > 0 && (
+                  <tr>
+                    <td className="py-3 px-3">
+                      <span className="font-bold text-slate-900 block">Dedicated Platform Infrastructure</span>
+                      <span className="text-[10px] text-slate-500 font-mono">Fixed Cloud Provisioning Base</span>
+                    </td>
+                    <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
+                    <td className="py-3 px-3 text-center font-mono">1</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{baseFee.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                      ₹{baseFee.toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                )}
+
+                {addonDetails.length > 0 ? (
+                  addonDetails.map((addon) => (
+                    <tr key={addon.id}>
+                      <td className="py-3 px-3">
+                        <span className="font-bold text-slate-900 block">Add-on: {addon.name}</span>
+                        <span className="text-[10px] text-slate-500">Enterprise Add-on Module</span>
+                      </td>
+                      <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
+                      <td className="py-3 px-3 text-center font-mono">1</td>
+                      <td className="py-3 px-3 text-right font-mono">₹{addon.price.toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
+                        ₹{addon.price.toLocaleString('en-IN')}
+                      </td>
+                    </tr>
+                  ))
+                ) : invoice.activeAddons && invoice.activeAddons.length > 0 ? (
                   <tr>
                     <td className="py-3 px-3">
                       <span className="font-bold text-slate-900 block">Modular Add-ons</span>
@@ -255,6 +313,21 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     <td className="py-3 px-3 text-right font-mono">-</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
                       Included
+                    </td>
+                  </tr>
+                ) : null}
+
+                {isAnnual && (
+                  <tr className="bg-emerald-50/40">
+                    <td className="py-2.5 px-3">
+                      <span className="font-bold text-emerald-800 block">Annual Billing Pre-payment Discount</span>
+                      <span className="text-[10px] text-emerald-600">15% upfront annual incentive applied</span>
+                    </td>
+                    <td className="py-2.5 px-3 text-center font-mono text-emerald-700">998431</td>
+                    <td className="py-2.5 px-3 text-center font-mono text-emerald-700">1</td>
+                    <td className="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold">-15%</td>
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-700">
+                      Applied
                     </td>
                   </tr>
                 )}
