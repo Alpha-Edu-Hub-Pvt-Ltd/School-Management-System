@@ -104,15 +104,15 @@ export default function FacultyOnboardingStudioPage() {
   const [singleStaff, setSingleStaff] = useState({
     full_name: '',
     email: '',
-    phone: '+91 98765 43210',
+    phone: '',
     designation: 'Senior Mathematics Teacher',
     department: 'Mathematics',
     staff_type: 'Teacher',
     monthly_salary: 50000,
     reporting_to: 'Principal',
-    qualifications: 'M.Sc. Mathematics, B.Ed.',
-    experience_years: '6 years',
-    emergency_contact: '+91 91234 56789',
+    qualifications: '',
+    experience_years: '',
+    emergency_contact: '',
     blood_group: 'B+',
   });
 
@@ -158,43 +158,6 @@ export default function FacultyOnboardingStudioPage() {
     setBatchRows((prev) =>
       prev.map((r) => (r.id === id ? { ...r, [field]: value } : r))
     );
-  };
-
-  // Quick Sample Auto-fill for Demonstration
-  const handlePopulateSampleBatch = () => {
-    setBatchRows([
-      {
-        id: 'sample-1',
-        full_name: 'Dr. Anand Ramanujan',
-        email: 'anand.ramanujan@gmail.com',
-        phone: '+91 98711 22334',
-        designation: 'Senior Mathematics Teacher',
-        department: 'Mathematics',
-        staff_type: 'Teacher',
-        monthly_salary: 55000,
-      },
-      {
-        id: 'sample-2',
-        full_name: 'Pooja Venkatesh',
-        email: 'pooja.venkatesh@gmail.com',
-        phone: '+91 98722 33445',
-        designation: 'PGT Physics Faculty',
-        department: 'Science',
-        staff_type: 'Teacher',
-        monthly_salary: 52000,
-      },
-      {
-        id: 'sample-3',
-        full_name: 'Vikramaditya Rao',
-        email: 'vikram.rao.ai@gmail.com',
-        phone: '+91 98733 44556',
-        designation: 'Computer Science & AI Mentor',
-        department: 'Computer Science & AI',
-        staff_type: 'Teacher',
-        monthly_salary: 58000,
-      },
-    ]);
-    showToast('Loaded 3 sample faculty candidates for fast onboarding.', 'info');
   };
 
   // Batch Provisioning Handler
@@ -405,9 +368,6 @@ export default function FacultyOnboardingStudioPage() {
               CAMPUS PROVISIONING
             </span>
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Provision faculty accounts, generate secure usernames, and automatically dispatch credentials via Gmail.
-          </p>
         </div>
 
         {/* Capacity Indicator & Back Button */}
@@ -648,18 +608,6 @@ export default function FacultyOnboardingStudioPage() {
                 <span>Single Faculty Detailed Dossier</span>
               </button>
             </div>
-
-            {activeTab === 'batch' && (
-              <button
-                type="button"
-                onClick={handlePopulateSampleBatch}
-                className="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200/80 text-[#185adb] text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
-                title="Fill 3 realistic faculty candidates for quick testing"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#185adb]" />
-                <span>Pre-fill Sample Batch (3 Teachers)</span>
-              </button>
-            )}
           </div>
 
           {/* TAB 1: BATCH ONBOARDING LEDGER */}
@@ -667,153 +615,126 @@ export default function FacultyOnboardingStudioPage() {
             <form onSubmit={handleDeployBatch} className="space-y-6">
               <div className="bg-white rounded-3xl border border-sky-100/90 shadow-[0_4px_20px_rgba(24,90,219,0.05)] overflow-hidden">
                 {/* Ledger Header Bar */}
-                <div className="p-5 border-b border-slate-100 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                      <span>Multi-Faculty Candidate Ledger</span>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-100 text-[#185adb]">
-                        {batchRows.length} Row{batchRows.length > 1 ? 's' : ''} Configured
-                      </span>
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Fill faculty name and personal Gmail. Login username, employee ID, and random temporary passwords will be generated and dispatched automatically.
-                    </p>
-                  </div>
+                <div className="p-4 sm:p-5 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                    <span>Multi-Faculty Candidate Ledger</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-100 text-[#185adb]">
+                      {batchRows.length} Row{batchRows.length > 1 ? 's' : ''} Configured
+                    </span>
+                  </h2>
                 </div>
 
-                {/* Interactive Multi-Row Table */}
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-xs border-collapse">
-                    <thead className="bg-slate-50/90 text-slate-500 text-xs font-semibold uppercase tracking-wider border-b border-slate-200">
-                      <tr>
-                        <th className="py-3 px-3 w-10 text-center">#</th>
-                        <th className="py-3 px-3 min-w-[200px]">Full Name *</th>
-                        <th className="py-3 px-3 min-w-[220px]">Personal Gmail *</th>
-                        <th className="py-3 px-3 min-w-[180px]">Designation</th>
-                        <th className="py-3 px-3 min-w-[150px]">Department</th>
-                        <th className="py-3 px-3 min-w-[130px]">Role / Type</th>
-                        <th className="py-3 px-3 min-w-[130px]">Phone Number</th>
-                        <th className="py-3 px-3 min-w-[120px]">Salary (₹)</th>
-                        <th className="py-3 px-3 w-12 text-center"></th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {batchRows.map((row, idx) => (
-                        <tr key={row.id} className="hover:bg-sky-50/30 transition-colors group">
-                          {/* Row Index with Sleek Visual Badge */}
-                          <td className="py-3 px-3 text-center">
-                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-lg bg-slate-100 text-slate-600 font-mono font-bold text-xs group-hover:bg-sky-100 group-hover:text-[#185adb] transition-colors">
-                              {idx + 1}
-                            </span>
-                          </td>
+                {/* 2-Line Row Layout per Faculty (Zero Horizontal Scrolling) */}
+                <div className="divide-y divide-slate-200">
+                  {batchRows.map((row, idx) => (
+                    <div key={row.id} className="p-4 hover:bg-sky-50/20 transition-colors space-y-3">
+                      {/* Line 1: Index, Full Name, Personal Gmail, Contact Phone, Delete */}
+                      <div className="grid grid-cols-12 gap-3 items-center">
+                        <div className="col-span-1 sm:col-span-1 flex items-center justify-center">
+                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-100 text-slate-700 font-mono font-bold text-xs">
+                            {idx + 1}
+                          </span>
+                        </div>
+                        <div className="col-span-11 sm:col-span-4">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Faculty Full Name *"
+                            value={row.full_name}
+                            onChange={(e) => handleUpdateRow(row.id, 'full_name', e.target.value)}
+                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                          />
+                        </div>
+                        <div className="col-span-12 sm:col-span-4">
+                          <input
+                            type="email"
+                            required
+                            placeholder="Personal Gmail *"
+                            value={row.email}
+                            onChange={(e) => handleUpdateRow(row.id, 'email', e.target.value)}
+                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                          />
+                        </div>
+                        <div className="col-span-10 sm:col-span-2">
+                          <input
+                            type="text"
+                            placeholder="Phone Number"
+                            value={row.phone}
+                            onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
+                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                          />
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRow(row.id)}
+                            disabled={batchRows.length <= 1}
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
+                            title="Delete faculty row"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
 
-                          {/* Full Name */}
-                          <td className="py-2.5 px-3">
-                            <input
-                              type="text"
-                              required
-                              placeholder="Faculty Name"
-                              value={row.full_name}
-                              onChange={(e) => handleUpdateRow(row.id, 'full_name', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
-                            />
-                          </td>
-
-                          {/* Personal Gmail */}
-                          <td className="py-2.5 px-3">
-                            <input
-                              type="email"
-                              required
-                              placeholder="faculty.name@gmail.com"
-                              value={row.email}
-                              onChange={(e) => handleUpdateRow(row.id, 'email', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
-                            />
-                          </td>
-
-                          {/* Designation */}
-                          <td className="py-2.5 px-3">
-                            <input
-                              type="text"
-                              list="designation-suggestions"
-                              placeholder="Senior Mathematics Teacher"
-                              value={row.designation}
-                              onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
-                            />
-                          </td>
-
-                          {/* Department */}
-                          <td className="py-2.5 px-3">
-                            <select
-                              value={row.department}
-                              onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
-                            >
-                              {DEFAULT_DEPARTMENTS.map((dept) => (
-                                <option key={dept} value={dept}>
-                                  {dept}
-                                </option>
-                              ))}
-                            </select>
-                          </td>
-
-                          {/* Staff Type */}
-                          <td className="py-2.5 px-3">
-                            <select
-                              value={row.staff_type}
-                              onChange={(e) => handleUpdateRow(row.id, 'staff_type', e.target.value)}
-                              className="w-full px-2.5 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
-                            >
-                              <option value="Teacher">Teacher / Faculty</option>
-                              <option value="HOD">Head of Dept (HOD)</option>
-                              <option value="Coordinator">Academic Coordinator</option>
-                              <option value="Librarian">Librarian</option>
-                              <option value="Lab Assistant">Lab Assistant</option>
-                            </select>
-                          </td>
-
-                          {/* Phone */}
-                          <td className="py-2.5 px-3">
-                            <input
-                              type="text"
-                              placeholder="+91 98765 43210"
-                              value={row.phone}
-                              onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
-                            />
-                          </td>
-
-                          {/* Salary */}
-                          <td className="py-2.5 px-3">
+                      {/* Line 2: Designation, Department, Role/Type, Salary */}
+                      <div className="grid grid-cols-12 gap-3 items-center">
+                        <div className="hidden sm:block sm:col-span-1" />
+                        <div className="col-span-12 sm:col-span-4">
+                          <input
+                            type="text"
+                            list="designation-suggestions"
+                            placeholder="Designation (e.g. Senior Mathematics Teacher)"
+                            value={row.designation}
+                            onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
+                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                          />
+                        </div>
+                        <div className="col-span-6 sm:col-span-3">
+                          <select
+                            value={row.department}
+                            onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                          >
+                            {DEFAULT_DEPARTMENTS.map((dept) => (
+                              <option key={dept} value={dept}>
+                                {dept}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="col-span-6 sm:col-span-2">
+                          <select
+                            value={row.staff_type}
+                            onChange={(e) => handleUpdateRow(row.id, 'staff_type', e.target.value)}
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                          >
+                            <option value="Teacher">Teacher / Faculty</option>
+                            <option value="HOD">Head of Dept</option>
+                            <option value="Coordinator">Coordinator</option>
+                            <option value="Librarian">Librarian</option>
+                            <option value="Lab Assistant">Lab Assistant</option>
+                          </select>
+                        </div>
+                        <div className="col-span-12 sm:col-span-2">
+                          <div className="relative">
+                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">₹</span>
                             <input
                               type="number"
                               min="0"
                               step="1000"
+                              placeholder="Monthly Salary"
                               value={row.monthly_salary}
                               onChange={(e) =>
                                 handleUpdateRow(row.id, 'monthly_salary', Number(e.target.value) || 0)
                               }
-                              className="w-full px-3 py-1.5 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                              className="w-full pl-6.5 pr-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
-                          </td>
-
-                          {/* Delete Action */}
-                          <td className="py-2.5 px-3 text-center">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveRow(row.id)}
-                              disabled={batchRows.length <= 1}
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-30 disabled:pointer-events-none cursor-pointer"
-                              title="Delete row"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {/* Bottom Add Row Bar (Unified Single Action Button) */}
@@ -843,25 +764,22 @@ export default function FacultyOnboardingStudioPage() {
               </datalist>
 
               {/* Deployment Action Bar */}
-              <div className="p-5 rounded-2xl bg-gradient-to-r from-sky-50 via-white to-blue-50/40 border border-sky-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-4 sm:pr-32">
+              <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-50 via-white to-blue-50/40 border border-sky-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-4 sm:pr-32">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-sky-100 text-[#185adb] flex items-center justify-center font-bold shrink-0">
-                    <Sparkles className="w-5 h-5 text-[#185adb]" />
+                  <div className="w-9 h-9 rounded-xl bg-sky-100 text-[#185adb] flex items-center justify-center font-bold shrink-0">
+                    <Sparkles className="w-4 h-4 text-[#185adb]" />
                   </div>
                   <div>
                     <h4 className="text-xs font-bold text-slate-900">
                       Ready to Deploy {batchRows.filter((r) => r.full_name && r.email).length} Faculty Account{batchRows.filter((r) => r.full_name && r.email).length === 1 ? '' : 's'}
                     </h4>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Generates login usernames (`FAC-2026-XXX@alphaeduhub.in`), random temporary passwords, and delivers onboarding welcome letters via Gmail.
-                    </p>
                   </div>
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
                   <Link
                     href="/institution/staff"
-                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-colors"
+                    className="px-4 py-2 rounded-xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-600 text-xs font-bold transition-colors"
                   >
                     Cancel
                   </Link>
@@ -895,9 +813,6 @@ export default function FacultyOnboardingStudioPage() {
                   <h3 className="text-base font-bold text-slate-900">
                     Comprehensive Faculty Dossier
                   </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Register a single key faculty or administrative leader with detailed educational credentials.
-                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
@@ -929,9 +844,6 @@ export default function FacultyOnboardingStudioPage() {
                       onChange={(e) => setSingleStaff({ ...singleStaff, email: e.target.value })}
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
                     />
-                    <span className="text-[10px] text-slate-400 mt-0.5 block">
-                      Credentials and portal sign-in credentials will be dispatched here.
-                    </span>
                   </div>
 
                   {/* Contact Phone */}
