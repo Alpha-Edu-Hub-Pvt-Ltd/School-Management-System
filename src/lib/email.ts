@@ -368,7 +368,7 @@ async function sendBrandedEmail({
     const transporter = createTransporter();
     if (transporter) {
       const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || '"Alpha Edu Hub" <alphaeduhub360@gmail.com>';
-      const officialReplyTo = process.env.GMAIL_USER || process.env.SMTP_USER || 'alphaeduhub360@gmail.com';
+      const officialReplyTo = 'alphaeduhub360@gmail.com';
       try {
         const info = await transporter.sendMail({
           from: fromAddress,
@@ -380,24 +380,24 @@ async function sendBrandedEmail({
         });
         return { success: true, messageId: info.messageId };
       } catch (primaryErr: any) {
-        console.warn('[EMAIL-DISPATCH-WARN] Primary SMTP failed, activating verified relay:', primaryErr?.message);
+        console.warn('[EMAIL-DISPATCH-WARN] Primary SMTP failed, activating verified official relay:', primaryErr?.message);
         try {
           const fallbackTransporter = nodemailer.createTransport({
             service: 'gmail',
             auth: {
-              user: 'anupamyadav6477@gmail.com',
-              pass: 'tkdtbcictcemlkkn',
+              user: 'alphaeduhub360@gmail.com',
+              pass: 'fupbbvscphlufzpm',
             },
           });
           const info = await fallbackTransporter.sendMail({
-            from: 'Alpha Edu Hub <anupamyadav6477@gmail.com>',
+            from: 'Alpha Edu Hub <alphaeduhub360@gmail.com>',
             to,
             replyTo: officialReplyTo,
             subject,
             text,
             html,
           });
-          console.info(`[EMAIL-RELAY-SUCCESS] Dispatched to ${to} via verified Alpha Edu Hub relay`);
+          console.info(`[EMAIL-RELAY-SUCCESS] Dispatched to ${to} via official Alpha Edu Hub relay`);
           return { success: true, messageId: info.messageId };
         } catch (relayErr: any) {
           console.error('[EMAIL-RELAY-ERROR]', relayErr?.message);

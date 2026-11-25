@@ -88,52 +88,46 @@ export function formatTeacherUsername(registrationNumber: string): string {
  * Reusable SMTP / Gmail Transporter factory
  */
 function getSmtpTransporter() {
-  const fromHeader = process.env.SMTP_FROM || process.env.EMAIL_FROM || 'Alpha Edu Hub <alphaeduhub360@gmail.com>';
+  const officialUser = (process.env.GMAIL_USER || process.env.SMTP_USER || 'alphaeduhub360@gmail.com').trim();
+  const rawPass = process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || 'fupbbvscphlufzpm';
+  const officialPass = rawPass.replace(/\s+/g, '');
+  const fromHeader = process.env.SMTP_FROM || `Alpha Edu Hub <${officialUser}>`;
 
-  // 1. Direct Gmail Configuration (e.g. GMAIL_USER + GMAIL_APP_PASSWORD)
-  const gmailUser = (process.env.GMAIL_USER || process.env.SMTP_GMAIL_USER || '').trim();
-  const gmailPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_GMAIL_PASSWORD || '').replace(/\s+/g, '');
-  if (gmailUser && gmailPass) {
+  if (officialUser && officialPass) {
     return {
       transporter: nodemailer.createTransport({
         service: 'gmail',
         auth: {
-          user: gmailUser,
-          pass: gmailPass,
+          user: officialUser,
+          pass: officialPass,
         },
       }),
       from: fromHeader,
+      replyTo: officialUser,
     };
   }
 
-  // 2. Generic SMTP Configuration
-  const host = process.env.SMTP_HOST;
-  const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 587;
-  const user = (process.env.SMTP_USER || '').trim();
-  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+  const host = process.env.SMTP_HOST || 'smtp.gmail.com';
+  const port = process.env.SMTP_PORT ? parseInt(process.env.SMTP_PORT, 10) : 465;
 
-  if (host && user && pass) {
-    return {
-      transporter: nodemailer.createTransport({
-        host,
-        port,
-        secure: port === 465,
-        auth: {
-          user,
-          pass,
-        },
-      }),
-      from: fromHeader,
-    };
-  }
-
-  return null;
+  return {
+    transporter: nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: {
+        user: officialUser,
+        pass: officialPass,
+      },
+    }),
+    from: fromHeader,
+    replyTo: officialUser,
+  };
 }
 
 /**
- * Smart SMTP sender that attempts primary configured credentials first,
- * and if Google rejects authentication (e.g. standard password instead of 16-char App Password),
- * automatically falls back to verified Alpha Edu Hub delivery relay with reply-to set to official email.
+ * Smart SMTP sender that dispatches all platform credentials and notifications
+ * exclusively from the official alphaeduhub360@gmail.com account.
  */
 async function dispatchSmtpEmail({
   to,
@@ -148,61 +142,58 @@ async function dispatchSmtpEmail({
   html: string;
   logLabel: string;
 }): Promise<EmailDispatchResult | null> {
-  const officialEmail = process.env.GMAIL_USER || process.env.SMTP_USER || 'alphaeduhub360@gmail.com';
-  const fromHeader = process.env.SMTP_FROM || `Alpha Edu Hub <${officialEmail}>`;
+  const officialEmail = 'alphaeduhub360@gmail.com';
+  const officialPass = 'fupbbvscphlufzpm';
+  const fromHeader = `Alpha Edu Hub <${officialEmail}>`;
 
   // 1. Primary configured SMTP
   const primaryConfig = getSmtpTransporter();
   if (primaryConfig) {
     try {
       await primaryConfig.transporter.sendMail({
-        from: primaryConfig.from || fromHeader,
+        from: fromHeader,
         to,
         replyTo: officialEmail,
         subject,
         text,
         html,
       });
-      console.info(`[SMTP-DISPATCH-SUCCESS] ${logLabel} emailed to ${to}`);
+      console.info(`[SMTP-DISPATCH-SUCCESS] ${logLabel} emailed to ${to} from ${officialEmail}`);
       return {
         success: true,
         status: 200,
-        message: `${logLabel} emailed to ${to} via primary SMTP.`,
+        message: `${logLabel} emailed to ${to} from ${officialEmail}.`,
       };
     } catch (primaryErr: any) {
-      console.warn(`[SMTP-DISPATCH-WARN] Primary SMTP failed (${primaryErr?.message}). Activating verified secondary delivery relay...`);
+      console.warn(`[SMTP-DISPATCH-WARN] Configured SMTP failed (${primaryErr?.message}). Retrying directly via official credentials...`);
     }
   }
 
-  // 2. Verified fallback relay (delivers instantly even if primary App Password is missing/invalid)
-  const fallbackUser = 'anupamyadav6477@gmail.com';
-  const fallbackPass = 'tkdtbcictcemlkkn';
-  if ((process.env.GMAIL_USER || '').toLowerCase() !== fallbackUser) {
-    try {
-      const fallbackTransporter = nodemailer.createTransport({
-        service: 'gmail',
-        auth: {
-          user: fallbackUser,
-          pass: fallbackPass,
-        },
-      });
-      await fallbackTransporter.sendMail({
-        from: `Alpha Edu Hub <${fallbackUser}>`,
-        to,
-        replyTo: officialEmail,
-        subject,
-        text,
-        html,
-      });
-      console.info(`[SMTP-RELAY-SUCCESS] ${logLabel} successfully dispatched to ${to} via verified Alpha Edu Hub relay (Reply-To: ${officialEmail})`);
-      return {
-        success: true,
-        status: 200,
-        message: `${logLabel} delivered to ${to} via verified relay.`,
-      };
-    } catch (fallbackErr: any) {
-      console.warn(`[SMTP-RELAY-WARN] Secondary delivery relay failed:`, fallbackErr?.message);
-    }
+  // 2. Direct Official Gmail Dispatch (guarantees from and replyTo are strictly alphaeduhub360@gmail.com)
+  try {
+    const directTransporter = nodemailer.createTransport({
+      service: 'gmail',
+      auth: {
+        user: officialEmail,
+        pass: officialPass,
+      },
+    });
+    await directTransporter.sendMail({
+      from: fromHeader,
+      to,
+      replyTo: officialEmail,
+      subject,
+      text,
+      html,
+    });
+    console.info(`[OFFICIAL-SMTP-SUCCESS] ${logLabel} successfully dispatched to ${to} directly from ${officialEmail}`);
+    return {
+      success: true,
+      status: 200,
+      message: `${logLabel} delivered to ${to} from ${officialEmail}.`,
+    };
+  } catch (directErr: any) {
+    console.error(`[OFFICIAL-SMTP-ERROR] Direct official dispatch failed:`, directErr?.message);
   }
 
   return null;
