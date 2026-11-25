@@ -114,14 +114,17 @@ export async function POST(request: Request) {
 
         let existingNotes: any = {};
         try {
-          if (inst.notes) existingNotes = JSON.parse(inst.notes);
+          if (inst.notes) existingNotes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : inst.notes;
         } catch {
           existingNotes = { raw_notes: inst.notes };
         }
 
+        const targetEmail = (existingNotes.admin_email || inst.contact_email || '').trim();
+        const targetName = (existingNotes.admin_name || `${inst.name} Administrator`).trim();
+
         const adminCreds = {
           ...existingNotes,
-          admin_email: inst.contact_email,
+          admin_email: targetEmail,
           temporary_password: generatedAdminPassword,
           password_hash: passwordHash,
           approved_at: new Date().toISOString(),
@@ -133,13 +136,29 @@ export async function POST(request: Request) {
         );
 
         const emailRes = await sendInstitutionApprovedEmail({
-          adminName: `${inst.name} Administrator`,
-          adminEmail: inst.contact_email,
+          adminName: targetName,
+          adminEmail: targetEmail,
           institutionName: inst.name,
-          username: inst.contact_email,
+          username: targetEmail,
           password: generatedAdminPassword,
           domain: inst.domain,
         });
+
+        // If contact_email is also present and different from targetEmail, deliver to it as well
+        if (inst.contact_email && inst.contact_email.toLowerCase().trim() !== targetEmail.toLowerCase()) {
+          try {
+            await sendInstitutionApprovedEmail({
+              adminName: targetName,
+              adminEmail: inst.contact_email.toLowerCase().trim(),
+              institutionName: inst.name,
+              username: targetEmail,
+              password: generatedAdminPassword,
+              domain: inst.domain,
+            });
+          } catch (ccErr) {
+            console.warn('[CONTACT-EMAIL-DISPATCH-WARN]', ccErr);
+          }
+        }
 
         emailStatus = emailRes;
       }

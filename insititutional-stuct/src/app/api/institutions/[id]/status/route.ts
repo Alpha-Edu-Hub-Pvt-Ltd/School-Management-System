@@ -52,12 +52,13 @@ export async function POST(
       generatedAdminPassword = generateRandomPassword(10);
       const passwordHash = await bcrypt.hash(generatedAdminPassword, 12);
 
-      const targetEmail = currentInst.contact_email || updated[0].contact_email;
-
       let existingNotes: any = {};
       try {
         existingNotes = typeof currentInst.notes === 'string' ? JSON.parse(currentInst.notes) : (currentInst.notes || {});
       } catch {}
+
+      const targetEmail = (existingNotes.admin_email || currentInst.contact_email || updated[0].contact_email || '').trim();
+      const targetName = (existingNotes.admin_name || `${currentInst.name} Administrator`).trim();
 
       const adminCreds = {
         ...existingNotes,
@@ -73,13 +74,28 @@ export async function POST(
       ]);
 
       emailStatus = await sendInstitutionApprovedEmail({
-        adminName: `${currentInst.name} Administrator`,
+        adminName: targetName,
         adminEmail: targetEmail,
         institutionName: currentInst.name,
         username: targetEmail,
         password: generatedAdminPassword,
         domain: updated[0].domain,
       });
+
+      if (currentInst.contact_email && currentInst.contact_email.toLowerCase().trim() !== targetEmail.toLowerCase()) {
+        try {
+          await sendInstitutionApprovedEmail({
+            adminName: targetName,
+            adminEmail: currentInst.contact_email.toLowerCase().trim(),
+            institutionName: currentInst.name,
+            username: targetEmail,
+            password: generatedAdminPassword,
+            domain: updated[0].domain,
+          });
+        } catch (ccErr) {
+          console.warn('[CONTACT-EMAIL-DISPATCH-WARN]', ccErr);
+        }
+      }
     }
 
     // Activity color and text
