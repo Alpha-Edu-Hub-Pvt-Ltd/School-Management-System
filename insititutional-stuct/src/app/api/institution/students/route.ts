@@ -149,12 +149,15 @@ export async function POST(request: Request) {
       fee_amount_paid = 0,
     } = body;
 
-    if (!full_name || !parent_name || !parent_phone) {
+    if (!full_name) {
       return NextResponse.json(
-        { success: false, error: 'Full name, parent name, and parent phone are required' },
+        { success: false, error: 'Student full name is required' },
         { status: 400 }
       );
     }
+
+    const cleanParentName = parent_name || `${full_name.trim()} Guardian`;
+    const cleanParentPhone = parent_phone || '+91 98000 00000';
 
     const countRes = await query(
       "SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1;",
@@ -203,8 +206,8 @@ export async function POST(request: Request) {
         dob,
         gender,
         blood_group,
-        parent_name,
-        parent_phone,
+        cleanParentName,
+        cleanParentPhone,
         parent_email,
         emergency_contact || parent_phone,
         address,

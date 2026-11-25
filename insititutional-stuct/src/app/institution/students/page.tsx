@@ -81,10 +81,9 @@ export default function StudentsModule() {
   const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
   
   // Modals state (utility only)
-  const [isAdmitModalOpen, setIsAdmitModalOpen] = useState(false);
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
 
-  // Post-Admit Credentials Modal State
+  // Post-Admit Credentials Modal State (for bulk upload)
   const [createdCredentials, setCreatedCredentials] = useState<NewlyCreatedCredentials | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   
@@ -95,34 +94,6 @@ export default function StudentsModule() {
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkSuccessMsg, setBulkSuccessMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Single admit state
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [newStudent, setNewStudent] = useState({
-    full_name: '',
-    student_email: '',
-    class_grade: '',
-    section: '',
-    gender: 'Male',
-    dob: '2011-05-10',
-    blood_group: 'B+',
-    parent_name: '',
-    parent_phone: '+91 ',
-    parent_email: '',
-    emergency_contact: '',
-    address: '',
-    fee_status: 'paid',
-    fee_amount_due: 0,
-  });
-
-  // Dynamic Infrastructure-linked Classes & Cohorts
-  interface InfrastructureCohort {
-    grade: string;
-    sections: string[];
-    rooms: { room_number: string; section: string }[];
-  }
-  const [infraCohorts, setInfraCohorts] = useState<InfrastructureCohort[]>([]);
-  const [isCustomClassMode, setIsCustomClassMode] = useState(false);
 
   const cacheKey = `students_${institution?.id || 'default'}`;
 
@@ -151,38 +122,6 @@ export default function StudentsModule() {
           setStats(data.stats);
         }
       }
-
-      // Concurrently fetch campus infrastructure to get real configured homerooms/classes
-      fetch('/api/institution/infrastructure')
-        .then((r) => r.json())
-        .then((infraData) => {
-          if (infraData.success && Array.isArray(infraData.spaces)) {
-            const classrooms = infraData.spaces.filter(
-              (s: any) => s.space_type === 'classroom' && s.assigned_grade
-            );
-            const cohortMap: { [grade: string]: { sections: Set<string>; rooms: { room_number: string; section: string }[] } } = {};
-            classrooms.forEach((sp: any) => {
-              const gradeClean = String(sp.assigned_grade).trim();
-              const formattedGrade = gradeClean.toLowerCase().startsWith('class') || gradeClean.toLowerCase().startsWith('grade')
-                ? gradeClean
-                : `Class ${gradeClean}`;
-              const sec = String(sp.assigned_section || 'A').toUpperCase().trim();
-              if (!cohortMap[formattedGrade]) {
-                cohortMap[formattedGrade] = { sections: new Set(), rooms: [] };
-              }
-              cohortMap[formattedGrade].sections.add(sec);
-              cohortMap[formattedGrade].rooms.push({ room_number: sp.room_number, section: sec });
-            });
-
-            const cohorts: InfrastructureCohort[] = Object.keys(cohortMap).map((g) => ({
-              grade: g,
-              sections: Array.from(cohortMap[g].sections),
-              rooms: cohortMap[g].rooms,
-            }));
-            setInfraCohorts(cohorts);
-          }
-        })
-        .catch(() => {});
     } catch (err) {
       console.error('Failed to fetch students:', err);
     } finally {
@@ -376,73 +315,6 @@ export default function StudentsModule() {
 
   // Sequential student ID preview
   const nextSequentialStudentCode = `STU-2026-${String(students.length + 101).padStart(3, '0')}`;
-  const studentPreviewUsername = `${nextSequentialStudentCode.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
-
-  // Single admit submit
-  const handleAdmitSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newStudent.class_grade.trim()) {
-      alert('Please select or specify a Class & Grade for this student.');
-      return;
-    }
-    if (!newStudent.section.trim()) {
-      alert('Please specify an Academic Section (e.g. A, B, or Rose).');
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const res = await fetch('/api/institution/students', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newStudent),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setIsAdmitModalOpen(false);
-        if (data.credentials) {
-          setCreatedCredentials({
-            name: newStudent.full_name,
-            email: data.credentials.target_email || newStudent.student_email || newStudent.parent_email,
-            username: data.credentials.username,
-            password: data.credentials.temporary_password,
-            registrationNumber: data.credentials.registration_number,
-            classGrade: newStudent.class_grade,
-            section: newStudent.section,
-            emailDispatched: !!data.credentials.email_dispatched,
-            emailStatus: data.credentials.email_status,
-          });
-        }
-        setNewStudent({
-          full_name: '',
-          student_email: '',
-          class_grade: '',
-          section: '',
-          gender: 'Male',
-          dob: '2011-05-10',
-          blood_group: 'B+',
-          parent_name: '',
-          parent_phone: '+91 ',
-          parent_email: '',
-          emergency_contact: '',
-          address: '',
-          fee_status: 'paid',
-          fee_amount_due: 0,
-        });
-        setIsCustomClassMode(false);
-        invalidateClientNavCache('students_');
-        fetchStudents(true);
-        window.dispatchEvent(new CustomEvent('platform-data-changed'));
-      } else {
-        alert(data.error || 'Failed to admit student.');
-      }
-    } catch (err: any) {
-      console.error(err);
-      alert('Error admitting student: ' + (err?.message || 'Network error'));
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
   // Multi-Filter
   const filteredStudents = students.filter((stu) => {
     const matchesSearch =
@@ -506,14 +378,14 @@ export default function StudentsModule() {
             <span>Export</span>
           </button>
 
-          {/* Single Student Admission */}
-          <button
-            onClick={() => setIsAdmitModalOpen(true)}
-            className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
+          {/* Single Student Admission Studio Link */}
+          <Link
+            href="/institution/students/onboard"
+            className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Admit Student</span>
-          </button>
+            <span>Admit Student Studio</span>
+          </Link>
         </div>
 
       {/* 2. Key Administrative Stats Strip (Subtle Colors & Borders) */}
@@ -1007,347 +879,7 @@ export default function StudentsModule() {
       )}
 
       {/* ========================================================= */}
-      {/* 6. SINGLE STUDENT ADMISSION MODAL                        */}
-      {/* ========================================================= */}
-      {isAdmitModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <User className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Admit New Student</h3>
-                  <p className="text-xs text-slate-400">Enroll student directly into {institution?.name || 'institution'}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAdmitModalOpen(false)}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleAdmitSubmit} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Student Full Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newStudent.full_name}
-                    onChange={(e) => setNewStudent({ ...newStudent, full_name: e.target.value })}
-                    placeholder="Student Name"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                </div>
-
-                <div className="col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Student Personal Gmail Address *
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={newStudent.student_email}
-                    onChange={(e) => setNewStudent({ ...newStudent, student_email: e.target.value })}
-                    placeholder="student.name@gmail.com"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                  <span className="text-[10px] text-slate-400 mt-0.5 block">
-                    Access passkey and login credentials will be dispatched directly to this Gmail
-                  </span>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block font-semibold text-slate-700">
-                      Class &amp; Grade *
-                    </label>
-                    {infraCohorts.length > 0 && (
-                      <span className="text-[10px] text-[#185adb] font-medium flex items-center gap-1">
-                        <Building2 className="w-3 h-3" /> Campus Infrastructure
-                      </span>
-                    )}
-                  </div>
-
-                  {infraCohorts.length > 0 ? (
-                    <div className="space-y-1.5">
-                      {!isCustomClassMode ? (
-                        <>
-                          <select
-                            required
-                            value={newStudent.class_grade}
-                            onChange={(e) => {
-                              if (e.target.value === '__custom__') {
-                                setIsCustomClassMode(true);
-                                setNewStudent({ ...newStudent, class_grade: '', section: '' });
-                              } else {
-                                const selectedG = e.target.value;
-                                const cohort = infraCohorts.find((c) => c.grade === selectedG);
-                                const defaultSec = cohort?.sections?.[0] || 'A';
-                                setNewStudent({ ...newStudent, class_grade: selectedG, section: defaultSec });
-                              }
-                            }}
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                          >
-                            <option value="">-- Select Class from Infrastructure --</option>
-                            {infraCohorts.map((c) => (
-                              <option key={c.grade} value={c.grade}>
-                                {c.grade} ({c.sections.length} Section{c.sections.length > 1 ? 's' : ''}: {c.sections.join(', ')})
-                              </option>
-                            ))}
-                            <option value="__custom__">+ Enter Custom / Other Class...</option>
-                          </select>
-                          <span className="text-[10px] text-slate-400 block">
-                            Classes configured by admin in Infrastructure &amp; Rooms.
-                          </span>
-                        </>
-                      ) : (
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              required
-                              placeholder="Type Class (e.g. Class 1, Grade 5, Nursery)"
-                              value={newStudent.class_grade}
-                              onChange={(e) => setNewStudent({ ...newStudent, class_grade: e.target.value })}
-                              className="w-full px-3 py-2 bg-white border border-sky-300 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsCustomClassMode(false);
-                                setNewStudent({ ...newStudent, class_grade: '', section: '' });
-                              }}
-                              className="px-2.5 py-2 text-[11px] rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold shrink-0 cursor-pointer"
-                            >
-                              Reset
-                            </button>
-                          </div>
-                          <span className="text-[10px] text-slate-400 block">
-                            Entering a custom class standard.
-                          </span>
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div>
-                      <input
-                        type="text"
-                        required
-                        list="available-grades-list"
-                        placeholder="e.g. Class 1, Grade 6, Nursery"
-                        value={newStudent.class_grade}
-                        onChange={(e) => setNewStudent({ ...newStudent, class_grade: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                      />
-                      <datalist id="available-grades-list">
-                        {uniqueClasses.map((cls) => (
-                          <option key={cls} value={cls} />
-                        ))}
-                      </datalist>
-                      <span className="text-[10px] text-slate-400 mt-1 block">
-                        Decided by admin. You can also configure formal homerooms in{' '}
-                        <Link href="/institution/infrastructure" className="text-[#185adb] underline">
-                          Infrastructure
-                        </Link>.
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Section *
-                  </label>
-                  {(() => {
-                    const matchedCohort = infraCohorts.find((c) => c.grade === newStudent.class_grade);
-                    if (!isCustomClassMode && matchedCohort && matchedCohort.sections.length > 0) {
-                      return (
-                        <div>
-                          <select
-                            required
-                            value={newStudent.section}
-                            onChange={(e) => setNewStudent({ ...newStudent, section: e.target.value })}
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                          >
-                            <option value="">-- Select Section --</option>
-                            {matchedCohort.sections.map((sec) => (
-                              <option key={sec} value={sec}>
-                                Section {sec}
-                              </option>
-                            ))}
-                          </select>
-                          <span className="text-[10px] text-slate-400 mt-0.5 block">
-                            Configured in room infrastructure
-                          </span>
-                        </div>
-                      );
-                    }
-                    return (
-                      <div>
-                        <input
-                          type="text"
-                          required
-                          placeholder="e.g. A, B, C or Rose"
-                          value={newStudent.section}
-                          onChange={(e) => setNewStudent({ ...newStudent, section: e.target.value })}
-                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 text-xs focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                        />
-                        <span className="text-[10px] text-slate-400 mt-0.5 block">
-                          Academic section designation
-                        </span>
-                      </div>
-                    );
-                  })()}
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Gender
-                  </label>
-                  <select
-                    value={newStudent.gender}
-                    onChange={(e) => setNewStudent({ ...newStudent, gender: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  >
-                    <option value="Male">Male</option>
-                    <option value="Female">Female</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Blood Group
-                  </label>
-                  <input
-                    type="text"
-                    value={newStudent.blood_group}
-                    onChange={(e) => setNewStudent({ ...newStudent, blood_group: e.target.value })}
-                    placeholder="B+, O+"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Fee Status
-                  </label>
-                  <select
-                    value={newStudent.fee_status}
-                    onChange={(e) => setNewStudent({ ...newStudent, fee_status: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  >
-                    <option value="paid">Paid</option>
-                    <option value="due">Pending Dues</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Due Amount (if any)
-                  </label>
-                  <input
-                    type="number"
-                    value={newStudent.fee_amount_due}
-                    onChange={(e) => setNewStudent({ ...newStudent, fee_amount_due: parseFloat(e.target.value) || 0 })}
-                    placeholder="0"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Parent / Guardian Name *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newStudent.parent_name}
-                    onChange={(e) => setNewStudent({ ...newStudent, parent_name: e.target.value })}
-                    placeholder="Parent / Guardian Name"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Parent Contact Phone *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={newStudent.parent_phone}
-                    onChange={(e) => setNewStudent({ ...newStudent, parent_phone: e.target.value })}
-                    placeholder="+91 98765 43210"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  />
-                </div>
-
-                {/* Dynamic Credential Preview Card */}
-                <div className="col-span-2 p-3.5 bg-emerald-50/80 rounded-2xl border border-emerald-100 space-y-1.5 mt-1">
-                  <div className="flex items-center gap-1.5 text-emerald-800 font-semibold text-[11px]">
-                    <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Automated Account Credential Architecture</span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">Generated Login Username:</span>
-                      <span className="font-mono font-bold text-slate-900 block truncate">
-                        {studentPreviewUsername}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block text-[10px]">Credential Delivery Target:</span>
-                      <span className="text-slate-800 font-medium block truncate">
-                        {newStudent.student_email || 'Awaiting student Gmail...'}
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-[10px] text-emerald-700 pt-1 border-t border-emerald-100/70">
-                    ⚡ When you click &quot;Confirm &amp; Send Credentials&quot;, a temporary password is created, securely saved in the database, and dispatched to their Gmail.
-                  </p>
-                </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAdmitModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {isSubmitting ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Enrolling &amp; Sending Email...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirm &amp; Send Credentials</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================= */}
-      {/* 7. POST-ADMISSION CREDENTIALS MODAL                      */}
+      {/* 6. POST-ADMISSION CREDENTIALS MODAL                      */}
       {/* ========================================================= */}
       {createdCredentials && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
