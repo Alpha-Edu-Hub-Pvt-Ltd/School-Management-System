@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
+import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
+import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,18 +20,21 @@ export async function GET(
     const students = await query(
       `
       SELECT 
-        id, student_code, full_name, student_email, class_grade, section, roll_number,
-        to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
-        parent_name, parent_phone, parent_email, emergency_contact, address,
-        attendance_percentage, fee_status,
-        COALESCE(fee_amount_due, 0) as fee_amount_due,
-        COALESCE(fee_amount_paid, 0) as fee_amount_paid,
-        COALESCE(fee_history, '[]'::jsonb) as fee_history,
-        COALESCE(grievances, '[]'::jsonb) as grievances,
-        COALESCE(remarks, '[]'::jsonb) as remarks,
-        status, created_at, updated_at
-      FROM institutional_students
-      WHERE id = $1;
+        s.id, s.institution_id, s.student_code, s.full_name, s.student_email, s.class_grade, s.section, s.roll_number,
+        to_char(s.dob, 'YYYY-MM-DD') as dob, s.gender, s.blood_group,
+        s.parent_name, s.parent_phone, s.parent_email, s.emergency_contact, s.address,
+        s.attendance_percentage, s.fee_status,
+        COALESCE(s.fee_amount_due, 0) as fee_amount_due,
+        COALESCE(s.fee_amount_paid, 0) as fee_amount_paid,
+        COALESCE(s.fee_history, '[]'::jsonb) as fee_history,
+        COALESCE(s.grievances, '[]'::jsonb) as grievances,
+        COALESCE(s.remarks, '[]'::jsonb) as remarks,
+        COALESCE(s.account_access, '{}'::jsonb) as account_access,
+        s.status, s.created_at, s.updated_at,
+        i.name as institution_name
+      FROM institutional_students s
+      LEFT JOIN institutions i ON s.institution_id = i.id
+      WHERE s.id = $1;
       `,
       [id]
     );
@@ -53,7 +58,13 @@ export async function PUT(
     const { id } = params;
     const body = await request.json();
 
-    const existing = await query("SELECT * FROM institutional_students WHERE id = $1;", [id]);
+    const existing = await query(
+      `SELECT s.*, i.name as institution_name 
+       FROM institutional_students s
+       LEFT JOIN institutions i ON s.institution_id = i.id
+       WHERE s.id = $1;`, 
+      [id]
+    );
     if (existing.length === 0) {
       return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
     }
@@ -84,6 +95,50 @@ export async function PUT(
     const grievances = body.grievances !== undefined ? JSON.stringify(body.grievances) : JSON.stringify(current.grievances || []);
     const remarks = body.remarks !== undefined ? JSON.stringify(body.remarks) : JSON.stringify(current.remarks || []);
 
+    let accountAccess = current.account_access || {};
+    if (body.account_access) {
+      accountAccess = { ...accountAccess, ...body.account_access };
+    }
+
+    // Optional email credential resend trigger from drawer
+    if (body.resend_email) {
+      const destEmail = (studentEmail || parentEmail || '').trim();
+      const rawPass = body.new_password || accountAccess.temporary_password || generateRandomPassword(10);
+      const username = accountAccess.login_username || `${studentCode.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+      const passwordHash = await bcrypt.hash(rawPass, 12);
+
+      accountAccess.login_username = username;
+      accountAccess.temporary_password = rawPass;
+      accountAccess.password_hash = passwordHash;
+
+      if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
+        try {
+          const emailRes = await sendStudentOnboardingEmail({
+            toName: fullName,
+            toEmail: destEmail,
+            username,
+            password: rawPass,
+            registrationNumber: studentCode,
+            institutionName: current.institution_name || 'Alpha Edu Hub',
+            classGrade,
+            section,
+            rollNumber: rollNumber || '1',
+            parentName,
+          });
+
+          if (emailRes.success) {
+            accountAccess.email_dispatched = true;
+            accountAccess.email_dispatched_at = new Date().toISOString();
+            accountAccess.email_status = 'delivered';
+          } else {
+            accountAccess.email_status = emailRes.message;
+          }
+        } catch (err: any) {
+          accountAccess.email_status = `Failed: ${err.message}`;
+        }
+      }
+    }
+
     const updated = await query(
       `
       UPDATE institutional_students
@@ -110,8 +165,9 @@ export async function PUT(
         remarks = $20::jsonb,
         status = $21,
         attendance_percentage = $22,
+        account_access = $23::jsonb,
         updated_at = NOW()
-      WHERE id = $23
+      WHERE id = $24
       RETURNING *;
       `,
       [
@@ -137,11 +193,13 @@ export async function PUT(
         remarks,
         status,
         attendancePercentage,
+        JSON.stringify(accountAccess),
         id,
       ]
     );
 
     invalidateCache('api_institution_students');
+    invalidateCache(`api_institution_students_${current.institution_id}`);
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
 
@@ -153,6 +211,7 @@ export async function PUT(
       entityId: id,
       details: `Updated administrative dossier records for ${fullName} (${studentCode})`,
       ciaPillar: 'INTEGRITY',
+      institutionId: current.institution_id,
     });
 
     return NextResponse.json({ success: true, student: updated[0] });

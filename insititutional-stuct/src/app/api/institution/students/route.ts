@@ -311,3 +311,160 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized institution tenant' }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { action, student_ids = [] } = body;
+
+    if (!Array.isArray(student_ids) || student_ids.length === 0) {
+      return NextResponse.json({ success: false, error: 'student_ids array is required' }, { status: 400 });
+    }
+
+    const validIds = student_ids.filter((id: string) => isValidUUID(id));
+    if (validIds.length === 0) {
+      return NextResponse.json({ success: false, error: 'No valid student IDs provided' }, { status: 400 });
+    }
+
+    if (action === 'bulk_class_change') {
+      const { class_grade, section } = body;
+      if (!class_grade) {
+        return NextResponse.json({ success: false, error: 'class_grade is required' }, { status: 400 });
+      }
+      await query(
+        `UPDATE institutional_students 
+         SET class_grade = $1, section = COALESCE($2, section), updated_at = NOW()
+         WHERE institution_id = $3 AND id = ANY($4::uuid[]);`,
+        [class_grade, section || null, instId, validIds]
+      );
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache('api_institution_students');
+      return NextResponse.json({ 
+        success: true, 
+        message: `Successfully transferred ${validIds.length} students to ${class_grade}${section ? ` - ${section}` : ''}.` 
+      });
+    }
+
+    if (action === 'bulk_group_assign') {
+      const { group_tag } = body;
+      if (!group_tag) {
+        return NextResponse.json({ success: false, error: 'group_tag is required' }, { status: 400 });
+      }
+      await query(
+        `UPDATE institutional_students 
+         SET remarks = remarks || jsonb_build_array(jsonb_build_object('type', 'group_tag', 'tag', $1::text, 'assigned_at', NOW()::text)),
+             updated_at = NOW()
+         WHERE institution_id = $2 AND id = ANY($3::uuid[]);`,
+        [group_tag, instId, validIds]
+      );
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache('api_institution_students');
+      return NextResponse.json({ 
+        success: true, 
+        message: `Assigned House/Group "${group_tag}" to ${validIds.length} students.` 
+      });
+    }
+
+    if (action === 'bulk_fee_update') {
+      const { fee_status, fee_amount_due } = body;
+      const cleanFeeStatus = fee_status || 'paid';
+      const cleanDue = parseFloat(fee_amount_due ?? 0) || 0;
+      await query(
+        `UPDATE institutional_students 
+         SET fee_status = $1, fee_amount_due = $2, updated_at = NOW()
+         WHERE institution_id = $3 AND id = ANY($4::uuid[]);`,
+        [cleanFeeStatus, cleanDue, instId, validIds]
+      );
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache('api_institution_students');
+      return NextResponse.json({ 
+        success: true, 
+        message: `Updated fee status to "${cleanFeeStatus}" for ${validIds.length} students.` 
+      });
+    }
+
+    if (action === 'bulk_status_change') {
+      const { status } = body;
+      const cleanStatus = status || 'active';
+      await query(
+        `UPDATE institutional_students 
+         SET status = $1, updated_at = NOW()
+         WHERE institution_id = $2 AND id = ANY($3::uuid[]);`,
+        [cleanStatus, instId, validIds]
+      );
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache('api_institution_students');
+      return NextResponse.json({ 
+        success: true, 
+        message: `Updated status to "${cleanStatus}" for ${validIds.length} students.` 
+      });
+    }
+
+    if (action === 'bulk_resend_credentials') {
+      const targets = await query(
+        `SELECT id, full_name, student_code, class_grade, section, roll_number, parent_name, student_email, parent_email, account_access
+         FROM institutional_students
+         WHERE institution_id = $1 AND id = ANY($2::uuid[]);`,
+        [instId, validIds]
+      );
+
+      let dispatchedCount = 0;
+      for (const stu of targets) {
+        const destEmail = (stu.student_email || stu.parent_email || '').trim();
+        if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
+          const acc = stu.account_access || {};
+          const rawPass = acc.temporary_password || generateRandomPassword(10);
+          const username = acc.login_username || `${stu.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+          
+          try {
+            const emailResult = await sendStudentOnboardingEmail({
+              toName: stu.full_name,
+              toEmail: destEmail,
+              username,
+              password: rawPass,
+              registrationNumber: stu.student_code,
+              institutionName: tenant.name,
+              classGrade: stu.class_grade,
+              section: stu.section,
+              rollNumber: stu.roll_number || '1',
+              parentName: stu.parent_name,
+            });
+
+            if (emailResult.success) {
+              dispatchedCount++;
+              acc.email_dispatched = true;
+              acc.email_dispatched_at = new Date().toISOString();
+              acc.email_status = 'delivered';
+              acc.login_username = username;
+              acc.temporary_password = rawPass;
+              await query(
+                `UPDATE institutional_students SET account_access = $1 WHERE id = $2;`,
+                [JSON.stringify(acc), stu.id]
+              );
+            }
+          } catch (e) {
+            console.error(`Error sending email to ${stu.full_name}:`, e);
+          }
+        }
+      }
+
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache('api_institution_students');
+      return NextResponse.json({ 
+        success: true, 
+        message: `Dispatched Gmail credentials to ${dispatchedCount} of ${validIds.length} students.` 
+      });
+    }
+
+    return NextResponse.json({ success: false, error: 'Unknown bulk action' }, { status: 400 });
+  } catch (error: any) {
+    console.error('Error performing bulk student action:', error);
+    return NextResponse.json({ success: false, error: error.message || 'Bulk operation failed' }, { status: 500 });
+  }
+}
