@@ -91,8 +91,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       requestHeaders.set('x-tenant-slug', slug);
     }
 
-    // 2. Auth Session Resolution (Direct Session Token)
-    const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+    // 2. Auth Session Resolution (Direct Session Token or Bearer Token)
+    const authHeader = request.headers.get('authorization');
+    const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
+    const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value || bearerToken;
     let session: JWTPayload | null = null;
 
     if (sessionCookie) {
