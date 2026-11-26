@@ -105,6 +105,7 @@ export async function POST(request: Request) {
 
     const response = NextResponse.json({
       success: true,
+      token: result.token,
       user: result.user,
       redirectUrl,
     });
