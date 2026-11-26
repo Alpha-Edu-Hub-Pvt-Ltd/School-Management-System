@@ -253,8 +253,84 @@ export class AuthService {
           };
         }
       }
+
+      // 2.3 Dynamic PostgreSQL Institutional Student check
+      const studentRows = await queryPg<any>(
+        `SELECT id, student_code, full_name, student_email, class_grade, section, roll_number,
+                institution_id, account_access, status
+         FROM institutional_students
+         WHERE lower(student_email) = lower($1)
+            OR lower(account_access->>'login_username') = lower($1)
+            OR lower(concat(student_code, '@alphaeduhub.in')) = lower($1)
+         LIMIT 1;`,
+        [email]
+      );
+
+      if (studentRows && studentRows.length > 0) {
+        const student = studentRows[0];
+        const accountAccess = typeof student.account_access === 'string'
+          ? JSON.parse(student.account_access)
+          : (student.account_access || {});
+        const tempPass = accountAccess.temporary_password;
+        const passHash = accountAccess.password_hash;
+
+        let passwordMatches = false;
+        if (tempPass && (rawPassword === tempPass || rawPassword.trim() === tempPass.trim())) {
+          passwordMatches = true;
+        } else if (passHash) {
+          passwordMatches = await bcrypt.compare(rawPassword, passHash);
+          if (!passwordMatches && rawPassword.trim() !== rawPassword) {
+            passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
+          }
+        }
+
+        if (passwordMatches) {
+          const names = (student.full_name || '').split(' ');
+          const firstName = names[0] || 'Student';
+          const lastName = names.slice(1).join(' ') || '';
+          const loginEmail = accountAccess.login_username || student.student_email;
+
+          const token = await createSessionToken(
+            {
+              sub: student.id,
+              tenantId: student.institution_id || '',
+              role: 'STUDENT' as RoleType,
+              email: loginEmail,
+              firstName,
+              lastName,
+              mustChangePassword: !!accountAccess.must_change_password,
+            },
+            '7d'
+          );
+
+          const sessionUser: UserSession = {
+            userId: student.id,
+            tenantId: student.institution_id || '',
+            role: 'STUDENT' as RoleType,
+            email: loginEmail,
+            firstName,
+            lastName,
+            avatarUrl: null,
+            mustChangePassword: !!accountAccess.must_change_password,
+          };
+
+          return {
+            success: true,
+            requiresOtp: false,
+            user: sessionUser,
+            token,
+            mustChangePassword: !!accountAccess.must_change_password,
+            maxAgeSeconds: 7 * 24 * 60 * 60,
+          };
+        } else {
+          return {
+            success: false,
+            error: 'Invalid password. Please verify the credentials emailed to your Gmail address.',
+          };
+        }
+      }
     } catch (staffErr) {
-      console.warn('[Staff Auth Lookup]:', staffErr);
+      console.warn('[Staff/Student Auth Lookup]:', staffErr);
     }
     const digitsOnly = rawIdentifier.replace(/\D/g, '');
     const isNumeric = /^\d+$/.test(rawIdentifier);

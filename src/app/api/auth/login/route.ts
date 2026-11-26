@@ -85,20 +85,20 @@ export async function POST(request: Request) {
     }
 
     // Determine redirect based on role (all institutional flows)
-    const isInstitutionalAdmin =
-      result.user.role === 'ADMIN';
+    const isInstitutionalAdmin = result.user.role === 'ADMIN';
+    const isInstitutionalStudent = result.user.role === 'STUDENT';
+    // Teacher: role is TEACHER OR email ends with @alphaeduhub.in (but not a student)
     const isInstitutionalTeacher =
-      result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
-    const isInstitutionalStudent =
-      result.user.role === 'STUDENT';
+      result.user.role === 'TEACHER' ||
+      (cleanEmail.endsWith('@alphaeduhub.in') && !isInstitutionalStudent);
 
     let redirectUrl = result.mustChangePassword ? '/change-password' : '/login';
     if (isInstitutionalAdmin) {
       redirectUrl = '/institution';
-    } else if (isInstitutionalTeacher) {
-      redirectUrl = '/new-teacher';
     } else if (isInstitutionalStudent) {
       redirectUrl = '/new-student';
+    } else if (isInstitutionalTeacher) {
+      redirectUrl = '/new-teacher';
     }
 
     const cookieOptions = getSessionCookieOptions(result.maxAgeSeconds);
