@@ -51,7 +51,7 @@
   scrollbar-width: none;
 }
 
-/* ─── Screen transition: nav items fade in smoothly ─────────────────────── */
+/* ─── Screen transition: portal views fade in smoothly ───────────────────── */
 @keyframes screen-enter {
   from {
     opacity: 0;
@@ -61,7 +61,7 @@
   }
 }
 
-main > * {
+main:not(.landing-main) > * {
   animation: screen-enter 0.18s ease-out both;
 }
 

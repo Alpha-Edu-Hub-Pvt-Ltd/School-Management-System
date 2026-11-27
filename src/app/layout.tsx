@@ -6,9 +6,11 @@ import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
   variable: '--font-plus-jakarta-sans',
   display: 'swap',
+  preload: true,
+  fallback: ['system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+  adjustFontFallback: true,
 });
 
 export const viewport: Viewport = {
@@ -207,6 +209,8 @@ export default function RootLayout({
   const content = (
     <html lang="en" className={plusJakartaSans.variable} suppressHydrationWarning>
       <head>
+        <link rel="preconnect" href="https://alphaeduhub.in" />
+        <link rel="dns-prefetch" href="https://alphaeduhub.in" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
