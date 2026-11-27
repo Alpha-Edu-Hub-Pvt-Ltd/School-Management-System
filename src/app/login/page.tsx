@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useTransition, Suspense, useCallback, useEffect } from 'react';
+import React, { useState, useTransition, useCallback, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useSearchParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   ArrowLeft,
   Mail,
@@ -30,34 +30,21 @@ const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
   ),
 });
 
-/**
- * Isolated listener for search parameters to avoid blocking SSR with full-screen Suspense
- */
-function SearchParamsSync({
-  onParams,
-}: {
-  onParams: (redirect: string | null, error: string | null) => void;
-}) {
-  const searchParams = useSearchParams();
-  useEffect(() => {
-    const redirectParam = searchParams?.get('redirect') ?? null;
-    const errorParam = searchParams?.get('error') ?? null;
-    onParams(redirectParam, errorParam);
-  }, [searchParams, onParams]);
-
-  return null;
-}
-
-function LoginForm() {
+export default function LoginPage() {
   const router = useRouter();
 
-  // Search Param Handlers
+  // Search Param Handlers (Read client-side without Next.js Suspense de-optimization)
   const [redirectParam, setRedirectParam] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleParams = useCallback((redirect: string | null, error: string | null) => {
-    if (redirect) setRedirectParam(redirect);
-    if (error) setErrorMessage(decodeURIComponent(error));
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get('redirect');
+      const error = params.get('error');
+      if (redirect) setRedirectParam(redirect);
+      if (error) setErrorMessage(decodeURIComponent(error));
+    }
   }, []);
 
   // Step 1: Credentials
@@ -200,10 +187,6 @@ function LoginForm() {
       role="main"
       className="min-h-screen w-full flex flex-col lg:flex-row bg-[#F8FAFC] relative"
     >
-      <Suspense fallback={null}>
-        <SearchParamsSync onParams={handleParams} />
-      </Suspense>
-
       {/* ════════════════════════════════════════════════════════════
           LEFT PANEL — 3D INTERACTIVE PHONE ON STUDIO GRID BACKDROP
       ════════════════════════════════════════════════════════════ */}
@@ -253,7 +236,7 @@ function LoginForm() {
             /* ────────────────────────────────────────────────────────
                STEP 1: CREDENTIALS (STUDENT, TEACHER, ADMIN)
             ──────────────────────────────────────────────────────── */
-            <div key="credentials-step" className="animate-in fade-in duration-200">
+            <div key="credentials-step" className="w-full">
               {/* Header Title with High-Contrast Institutional Badge */}
               <div className="mb-8">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold mb-3.5 shadow-2xs">
@@ -275,7 +258,7 @@ function LoginForm() {
               {errorMessage && (
                 <div
                   role="alert"
-                  className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 flex items-start gap-2.5 text-red-700 text-xs sm:text-sm animate-in fade-in duration-200"
+                  className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 flex items-start gap-2.5 text-red-700 text-xs sm:text-sm"
                 >
                   <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
                   <span className="leading-snug font-medium">{errorMessage}</span>
@@ -434,7 +417,7 @@ function LoginForm() {
             /* ────────────────────────────────────────────────────────
                STEP 2: 2FA OTP VERIFICATION
             ──────────────────────────────────────────────────────── */
-            <div key="2fa-step" className="animate-in fade-in duration-200">
+            <div key="2fa-step" className="w-full">
               <div className="flex items-center gap-2 mb-3">
                 <span className="p-1.5 rounded-xl bg-blue-100 text-blue-700">
                   <ShieldCheck className="w-5 h-5" />
@@ -527,8 +510,4 @@ function LoginForm() {
       </section>
     </main>
   );
-}
-
-export default function LoginPage() {
-  return <LoginForm />;
 }
