@@ -23,7 +23,7 @@ export default function LandingPage({ stats, plans }: LandingPageProps) {
       {/* 1. Header / Navigation */}
       <Navbar />
 
-      <main suppressHydrationWarning className="flex-1">
+      <main suppressHydrationWarning className="flex-1 landing-main">
         {/* 2. Hero Section */}
         <HeroSection />
 

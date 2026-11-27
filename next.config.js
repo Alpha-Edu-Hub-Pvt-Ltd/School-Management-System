@@ -35,7 +35,11 @@ const serverActionsAllowedOrigins = Array.from(
 
 const nextConfig = {
   reactStrictMode: true,
+  swcMinify: true,
   compress: true,
+  compiler: {
+    removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
@@ -60,8 +64,8 @@ const nextConfig = {
       'pg',
       'xlsx',
     ],
-    // Tree-shake icon libraries so only used icons are bundled
-    optimizePackageImports: ['lucide-react'],
+    // Tree-shake icon libraries and animation packages so only used modules are bundled
+    optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
   poweredByHeader: false,
   webpack: (config) => {

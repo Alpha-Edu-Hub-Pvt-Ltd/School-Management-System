@@ -3,6 +3,13 @@
   "version": "1.0.0",
   "private": true,
   "description": "Multi-Tenant School ERP & White-Label CMS Platform for Indian K-12 Schools",
+  "browserslist": [
+    "last 2 Chrome versions",
+    "last 2 Firefox versions",
+    "last 2 Safari versions",
+    "last 2 Edge versions",
+    "not dead"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "prisma generate && next build",

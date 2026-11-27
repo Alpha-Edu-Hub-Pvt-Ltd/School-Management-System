@@ -28,11 +28,18 @@ export default function HeroSection() {
   const scrollIndicatorY = useTransform(scrollY, [0, 60], [0, 15]);
 
   useEffect(() => {
+    let rafId: number;
     const handleScroll = () => {
-      setHasScrolled(window.scrollY > 30);
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(() => {
+        setHasScrolled(window.scrollY > 30);
+      });
     };
     window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener('scroll', handleScroll);
+    };
   }, []);
 
   const handleScrollToFeatures = (e: React.MouseEvent) => {
@@ -88,7 +95,7 @@ export default function HeroSection() {
             variants={containerVariants}
             initial="hidden"
             whileInView="visible"
-            viewport={{ once: false, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.2 }}
             className="lg:col-span-6 xl:col-span-6 flex flex-col justify-center text-left"
           >
             {/* Top Pill Badge */}
@@ -174,7 +181,7 @@ export default function HeroSection() {
             style={{ y: tabletParallaxY }}
             initial={{ opacity: 0, scale: 0.96, y: 20 }}
             whileInView={{ opacity: 1, scale: 1, y: 0 }}
-            viewport={{ once: false, amount: 0.2 }}
+            viewport={{ once: true, amount: 0.2 }}
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
             className="lg:col-span-6 xl:col-span-6 flex justify-center items-center relative mt-4 lg:mt-0"
           >
@@ -186,7 +193,7 @@ export default function HeroSection() {
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: false, amount: 0.2 }}
+          viewport={{ once: true, amount: 0.2 }}
           transition={{ duration: 0.6, delay: 0.4 }}
           className="w-full shrink-0 pt-2 pb-1"
         >
