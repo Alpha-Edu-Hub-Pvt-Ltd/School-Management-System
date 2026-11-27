@@ -17,7 +17,7 @@ This single document contains everything required to build the new **Student & T
 ### Supported User Roles in the App
 | Role in App | Backend Role | Database Source Table | Primary Identifier |
 | :--- | :--- | :--- | :--- |
-| **Student** | `STUDENT` | `institutional_students` | Student Email, Login Username (`stu-2026-XXX@alphaeduhub.in`), or Roll/Code |
+| **Student** | `STUDENT` | `institutional_students` | Pure integer registration number (`26101` where 26 = admission year, 101 = student #), or personal email |
 | **Teacher / Faculty** | `TEACHER` | `institutional_staff` | Work Email (`FAC-2026-XXX@alphaeduhub.in`), Personal Gmail, or Staff Code |
 
 ---
@@ -46,14 +46,15 @@ APP_ENV="production"
 - **URL:** `POST /api/auth/login`
 - **Headers:** `Content-Type: application/json`
 
-#### Request Body
+#### Request Body (Student Login)
 ```json
 {
-  "email": "stu-2026-101@alphaeduhub.in",
+  "email": "26101",
   "password": "TemporaryOrUpdatedPassword123"
 }
 ```
-> **Note:** Teachers use the exact same endpoint with their credentials (e.g. `FAC-2026-001@alphaeduhub.in` or personal email).
+> **Student Login Credential:** Clean pure integer registration number (e.g. `26101` where `26` is the admission year and `101` is the sequential student number). No dashes, no email suffix required. Students can also use their personal email.
+> **Teacher Login:** Teachers use the same endpoint with their institutional faculty code (`FAC-2026-001@alphaeduhub.in`) or personal Gmail.
 
 #### Success Response (`200 OK`)
 ```json

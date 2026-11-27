@@ -164,7 +164,9 @@ export async function POST(request: Request) {
       [instId]
     );
     const nextNum = parseInt(countRes[0].count, 10) + 101;
-    const student_code = body.student_code || `STU-2026-${String(nextNum).padStart(3, '0')}`;
+    const yearPrefix = new Date().getFullYear().toString().slice(-2);
+    // Registration number format: pure integer (e.g. 26101 = year 26 + student 101)
+    const student_code = body.student_code ? String(body.student_code).trim() : `${yearPrefix}${nextNum}`;
     const assignedRoll = roll_number || String(nextNum % 50 || 1);
     const cleanPersonalEmail = (student_email || '').trim();
     const assignedEmail = cleanPersonalEmail || `${full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
@@ -172,7 +174,7 @@ export async function POST(request: Request) {
     // Generate secure random temporary credentials for student
     const rawPassword = body.password || generateRandomPassword(10);
     const passwordHash = await bcrypt.hash(rawPassword, 12);
-    const login_username = `${student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+    const login_username = student_code;
 
     const account_access: Record<string, any> = {
       login_username,
@@ -420,7 +422,7 @@ export async function PATCH(request: Request) {
         if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
           const acc = stu.account_access || {};
           const rawPass = acc.temporary_password || generateRandomPassword(10);
-          const username = acc.login_username || `${stu.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+          const username = acc.login_username || stu.student_code;
           
           try {
             const emailResult = await sendStudentOnboardingEmail({

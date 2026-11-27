@@ -104,7 +104,7 @@ export async function PUT(
     if (body.resend_email) {
       const destEmail = (studentEmail || parentEmail || '').trim();
       const rawPass = body.new_password || accountAccess.temporary_password || generateRandomPassword(10);
-      const username = accountAccess.login_username || `${studentCode.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+      const username = accountAccess.login_username || studentCode;
       const passwordHash = await bcrypt.hash(rawPass, 12);
 
       accountAccess.login_username = username;

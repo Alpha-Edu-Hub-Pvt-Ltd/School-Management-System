@@ -453,7 +453,7 @@ export default function StudentsModule() {
   const handleDownloadTemplate = () => {
     const sampleData = [
       {
-        'Registration ID': 'STU-2026-201',
+        'Registration ID': '26201',
         'Full Name': 'Kabir Anand',
         'Student Email': 'kabir.anand@student.alphaeduhub.com',
         'Class': 'Class 10',
@@ -472,7 +472,7 @@ export default function StudentsModule() {
         'Fee Paid Amount': 45000,
       },
       {
-        'Registration ID': 'STU-2026-202',
+        'Registration ID': '26202',
         'Full Name': 'Sanya Malhotra',
         'Student Email': 'sanya.malhotra@student.alphaeduhub.com',
         'Class': 'Class 10',
@@ -1026,7 +1026,7 @@ export default function StudentsModule() {
                       {/* 8. Login Username & Personal Gmail */}
                       <td className="py-2 px-3 text-xs border-r border-slate-200">
                         <span className="font-mono font-semibold text-[#185adb] block text-[11px] truncate max-w-[185px]">
-                          {stu.account_access?.login_username || `${stu.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase()}
+                          {stu.account_access?.login_username || stu.student_code}
                         </span>
                         <span className="text-slate-600 flex items-center gap-1 text-[11px] font-medium truncate max-w-[185px] mt-0.5" title={stu.student_email || stu.parent_email || ''}>
                           <Mail className="w-3 h-3 text-slate-400 shrink-0" />
@@ -1828,14 +1828,12 @@ export default function StudentsModule() {
                         </span>
                         <div className="flex items-center justify-between mt-1">
                           <span className="font-mono font-bold text-sm text-[#185adb]">
-                            {activeDrawerStudent.account_access?.login_username ||
-                              `${activeDrawerStudent.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase()}
+                            {activeDrawerStudent.account_access?.login_username || activeDrawerStudent.student_code}
                           </span>
                           <button
                             onClick={() =>
                               copyToClipboard(
-                                activeDrawerStudent.account_access?.login_username ||
-                                  `${activeDrawerStudent.student_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase(),
+                                activeDrawerStudent.account_access?.login_username || activeDrawerStudent.student_code,
                                 'username'
                               )
                             }
