@@ -365,10 +365,46 @@ export async function GET(request: Request) {
       formattedTime: formatNoticeTime(n.created_at),
     }));
 
+    // Enrich teacher object by flattening personal_details and leave_details to top-level for mobile app
+    const pd = typeof teacher.personal_details === 'string'
+      ? JSON.parse(teacher.personal_details)
+      : (teacher.personal_details || {});
+    const ld = typeof teacher.leave_details === 'string'
+      ? JSON.parse(teacher.leave_details)
+      : (teacher.leave_details || {});
+
+    const enrichedTeacher = {
+      ...teacher,
+      personal_details: pd,
+      leave_details: ld,
+      address: pd.address || pd.residential_address || null,
+      emergency_contact: pd.emergency_contact?.phone || pd.emergency_contact?.name || (typeof pd.emergency_contact === 'string' ? pd.emergency_contact : null),
+      date_of_birth: pd.dob || pd.date_of_birth || null,
+      academic_qualifications: pd.qualifications || pd.academic_qualifications || null,
+      blood_group: pd.blood_group || null,
+      alt_phone: pd.alt_phone || null,
+      bio: pd.bio || null,
+      leave_balance: ld.casual_leave_balance !== undefined ? ld.casual_leave_balance : null,
+      salary_net: teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null,
+    };
+
+    const enrichedAllTeachers = allTeachers.map((t: any) => {
+      const tPd = typeof t.personal_details === 'string' ? JSON.parse(t.personal_details) : (t.personal_details || {});
+      return {
+        ...t,
+        personal_details: tPd,
+        address: tPd.address || null,
+        emergency_contact: tPd.emergency_contact?.phone || null,
+        date_of_birth: tPd.dob || null,
+        academic_qualifications: tPd.qualifications || null,
+        blood_group: tPd.blood_group || null,
+      };
+    });
+
     return NextResponse.json({
       success: true,
-      teacher,
-      allTeachers,
+      teacher: enrichedTeacher,
+      allTeachers: enrichedAllTeachers,
       institution,
       classes,
       schedules: todaySlots,

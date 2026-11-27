@@ -29,19 +29,38 @@ export async function GET(request: Request) {
       );
     }
 
-    let personalDetails = {};
+    let personalDetails: any = {};
     try {
       personalDetails = typeof teacher.personal_details === 'string'
         ? JSON.parse(teacher.personal_details)
         : (teacher.personal_details || {});
     } catch {}
 
+    let leaveDetails: any = {};
+    try {
+      leaveDetails = typeof teacher.leave_details === 'string'
+        ? JSON.parse(teacher.leave_details)
+        : (teacher.leave_details || {});
+    } catch {}
+
+    const enrichedTeacher = {
+      ...teacher,
+      personal_details: personalDetails,
+      leave_details: leaveDetails,
+      address: personalDetails.address || personalDetails.residential_address || null,
+      emergency_contact: personalDetails.emergency_contact?.phone || personalDetails.emergency_contact?.name || (typeof personalDetails.emergency_contact === 'string' ? personalDetails.emergency_contact : null),
+      date_of_birth: personalDetails.dob || personalDetails.date_of_birth || null,
+      academic_qualifications: personalDetails.qualifications || personalDetails.academic_qualifications || null,
+      blood_group: personalDetails.blood_group || null,
+      alt_phone: personalDetails.alt_phone || null,
+      bio: personalDetails.bio || null,
+      leave_balance: leaveDetails.casual_leave_balance !== undefined ? leaveDetails.casual_leave_balance : null,
+      salary_net: teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null,
+    };
+
     return NextResponse.json({
       success: true,
-      teacher: {
-        ...teacher,
-        personal_details: personalDetails,
-      },
+      teacher: enrichedTeacher,
     });
   } catch (error: any) {
     console.error('Error fetching teacher profile:', error);
@@ -64,6 +83,15 @@ export async function PUT(request: Request) {
       designation,
       department,
       personal_details,
+      address,
+      emergency_contact,
+      date_of_birth,
+      dob,
+      academic_qualifications,
+      qualifications,
+      blood_group,
+      alt_phone,
+      bio,
     } = body;
 
     const targetId = id || staff_code;
@@ -94,9 +122,19 @@ export async function PUT(request: Request) {
         : (existing[0].personal_details || {});
     } catch {}
 
+    const directPersonalUpdates: any = {};
+    if (address !== undefined) directPersonalUpdates.address = address;
+    if (emergency_contact !== undefined) directPersonalUpdates.emergency_contact = emergency_contact;
+    if (date_of_birth !== undefined || dob !== undefined) directPersonalUpdates.dob = date_of_birth || dob;
+    if (academic_qualifications !== undefined || qualifications !== undefined) directPersonalUpdates.qualifications = academic_qualifications || qualifications;
+    if (blood_group !== undefined) directPersonalUpdates.blood_group = blood_group;
+    if (alt_phone !== undefined) directPersonalUpdates.alt_phone = alt_phone;
+    if (bio !== undefined) directPersonalUpdates.bio = bio;
+
     const mergedPersonal = {
       ...existingPersonal,
       ...(typeof personal_details === 'object' && personal_details !== null ? personal_details : {}),
+      ...directPersonalUpdates,
     };
 
     const updated = await query(
@@ -139,12 +177,31 @@ export async function PUT(request: Request) {
       );
     } catch {}
 
+    let updatedLeaveDetails: any = {};
+    try {
+      updatedLeaveDetails = typeof updated[0].leave_details === 'string'
+        ? JSON.parse(updated[0].leave_details)
+        : (updated[0].leave_details || {});
+    } catch {}
+
+    const enrichedUpdatedTeacher = {
+      ...updated[0],
+      personal_details: mergedPersonal,
+      leave_details: updatedLeaveDetails,
+      address: mergedPersonal.address || mergedPersonal.residential_address || null,
+      emergency_contact: mergedPersonal.emergency_contact?.phone || mergedPersonal.emergency_contact?.name || (typeof mergedPersonal.emergency_contact === 'string' ? mergedPersonal.emergency_contact : null),
+      date_of_birth: mergedPersonal.dob || mergedPersonal.date_of_birth || null,
+      academic_qualifications: mergedPersonal.qualifications || mergedPersonal.academic_qualifications || null,
+      blood_group: mergedPersonal.blood_group || null,
+      alt_phone: mergedPersonal.alt_phone || null,
+      bio: mergedPersonal.bio || null,
+      leave_balance: updatedLeaveDetails.casual_leave_balance !== undefined ? updatedLeaveDetails.casual_leave_balance : null,
+      salary_net: updated[0].monthly_salary ? parseFloat(updated[0].monthly_salary) : null,
+    };
+
     return NextResponse.json({
       success: true,
-      teacher: {
-        ...updated[0],
-        personal_details: mergedPersonal,
-      },
+      teacher: enrichedUpdatedTeacher,
     });
   } catch (error: any) {
     console.error('Error updating teacher profile:', error);
