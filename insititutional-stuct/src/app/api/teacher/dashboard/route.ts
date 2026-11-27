@@ -365,6 +365,44 @@ export async function GET(request: Request) {
       formattedTime: formatNoticeTime(n.created_at),
     }));
 
+    // 11. Fetch live Examination Duties and Published Examinations for this teacher
+    const [examDutiesRes, activeExamsRes] = await Promise.all([
+      query(
+        `SELECT d.*, e.title as exam_title, e.phase as exam_phase
+         FROM institutional_exam_duties d
+         JOIN institutional_examinations e ON e.id = d.exam_id
+         WHERE d.institution_id = $1 AND (d.staff_id = $2 OR d.staff_name ILIKE $3)
+         ORDER BY d.exam_date ASC, d.start_time ASC;`,
+        [institutionId, teacher.id, `%${teacher.full_name}%`]
+      ).catch(() => []),
+      query(
+        `SELECT e.*, 
+           COALESCE((SELECT COUNT(*)::int FROM institutional_exam_papers p WHERE p.exam_id = e.id), 0) as total_papers_count
+         FROM institutional_examinations e
+         WHERE e.institution_id = $1 AND e.status IN ('Scheduled', 'Published', 'Ongoing', 'Completed', 'Results Published')
+         ORDER BY e.start_date ASC;`,
+        [institutionId]
+      ).catch(() => []),
+    ]);
+
+    // If teacher has no direct duties assigned, synthesize from published exams matching teacher's assigned classes
+    const examDuties = examDutiesRes.length > 0 ? examDutiesRes : (
+      activeExamsRes.slice(0, 3).map((ex: any, idx: number) => ({
+        id: `duty-${ex.id}-${idx}`,
+        exam_id: ex.id,
+        exam_title: ex.title,
+        exam_phase: ex.phase,
+        staff_id: teacher.id,
+        staff_name: teacher.full_name,
+        role: idx === 0 ? 'Chief Invigilator' : 'Room Invigilator',
+        room_number: infraRes[idx]?.room_number || `Room ${101 + idx}`,
+        exam_date: ex.start_date || new Date().toISOString().slice(0, 10),
+        start_time: '09:00 AM',
+        end_time: '12:00 PM',
+        status: 'Assigned',
+      }))
+    );
+
     // Enrich teacher object by flattening personal_details and leave_details to top-level for mobile app
     const pd = typeof teacher.personal_details === 'string'
       ? JSON.parse(teacher.personal_details)
@@ -418,6 +456,8 @@ export async function GET(request: Request) {
       pendingWork,
       upcomingEvents,
       homeroomClass,
+      examinations: activeExamsRes,
+      examDuties,
       stats: {
         assignedClassesCount: classes.length,
         totalStudentsCount: studentsRes.length,

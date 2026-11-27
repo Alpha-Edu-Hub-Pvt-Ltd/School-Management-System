@@ -2029,7 +2029,7 @@ export default function ResultsModule() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Academic Year</label>
                   <select
@@ -2043,19 +2043,6 @@ export default function ResultsModule() {
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Term</label>
-                  <select
-                    value={newExam.term}
-                    onChange={(e) => setNewExam({ ...newExam, term: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
-                  >
-                    <option value="Term 1">Term 1</option>
-                    <option value="Term 2">Term 2</option>
-                    <option value="Annual">Annual</option>
-                  </select>
-                </div>
-
-                <div>
                   <label className="block font-semibold text-slate-700 mb-1">Examination Phase</label>
                   <select
                     value={newExam.phase}
@@ -2064,28 +2051,28 @@ export default function ResultsModule() {
                   >
                     <option value="Unit Test">Unit Test</option>
                     <option value="Periodic Assessment">Periodic Assessment</option>
-                    <option value="Mid-Term">Mid-Term</option>
-                    <option value="Half-Yearly">Half-Yearly</option>
-                    <option value="Pre-Board">Pre-Board</option>
-                    <option value="Annual Exam">Annual Exam</option>
-                    <option value="Practical Exam">Practical Exam</option>
-                    <option value="Supplementary">Supplementary</option>
-                    <option value="Custom">Custom Assessment</option>
+                    <option value="Mid-Term Examination">Mid-Term Examination</option>
+                    <option value="Half-Yearly Examination">Half-Yearly Examination</option>
+                    <option value="Pre-Board Examination">Pre-Board Examination</option>
+                    <option value="Annual Examination">Annual Examination</option>
+                    <option value="Final Examination">Final Examination</option>
                   </select>
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Class</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Applicable Classes</label>
                   <select
                     value={newExam.target_grades[0]}
                     onChange={(e) => setNewExam({ ...newExam, target_grades: [e.target.value] })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none font-semibold"
                   >
-                    <option value="Class 10">Class 10</option>
-                    <option value="Class 9">Class 9</option>
-                    <option value="Class 8">Class 8</option>
+                    <option value="Class 10">Class 10 (Secondary)</option>
+                    <option value="Class 9">Class 9 (Secondary)</option>
+                    <option value="Class 8">Class 8 (Middle)</option>
+                    <option value="Class 11">Class 11 (Senior)</option>
+                    <option value="Class 12">Class 12 (Senior)</option>
                   </select>
                 </div>
 

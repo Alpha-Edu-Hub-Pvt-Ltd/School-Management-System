@@ -243,10 +243,96 @@ export async function ensureCoreSchema(): Promise<void> {
         status VARCHAR(50) NOT NULL DEFAULT 'Draft',
         start_date DATE,
         end_date DATE,
+        instructions TEXT DEFAULT '',
+        is_locked BOOLEAN DEFAULT false,
         published_at TIMESTAMP WITH TIME ZONE,
         created_by VARCHAR(255) DEFAULT 'Institutional Admin',
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+      );
+
+      ALTER TABLE institutional_examinations ADD COLUMN IF NOT EXISTS instructions TEXT DEFAULT '';
+      ALTER TABLE institutional_examinations ADD COLUMN IF NOT EXISTS is_locked BOOLEAN DEFAULT false;
+
+      CREATE TABLE IF NOT EXISTS institutional_exam_papers (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        exam_id UUID NOT NULL REFERENCES institutional_examinations(id) ON DELETE CASCADE,
+        class_grade VARCHAR(50) NOT NULL,
+        section VARCHAR(20) NOT NULL,
+        subject VARCHAR(100) NOT NULL,
+        paper_code VARCHAR(50),
+        exam_date DATE NOT NULL,
+        start_time VARCHAR(20) NOT NULL,
+        end_time VARCHAR(20) NOT NULL,
+        duration_minutes INTEGER DEFAULT 180,
+        max_marks NUMERIC(5,2) DEFAULT 100,
+        passing_marks NUMERIC(5,2) DEFAULT 33,
+        exam_mode VARCHAR(50) DEFAULT 'Written',
+        room_id UUID,
+        room_number VARCHAR(50),
+        invigilator_id UUID,
+        invigilator_name VARCHAR(255),
+        status VARCHAR(50) DEFAULT 'Scheduled',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS institutional_exam_rooms (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        name VARCHAR(100) NOT NULL,
+        room_number VARCHAR(50) NOT NULL,
+        building VARCHAR(100) DEFAULT 'Main Academic Block',
+        floor VARCHAR(50) DEFAULT 'Ground Floor',
+        capacity INTEGER NOT NULL DEFAULT 40,
+        bench_count INTEGER DEFAULT 20,
+        students_per_bench INTEGER DEFAULT 2,
+        row_count INTEGER DEFAULT 5,
+        col_count INTEGER DEFAULT 4,
+        arrangement_type VARCHAR(50) DEFAULT 'alternate_class',
+        status VARCHAR(50) DEFAULT 'active',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS institutional_exam_seating (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        exam_id UUID NOT NULL REFERENCES institutional_examinations(id) ON DELETE CASCADE,
+        paper_id UUID,
+        room_id UUID,
+        room_number VARCHAR(50) NOT NULL,
+        student_id UUID NOT NULL,
+        student_name VARCHAR(255) NOT NULL,
+        roll_number VARCHAR(50),
+        admission_number VARCHAR(50),
+        class_grade VARCHAR(50) NOT NULL,
+        section VARCHAR(20) NOT NULL,
+        desk_number INTEGER NOT NULL,
+        seat_label VARCHAR(50),
+        row_number INTEGER,
+        col_number INTEGER,
+        exam_date DATE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS institutional_exam_duties (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        institution_id UUID NOT NULL,
+        exam_id UUID NOT NULL REFERENCES institutional_examinations(id) ON DELETE CASCADE,
+        paper_id UUID,
+        staff_id UUID NOT NULL,
+        staff_name VARCHAR(255) NOT NULL,
+        staff_email VARCHAR(255),
+        role VARCHAR(100) DEFAULT 'Room Invigilator',
+        room_id UUID,
+        room_number VARCHAR(50),
+        exam_date DATE NOT NULL,
+        start_time VARCHAR(20) NOT NULL,
+        end_time VARCHAR(20) NOT NULL,
+        status VARCHAR(50) DEFAULT 'Assigned',
+        created_at TIMESTAMPTZ DEFAULT NOW()
       );
 
       CREATE TABLE IF NOT EXISTS institutional_exam_marks (
@@ -456,6 +542,14 @@ export async function ensureCoreSchema(): Promise<void> {
       );
 
       CREATE INDEX IF NOT EXISTS idx_inst_exams_inst ON institutional_examinations(institution_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_papers_exam ON institutional_exam_papers(exam_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_papers_grade_sec ON institutional_exam_papers(class_grade, section);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_rooms_inst ON institutional_exam_rooms(institution_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_seating_exam ON institutional_exam_seating(exam_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_seating_room ON institutional_exam_seating(room_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_seating_student ON institutional_exam_seating(student_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_duties_exam ON institutional_exam_duties(exam_id);
+      CREATE INDEX IF NOT EXISTS idx_inst_exam_duties_staff ON institutional_exam_duties(staff_id);
       CREATE INDEX IF NOT EXISTS idx_inst_marks_exam ON institutional_exam_marks(exam_id);
       CREATE INDEX IF NOT EXISTS idx_inst_marks_student ON institutional_exam_marks(student_id);
       CREATE INDEX IF NOT EXISTS idx_inst_marks_grade_sec ON institutional_exam_marks(class_grade, section);

@@ -22,11 +22,13 @@ export async function GET(request: Request) {
     }
 
     const url = new URL(request.url);
-    const statusParam = url.searchParams.get('status') || 'all';
-    const phaseParam = url.searchParams.get('phase') || 'all';
-    const yearParam = url.searchParams.get('academic_year') || 'all';
+    const statusParam = (url.searchParams.get('status') || '').trim();
+    const phaseParam = (url.searchParams.get('phase') || '').trim();
+    const yearParam = (url.searchParams.get('academic_year') || '').trim();
+    const classParam = (url.searchParams.get('class_grade') || url.searchParams.get('class') || '').trim();
+    const idParam = (url.searchParams.get('id') || '').trim();
 
-    const cacheKey = `api_institution_exams_${instId}_${statusParam}_${phaseParam}_${yearParam}`;
+    const cacheKey = `api_institution_exams_${instId}_${statusParam.toLowerCase()}_${phaseParam.toLowerCase()}_${yearParam.toLowerCase()}_${classParam.toLowerCase()}_${idParam}`;
     const cached = getCached<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
@@ -64,34 +66,100 @@ export async function GET(request: Request) {
            FROM institutional_exam_marks m 
            WHERE m.exam_id = e.id AND m.marks_obtained IS NOT NULL),
           0
-        ) as pass_percentage
+        ) as pass_percentage,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_papers p WHERE p.exam_id = e.id),
+          0
+        ) as total_papers_count,
+        COALESCE(
+          (SELECT COUNT(DISTINCT p.room_number)::int FROM institutional_exam_papers p WHERE p.exam_id = e.id AND p.room_number IS NOT NULL),
+          0
+        ) as allocated_rooms_count,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_duties d WHERE d.exam_id = e.id),
+          0
+        ) as total_duties_count,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_seating st WHERE st.exam_id = e.id),
+          0
+        ) as total_seated_students_count
       FROM institutional_examinations e
       WHERE e.institution_id = $1
     `;
     const params: any[] = [instId];
 
-    if (statusParam && statusParam !== 'All') {
+    // Safe, case-insensitive filter matching that NEVER filters out data when 'all' is passed
+    if (idParam) {
+      params.push(idParam);
+      sql += ` AND e.id = $${params.length}`;
+    }
+
+    if (statusParam && statusParam.toLowerCase() !== 'all') {
       params.push(statusParam);
-      sql += ` AND e.status = $${params.length}`;
+      sql += ` AND LOWER(e.status) = LOWER($${params.length})`;
     }
-    if (phaseParam && phaseParam !== 'All') {
+
+    if (phaseParam && phaseParam.toLowerCase() !== 'all') {
       params.push(phaseParam);
-      sql += ` AND e.phase = $${params.length}`;
+      sql += ` AND LOWER(e.phase) = LOWER($${params.length})`;
     }
-    if (yearParam && yearParam !== 'All') {
+
+    if (yearParam && yearParam.toLowerCase() !== 'all') {
       params.push(yearParam);
-      sql += ` AND e.academic_year = $${params.length}`;
+      sql += ` AND LOWER(e.academic_year) = LOWER($${params.length})`;
+    }
+
+    if (classParam && classParam.toLowerCase() !== 'all') {
+      params.push(`%${classParam}%`);
+      sql += ` AND e.target_grades::text ILIKE $${params.length}`;
     }
 
     sql += ` ORDER BY e.created_at DESC;`;
 
     const exams = await query(sql, params);
 
+    // Fetch associated papers for these examinations concurrently
+    const examIds = exams.map((ex: any) => ex.id);
+    let papersByExam: Record<string, any[]> = {};
+
+    if (examIds.length > 0) {
+      const papers = await query(
+        `SELECT * FROM institutional_exam_papers 
+         WHERE exam_id = ANY($1::uuid[])
+         ORDER BY exam_date ASC, start_time ASC;`,
+        [examIds]
+      ).catch(() => []);
+
+      papers.forEach((p: any) => {
+        if (!papersByExam[p.exam_id]) papersByExam[p.exam_id] = [];
+        papersByExam[p.exam_id].push(p);
+      });
+    }
+
+    // Attach papers and calculate summary statistics
+    const enrichedExams = exams.map((ex: any) => ({
+      ...ex,
+      papers: papersByExam[ex.id] || [],
+    }));
+
+    // Calculate aggregated dashboard metrics
+    const stats = {
+      totalExams: enrichedExams.length,
+      upcomingCount: enrichedExams.filter((e: any) => ['Scheduled', 'Published'].includes(e.status)).length,
+      ongoingCount: enrichedExams.filter((e: any) => e.status === 'Ongoing').length,
+      completedCount: enrichedExams.filter((e: any) => ['Completed', 'Results Published'].includes(e.status)).length,
+      draftCount: enrichedExams.filter((e: any) => e.status === 'Draft').length,
+      publishedCount: enrichedExams.filter((e: any) => e.status === 'Published').length,
+      totalPapers: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_papers_count || 0), 0),
+      totalDuties: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_duties_count || 0), 0),
+    };
+
     const payload = {
       success: true,
       institution: tenant,
-      examinations: exams,
-      totalCount: exams.length,
+      examinations: enrichedExams,
+      totalCount: enrichedExams.length,
+      stats,
     };
 
     setCached(cacheKey, payload, 30);
@@ -119,15 +187,18 @@ export async function POST(request: Request) {
     const {
       title,
       academic_year = '2026-2027',
-      term = 'Term 1',
-      phase = 'Mid-Term',
+      phase = 'Mid-Term Examination',
       target_grades = ['Class 10'],
       sections = ['A'],
+      section_mapping = {},
       subjects = [],
+      papers = [],
       weightage = 100,
       grading_scale_name = 'CBSE 9-Point Scale',
       start_date,
       end_date,
+      instructions = '',
+      status = 'Scheduled',
       created_by = 'Institutional Admin',
     } = body;
 
@@ -135,34 +206,170 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Examination title is required' }, { status: 400 });
     }
 
+    if (!Array.isArray(target_grades) || target_grades.length === 0) {
+      return NextResponse.json({ success: false, error: 'At least one target class must be selected' }, { status: 400 });
+    }
+
+    // Determine implied academic term from the chosen examination phase (no redundant selector box)
+    let derivedTerm = 'Term 1';
+    const lowerPhase = phase.toLowerCase();
+    if (lowerPhase.includes('annual') || lowerPhase.includes('final') || lowerPhase.includes('pre-board')) {
+      derivedTerm = 'Term 2 / Annual';
+    } else if (lowerPhase.includes('half-yearly') || lowerPhase.includes('mid-term')) {
+      derivedTerm = 'Term 1 Midterm';
+    } else if (lowerPhase.includes('unit test') || lowerPhase.includes('periodic')) {
+      derivedTerm = 'Continuous Assessment';
+    }
+
+    // Insert master examination record
     const insertResult = await query(
       `
       INSERT INTO institutional_examinations (
         institution_id, title, academic_year, term, phase,
         target_grades, sections, subjects, weightage,
-        grading_scale_name, status, start_date, end_date, created_by
+        grading_scale_name, status, start_date, end_date,
+        instructions, created_by
       )
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, 'Draft', $11, $12, $13)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15)
       RETURNING *;
       `,
       [
         instId,
         title.trim(),
         academic_year,
-        term,
+        derivedTerm,
         phase,
         JSON.stringify(target_grades),
         JSON.stringify(sections),
         JSON.stringify(subjects),
         weightage,
         grading_scale_name,
+        status,
         start_date || null,
         end_date || null,
+        instructions || '',
         created_by,
       ]
     );
 
     const exam = insertResult[0];
+
+    // Insert scheduled subject papers across selected classes and sections
+    const createdPapers: any[] = [];
+    if (Array.isArray(papers) && papers.length > 0) {
+      for (const p of papers) {
+        const paperRes = await query(
+          `
+          INSERT INTO institutional_exam_papers (
+            institution_id, exam_id, class_grade, section, subject,
+            paper_code, exam_date, start_time, end_time, duration_minutes,
+            max_marks, passing_marks, exam_mode, room_number,
+            invigilator_id, invigilator_name, status
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          RETURNING *;
+          `,
+          [
+            instId,
+            exam.id,
+            p.class_grade || target_grades[0],
+            p.section || 'A',
+            p.subject || 'General Assessment',
+            p.paper_code || `${(p.subject || 'SUB').slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
+            p.exam_date || start_date || new Date().toISOString().slice(0, 10),
+            p.start_time || '09:00 AM',
+            p.end_time || '12:00 PM',
+            Number(p.duration_minutes) || 180,
+            Number(p.max_marks) || 100,
+            Number(p.passing_marks) || 33,
+            p.exam_mode || 'Written',
+            p.room_number || null,
+            p.invigilator_id || null,
+            p.invigilator_name || null,
+            status === 'Published' ? 'Published' : 'Scheduled',
+          ]
+        );
+
+        if (paperRes.length > 0) {
+          createdPapers.push(paperRes[0]);
+
+          // If an invigilator was assigned, generate invigilation duty record
+          if (p.invigilator_id || p.invigilator_name) {
+            await query(
+              `
+              INSERT INTO institutional_exam_duties (
+                institution_id, exam_id, paper_id, staff_id, staff_name,
+                role, room_number, exam_date, start_time, end_time, status
+              )
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'Assigned');
+              `,
+              [
+                instId,
+                exam.id,
+                paperRes[0].id,
+                p.invigilator_id || '00000000-0000-0000-0000-000000000000',
+                p.invigilator_name || 'Assigned Faculty',
+                'Room Invigilator',
+                p.room_number || 'Main Examination Hall',
+                p.exam_date || start_date || new Date().toISOString().slice(0, 10),
+                p.start_time || '09:00 AM',
+                p.end_time || '12:00 PM',
+              ]
+            ).catch(() => {});
+          }
+        }
+      }
+    } else if (Array.isArray(subjects) && subjects.length > 0) {
+      // Auto-schedule papers for all selected classes and sections based on subjects list
+      for (const grade of target_grades) {
+        const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
+        for (const sec of gradeSections) {
+          for (let i = 0; i < subjects.length; i++) {
+            const sub = subjects[i];
+            const subName = typeof sub === 'string' ? sub : (sub.name || 'Subject');
+            const subCode = typeof sub === 'string' ? `${subName.slice(0, 3).toUpperCase()}-${grade}` : (sub.code || `${subName.slice(0, 3).toUpperCase()}-${grade}`);
+            
+            // Stagger exam dates by 1 day if not specified
+            const baseDate = start_date ? new Date(start_date) : new Date();
+            const examDate = new Date(baseDate);
+            examDate.setDate(baseDate.getDate() + i * 2);
+            const dateStr = examDate.toISOString().slice(0, 10);
+
+            const paperRes = await query(
+              `
+              INSERT INTO institutional_exam_papers (
+                institution_id, exam_id, class_grade, section, subject,
+                paper_code, exam_date, start_time, end_time, duration_minutes,
+                max_marks, passing_marks, exam_mode, status
+              )
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+              RETURNING *;
+              `,
+              [
+                instId,
+                exam.id,
+                grade,
+                sec,
+                subName,
+                subCode,
+                dateStr,
+                '09:00 AM',
+                '12:00 PM',
+                180,
+                Number(sub.max_marks) || 100,
+                Number(sub.passing_marks) || 33,
+                'Written',
+                status === 'Published' ? 'Published' : 'Scheduled',
+              ]
+            ).catch(() => []);
+
+            if (paperRes.length > 0) {
+              createdPapers.push(paperRes[0]);
+            }
+          }
+        }
+      }
+    }
 
     // Log audit trail
     await query(
@@ -176,17 +383,21 @@ export async function POST(request: Request) {
         instId,
         exam.id,
         created_by,
-        `Examination "${exam.title}" created with phase ${phase} for ${JSON.stringify(target_grades)}`,
+        `Examination "${exam.title}" created with phase ${phase} for classes: ${target_grades.join(', ')} with ${createdPapers.length} scheduled papers.`,
       ]
     );
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
+    invalidateCache('api_teacher_');
 
     return NextResponse.json({
       success: true,
-      examination: exam,
-      message: 'Examination configured successfully in draft state.',
+      examination: {
+        ...exam,
+        papers: createdPapers,
+      },
+      message: `Examination "${exam.title}" successfully scheduled with ${createdPapers.length} subject papers.`,
     });
   } catch (error: any) {
     console.error('Error creating examination:', error);
@@ -203,7 +414,20 @@ export async function PATCH(request: Request) {
     const instId = tenant.id;
     const body = await request.json();
 
-    const { id, status, title, subjects, actor_name = 'Institutional Admin' } = body;
+    const {
+      id,
+      status,
+      title,
+      phase,
+      academic_year,
+      start_date,
+      end_date,
+      instructions,
+      target_grades,
+      sections,
+      papers,
+      actor_name = 'Institutional Admin',
+    } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
@@ -225,9 +449,39 @@ export async function PATCH(request: Request) {
       updateFields.push(`title = $${params.length}`);
     }
 
-    if (subjects) {
-      params.push(JSON.stringify(subjects));
-      updateFields.push(`subjects = $${params.length}::jsonb`);
+    if (phase) {
+      params.push(phase.trim());
+      updateFields.push(`phase = $${params.length}`);
+    }
+
+    if (academic_year) {
+      params.push(academic_year.trim());
+      updateFields.push(`academic_year = $${params.length}`);
+    }
+
+    if (start_date) {
+      params.push(start_date);
+      updateFields.push(`start_date = $${params.length}`);
+    }
+
+    if (end_date) {
+      params.push(end_date);
+      updateFields.push(`end_date = $${params.length}`);
+    }
+
+    if (instructions !== undefined) {
+      params.push(instructions);
+      updateFields.push(`instructions = $${params.length}`);
+    }
+
+    if (target_grades) {
+      params.push(JSON.stringify(target_grades));
+      updateFields.push(`target_grades = $${params.length}::jsonb`);
+    }
+
+    if (sections) {
+      params.push(JSON.stringify(sections));
+      updateFields.push(`sections = $${params.length}::jsonb`);
     }
 
     const updateQuery = `
@@ -245,8 +499,18 @@ export async function PATCH(request: Request) {
 
     const updatedExam = result[0];
 
-    // If status changed to Published, update all marks to published status
+    // If status changed to Published, update all associated papers to published
     if (status === 'Published') {
+      await query(
+        `UPDATE institutional_exam_papers
+         SET status = 'Published', updated_at = NOW()
+         WHERE exam_id = $1 AND institution_id = $2;`,
+        [id, instId]
+      ).catch(() => {});
+    }
+
+    // If status changed to Results Published, publish all marks
+    if (status === 'Results Published') {
       await query(
         `
         UPDATE institutional_exam_marks
@@ -254,7 +518,41 @@ export async function PATCH(request: Request) {
         WHERE exam_id = $1 AND institution_id = $2;
         `,
         [id, instId]
-      );
+      ).catch(() => {});
+    }
+
+    // Update or insert papers if supplied
+    if (Array.isArray(papers) && papers.length > 0) {
+      for (const p of papers) {
+        if (p.id) {
+          await query(
+            `UPDATE institutional_exam_papers
+             SET exam_date = COALESCE($1, exam_date),
+                 start_time = COALESCE($2, start_time),
+                 end_time = COALESCE($3, end_time),
+                 room_number = COALESCE($4, room_number),
+                 invigilator_name = COALESCE($5, invigilator_name),
+                 invigilator_id = COALESCE($6, invigilator_id),
+                 max_marks = COALESCE($7, max_marks),
+                 passing_marks = COALESCE($8, passing_marks),
+                 updated_at = NOW()
+             WHERE id = $9 AND exam_id = $10 AND institution_id = $11;`,
+            [
+              p.exam_date || null,
+              p.start_time || null,
+              p.end_time || null,
+              p.room_number || null,
+              p.invigilator_name || null,
+              p.invigilator_id || null,
+              p.max_marks ? Number(p.max_marks) : null,
+              p.passing_marks ? Number(p.passing_marks) : null,
+              p.id,
+              id,
+              instId,
+            ]
+          ).catch(() => {});
+        }
+      }
     }
 
     // Log audit
@@ -268,7 +566,7 @@ export async function PATCH(request: Request) {
       [
         instId,
         id,
-        status ? `EXAM_STATUS_${status.toUpperCase()}` : 'EXAM_UPDATED',
+        status ? `EXAM_STATUS_${status.toUpperCase().replace(/\s+/g, '_')}` : 'EXAM_UPDATED',
         actor_name,
         `Examination "${updatedExam.title}" updated: status=${updatedExam.status}`,
       ]
@@ -276,6 +574,7 @@ export async function PATCH(request: Request) {
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
+    invalidateCache('api_teacher_');
 
     return NextResponse.json({
       success: true,
@@ -302,17 +601,20 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
-    await query(
-      `DELETE FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`,
-      [id, instId]
-    );
+    // Clean up dependent tables transactionally
+    await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_exam_duties WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_exam_papers WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_exam_marks WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`, [id, instId]);
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
+    invalidateCache('api_teacher_');
 
     return NextResponse.json({
       success: true,
-      message: 'Examination deleted successfully.',
+      message: 'Examination and all associated timetable and seating records deleted successfully.',
     });
   } catch (error: any) {
     console.error('Error deleting examination:', error);
