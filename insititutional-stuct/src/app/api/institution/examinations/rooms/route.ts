@@ -21,14 +21,14 @@ export async function GET(request: Request) {
       [instId]
     ).catch(() => []);
 
-    // If no rooms exist in institutional_exam_rooms, auto-seed standard campus examination halls
-    if (rooms.length === 0) {
+    const url = new URL(request.url);
+    const shouldSeed = url.searchParams.get('seed') === 'true';
+
+    // Only seed standard halls if explicitly requested by admin
+    if (shouldSeed && rooms.length === 0) {
       const defaultRooms = [
         { name: 'Central Examination Hall A', room_number: 'HALL-A', building: 'Main Academic Wing', floor: 'Floor 1', capacity: 60, bench_count: 30, students_per_bench: 2, row_count: 6, col_count: 5, arrangement_type: 'alternate_class' },
         { name: 'Central Examination Hall B', room_number: 'HALL-B', building: 'Main Academic Wing', floor: 'Floor 2', capacity: 60, bench_count: 30, students_per_bench: 2, row_count: 6, col_count: 5, arrangement_type: 'alternate_class' },
-        { name: 'Senior Academic Room 101', room_number: '101', building: 'Block B - Secondary', floor: 'Ground Floor', capacity: 40, bench_count: 20, students_per_bench: 2, row_count: 5, col_count: 4, arrangement_type: 'alternate_class' },
-        { name: 'Senior Academic Room 102', room_number: '102', building: 'Block B - Secondary', floor: 'Ground Floor', capacity: 40, bench_count: 20, students_per_bench: 2, row_count: 5, col_count: 4, arrangement_type: 'alternate_class' },
-        { name: 'Science Lecture Theater', room_number: 'SLT-1', building: 'Science & Discovery Center', floor: 'Floor 1', capacity: 50, bench_count: 25, students_per_bench: 2, row_count: 5, col_count: 5, arrangement_type: 'alternate_class' },
       ];
 
       for (const r of defaultRooms) {

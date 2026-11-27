@@ -142,6 +142,46 @@ export async function GET(request: Request) {
       papers: papersByExam[ex.id] || [],
     }));
 
+    // Concurrently fetch duties, available classes, sections, subjects, and faculty
+    const [duties, classRows, secRows, subRows, facultyRows] = await Promise.all([
+      query(
+        `SELECT d.*, e.title as exam_title, e.phase as exam_phase 
+         FROM institutional_exam_duties d
+         LEFT JOIN institutional_examinations e ON e.id = d.exam_id
+         WHERE d.institution_id = $1
+         ORDER BY d.exam_date ASC, d.start_time ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT DISTINCT class_grade FROM institutional_students 
+         WHERE institution_id = $1 AND class_grade IS NOT NULL AND TRIM(class_grade) != ''
+         ORDER BY class_grade ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT DISTINCT section FROM institutional_students 
+         WHERE institution_id = $1 AND section IS NOT NULL AND TRIM(section) != ''
+         ORDER BY section ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT DISTINCT subject FROM institutional_timetable_master 
+         WHERE institution_id = $1 AND subject IS NOT NULL AND TRIM(subject) != ''
+         ORDER BY subject ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, name, designation, department FROM institutional_staff 
+         WHERE institution_id = $1 AND status = 'active'
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(() => []),
+    ]);
+
+    const dynamicClasses = (classRows as any[]).map((r: any) => r.class_grade).filter(Boolean);
+    const dynamicSections = (secRows as any[]).map((r: any) => r.section).filter(Boolean);
+    const dynamicSubjects = (subRows as any[]).map((r: any) => r.subject).filter(Boolean);
+
     // Calculate aggregated dashboard metrics
     const stats = {
       totalExams: enrichedExams.length,
@@ -151,7 +191,7 @@ export async function GET(request: Request) {
       draftCount: enrichedExams.filter((e: any) => e.status === 'Draft').length,
       publishedCount: enrichedExams.filter((e: any) => e.status === 'Published').length,
       totalPapers: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_papers_count || 0), 0),
-      totalDuties: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_duties_count || 0), 0),
+      totalDuties: duties ? duties.length : enrichedExams.reduce((acc: number, e: any) => acc + (e.total_duties_count || 0), 0),
     };
 
     const payload = {
@@ -159,6 +199,11 @@ export async function GET(request: Request) {
       institution: tenant,
       examinations: enrichedExams,
       totalCount: enrichedExams.length,
+      duties: duties || [],
+      availableClasses: dynamicClasses.length > 0 ? dynamicClasses : null,
+      availableSections: dynamicSections.length > 0 ? dynamicSections : null,
+      availableSubjects: dynamicSubjects.length > 0 ? dynamicSubjects : null,
+      faculty: facultyRows || [],
       stats,
     };
 
