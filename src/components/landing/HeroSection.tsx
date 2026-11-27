@@ -12,20 +12,11 @@ import {
   Zap,
   Expand,
 } from 'lucide-react';
-import { motion, useScroll, useTransform, type Variants } from 'framer-motion';
 import HeroDashboardCard from './HeroDashboardCard';
 import GetStartedButton from './GetStartedButton';
 
 export default function HeroSection() {
   const [hasScrolled, setHasScrolled] = useState(false);
-
-  // Parallax & Scroll Fade Hooks
-  const { scrollY } = useScroll();
-  const orb1Y = useTransform(scrollY, [0, 600], [0, -60]);
-  const orb2Y = useTransform(scrollY, [0, 600], [0, -90]);
-  const tabletParallaxY = useTransform(scrollY, [0, 600], [0, 35]);
-  const scrollIndicatorOpacity = useTransform(scrollY, [0, 60], [1, 0]);
-  const scrollIndicatorY = useTransform(scrollY, [0, 60], [0, 15]);
 
   useEffect(() => {
     let rafId: number;
@@ -50,67 +41,31 @@ export default function HeroSection() {
     }
   };
 
-  // Staggered Text Variants
-  const containerVariants: Variants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        staggerChildren: 0.1,
-        delayChildren: 0.05,
-      },
-    },
-  };
-
-  const itemVariants: Variants = {
-    hidden: { opacity: 0, y: 16 },
-    visible: {
-      opacity: 1,
-      y: 0,
-      transition: { duration: 0.5, ease: 'easeOut' },
-    },
-  };
-
   return (
     <section
       suppressHydrationWarning
       className="relative overflow-hidden bg-gradient-to-b from-[#e8f4fe] via-[#f3f9ff] to-white min-h-screen pt-14 flex flex-col justify-between"
     >
-      {/* ─── PARALLAX BACKGROUND COLOR SHAPES ─── */}
-      <motion.div
-        style={{ y: orb1Y }}
-        className="absolute -top-24 -left-20 w-[520px] h-[520px] bg-gradient-to-br from-cyan-300/35 via-blue-200/25 to-transparent rounded-full blur-3xl pointer-events-none -z-10"
-      />
-      <motion.div
-        style={{ y: orb2Y }}
-        className="absolute top-1/6 right-0 w-[580px] h-[480px] bg-gradient-to-bl from-blue-400/25 via-sky-300/20 to-transparent rounded-full blur-3xl pointer-events-none -z-10"
-      />
+      {/* ─── AMBIENT BACKGROUND COLOR SHAPES (GPU COMPOSITED) ─── */}
+      <div className="absolute -top-24 -left-20 w-[520px] h-[520px] bg-gradient-to-br from-cyan-300/35 via-blue-200/25 to-transparent rounded-full blur-3xl pointer-events-none -z-10 animate-float-subtle" />
+      <div className="absolute top-1/6 right-0 w-[580px] h-[480px] bg-gradient-to-bl from-blue-400/25 via-sky-300/20 to-transparent rounded-full blur-3xl pointer-events-none -z-10 animate-float-subtle" />
       <div className="absolute -bottom-16 right-1/4 w-[420px] h-[320px] bg-indigo-200/20 rounded-full blur-3xl pointer-events-none -z-10" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 w-full flex-1 flex flex-col justify-between py-3 sm:py-5 lg:py-6">
         {/* Main 2-column Grid Centered Vertically */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-center my-auto w-full pt-1 pb-3">
           {/* ─── LEFT COLUMN: STAGGERED TEXT REVEAL & CALLS TO ACTION ─── */}
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, amount: 0.2 }}
-            className="lg:col-span-6 xl:col-span-6 flex flex-col justify-center text-left"
-          >
+          <div className="lg:col-span-6 xl:col-span-6 flex flex-col justify-center text-left">
             {/* Top Pill Badge */}
-            <motion.div variants={itemVariants}>
+            <div className="hero-enter-1">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50/90 border border-blue-200/80 text-[#0B72E7] text-xs sm:text-[13px] font-bold shadow-2xs w-fit mb-3 backdrop-blur-xs">
                 <Sparkles className="w-3.5 h-3.5 text-[#0B72E7] shrink-0" />
                 <span>All-in-One School ERP</span>
               </div>
-            </motion.div>
+            </div>
 
             {/* Main Headline with Wavy Underline Accent */}
-            <motion.h1
-              variants={itemVariants}
-              className="text-2xl sm:text-3xl md:text-4xl lg:text-[38px] xl:text-[42px] font-black text-[#0A1344] tracking-[-0.03em] leading-[1.16]"
-            >
+            <h1 className="hero-enter-2 text-2xl sm:text-3xl md:text-4xl lg:text-[38px] xl:text-[42px] font-black text-[#0A1344] tracking-[-0.03em] leading-[1.16]">
               <span>All-in-One School Management</span>
               <br />
               <span className="relative inline-block text-[#0B72E7] mt-1">
@@ -131,19 +86,16 @@ export default function HeroSection() {
                   />
                 </svg>
               </span>
-            </motion.h1>
+            </h1>
 
             {/* Subtitle */}
-            <motion.p
-              variants={itemVariants}
-              className="mt-3 sm:mt-3.5 text-xs sm:text-sm lg:text-[15px] text-slate-600 leading-relaxed max-w-lg font-normal"
-            >
+            <p className="hero-enter-3 mt-3 sm:mt-3.5 text-xs sm:text-sm lg:text-[15px] text-slate-600 leading-relaxed max-w-lg font-normal">
               Simplify administration, enhance communication, and create a better learning
               experience for students, teachers and parents.
-            </motion.p>
+            </p>
 
             {/* Action Buttons: Get Started + Watch Demo */}
-            <motion.div variants={itemVariants} className="mt-5 sm:mt-6 flex flex-wrap items-center gap-3">
+            <div className="hero-enter-4 mt-5 sm:mt-6 flex flex-wrap items-center gap-3">
               <GetStartedButton className="inline-flex items-center gap-2 px-5 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-[#0B72E7] to-[#1D8CFD] hover:from-[#0961C4] hover:to-[#0B72E7] active:from-[#0852A5] active:to-[#0961C4] rounded-xl shadow-[0_4px_16px_rgba(11,114,231,0.3)] hover:shadow-[0_6px_20px_rgba(11,114,231,0.4)] transition-all duration-200 transform hover:-translate-y-0.5 cursor-pointer group">
                 <span>Get Started Free</span>
                 <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
@@ -160,10 +112,10 @@ export default function HeroSection() {
                 <span>Explore Platform</span>
                 <span className="text-[11px] text-slate-400 font-medium">(Features)</span>
               </button>
-            </motion.div>
+            </div>
 
             {/* Social Proof Stars */}
-            <motion.div variants={itemVariants} className="mt-4 sm:mt-4.5 flex items-center gap-2.5 text-left">
+            <div className="hero-enter-4 mt-4 sm:mt-4.5 flex items-center gap-2.5 text-left">
               <div className="flex items-center gap-0.5 text-amber-400">
                 {[1, 2, 3, 4, 5].map((star) => (
                   <Star key={star} className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -173,30 +125,17 @@ export default function HeroSection() {
                 <span className="font-bold text-slate-900">4.9/5</span> from{' '}
                 <span className="text-slate-800 font-semibold">10,000+ schools</span>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </div>
 
-          {/* ─── RIGHT COLUMN: 3D GLASSMORPHIC TABLET WITH SUBTLE PARALLAX ─── */}
-          <motion.div
-            style={{ y: tabletParallaxY }}
-            initial={{ opacity: 0, scale: 0.96, y: 20 }}
-            whileInView={{ opacity: 1, scale: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.2 }}
-            transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: 0.2 }}
-            className="lg:col-span-6 xl:col-span-6 flex justify-center items-center relative mt-4 lg:mt-0"
-          >
+          {/* ─── RIGHT COLUMN: 3D GLASSMORPHIC TABLET ─── */}
+          <div className="hero-card-enter lg:col-span-6 xl:col-span-6 flex justify-center items-center relative mt-4 lg:mt-0">
             <HeroDashboardCard />
-          </motion.div>
+          </div>
         </div>
 
         {/* ─── BOTTOM BLOCK: GOAL TABS + SCROLL INDICATOR ─── */}
-        <motion.div
-          initial={{ opacity: 0, y: 15 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, amount: 0.2 }}
-          transition={{ duration: 0.6, delay: 0.4 }}
-          className="w-full shrink-0 pt-2 pb-1"
-        >
+        <div className="hero-enter-4 w-full shrink-0 pt-2 pb-1">
           {/* VALUE PILLARS BAR */}
           <div className="max-w-5xl mx-auto">
             <div className="bg-white/80 backdrop-blur-md border border-slate-200/80 rounded-2xl p-2 sm:p-2.5 shadow-[0_4px_20px_rgba(15,23,42,0.03)]">
@@ -264,14 +203,10 @@ export default function HeroSection() {
             </div>
           </div>
 
-          {/* ─── BOTTOM SCROLL INDICATOR SVG (FADES AWAY ON SCROLL) ─── */}
-          <motion.div
-            style={{
-              opacity: scrollIndicatorOpacity,
-              y: scrollIndicatorY,
-            }}
-            className={`mt-3 sm:mt-3.5 flex justify-center pb-1 transition-all ${
-              hasScrolled ? 'pointer-events-none' : ''
+          {/* ─── BOTTOM SCROLL INDICATOR SVG ─── */}
+          <div
+            className={`mt-3 sm:mt-3.5 flex justify-center pb-1 transition-opacity duration-300 ${
+              hasScrolled ? 'opacity-0 pointer-events-none' : 'opacity-100'
             }`}
           >
             <button
@@ -280,7 +215,6 @@ export default function HeroSection() {
               className="group flex flex-col items-center gap-1.5 text-slate-400 hover:text-[#0B72E7] transition-colors cursor-pointer"
               aria-label="Scroll to explore features"
             >
-              {/* Mouse outline with animated sliding dot */}
               <div className="w-5 h-8 rounded-full border-2 border-slate-300/90 group-hover:border-[#0B72E7] p-0.5 flex justify-center transition-colors shadow-2xs">
                 <div className="w-1 h-2 rounded-full bg-slate-400 group-hover:bg-[#0B72E7] animate-scroll-wheel transition-colors" />
               </div>
@@ -289,8 +223,8 @@ export default function HeroSection() {
                 <ChevronDown className="w-3 h-3 animate-bounce" />
               </span>
             </button>
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
       </div>
     </section>
   );
