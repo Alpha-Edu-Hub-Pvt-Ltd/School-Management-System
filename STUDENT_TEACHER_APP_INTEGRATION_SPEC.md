@@ -311,6 +311,181 @@ To log out, the client app simply clears stored credentials (`token`, `user`, `i
   }
   ```
 
+### 5.4 Dedicated Faculty Timetable
+- **Endpoint:** `GET /api/teacher/timetable?staff_id=:id&day=:day`
+- **Parameters:**
+  - `staff_id`: Teacher UUID or staff code
+  - `day` (optional): `Monday`, `Tuesday`, `Wednesday`, `Thursday`, `Friday`, `Saturday`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "teacher": {
+      "id": "fac-uuid-1234",
+      "staff_code": "FAC-2026-001",
+      "full_name": "Dr. Anand Ramanujan",
+      "designation": "Senior Faculty",
+      "department": "Mathematics"
+    },
+    "day": "Monday",
+    "daySchedule": [
+      {
+        "id": "tt-Monday-1",
+        "day": "Monday",
+        "periodNumber": 1,
+        "timeRange": "08:30 AM - 09:15 AM",
+        "startTime": "08:30 AM",
+        "endTime": "09:15 AM",
+        "subject": "Mathematics",
+        "classTitle": "Class 10-A",
+        "room": "Room 204",
+        "building": "Academic Block",
+        "isBreak": false,
+        "isFreePeriod": false,
+        "status": "upcoming"
+      }
+    ],
+    "weeklySchedule": { "Monday": [...], "Tuesday": [...] },
+    "totalWeeklyClasses": 24
+  }
+  ```
+
+### 5.5 Leave Management & Applications
+- **Get Leave Balance & History:** `GET /api/teacher/leave?staff_id=:id`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "quota": {
+      "casual_leave_quota": 12,
+      "casual_leave_taken": 2,
+      "casual_leave_balance": 10,
+      "earned_leave_quota": 15,
+      "earned_leave_taken": 0,
+      "earned_leave_balance": 15,
+      "medical_leave_quota": 10,
+      "medical_leave_taken": 0,
+      "medical_leave_balance": 10,
+      "total_remaining_days": 35
+    },
+    "leave_balance": 10,
+    "applications": [
+      {
+        "id": "leave-1740000000",
+        "leave_type": "casual",
+        "start_date": "2026-12-10",
+        "end_date": "2026-12-11",
+        "days_count": 2,
+        "reason": "Family function",
+        "status": "PENDING",
+        "applied_at": "2026-11-27T10:00:00Z"
+      }
+    ]
+  }
+  ```
+- **Apply for Leave:** `POST /api/teacher/leave`
+  ```json
+  {
+    "staff_id": "fac-uuid-1234",
+    "leave_type": "casual",
+    "start_date": "2026-12-10",
+    "end_date": "2026-12-11",
+    "days_count": 2,
+    "reason": "Personal work"
+  }
+  ```
+
+### 5.6 Digital Study Materials & Courseware
+- **List Materials:** `GET /api/teacher/materials?class_grade=:grade&section=:sec&subject=:subj&staff_id=:id`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "count": 1,
+    "materials": [
+      {
+        "id": "mat-uuid-1",
+        "title": "Calculus Foundations Chapter 3",
+        "description": "Derivative applications and worked examples.",
+        "subject": "Mathematics",
+        "classGrade": "Class 10",
+        "section": "A",
+        "targetClass": "Class 10 - Section A",
+        "fileUrl": "https://storage.alphaeduhub.in/materials/ch3.pdf",
+        "fileName": "ch3.pdf",
+        "fileSizeBytes": 2450000,
+        "fileType": "application/pdf",
+        "teacherName": "Dr. Anand Ramanujan",
+        "createdAt": "2026-11-27T10:00:00Z"
+      }
+    ]
+  }
+  ```
+- **Upload / Publish Material:** `POST /api/teacher/materials`
+  ```json
+  {
+    "staff_id": "fac-uuid-1234",
+    "classGrade": "Class 10",
+    "section": "A",
+    "subject": "Mathematics",
+    "title": "Calculus Foundations Chapter 3",
+    "description": "Derivative applications and worked examples.",
+    "fileUrl": "https://storage.alphaeduhub.in/materials/ch3.pdf",
+    "fileName": "ch3.pdf",
+    "fileSizeBytes": 2450000,
+    "fileType": "application/pdf"
+  }
+  ```
+
+### 5.7 Faculty Payroll & Monthly Salary Slips
+- **Endpoint:** `GET /api/teacher/payroll?staff_id=:id`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "teacher": {
+      "id": "fac-uuid-1234",
+      "staff_code": "FAC-2026-001",
+      "full_name": "Dr. Anand Ramanujan",
+      "monthly_salary": 58400
+    },
+    "salary_net": 52620,
+    "latestSlip": {
+      "id": "slip-uuid-1",
+      "billingMonth": "November",
+      "billingYear": 2026,
+      "cycle": "November 2026",
+      "basicPay": 32120,
+      "hra": 14600,
+      "specialAllowance": 11680,
+      "grossSalary": 58400,
+      "pfDeduction": 3854,
+      "taxDeduction": 1926,
+      "otherDeductions": 0,
+      "totalDeductions": 5780,
+      "netSalary": 52620,
+      "paymentStatus": "PAID",
+      "transactionRef": "TXN-2026-SLIP101",
+      "disbursedAt": "2026-11-25T00:00:00Z"
+    },
+    "salarySlips": [...]
+  }
+  ```
+
+### 5.8 Faculty Profile & Dossier (Flattened Properties)
+- **Get Profile:** `GET /api/teacher/profile?staff_id=:id`
+- **Update Profile:** `PUT /api/teacher/profile`
+- The profile payload returns flattened properties directly at the top level of the `teacher` object:
+  - `address`: string (from `personal_details.address`)
+  - `emergency_contact`: string / phone (from `personal_details.emergency_contact`)
+  - `date_of_birth`: string / ISO date (from `personal_details.dob`)
+  - `academic_qualifications`: string (from `personal_details.qualifications`)
+  - `blood_group`: string (from `personal_details.blood_group`)
+  - `alt_phone`: string (from `personal_details.alt_phone`)
+  - `bio`: string (from `personal_details.bio`)
+  - `leave_balance`: number (from `leave_details.casual_leave_balance`)
+  - `salary_net`: number (from `monthly_salary` or latest slip)
+
 ---
 
 ## 6. TypeScript Data Models for the New Repo
@@ -514,6 +689,37 @@ class CampusApiClient {
     const res = await this.client.get(`/api/teacher/assignments?teacher_id=${teacherId}`);
     return res.data;
   }
+
+  public async getTeacherTimetable(teacherId: string, day?: string): Promise<any> {
+    const res = await this.client.get(`/api/teacher/timetable?staff_id=${teacherId}${day ? `&day=${day}` : ''}`);
+    return res.data;
+  }
+
+  public async getTeacherLeave(teacherId: string): Promise<any> {
+    const res = await this.client.get(`/api/teacher/leave?staff_id=${teacherId}`);
+    return res.data;
+  }
+
+  public async applyTeacherLeave(payload: { staff_id: string; leave_type: string; start_date: string; end_date: string; days_count?: number; reason: string }): Promise<any> {
+    const res = await this.client.post('/api/teacher/leave', payload);
+    return res.data;
+  }
+
+  public async getStudyMaterials(filters: { class_grade?: string; section?: string; subject?: string; staff_id?: string } = {}): Promise<any> {
+    const params = new URLSearchParams(filters as any).toString();
+    const res = await this.client.get(`/api/teacher/materials${params ? `?${params}` : ''}`);
+    return res.data;
+  }
+
+  public async uploadStudyMaterial(payload: any): Promise<any> {
+    const res = await this.client.post('/api/teacher/materials', payload);
+    return res.data;
+  }
+
+  public async getTeacherPayroll(teacherId: string): Promise<any> {
+    const res = await this.client.get(`/api/teacher/payroll?staff_id=${teacherId}`);
+    return res.data;
+  }
 }
 
 export const campusApi = new CampusApiClient();
@@ -521,7 +727,54 @@ export const campusApi = new CampusApiClient();
 
 ---
 
-## 8. Summary Checklist for the New Repo
+## 8. Database Architecture & Tables (Reference)
+
+For institutional management and backend maintenance, the database schema includes:
+
+```sql
+-- 1. Courseware & Study Materials
+CREATE TABLE IF NOT EXISTS institutional_study_materials (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    uploaded_by UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    teacher_name TEXT NOT NULL,
+    class_grade TEXT NOT NULL,
+    section TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT,
+    file_url TEXT NOT NULL,
+    file_name TEXT NOT NULL,
+    file_size_bytes BIGINT DEFAULT 0,
+    file_type TEXT DEFAULT 'application/pdf',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- 2. Faculty Salary Slips & Monthly Billing
+CREATE TABLE IF NOT EXISTS institutional_salary_slips (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+    staff_id UUID NOT NULL REFERENCES institutional_staff(id) ON DELETE CASCADE,
+    billing_month VARCHAR(20) NOT NULL,
+    billing_year INT NOT NULL,
+    basic_pay NUMERIC(12,2) NOT NULL DEFAULT 0,
+    hra NUMERIC(12,2) NOT NULL DEFAULT 0,
+    special_allowance NUMERIC(12,2) NOT NULL DEFAULT 0,
+    pf_deduction NUMERIC(12,2) NOT NULL DEFAULT 0,
+    tax_deduction NUMERIC(12,2) NOT NULL DEFAULT 0,
+    other_deductions NUMERIC(12,2) NOT NULL DEFAULT 0,
+    net_salary NUMERIC(12,2) NOT NULL DEFAULT 0,
+    payment_status VARCHAR(20) DEFAULT 'PAID',
+    transaction_ref VARCHAR(100),
+    disbursed_at TIMESTAMPTZ DEFAULT NOW(),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+---
+
+## 9. Summary Checklist for the New Repo
 
 1. **Clone / Initialize:** Start your clean frontend repository (Next.js, Vite React, React Native, or Flutter).
 2. **Copy Specification:** Keep this file as `STUDENT_TEACHER_APP_INTEGRATION_SPEC.md` for reference.
