@@ -315,9 +315,9 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                   <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-4 border border-emerald-100 shadow-xs">
                     <CheckCircle2 className="w-8 h-8 stroke-[2.2]" />
                   </div>
-                  <h4 className="text-[18px] font-bold text-slate-900">
+                  <div className="text-[18px] font-bold text-slate-900">
                     Quotation Request Received!
-                  </h4>
+                  </div>
                   <p className="mt-2 text-[13.5px] text-slate-600 max-w-sm mx-auto leading-relaxed">
                     Thank you for your interest in Alpha Edu Hub White Label. Our enterprise deployment team will reach out to you within 24 hours at <strong>{formData.email || 'your email'}</strong>.
                   </p>

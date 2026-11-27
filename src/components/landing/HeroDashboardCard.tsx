@@ -126,10 +126,10 @@ export default function HeroDashboardCard() {
               {/* Top Greeting & Date/Notification Bar */}
               <div className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-2.5">
                 <div>
-                  <h3 className="text-[12px] sm:text-[13px] font-bold text-slate-900 leading-tight flex items-center gap-1">
+                  <div className="text-[12px] sm:text-[13px] font-bold text-slate-900 leading-tight flex items-center gap-1">
                     <span>Good Morning, Principal</span>
                     <span className="text-sm select-none">👋</span>
-                  </h3>
+                  </div>
                   <p className="text-[9px] sm:text-[9.5px] text-slate-500 font-medium mt-0.5">
                     Here&apos;s what&apos;s happening at your school today.
                   </p>
