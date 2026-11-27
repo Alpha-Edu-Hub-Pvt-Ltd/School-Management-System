@@ -1,11 +1,10 @@
 import type { Metadata, Viewport } from 'next';
 import { Plus_Jakarta_Sans } from 'next/font/google';
-import { ClerkProvider } from '@clerk/nextjs';
 import { ToastProvider } from '@/context/ToastContext';
 import './globals.css';
 
 const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ['latin'],
+  subsets: ['latin', 'latin-ext'],
   variable: '--font-plus-jakarta-sans',
   display: 'swap',
   preload: true,
@@ -192,11 +191,6 @@ const jsonLd = {
   ],
 };
 
-const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
-const hasClerkKey = Boolean(
-  clerkKey && clerkKey.startsWith('pk_') && !clerkKey.includes('placeholder')
-);
-
 import { Suspense } from 'react';
 import OfflineProvider from '@/components/offline/OfflineProvider';
 import RouteProgressBar from '@/components/navigation/RouteProgressBar';
@@ -206,7 +200,7 @@ export default function RootLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const content = (
+  return (
     <html lang="en" className={plusJakartaSans.variable} suppressHydrationWarning>
       <head>
         <link rel="preconnect" href="https://alphaeduhub.in" />
@@ -228,10 +222,4 @@ export default function RootLayout({
       </body>
     </html>
   );
-
-  if (hasClerkKey && clerkKey) {
-    return <ClerkProvider publishableKey={clerkKey}>{content}</ClerkProvider>;
-  }
-
-  return content;
 }

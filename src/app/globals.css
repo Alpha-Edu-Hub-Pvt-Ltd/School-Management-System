@@ -83,6 +83,38 @@ main:not(.landing-main) > * {
   background-color: transparent !important;
 }
 
+/* ─── Hero Pure CSS Compositor Animations (0 JS Reflow) ─────────────────── */
+@keyframes heroFadeInUp {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hero-enter-1 {
+  animation: heroFadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.05s both;
+}
+
+.hero-enter-2 {
+  animation: heroFadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+}
+
+.hero-enter-3 {
+  animation: heroFadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.25s both;
+}
+
+.hero-enter-4 {
+  animation: heroFadeInUp 0.6s cubic-bezier(0.16, 1, 0.3, 1) 0.35s both;
+}
+
+.hero-card-enter {
+  animation: heroFadeInUp 0.75s cubic-bezier(0.16, 1, 0.3, 1) 0.2s both;
+}
+
 /* ─── Performance hints ──────────────────────────────────────────────────── */
 /* Sidebar is always visible — tell browser to composite it independently */
 aside {
