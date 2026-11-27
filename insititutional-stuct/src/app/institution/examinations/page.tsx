@@ -25,18 +25,16 @@ const EXAM_PHASES = [
   'Final Examination',
 ];
 
-const AVAILABLE_CLASSES = [
+const DEFAULT_CLASSES = [
   'Class 1', 'Class 2', 'Class 3', 'Class 4',
   'Class 5', 'Class 6', 'Class 7', 'Class 8',
   'Class 9', 'Class 10', 'Class 11', 'Class 12',
 ];
 
-const SECTIONS_PER_CLASS = ['A', 'B', 'C', 'D'];
+const DEFAULT_SECTIONS = ['A', 'B', 'C', 'D'];
 
-const DEFAULT_SUBJECTS_BY_GRADE: Record<string, string[]> = {
-  default: ['English', 'Mathematics', 'Science', 'Social Studies', 'Hindi'],
-  senior: ['English Core', 'Mathematics', 'Physics', 'Chemistry', 'Computer Science'],
-};
+const FALLBACK_SUBJECTS = ['English', 'Mathematics', 'Science', 'Social Studies', 'Hindi'];
+const FALLBACK_SENIOR_SUBJECTS = ['English Core', 'Mathematics', 'Physics', 'Chemistry', 'Computer Science'];
 
 export default function ExaminationsModule() {
   const { institution } = useInstitution();
@@ -52,11 +50,26 @@ export default function ExaminationsModule() {
   const [selectedStatus, setSelectedStatus] = useState('All');
   const [toastMsg, setToastMsg] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
 
+  // Dynamic institution data from DB
+  const [availableClasses, setAvailableClasses] = useState<string[]>(DEFAULT_CLASSES);
+  const [availableSections, setAvailableSections] = useState<string[]>(DEFAULT_SECTIONS);
+  const [availableSubjects, setAvailableSubjects] = useState<string[]>([]);
+  const [facultyList, setFacultyList] = useState<any[]>([]);
+  const [duties, setDuties] = useState<any[]>([]);
+
+  // Current academic year calculation
+  const currentYear = useMemo(() => new Date().getFullYear(), []);
+  const academicYearOptions = useMemo(() => [
+    `${currentYear}-${currentYear + 1}`,
+    `${currentYear - 1}-${currentYear}`,
+    `${currentYear + 1}-${currentYear + 2}`,
+  ], [currentYear]);
+
   // Examination Halls & Seating State
   const [rooms, setRooms] = useState<any[]>([]);
   const [seatingData, setSeatingData] = useState<any[]>([]);
   const [selectedSeatingExamId, setSelectedSeatingExamId] = useState<string>('');
-  const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('HALL-A');
+  const [selectedRoomNumber, setSelectedRoomNumber] = useState<string>('');
   const [isGeneratingSeating, setIsGeneratingSeating] = useState(false);
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
 
@@ -65,29 +78,26 @@ export default function ExaminationsModule() {
   const [wizardStep, setWizardStep] = useState<1 | 2 | 3>(1);
   const [wizardSubmitting, setWizardSubmitting] = useState(false);
 
-  // New Examination Form
+  // New Examination Form (Starts clean with NO pre-filled dummy mock dates/classes)
   const [examForm, setExamForm] = useState({
     title: '',
-    academic_year: '2026-2027',
+    academic_year: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
     phase: 'Mid-Term Examination',
-    start_date: '2026-12-01',
-    end_date: '2026-12-10',
-    instructions: '1. Candidates must arrive at the examination hall 15 minutes prior to commencement.\n2. Keep your admit card and ID badge visible on the desk.\n3. Electronic devices and unauthorized materials are strictly prohibited.',
-    target_grades: ['Class 9', 'Class 10'],
-    section_mapping: {
-      'Class 9': ['A', 'B'],
-      'Class 10': ['A', 'B'],
-    } as Record<string, string[]>,
+    start_date: '',
+    end_date: '',
+    instructions: '',
+    target_grades: [] as string[],
+    section_mapping: {} as Record<string, string[]>,
     papers: [] as any[],
     status: 'Scheduled',
   });
 
-  // Room Configuration Form
+  // Room Configuration Form (Clean placeholders, no hardcoded hall data)
   const [newRoom, setNewRoom] = useState({
-    name: 'Examination Hall C',
-    room_number: 'HALL-C',
-    building: 'Main Academic Wing',
-    floor: 'Floor 2',
+    name: '',
+    room_number: '',
+    building: '',
+    floor: '',
     capacity: 40,
     row_count: 5,
     col_count: 4,
@@ -96,7 +106,7 @@ export default function ExaminationsModule() {
 
   const cacheKey = `exams_${institution?.id || 'default'}`;
 
-  // Fetch Examinations from Database
+  // Fetch Examinations and dynamic school data from Database
   const fetchExams = async (force = false) => {
     try {
       if (!force && hasClientNavCache(cacheKey)) {
@@ -104,6 +114,21 @@ export default function ExaminationsModule() {
         if (cached?.examinations) {
           setExams(cached.examinations);
           setDashboardStats(cached.stats);
+          if (cached.availableClasses && cached.availableClasses.length > 0) {
+            setAvailableClasses(cached.availableClasses);
+          }
+          if (cached.availableSections && cached.availableSections.length > 0) {
+            setAvailableSections(cached.availableSections);
+          }
+          if (cached.availableSubjects && cached.availableSubjects.length > 0) {
+            setAvailableSubjects(cached.availableSubjects);
+          }
+          if (cached.faculty) {
+            setFacultyList(cached.faculty);
+          }
+          if (cached.duties) {
+            setDuties(cached.duties);
+          }
           setLoading(false);
           return;
         }
@@ -114,6 +139,21 @@ export default function ExaminationsModule() {
       if (data.success && data.examinations) {
         setExams(data.examinations);
         setDashboardStats(data.stats);
+        if (data.availableClasses && data.availableClasses.length > 0) {
+          setAvailableClasses(data.availableClasses);
+        }
+        if (data.availableSections && data.availableSections.length > 0) {
+          setAvailableSections(data.availableSections);
+        }
+        if (data.availableSubjects && data.availableSubjects.length > 0) {
+          setAvailableSubjects(data.availableSubjects);
+        }
+        if (data.faculty) {
+          setFacultyList(data.faculty);
+        }
+        if (data.duties) {
+          setDuties(data.duties);
+        }
         setClientNavCache(cacheKey, data);
         if (!selectedSeatingExamId && data.examinations.length > 0) {
           setSelectedSeatingExamId(data.examinations[0].id);
@@ -134,6 +174,9 @@ export default function ExaminationsModule() {
       const json = await res.json();
       if (json.success && json.rooms) {
         setRooms(json.rooms);
+        if (!selectedRoomNumber && json.rooms.length > 0) {
+          setSelectedRoomNumber(json.rooms[0].room_number);
+        }
       }
     } catch (err) {
       console.error('Failed to load rooms:', err);
@@ -173,7 +216,7 @@ export default function ExaminationsModule() {
   // -------------------------------------------------------------
   // Class & Section Multi-select Logic
   // -------------------------------------------------------------
-  const isAllClassesSelected = AVAILABLE_CLASSES.every((c) => examForm.target_grades.includes(c));
+  const isAllClassesSelected = availableClasses.length > 0 && availableClasses.every((c) => examForm.target_grades.includes(c));
 
   const toggleSelectAllClasses = () => {
     if (isAllClassesSelected) {
@@ -184,12 +227,13 @@ export default function ExaminationsModule() {
       }));
     } else {
       const newMapping: Record<string, string[]> = {};
-      AVAILABLE_CLASSES.forEach((c) => {
-        newMapping[c] = ['A', 'B'];
+      const defaultSecs = availableSections.length > 0 ? availableSections.slice(0, 2) : ['A', 'B'];
+      availableClasses.forEach((c) => {
+        newMapping[c] = [...defaultSecs];
       });
       setExamForm((prev) => ({
         ...prev,
-        target_grades: [...AVAILABLE_CLASSES],
+        target_grades: [...availableClasses],
         section_mapping: newMapping,
       }));
     }
@@ -200,13 +244,14 @@ export default function ExaminationsModule() {
       const exists = prev.target_grades.includes(cls);
       let updatedGrades: string[];
       const updatedMapping = { ...prev.section_mapping };
+      const defaultSecs = availableSections.length > 0 ? availableSections.slice(0, 2) : ['A', 'B'];
 
       if (exists) {
         updatedGrades = prev.target_grades.filter((c) => c !== cls);
         delete updatedMapping[cls];
       } else {
         updatedGrades = [...prev.target_grades, cls];
-        updatedMapping[cls] = ['A', 'B'];
+        updatedMapping[cls] = [...defaultSecs];
       }
 
       return {
@@ -238,12 +283,12 @@ export default function ExaminationsModule() {
   const toggleSelectAllSectionsForClass = (cls: string) => {
     setExamForm((prev) => {
       const currentSections = prev.section_mapping[cls] || [];
-      const allSelected = SECTIONS_PER_CLASS.every((s) => currentSections.includes(s));
+      const allSelected = availableSections.every((s) => currentSections.includes(s));
       return {
         ...prev,
         section_mapping: {
           ...prev.section_mapping,
-          [cls]: allSelected ? ['A'] : [...SECTIONS_PER_CLASS],
+          [cls]: allSelected ? [availableSections[0] || 'A'] : [...availableSections],
         },
       };
     });
@@ -272,10 +317,15 @@ export default function ExaminationsModule() {
 
     // Build default paper entries if not already customized
     const generatedPapers: any[] = [];
+    const defaultRoom = rooms.length > 0 ? rooms[0].room_number : '';
+    const defaultInvigilator = facultyList.length > 0 ? facultyList[0].name : '';
+
     examForm.target_grades.forEach((grade) => {
-      const sections = examForm.section_mapping[grade] || ['A'];
+      const sections = examForm.section_mapping[grade] || [availableSections[0] || 'A'];
       const isSenior = grade.includes('11') || grade.includes('12');
-      const subjects = isSenior ? DEFAULT_SUBJECTS_BY_GRADE.senior : DEFAULT_SUBJECTS_BY_GRADE.default;
+      const subjects = availableSubjects.length > 0
+        ? availableSubjects
+        : (isSenior ? FALLBACK_SENIOR_SUBJECTS : FALLBACK_SUBJECTS);
 
       sections.forEach((sec) => {
         subjects.forEach((sub, sIdx) => {
@@ -288,7 +338,7 @@ export default function ExaminationsModule() {
             class_grade: grade,
             section: sec,
             subject: sub,
-            paper_code: `${sub.slice(0, 3).toUpperCase()}-${grade.replace(/\D/g, '')}`,
+            paper_code: `${sub.slice(0, 3).toUpperCase()}-${grade.replace(/\D/g, '') || '01'}`,
             exam_date: dateStr,
             start_time: '09:00 AM',
             end_time: '12:00 PM',
@@ -296,8 +346,8 @@ export default function ExaminationsModule() {
             max_marks: 100,
             passing_marks: 33,
             exam_mode: 'Written',
-            room_number: 'HALL-A',
-            invigilator_name: 'Assigned Faculty',
+            room_number: defaultRoom,
+            invigilator_name: defaultInvigilator,
           });
         });
       });
@@ -654,7 +704,9 @@ export default function ExaminationsModule() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredExams.map((ex) => {
-                const targetClasses = Array.isArray(ex.target_grades) ? ex.target_grades : ['Class 10'];
+                const targetClasses = Array.isArray(ex.target_grades) && ex.target_grades.length > 0
+                  ? ex.target_grades
+                  : ex.target_grades ? [String(ex.target_grades)] : ['All Classes'];
                 const papersCount = ex.papers?.length || ex.total_papers_count || 0;
 
                 return (
@@ -685,7 +737,7 @@ export default function ExaminationsModule() {
 
                       <h4 className="text-base font-extrabold text-slate-900 mt-2.5 line-clamp-1">{ex.title}</h4>
                       <p className="text-xs text-slate-500 font-medium mt-0.5">
-                        Session: {ex.academic_year} • {ex.term}
+                        Session: {ex.academic_year}{ex.term ? ` • ${ex.term}` : ''}
                       </p>
 
                       <div className="mt-3.5 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
@@ -854,10 +906,10 @@ export default function ExaminationsModule() {
                             <span className="text-[10px] text-slate-400 block">Pass: {p.passing_marks || 33}</span>
                           </td>
                           <td className="px-4 py-3 font-semibold text-slate-700">
-                            {p.room_number || 'HALL-A'}
+                            {p.room_number || 'Room TBD'}
                           </td>
                           <td className="px-4 py-3 text-slate-600 font-medium">
-                            {p.invigilator_name || 'Assigned Faculty'}
+                            {p.invigilator_name || 'Unassigned'}
                           </td>
                           <td className="px-4 py-3">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700">
@@ -964,7 +1016,7 @@ export default function ExaminationsModule() {
                 <MapPin className="w-10 h-10 text-slate-300 mx-auto mb-2" />
                 <h4 className="text-xs font-bold text-slate-700">No Seating Matrix Generated for this Room</h4>
                 <p className="text-[11px] text-slate-500 mt-0.5 max-w-sm mx-auto">
-                  Click &quot;Generate Alternate Seating&quot; above to automatically interleave students across Class 9, Class 10, etc.
+                  Click &quot;Generate Alternate Seating&quot; above to automatically interleave students across applicable classes and sections.
                 </p>
               </div>
             ) : (
@@ -975,13 +1027,13 @@ export default function ExaminationsModule() {
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 gap-3 max-w-4xl mx-auto">
                   {currentRoomSeating.map((seat: any) => {
-                    const isGradeA = String(seat.class_grade).includes('10');
+                    const isAlt = (Number(seat.row_number || 1) + Number(seat.col_number || 1)) % 2 === 0;
                     return (
                       <div
                         key={seat.id}
                         className={cn(
                           'p-3 rounded-2xl border text-center transition-all',
-                          isGradeA
+                          isAlt
                             ? 'bg-blue-50/70 border-blue-200 text-blue-900'
                             : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
                         )}
@@ -1020,28 +1072,39 @@ export default function ExaminationsModule() {
             </span>
           </div>
 
-          <div className="divide-y divide-slate-100 text-xs">
-            {rooms.slice(0, 4).map((r, idx) => (
-              <div key={r.id || idx} className="py-3.5 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
-                    <UserCheck className="w-4 h-4" />
+          {duties.length === 0 ? (
+            <div className="py-12 text-center text-slate-400">
+              <UserCheck className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+              <h4 className="text-xs font-bold text-slate-700">No Invigilation Duties Assigned Yet</h4>
+              <p className="text-[11px] text-slate-500 mt-0.5 max-w-sm mx-auto">
+                Invigilation duties will appear here once allocated to faculty during examination paper scheduling.
+              </p>
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 text-xs">
+              {duties.map((duty: any, idx: number) => (
+                <div key={duty.id || idx} className="py-3.5 flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center font-bold">
+                      <UserCheck className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <h4 className="font-bold text-slate-900">
+                        {duty.role || 'Invigilator'}: <span className="text-slate-800">{duty.staff_name || 'Assigned Faculty'}</span>
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Assigned Hall: <span className="font-semibold text-slate-700">{duty.room_number || 'Main Examination Hall'}</span>
+                        {duty.exam_title && <span> • Exam: {duty.exam_title}</span>}
+                      </p>
+                    </div>
                   </div>
-                  <div>
-                    <h4 className="font-bold text-slate-900">
-                      Chief Invigilator: {idx === 0 ? 'Dr. Anupam Yadav' : idx === 1 ? 'Vikas Kumar' : 'Senior Faculty'}
-                    </h4>
-                    <p className="text-[11px] text-slate-500">
-                      Assigned Hall: <span className="font-semibold text-slate-700">{r.name} ({r.room_number})</span> • Capacity: {r.capacity} Seats
-                    </p>
-                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px]">
+                    {duty.start_time && duty.end_time ? `${duty.start_time} - ${duty.end_time}` : 'Scheduled Slot'} • {duty.status || 'Confirmed'}
+                  </span>
                 </div>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 font-semibold text-[11px]">
-                  09:00 AM - 12:00 PM • Confirmed
-                </span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1097,8 +1160,9 @@ export default function ExaminationsModule() {
                         onChange={(e) => setExamForm({ ...examForm, academic_year: e.target.value })}
                         className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none"
                       >
-                        <option value="2026-2027">2026-2027</option>
-                        <option value="2025-2026">2025-2026</option>
+                        {academicYearOptions.map((yr) => (
+                          <option key={yr} value={yr}>{yr}</option>
+                        ))}
                       </select>
                     </div>
 
@@ -1139,7 +1203,7 @@ export default function ExaminationsModule() {
 
                     {/* Classes Grid */}
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                      {AVAILABLE_CLASSES.map((cls) => {
+                      {availableClasses.map((cls) => {
                         const isSelected = examForm.target_grades.includes(cls);
                         const assignedSections = examForm.section_mapping[cls] || [];
 
@@ -1176,7 +1240,7 @@ export default function ExaminationsModule() {
                                   </button>
                                 </div>
                                 <div className="flex items-center gap-1">
-                                  {SECTIONS_PER_CLASS.map((sec) => (
+                                  {availableSections.map((sec) => (
                                     <label
                                       key={sec}
                                       className={cn(
@@ -1226,11 +1290,24 @@ export default function ExaminationsModule() {
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-800 mb-1">Examination Instructions & Guidelines</label>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="block font-bold text-slate-800">Examination Instructions & Guidelines</label>
+                      <button
+                        type="button"
+                        onClick={() => setExamForm({
+                          ...examForm,
+                          instructions: '1. Candidates must arrive at the examination hall 15 minutes prior to commencement.\n2. Keep your admit card and ID badge visible on the desk.\n3. Electronic devices and unauthorized materials are strictly prohibited.'
+                        })}
+                        className="text-[10px] text-emerald-600 font-bold hover:underline"
+                      >
+                        + Insert Standard Template
+                      </button>
+                    </div>
                     <textarea
                       rows={3}
                       value={examForm.instructions}
                       onChange={(e) => setExamForm({ ...examForm, instructions: e.target.value })}
+                      placeholder="Enter examination guidelines, timing rules, and student instructions..."
                       className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium"
                     />
                   </div>
@@ -1240,20 +1317,70 @@ export default function ExaminationsModule() {
               {wizardStep === 2 && (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <span className="font-bold text-slate-900">
-                      Configuring {examForm.papers.length} Papers across {examForm.target_grades.length} Classes
-                    </span>
-                    <span className="text-[11px] text-slate-500 font-medium">Default slots auto-staggered</span>
+                    <div>
+                      <span className="font-bold text-slate-900 block">
+                        Configuring {examForm.papers.length} Papers across {examForm.target_grades.length} Classes
+                      </span>
+                      <span className="text-[11px] text-slate-500 font-medium">Customize schedules, rooms, and assigned faculty</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const newId = `custom-paper-${Date.now()}`;
+                        const defaultGrade = examForm.target_grades[0] || (availableClasses[0] || 'Class 10');
+                        const defaultSec = (examForm.section_mapping[defaultGrade] && examForm.section_mapping[defaultGrade][0]) || 'A';
+                        setExamForm({
+                          ...examForm,
+                          papers: [
+                            ...examForm.papers,
+                            {
+                              id: newId,
+                              class_grade: defaultGrade,
+                              section: defaultSec,
+                              subject: availableSubjects[0] || 'General Subject',
+                              paper_code: 'SUB-01',
+                              exam_date: examForm.start_date || new Date().toISOString().slice(0, 10),
+                              start_time: '09:00 AM',
+                              end_time: '12:00 PM',
+                              duration_minutes: 180,
+                              max_marks: 100,
+                              passing_marks: 33,
+                              exam_mode: 'Written',
+                              room_number: rooms[0]?.room_number || '',
+                              invigilator_name: facultyList[0]?.name || '',
+                            },
+                          ],
+                        });
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold flex items-center gap-1 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Paper</span>
+                    </button>
                   </div>
 
-                  <div className="space-y-2 max-h-[50vh] overflow-y-auto pr-1">
+                  <div className="space-y-2.5 max-h-[50vh] overflow-y-auto pr-1">
                     {examForm.papers.map((p, idx) => (
                       <div key={p.id || idx} className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-2">
                         <div className="flex items-center justify-between">
-                          <span className="font-extrabold text-slate-900">
-                            {p.class_grade} ({p.section}) • {p.subject}
-                          </span>
-                          <span className="font-mono text-[10px] text-slate-500">{p.paper_code}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-extrabold text-slate-900">
+                              {p.class_grade} ({p.section}) • {p.subject}
+                            </span>
+                            <span className="font-mono text-[10px] text-slate-400 font-normal">({p.paper_code})</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExamForm({
+                                ...examForm,
+                                papers: examForm.papers.filter((_, pIdx) => pIdx !== idx),
+                              });
+                            }}
+                            className="text-red-500 hover:text-red-700 text-[11px] font-bold px-2 py-0.5 rounded hover:bg-red-50 transition-colors"
+                          >
+                            Remove
+                          </button>
                         </div>
 
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
@@ -1316,6 +1443,50 @@ export default function ExaminationsModule() {
                               <option value="Practical">Practical</option>
                               <option value="Online">Online</option>
                               <option value="Viva">Viva</option>
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs pt-1 border-t border-slate-200/60">
+                          <div>
+                            <span className="text-[10px] text-slate-500 block">Testing Hall / Room</span>
+                            <select
+                              value={p.room_number || ''}
+                              onChange={(e) => {
+                                const copy = [...examForm.papers];
+                                copy[idx].room_number = e.target.value;
+                                setExamForm({ ...examForm, papers: copy });
+                              }}
+                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs"
+                            >
+                              <option value="">Select Room / TBD</option>
+                              {rooms.map((r) => (
+                                <option key={r.id || r.room_number} value={r.room_number}>
+                                  {r.name} ({r.room_number})
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <span className="text-[10px] text-slate-500 block">Invigilator Faculty</span>
+                            <select
+                              value={p.invigilator_name || ''}
+                              onChange={(e) => {
+                                const copy = [...examForm.papers];
+                                copy[idx].invigilator_name = e.target.value;
+                                const matched = facultyList.find((f) => f.name === e.target.value);
+                                if (matched) copy[idx].invigilator_id = matched.id;
+                                setExamForm({ ...examForm, papers: copy });
+                              }}
+                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-xs"
+                            >
+                              <option value="">Unassigned Faculty</option>
+                              {facultyList.map((f) => (
+                                <option key={f.id} value={f.name}>
+                                  {f.name} ({f.designation || 'Faculty'})
+                                </option>
+                              ))}
                             </select>
                           </div>
                         </div>
@@ -1475,6 +1646,7 @@ export default function ExaminationsModule() {
                     type="text"
                     value={newRoom.building}
                     onChange={(e) => setNewRoom({ ...newRoom, building: e.target.value })}
+                    placeholder="e.g. Main Academic Wing"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800"
                   />
                 </div>
@@ -1484,6 +1656,7 @@ export default function ExaminationsModule() {
                     type="text"
                     value={newRoom.floor}
                     onChange={(e) => setNewRoom({ ...newRoom, floor: e.target.value })}
+                    placeholder="e.g. Floor 2 or Ground Floor"
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-800"
                   />
                 </div>
