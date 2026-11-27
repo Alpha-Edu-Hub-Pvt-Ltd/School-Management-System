@@ -18,11 +18,8 @@ export async function GET(request: Request) {
       if (res.length) teacherRow = res[0];
     }
     if (!teacherRow) {
-      // Default to Riya Sharma (preferred active teacher) or fallback to first staff
-      const res = await query(
-        `SELECT * FROM institutional_staff WHERE full_name ILIKE 'Riya%' OR full_name ILIKE '%Riya Sharma%' LIMIT 1;`
-      );
-      teacherRow = res.length ? res[0] : (await query(`SELECT * FROM institutional_staff LIMIT 1;`))[0];
+      const res = await query(`SELECT * FROM institutional_staff ORDER BY created_at ASC LIMIT 1;`);
+      teacherRow = res.length ? res[0] : null;
     }
 
     if (!teacherRow) {
@@ -207,8 +204,8 @@ export async function POST(request: Request) {
       if (res.length) teacherRow = res[0];
     }
     if (!teacherRow) {
-      const res = await query(`SELECT * FROM institutional_staff WHERE full_name ILIKE 'Riya%' OR full_name ILIKE '%Riya Sharma%' LIMIT 1;`);
-      teacherRow = res.length ? res[0] : (await query(`SELECT * FROM institutional_staff LIMIT 1;`))[0];
+      const res = await query(`SELECT * FROM institutional_staff ORDER BY created_at ASC LIMIT 1;`);
+      teacherRow = res.length ? res[0] : null;
     }
 
     const institutionId = teacherRow.institution_id;

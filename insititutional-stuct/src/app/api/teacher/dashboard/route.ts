@@ -35,10 +35,10 @@ export async function GET(request: Request) {
       });
     }
 
-    // Pick requested teacher, or prefer Riya Sharma if no specific ID was passed, or fallback to first
+    // Pick requested teacher, or fallback to first staff in database
     const teacher = staffId
       ? allTeachers.find((t) => t.id === staffId) || allTeachers[0]
-      : (allTeachers.find((t) => t.full_name?.toLowerCase().startsWith('riya')) || allTeachers[0]);
+      : allTeachers[0];
 
     const institutionId = teacher.institution_id;
 
@@ -110,8 +110,8 @@ export async function GET(request: Request) {
         grade,
         section,
         badge,
-        roomNumber: matchingRoom ? matchingRoom.room_number : `Room ${200 + idx * 2}`,
-        buildingBlock: matchingRoom ? matchingRoom.building_block : 'Academic Block A',
+        roomNumber: matchingRoom ? matchingRoom.room_number : 'Room not specified',
+        buildingBlock: matchingRoom ? matchingRoom.building_block : 'Not specified',
         studentCount: matchingStudents.length,
         students: matchingStudents,
       };
@@ -135,7 +135,7 @@ export async function GET(request: Request) {
           section,
           badge: `${grade}${section}`,
           roomNumber: room.room_number,
-          buildingBlock: room.building_block || 'Academic Block A',
+          buildingBlock: room.building_block || 'Not specified',
           studentCount: matchingStudents.length,
           students: matchingStudents,
         });
@@ -317,71 +317,35 @@ export async function GET(request: Request) {
     // 6. Attendance Rate
     const attendanceRate = teacher.attendance_stats?.overall_percentage
       ? `${teacher.attendance_stats.overall_percentage}%`
-      : '96.4%';
+      : 'Yet to mark';
 
     // 7. Homeroom Class
     const homeroomClass = duties.class_teacher_of
       ? duties.class_teacher_of
-      : (classes[0]?.name || 'Class 10 - A');
+      : (classes[0]?.name || 'Not assigned');
 
     // 8. Pending work items (dynamic based on teacher duties & classes)
-    const pendingWork = [
+    const pendingWork = classes.length > 0 ? [
       {
         id: 'pw-1',
-        type: 'assignment',
-        title: 'Evaluate Assignment',
-        subtitle: `${teacher.department || 'Mathematics'} • Unit Homework`,
-        badge: '8 Submissions',
-        badgeColor: 'rose',
-        action: 'grade',
-      },
-      {
-        id: 'pw-2',
-        type: 'marks',
-        title: 'Enter Marks',
-        subtitle: `${classes[1]?.name || 'Class 9 - B'} • Midterm Test`,
-        badge: '2 Classes',
-        badgeColor: 'amber',
-        action: 'marks',
-      },
-      {
-        id: 'pw-3',
         type: 'attendance',
         title: 'Review Attendance',
-        subtitle: `${homeroomClass} • Weekly Audit`,
+        subtitle: `${homeroomClass} • Attendance Audit`,
         badge: 'Pending',
         badgeColor: 'indigo',
         action: 'attendance',
       },
-    ];
+    ] : [];
 
-    // 9. Upcoming Calendar Events (derived from notices and exam duties)
-    const upcomingEvents = [
-      {
-        id: 'up-1',
-        title: duties.examination_duties ? 'Term Examination Invigilation' : 'Unit Test – Mathematics',
-        subtitle: classes.slice(0, 2).map((c) => c.name).join(', ') || 'Class 10 - A',
-        dateBadge: '22 Nov',
-        category: 'Exam Duty',
-        color: 'purple',
-      },
-      {
-        id: 'up-2',
-        title: noticesRes[0]?.title || 'Staff Coordination Assembly',
-        subtitle: 'Main Auditorium • All Faculty',
-        dateBadge: '25 Nov',
-        category: 'Event',
-        color: 'amber',
-      },
-      {
-        id: 'up-3',
-        title: 'Parent-Teacher Conference (PTM)',
-        subtitle: `${classes[0]?.name || 'Class 10 - A'} Guardians`,
-        dateBadge: '28 Nov',
-        category: 'Meeting',
-        color: 'blue',
-      },
-    ];
+    // 9. Upcoming Calendar Events (derived from notices)
+    const upcomingEvents = noticesRes.map((n: any, idx: number) => ({
+      id: `up-${n.id || idx}`,
+      title: n.title,
+      subtitle: n.target_audience === 'staff' ? 'Faculty Briefing' : 'Campus Notice',
+      dateBadge: n.created_at ? new Date(n.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'Scheduled',
+      category: 'Notice',
+      color: 'indigo',
+    }));
 
     // 10. Official messages from Institutional Admin / Authorized Authority
     const adminMessages = noticesRes.map((n: any) => ({
@@ -422,7 +386,7 @@ export async function GET(request: Request) {
         assignedClassesCount: classes.length,
         totalStudentsCount: studentsRes.length,
         attendanceRate,
-        pendingEvaluationsCount: 12,
+        pendingEvaluationsCount: pendingWork.length,
       },
     });
   } catch (error: any) {
