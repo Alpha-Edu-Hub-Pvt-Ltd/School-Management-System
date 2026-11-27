@@ -19,6 +19,7 @@ export default function robots(): MetadataRoute.Robots {
           '/privacy-policy',
           '/terms',
           '/refund-policy',
+          '/login',
         ],
         disallow: [
           '/api/',
@@ -26,7 +27,6 @@ export default function robots(): MetadataRoute.Robots {
           '/new-superadmin/',
           '/new-teacher/',
           '/new-student/',
-          '/login/',
           '/sign-in/',
           '/sign-up/',
           '/change-password/',
@@ -50,6 +50,7 @@ export default function robots(): MetadataRoute.Robots {
           '/privacy-policy',
           '/terms',
           '/refund-policy',
+          '/login',
         ],
         disallow: [
           '/api/',
@@ -57,7 +58,6 @@ export default function robots(): MetadataRoute.Robots {
           '/new-superadmin/',
           '/new-teacher/',
           '/new-student/',
-          '/login/',
           '/sign-in/',
           '/sign-up/',
           '/change-password/',

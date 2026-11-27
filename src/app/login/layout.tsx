@@ -32,8 +32,15 @@ export const metadata: Metadata = {
     images: ['/images/dashboard/open_graph_image.png'],
   },
   robots: {
-    index: false,
+    index: true,
     follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-video-preview': -1,
+      'max-image-preview': 'large',
+      'max-snippet': -1,
+    },
   },
 };
 
