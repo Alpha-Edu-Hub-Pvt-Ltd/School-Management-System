@@ -144,7 +144,7 @@ export default function HeroDashboardCard() {
                     <Bell className="w-2.5 h-2.5" />
                     <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-rose-500 ring-1 ring-white" />
                   </div>
-                  <div className="w-5 h-5 rounded-md bg-blue-100 border border-blue-200 flex items-center justify-center text-[#0B72E7] text-[9px] font-bold shadow-xs">
+                  <div className="w-5 h-5 rounded-md bg-blue-100 border border-blue-200 flex items-center justify-center text-blue-900 text-[9px] font-bold shadow-xs">
                     VK
                   </div>
                 </div>

@@ -263,19 +263,23 @@ export default function TestimonialsSection() {
         </button>
 
         {/* Dots Indicator */}
-        <div className="flex items-center gap-1.5 px-2">
+        <div className="flex items-center gap-1 px-2">
           {testimonials.map((t, idx) => (
             <button
               key={t.id}
               type="button"
               onClick={() => scrollToCard(idx)}
               aria-label={`Go to slide ${idx + 1}`}
-              className={`transition-all duration-200 cursor-pointer rounded-full ${
-                activeIndex === idx
-                  ? 'w-6 h-2 bg-[#0B72E7]'
-                  : 'w-2 h-2 bg-slate-300 hover:bg-slate-400'
-              }`}
-            />
+              className="p-3 flex items-center justify-center cursor-pointer -m-1 group touch-manipulation"
+            >
+              <span
+                className={`block transition-all duration-200 rounded-full ${
+                  activeIndex === idx
+                    ? 'w-6 h-2.5 bg-[#0B72E7]'
+                    : 'w-2.5 h-2.5 bg-slate-300 group-hover:bg-slate-400'
+                }`}
+              />
+            </button>
           ))}
         </div>
 
