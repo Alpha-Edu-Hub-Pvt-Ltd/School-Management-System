@@ -261,7 +261,9 @@ export class AuthService {
          FROM institutional_students
          WHERE lower(student_email) = lower($1)
             OR lower(account_access->>'login_username') = lower($1)
+            OR lower(student_code) = lower($1)
             OR lower(concat(student_code, '@alphaeduhub.in')) = lower($1)
+            OR lower(replace(account_access->>'login_username', '@alphaeduhub.in', '')) = lower($1)
          LIMIT 1;`,
         [email]
       );

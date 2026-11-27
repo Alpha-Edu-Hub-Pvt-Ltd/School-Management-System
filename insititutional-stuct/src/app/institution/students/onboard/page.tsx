@@ -310,8 +310,8 @@ export default function StudentAdmissionsStudioPage() {
       const creds = data.credentials;
       const result: ProvisionedStudent = {
         full_name: singleStudent.full_name.trim(),
-        student_code: creds?.registration_number || data.student?.student_code || 'STU-2026-NEW',
-        username: creds?.username || `${(data.student?.student_code || 'student').toLowerCase()}@alphaeduhub.in`,
+        student_code: creds?.registration_number || data.student?.student_code || '26101',
+        username: creds?.username || data.student?.student_code || '26101',
         temporary_password: creds?.temporary_password || '••••••••',
         delivery_target: singleStudent.student_email.trim(),
         email_dispatched: !!creds?.email_dispatched,

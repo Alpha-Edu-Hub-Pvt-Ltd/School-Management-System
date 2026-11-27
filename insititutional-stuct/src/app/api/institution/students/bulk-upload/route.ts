@@ -46,7 +46,8 @@ export async function POST(request: Request) {
       }
 
       currentNum++;
-      const studentCode = s.student_code || s.registration_id || `STU-2026-${String(currentNum).padStart(3, '0')}`;
+      const yearPrefix = new Date().getFullYear().toString().slice(-2);
+      const studentCode = s.student_code || s.registration_id || `${yearPrefix}${currentNum}`;
       const fullName = String(s.full_name || s.name || '').trim();
       const rawCandidateEmail = String(s.student_email || s.email || s.gmail || '').trim();
       const studentEmail = rawCandidateEmail || `${fullName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
@@ -69,7 +70,7 @@ export async function POST(request: Request) {
       // Generate credentials
       const rawPassword = s.password || generateRandomPassword(10);
       const passwordHash = await bcrypt.hash(rawPassword, 12);
-      const loginUsername = `${studentCode.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+      const loginUsername = studentCode;
 
       const account_access: Record<string, any> = {
         login_username: loginUsername,

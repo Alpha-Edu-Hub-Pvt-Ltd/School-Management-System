@@ -662,10 +662,11 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
 
       if (!full_name) return { success: false, error: 'Student full name is required' };
 
-      // Generate clean sequential student code
+      // Generate clean sequential student registration number (pure integer e.g. 26101)
       const countResult = await query(`SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1`, [inst.id]);
-      const nextNum = (countResult[0]?.count || 0) + 1;
-      const studentCode = `STU-2026-${String(nextNum).padStart(3, '0')}`;
+      const nextNum = (countResult[0]?.count || 0) + 101;
+      const yearPrefix = new Date().getFullYear().toString().slice(-2);
+      const studentCode = `${yearPrefix}${nextNum}`;
       const roll = roll_number || String(1000 + nextNum);
 
       const res = await query(
@@ -699,8 +700,9 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
       const enrolled = [];
       for (const s of students) {
         const countRes = await query(`SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1`, [inst.id]);
-        const nextNum = (countRes[0]?.count || 0) + 1;
-        const code = `STU-2026-${String(nextNum).padStart(3, '0')}`;
+        const nextNum = (countRes[0]?.count || 0) + 101;
+        const yearPrefix = new Date().getFullYear().toString().slice(-2);
+        const code = `${yearPrefix}${nextNum}`;
         const roll = s.roll_number || String(1000 + nextNum);
 
         const r = await query(
