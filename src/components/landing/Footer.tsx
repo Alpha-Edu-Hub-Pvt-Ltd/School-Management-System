@@ -250,7 +250,7 @@ export default function Footer() {
 
       {/* Copyright Sub-bar */}
       <div className="border-t border-slate-900/80 bg-[#05070c] py-4">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center sm:justify-start text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-center sm:justify-start text-xs text-slate-400">
           <div>
             &copy; {currentYear} Alpha Edu Hub. All rights reserved.
           </div>

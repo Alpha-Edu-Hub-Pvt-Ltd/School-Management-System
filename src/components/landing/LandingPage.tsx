@@ -1,16 +1,18 @@
 import React from 'react';
+import dynamic from 'next/dynamic';
 import Navbar from './Navbar';
 import HeroSection from './HeroSection';
-import FeaturesGrid from './FeaturesGrid';
-import RoleSection from './RoleSection';
-import CommunitySection from './CommunitySection';
-import PricingSection from './PricingSection';
-import TestimonialsSection from './TestimonialsSection';
-import FaqSection from './FaqSection';
-import FinalCtaSection from './FinalCtaSection';
-import Footer from './Footer';
 import type { CommunityStatsProps } from './CommunitySection';
 import type { PricingPlan } from './PricingSection';
+
+const FeaturesGrid = dynamic(() => import('./FeaturesGrid'), { ssr: true });
+const RoleSection = dynamic(() => import('./RoleSection'), { ssr: true });
+const CommunitySection = dynamic(() => import('./CommunitySection'), { ssr: true });
+const PricingSection = dynamic(() => import('./PricingSection'), { ssr: true });
+const TestimonialsSection = dynamic(() => import('./TestimonialsSection'), { ssr: true });
+const FaqSection = dynamic(() => import('./FaqSection'), { ssr: true });
+const FinalCtaSection = dynamic(() => import('./FinalCtaSection'), { ssr: true });
+const Footer = dynamic(() => import('./Footer'), { ssr: true });
 
 export interface LandingPageProps {
   stats?: CommunityStatsProps;
