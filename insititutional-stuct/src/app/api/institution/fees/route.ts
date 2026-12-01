@@ -199,7 +199,13 @@ export async function POST(request: Request) {
       }
 
       const cls = clsRes[0];
-      const academicYear = String(body.academic_year || cls.academic_year || '2026-27').trim();
+      const instRows = await query(
+        `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+        [instId]
+      ).catch(() => []);
+      const academicYear = String(
+        body.academic_year || instRows[0]?.current_academic_year || cls.academic_year || '2026-2027'
+      ).trim();
       const tuitionFee = Math.max(0, Number(body.tuition_fee) || 0);
       const developmentFee = Math.max(0, Number(body.development_fee) || 0);
       const laboratoryFee = Math.max(0, Number(body.laboratory_fee) || 0);

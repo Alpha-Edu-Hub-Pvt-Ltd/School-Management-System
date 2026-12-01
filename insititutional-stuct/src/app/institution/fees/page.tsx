@@ -112,7 +112,7 @@ export default function FeesModulePage() {
   const [isSavingStruct, setIsSavingStruct] = useState(false);
   const [structForm, setStructForm] = useState({
     class_id: '',
-    academic_year: '2026-27',
+    academic_year: '2026-2027',
     tuition_fee: '0',
     development_fee: '0',
     laboratory_fee: '0',
@@ -136,7 +136,7 @@ export default function FeesModulePage() {
           setStructForm((prev) => ({
             ...prev,
             class_id: data.classes[0].id,
-            academic_year: data.classes[0].academic_year || '2026-27',
+            academic_year: data.classes[0].academic_year || '2026-2027',
           }));
         }
       }
