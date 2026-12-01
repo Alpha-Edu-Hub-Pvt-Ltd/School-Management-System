@@ -69,6 +69,14 @@ export default function ResultsModule() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
 
+  // Live Grading Scale Configuration State
+  const [gradingScales, setGradingScales] = useState<any[]>([]);
+  const [scaleId, setScaleId] = useState<string | null>(null);
+  const [scaleName, setScaleName] = useState('CBSE 9-Point Scale');
+  const [passPercentage, setPassPercentage] = useState(33);
+  const [scaleBands, setScaleBands] = useState(DEFAULT_GRADING_SCALE);
+  const [savingScale, setSavingScale] = useState(false);
+
   // Marks Entry Workspace State
   const [entryExamId, setEntryExamId] = useState<string>('');
   const [entryGrade, setEntryGrade] = useState<string>('Class 10');
@@ -113,8 +121,71 @@ export default function ResultsModule() {
     }
   };
 
+  // Load grading scales from institutional_grading_scales
+  const fetchGradingScales = async () => {
+    try {
+      const res = await fetch('/api/institution/results/grading-scales');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.scales) && data.scales.length > 0) {
+        setGradingScales(data.scales);
+        const def = data.scales.find((s: any) => s.is_default) || data.scales[0];
+        setScaleId(def.id);
+        setScaleName(def.scale_name);
+        setPassPercentage(Number(def.pass_percentage || 33));
+        if (Array.isArray(def.grades) && def.grades.length > 0) {
+          setScaleBands(def.grades.map((g: any) => ({
+            grade: g.grade,
+            minPct: Number(g.min_pct ?? g.minPct ?? 0),
+            maxPct: Number(g.max_pct ?? g.maxPct ?? 100),
+            point: Number(g.point ?? 0),
+            desc: g.description ?? g.desc ?? '',
+          })));
+        }
+      }
+    } catch (err) {
+      console.error('Error loading grading scales:', err);
+    }
+  };
+
+  const handleSaveGradingScale = async () => {
+    try {
+      setSavingScale(true);
+      const res = await fetch('/api/institution/results/grading-scales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: scaleId,
+          scale_name: scaleName,
+          is_default: true,
+          pass_percentage: passPercentage,
+          grades: scaleBands.map((b) => ({
+            grade: b.grade,
+            min_pct: b.minPct,
+            max_pct: b.maxPct,
+            point: b.point,
+            description: b.desc,
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActionSuccessMsg(data.message || 'Grading scale saved to Supabase.');
+        if (data.scale?.id) setScaleId(data.scale.id);
+        fetchGradingScales();
+        setTimeout(() => setActionSuccessMsg(null), 3500);
+      } else {
+        alert(data.error || 'Failed to save grading scale');
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setSavingScale(false);
+    }
+  };
+
   useEffect(() => {
     setMounted(true);
+    fetchGradingScales();
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
       if (tabParam && ['overview', 'analytics', 'examinations', 'marks_entry', 'report_cards', 'rankings', 'configuration'].includes(tabParam)) {
@@ -276,6 +347,8 @@ export default function ResultsModule() {
         invalidateClientNavCache('results_');
         fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
+      } else {
+        alert(data.error || 'Failed to save marks');
       }
     } catch (err) {
       console.error('Error saving marks:', err);
@@ -1437,11 +1510,42 @@ export default function ResultsModule() {
       {activeTab === 'configuration' && (
         <div className="space-y-4 max-w-4xl">
           <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Standard Grading System & Progression Framework</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Configured institutional grading bands, GPA point scale, and minimum scholastic qualifying criteria
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Grading Scale Configuration</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Persisted in `institutional_grading_scales` and used across mark evaluations.
+                </p>
+              </div>
+              <button
+                onClick={handleSaveGradingScale}
+                disabled={savingScale}
+                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+              >
+                {savingScale ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                <span>{savingScale ? 'Saving...' : 'Save Default Scale'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Scale Name</label>
+                <input
+                  type="text"
+                  value={scaleName}
+                  onChange={(e) => setScaleName(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold text-slate-800"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Minimum Pass Percentage (%)</label>
+                <input
+                  type="number"
+                  value={passPercentage}
+                  onChange={(e) => setPassPercentage(Number(e.target.value))}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono font-semibold text-slate-800"
+                />
+              </div>
             </div>
 
             <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -1449,43 +1553,88 @@ export default function ResultsModule() {
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-bold uppercase text-[10px]">
                   <tr>
                     <th className="py-2.5 px-3">Grade</th>
-                    <th className="py-2.5 px-3">Marks Range</th>
-                    <th className="py-2.5 px-3">Grade Point (GPA)</th>
-                    <th className="py-2.5 px-3">Qualitative Remarks</th>
+                    <th className="py-2.5 px-3">Min %</th>
+                    <th className="py-2.5 px-3">Max %</th>
+                    <th className="py-2.5 px-3">Point</th>
+                    <th className="py-2.5 px-3">Remarks</th>
                     <th className="py-2.5 px-3 text-right">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {DEFAULT_GRADING_SCALE.map((g) => (
-                    <tr key={g.grade} className="hover:bg-slate-50 text-xs">
-                      <td className="py-2.5 px-3 font-bold font-mono text-blue-700">{g.grade}</td>
-                      <td className="py-2.5 px-3 font-mono">{g.minPct}% — {g.maxPct}%</td>
-                      <td className="py-2.5 px-3 font-mono font-semibold">{g.point}.0</td>
-                      <td className="py-2.5 px-3 text-slate-600">{g.desc}</td>
-                      <td className="py-2.5 px-3 text-right">
+                  {scaleBands.map((g, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50 text-xs">
+                      <td className="py-2 px-3">
+                        <input
+                          type="text"
+                          value={g.grade}
+                          onChange={(e) => {
+                            const copy = [...scaleBands];
+                            copy[idx].grade = e.target.value;
+                            setScaleBands(copy);
+                          }}
+                          className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold font-mono text-blue-700"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          value={g.minPct}
+                          onChange={(e) => {
+                            const copy = [...scaleBands];
+                            copy[idx].minPct = Number(e.target.value);
+                            setScaleBands(copy);
+                          }}
+                          className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          value={g.maxPct}
+                          onChange={(e) => {
+                            const copy = [...scaleBands];
+                            copy[idx].maxPct = Number(e.target.value);
+                            setScaleBands(copy);
+                          }}
+                          className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          value={g.point}
+                          onChange={(e) => {
+                            const copy = [...scaleBands];
+                            copy[idx].point = Number(e.target.value);
+                            setScaleBands(copy);
+                          }}
+                          className="w-16 px-2 py-1 bg-white border border-slate-200 rounded-lg font-mono font-semibold"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="text"
+                          value={g.desc}
+                          onChange={(e) => {
+                            const copy = [...scaleBands];
+                            copy[idx].desc = e.target.value;
+                            setScaleBands(copy);
+                          }}
+                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg text-slate-700"
+                        />
+                      </td>
+                      <td className="py-2 px-3 text-right">
                         <span className={cn(
                           'px-2 py-0.5 rounded-full text-[10px] font-semibold',
-                          g.point >= 4 ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'
+                          g.minPct >= passPercentage ? 'bg-emerald-50 text-emerald-700 border border-emerald-100' : 'bg-rose-50 text-rose-700 border border-rose-100'
                         )}>
-                          {g.point >= 4 ? 'Pass' : 'Remediation'}
+                          {g.minPct >= passPercentage ? 'Pass' : 'Fail'}
                         </span>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-100 text-xs text-blue-900 space-y-1">
-              <p className="font-semibold flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-blue-600" />
-                <span>Academic Pass & Promotion Guidelines:</span>
-              </p>
-              <p className="text-[11px] text-blue-800 leading-relaxed">
-                1. Passing threshold is set to <strong>33%</strong> in scholastic written and practical subjects.<br />
-                2. Students failing in 1 or 2 subjects are eligible for <strong>Compartment / Retest Examination</strong>.<br />
-                3. A maximum of <strong>5 Grace Marks</strong> may be awarded during institutional moderation upon administrative review.
-              </p>
             </div>
           </div>
         </div>

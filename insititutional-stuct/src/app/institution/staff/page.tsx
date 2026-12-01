@@ -91,6 +91,13 @@ export default function StaffDirectoryPage() {
   const [bulkResults, setBulkResults] = useState<any[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Academic & Homeroom Duties Editor State
+  const [dutiesModalStaff, setDutiesModalStaff] = useState<StaffRecord | null>(null);
+  const [homeroomInput, setHomeroomInput] = useState('');
+  const [subjectsInput, setSubjectsInput] = useState('');
+  const [savingDuties, setSavingDuties] = useState(false);
+  const [classroomOptions, setClassroomOptions] = useState<string[]>([]);
+
   const cacheKey = `staff_${institution?.id || 'default'}`;
 
   const fetchStaff = async (force = false) => {
@@ -126,6 +133,21 @@ export default function StaffDirectoryPage() {
   };
 
   useEffect(() => {
+    fetch('/api/institution/infrastructure?space_type=classroom')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && Array.isArray(d.spaces)) {
+          const opts = d.spaces
+            .filter((sp: any) => sp.assigned_grade)
+            .map((sp: any) => {
+              const g = String(sp.assigned_grade).startsWith('Class') ? sp.assigned_grade : `Class ${sp.assigned_grade}`;
+              return `${g}-${sp.assigned_section || 'A'}`;
+            });
+          setClassroomOptions(Array.from(new Set(opts)) as string[]);
+        }
+      })
+      .catch(() => {});
+
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<{ staff: StaffRecord[]; stats: any }>(cacheKey);
       if (cached) {
@@ -139,6 +161,50 @@ export default function StaffDirectoryPage() {
     }
     fetchStaff();
   }, [institution?.id]);
+
+  const openDutiesModal = (staff: StaffRecord) => {
+    const ad = typeof staff.academic_duties === 'string'
+      ? JSON.parse(staff.academic_duties || '{}')
+      : (staff.academic_duties || {});
+    setDutiesModalStaff(staff);
+    setHomeroomInput(ad.homeroomClass || ad.class_teacher_of || '');
+    const subs = Array.isArray(ad.subjectsTaught) ? ad.subjectsTaught : (Array.isArray(ad.subjects) ? ad.subjects : []);
+    setSubjectsInput(subs.join(', '));
+  };
+
+  const handleSaveAcademicDuties = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!dutiesModalStaff) return;
+    try {
+      setSavingDuties(true);
+      const subjectsArray = subjectsInput
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+      const res = await fetch(`/api/institution/staff/${dutiesModalStaff.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          academic_duties: {
+            homeroomClass: homeroomInput.trim() || null,
+            subjectsTaught: subjectsArray,
+          },
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setDutiesModalStaff(null);
+        invalidateClientNavCache('staff_');
+        cachedStaffList = null;
+        await fetchStaff(true);
+      } else {
+        alert(json.error || 'Failed to update academic duties');
+      }
+    } finally {
+      setSavingDuties(false);
+    }
+  };
 
   // Compute live preview registration number
   const nextSequentialCode = `FAC-2026-${String(staffList.length + 1).padStart(3, '0')}`;
@@ -541,6 +607,11 @@ export default function StaffDirectoryPage() {
                       <td className="py-3.5 px-4">
                         <span className="font-semibold text-slate-800 block text-xs">{staff.department}</span>
                         <span className="text-xs text-slate-400 block mt-0.5">{staff.staff_type}</span>
+                        {(staff.academic_duties?.homeroomClass || staff.academic_duties?.class_teacher_of) && (
+                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                            Homeroom: {staff.academic_duties.homeroomClass || staff.academic_duties.class_teacher_of}
+                          </span>
+                        )}
                       </td>
 
                       {/* Account Access & Email Dispatch Status */}
@@ -566,14 +637,23 @@ export default function StaffDirectoryPage() {
 
                       {/* Actions */}
                       <td className="py-3.5 px-4 text-right">
-                        <Link
-                          href={`/institution/staff/${staff.staff_code}`}
-                          onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors cursor-pointer"
-                        >
-                          <span>Dossier</span>
-                          <ChevronRight className="w-3.5 h-3.5" />
-                        </Link>
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openDutiesModal(staff)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <span>Homeroom</span>
+                          </button>
+                          <Link
+                            href={`/institution/staff/${staff.staff_code}`}
+                            onClick={(e) => e.stopPropagation()}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors cursor-pointer"
+                          >
+                            <span>Dossier</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1081,6 +1161,75 @@ export default function StaffDirectoryPage() {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Academic & Homeroom Duties Modal */}
+      {dutiesModalStaff && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Assign Homeroom & Subjects</h3>
+                <p className="text-[11px] text-slate-500">{dutiesModalStaff.full_name} ({dutiesModalStaff.staff_code})</p>
+              </div>
+              <button onClick={() => setDutiesModalStaff(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveAcademicDuties} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Homeroom Class (Marks Lock)</label>
+                <div className="space-y-1.5">
+                  <select
+                    value={classroomOptions.includes(homeroomInput) ? homeroomInput : '__custom__'}
+                    onChange={(e) => {
+                      if (e.target.value !== '__custom__') setHomeroomInput(e.target.value);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  >
+                    <option value="">None (No Homeroom)</option>
+                    {classroomOptions.map((c) => (
+                      <option key={c} value={c}>{c}</option>
+                    ))}
+                    <option value="__custom__">Custom / Manual Entry</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={homeroomInput}
+                    onChange={(e) => setHomeroomInput(e.target.value)}
+                    placeholder="e.g. Class 10-A"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subjects Taught (comma-separated)</label>
+                <input
+                  type="text"
+                  value={subjectsInput}
+                  onChange={(e) => setSubjectsInput(e.target.value)}
+                  placeholder="e.g. Mathematics, Physics"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setDutiesModalStaff(null)} className="px-4 py-2 rounded-xl text-slate-600">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingDuties}
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold disabled:opacity-50"
+                >
+                  {savingDuties ? 'Saving...' : 'Save Duties'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

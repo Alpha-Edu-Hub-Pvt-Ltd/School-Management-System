@@ -116,3 +116,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Room ID is required' }, { status: 400 });
+    }
+
+    await query(`DELETE FROM institutional_exam_rooms WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    return NextResponse.json({ success: true, message: 'Examination room deleted.' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

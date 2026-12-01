@@ -142,12 +142,14 @@ export async function GET(request: Request) {
       papers: papersByExam[ex.id] || [],
     }));
 
-    // Concurrently fetch duties, available classes, sections, subjects, and faculty
-    const [duties, classRows, secRows, subRows, facultyRows] = await Promise.all([
+    // Concurrently fetch duties, available classes, sections, classrooms, faculty, and grading scales
+    const [duties, classRows, secRows, classroomRows, subRows, facultyRows, gradingScales] = await Promise.all([
       query(
-        `SELECT d.*, e.title as exam_title, e.phase as exam_phase 
+        `SELECT d.*, e.title as exam_title, e.phase as exam_phase,
+                s.full_name as verified_staff_name, s.staff_code, s.designation
          FROM institutional_exam_duties d
          LEFT JOIN institutional_examinations e ON e.id = d.exam_id
+         LEFT JOIN institutional_staff s ON s.id = d.staff_id
          WHERE d.institution_id = $1
          ORDER BY d.exam_date ASC, d.start_time ASC;`,
         [instId]
@@ -165,21 +167,45 @@ export async function GET(request: Request) {
         [instId]
       ).catch(() => []),
       query(
+        `SELECT assigned_grade, assigned_section FROM institutional_infrastructure
+         WHERE institution_id = $1 AND space_type = 'classroom' AND assigned_grade IS NOT NULL;`,
+        [instId]
+      ).catch(() => []),
+      query(
         `SELECT DISTINCT subject FROM institutional_timetable_master 
          WHERE institution_id = $1 AND subject IS NOT NULL AND TRIM(subject) != ''
          ORDER BY subject ASC;`,
         [instId]
       ).catch(() => []),
       query(
-        `SELECT id, name, designation, department FROM institutional_staff 
+        `SELECT id, staff_code, full_name, email, designation, department, staff_type, academic_duties FROM institutional_staff 
          WHERE institution_id = $1 AND status = 'active'
-         ORDER BY name ASC;`,
+         ORDER BY full_name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, scale_name, is_default, pass_percentage FROM institutional_grading_scales
+         WHERE institution_id = $1
+         ORDER BY is_default DESC, created_at DESC;`,
         [instId]
       ).catch(() => []),
     ]);
 
-    const dynamicClasses = (classRows as any[]).map((r: any) => r.class_grade).filter(Boolean);
-    const dynamicSections = (secRows as any[]).map((r: any) => r.section).filter(Boolean);
+    const classSet = new Set<string>();
+    (classRows as any[]).forEach((r) => r.class_grade && classSet.add(r.class_grade));
+    (classroomRows as any[]).forEach((r) => {
+      if (r.assigned_grade) {
+        const g = String(r.assigned_grade).startsWith('Class') ? r.assigned_grade : `Class ${r.assigned_grade}`;
+        classSet.add(g);
+      }
+    });
+    const dynamicClasses = Array.from(classSet).sort();
+
+    const secSet = new Set<string>();
+    (secRows as any[]).forEach((r) => r.section && secSet.add(r.section));
+    (classroomRows as any[]).forEach((r) => r.assigned_section && secSet.add(r.assigned_section));
+    const dynamicSections = Array.from(secSet).sort();
+
     const dynamicSubjects = (subRows as any[]).map((r: any) => r.subject).filter(Boolean);
 
     // Calculate aggregated dashboard metrics
@@ -192,6 +218,7 @@ export async function GET(request: Request) {
       publishedCount: enrichedExams.filter((e: any) => e.status === 'Published').length,
       totalPapers: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_papers_count || 0), 0),
       totalDuties: duties ? duties.length : enrichedExams.reduce((acc: number, e: any) => acc + (e.total_duties_count || 0), 0),
+      totalSeated: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_seated_students_count || 0), 0),
     };
 
     const payload = {
@@ -204,6 +231,7 @@ export async function GET(request: Request) {
       availableSections: dynamicSections.length > 0 ? dynamicSections : null,
       availableSubjects: dynamicSubjects.length > 0 ? dynamicSubjects : null,
       faculty: facultyRows || [],
+      gradingScales: gradingScales || [],
       stats,
     };
 
@@ -338,8 +366,13 @@ export async function POST(request: Request) {
         if (paperRes.length > 0) {
           createdPapers.push(paperRes[0]);
 
-          // If an invigilator was assigned, generate invigilation duty record
-          if (p.invigilator_id || p.invigilator_name) {
+          // ONLY insert into institutional_exam_duties when a REAL staff_id UUID from institutional_staff is assigned (never 00000000-...)
+          const validStaffId =
+            p.invigilator_id &&
+            isValidUUID(p.invigilator_id) &&
+            p.invigilator_id !== '00000000-0000-0000-0000-000000000000';
+
+          if (validStaffId) {
             await query(
               `
               INSERT INTO institutional_exam_duties (
@@ -352,10 +385,10 @@ export async function POST(request: Request) {
                 instId,
                 exam.id,
                 paperRes[0].id,
-                p.invigilator_id || '00000000-0000-0000-0000-000000000000',
-                p.invigilator_name || 'Assigned Faculty',
+                p.invigilator_id,
+                p.invigilator_name || 'Faculty',
                 'Room Invigilator',
-                p.room_number || 'Main Examination Hall',
+                p.room_number || null,
                 p.exam_date || start_date || new Date().toISOString().slice(0, 10),
                 p.start_time || '09:00 AM',
                 p.end_time || '12:00 PM',
@@ -470,6 +503,8 @@ export async function PATCH(request: Request) {
       instructions,
       target_grades,
       sections,
+      grading_scale_name,
+      is_locked,
       papers,
       actor_name = 'Institutional Admin',
     } = body;
@@ -527,6 +562,16 @@ export async function PATCH(request: Request) {
     if (sections) {
       params.push(JSON.stringify(sections));
       updateFields.push(`sections = $${params.length}::jsonb`);
+    }
+
+    if (grading_scale_name !== undefined) {
+      params.push(grading_scale_name);
+      updateFields.push(`grading_scale_name = $${params.length}`);
+    }
+
+    if (typeof is_locked === 'boolean') {
+      params.push(is_locked);
+      updateFields.push(`is_locked = $${params.length}`);
     }
 
     const updateQuery = `

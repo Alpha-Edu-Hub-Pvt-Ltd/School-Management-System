@@ -366,12 +366,13 @@ export async function ensureCoreSchema(): Promise<void> {
       CREATE TABLE IF NOT EXISTS institutional_grading_scales (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         institution_id UUID NOT NULL,
-        name VARCHAR(100) NOT NULL,
+        scale_name VARCHAR(100) NOT NULL,
         is_default BOOLEAN NOT NULL DEFAULT TRUE,
         pass_percentage NUMERIC NOT NULL DEFAULT 33,
         grades JSONB NOT NULL DEFAULT '[]'::jsonb,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
       );
+      ALTER TABLE institutional_grading_scales ADD COLUMN IF NOT EXISTS scale_name VARCHAR(100);
 
       CREATE TABLE IF NOT EXISTS institutional_result_audits (
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

@@ -814,23 +814,23 @@ export default function StaffProfilePage() {
                     <div className="pt-3 border-t border-slate-100">
                       <span className="text-[11px] text-slate-400 block mb-1">Subjects Handled</span>
                       <div className="space-y-1">
-                        {(academic.subjects || []).length > 0 ? (
-                          academic.subjects.map((sub: string) => (
+                        {((academic.subjectsTaught || academic.subjects) || []).length > 0 ? (
+                          (academic.subjectsTaught || academic.subjects).map((sub: string) => (
                             <div key={sub} className="text-xs font-medium text-slate-800 flex items-center gap-1.5">
                               <span className="w-1.5 h-1.5 rounded-full bg-sky-500" />
                               <span>{sub}</span>
                             </div>
                           ))
                         ) : (
-                          <span className="text-slate-400 text-xs italic">No subjects handled</span>
+                          <span className="text-slate-400 text-xs italic">No subjects assigned</span>
                         )}
                       </div>
                     </div>
 
                     <div className="p-3 bg-amber-50 rounded-xl border border-amber-100">
-                      <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Class Teacher Appointment</span>
+                      <span className="text-[10px] font-bold text-amber-700 uppercase tracking-wider block">Homeroom Class</span>
                       <span className="font-bold text-slate-900 text-xs block mt-0.5">
-                        {academic.class_teacher_of || 'Not Assigned'}
+                        {academic.homeroomClass || academic.class_teacher_of || 'Not Assigned'}
                       </span>
                     </div>
                   </div>
@@ -845,22 +845,18 @@ export default function StaffProfilePage() {
                     <div className="space-y-3 text-xs">
                       <div className="flex justify-between items-center py-2 border-b border-slate-100">
                         <span className="text-slate-500">Total Periods Per Week</span>
-                        <span className="font-bold text-slate-900">{academic.periods_per_week || 26} Periods</span>
+                        <span className="font-bold text-slate-900">{academic.periods_per_week ?? 0} Periods</span>
                       </div>
                       <div className="flex justify-between items-center py-2 border-b border-slate-100">
                         <span className="text-slate-500">Weekly Teaching Hours</span>
-                        <span className="font-bold text-slate-900">{academic.weekly_workload_hours || '32 Hours'}</span>
-                      </div>
-                      <div className="flex justify-between items-center py-2 border-b border-slate-100">
-                        <span className="text-slate-500">Free Periods</span>
-                        <span className="font-bold text-emerald-600">8 Periods / week</span>
+                        <span className="font-bold text-slate-900">{academic.weekly_workload_hours || '0 Hours'}</span>
                       </div>
                     </div>
 
                     <div className="p-3 bg-slate-50 rounded-xl border border-slate-100">
                       <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider block">Examination Responsibility</span>
                       <p className="text-xs font-medium text-slate-800 mt-1 leading-snug">
-                        {academic.examination_duties || 'Chief Invigilator (Term 1 Midterms) & Senior Evaluator (CBSE Math)'}
+                        {academic.examination_duties || 'No duties assigned'}
                       </p>
                     </div>
                   </div>
