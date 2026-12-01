@@ -77,7 +77,7 @@ export const PaymentDueReminderModal: React.FC = () => {
               <AlertTriangle className="w-4 h-4 text-amber-600" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900 leading-tight">
+              <h3 className="font-semibold text-sm text-slate-900 leading-tight">
                 Subscription Due Reminder
               </h3>
               <span className="text-[11px] text-amber-800 font-medium">

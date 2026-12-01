@@ -358,7 +358,7 @@ export default function InstitutionalDashboard() {
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-slate-900 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none">
               {studentsCount}
             </h3>
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 mt-1 truncate">
@@ -381,7 +381,7 @@ export default function InstitutionalDashboard() {
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-emerald-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-emerald-950 tracking-tight leading-none">
               {staffCount}
             </h3>
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-900/80 mt-1 truncate">
@@ -404,7 +404,7 @@ export default function InstitutionalDashboard() {
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-sky-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-sky-950 tracking-tight leading-none">
               {classesCount}
             </h3>
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-sky-900/80 mt-1 truncate">
@@ -427,7 +427,7 @@ export default function InstitutionalDashboard() {
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-teal-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-teal-950 tracking-tight leading-none">
               {todayAttendance}
             </h3>
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-teal-900/80 mt-1 truncate">
@@ -442,7 +442,7 @@ export default function InstitutionalDashboard() {
         {/* 5. Fee Collected — Subtle Amber Card */}
         <div className="rounded-2xl p-4 border border-amber-300/80 hover:border-amber-400/90 bg-gradient-to-br from-amber-50/70 via-white to-amber-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-amber-200/90 shadow-2xs flex items-center justify-center text-amber-700 font-black text-sm">
+            <div className="w-8 h-8 rounded-xl bg-white border border-amber-200/90 shadow-2xs flex items-center justify-center text-amber-700 font-semibold text-sm">
               ₹
             </div>
             <span className="px-2 py-0.5 rounded-full border border-amber-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-amber-800 shadow-2xs">
@@ -450,7 +450,7 @@ export default function InstitutionalDashboard() {
             </span>
           </div>
           <div>
-            <h3 className="text-2xl font-black text-amber-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-amber-950 tracking-tight leading-none">
               {feeCollected}
             </h3>
             <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-900/80 mt-1 truncate">

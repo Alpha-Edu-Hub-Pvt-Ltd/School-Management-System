@@ -275,7 +275,7 @@ export default function InstitutionSettingsModule() {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start sm:items-center gap-4 sm:gap-5">
             {/* Campus Avatar / Seal */}
-            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#185adb] to-[#3e83f7] text-white font-extrabold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-sky-50">
+            <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-gradient-to-br from-[#185adb] to-[#3e83f7] text-white font-semibold text-xl sm:text-2xl flex items-center justify-center shrink-0 shadow-md ring-4 ring-sky-50">
               {formData.name
                 ? formData.name
                     .split(' ')
@@ -288,7 +288,7 @@ export default function InstitutionSettingsModule() {
 
             <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight truncate">
+                <h1 className="text-xl sm:text-2xl font-semibold text-slate-900 tracking-tight truncate">
                   {formData.name || 'Educational Institution'}
                 </h1>
 
@@ -828,7 +828,7 @@ export default function InstitutionSettingsModule() {
         <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-6 animate-in fade-in duration-200">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-              <h3 className="font-extrabold text-base text-slate-900">Campus Capacity &amp; Resource Allocation</h3>
+              <h3 className="font-semibold text-base text-slate-900">Campus Capacity &amp; Resource Allocation</h3>
               <p className="text-xs text-slate-500 mt-0.5">Real-time enrollment versus paid capacity and cloud asset usage.</p>
             </div>
             <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
@@ -846,7 +846,7 @@ export default function InstitutionSettingsModule() {
                   </div>
                   <span className="text-xs font-bold text-slate-700">Enrolled Students</span>
                 </div>
-                <span className="font-mono text-xs font-extrabold text-slate-900">
+                <span className="font-mono text-xs font-semibold text-slate-900">
                   {studentCount.toLocaleString()} / {maxStudents.toLocaleString()}
                 </span>
               </div>
@@ -873,7 +873,7 @@ export default function InstitutionSettingsModule() {
                   </div>
                   <span className="text-xs font-bold text-slate-700">Faculty &amp; Staff Members</span>
                 </div>
-                <span className="font-mono text-xs font-extrabold text-slate-900">
+                <span className="font-mono text-xs font-semibold text-slate-900">
                   {staffCount.toLocaleString()} / {maxStaff.toLocaleString()}
                 </span>
               </div>
@@ -937,7 +937,7 @@ export default function InstitutionSettingsModule() {
                 <KeyRound className="w-4 h-4" />
               </div>
               <div>
-                <h3 className="font-extrabold text-base text-slate-900">Administrator Credentials &amp; Security</h3>
+                <h3 className="font-semibold text-base text-slate-900">Administrator Credentials &amp; Security</h3>
                 <p className="text-xs text-slate-500">Update the primary institutional administrator password</p>
               </div>
             </div>
@@ -1059,7 +1059,7 @@ export default function InstitutionSettingsModule() {
         <div className="bg-white rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-xs space-y-4 animate-in fade-in duration-200">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
-              <h3 className="font-extrabold text-base text-slate-900">Campus Security &amp; Activity Log</h3>
+              <h3 className="font-semibold text-base text-slate-900">Campus Security &amp; Activity Log</h3>
               <p className="text-xs text-slate-500 mt-0.5">Immutable governance trail of administrative updates and security events.</p>
             </div>
             <span className="text-xs font-mono font-bold text-slate-600 bg-slate-100 px-2.5 py-1 rounded-lg">

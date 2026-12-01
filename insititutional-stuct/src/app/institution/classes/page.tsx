@@ -462,14 +462,13 @@ export default function ClassesDirectoryPage() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-lg font-black text-slate-900">Classes</h1>
-          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
-            {classes.length}
+      {/* Action Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <div className="flex items-center gap-2">
+          <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-medium">
+            {classes.length} Classes
           </span>
-          <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-[#185adb] border border-sky-200 text-xs font-bold">
+          <span className="px-2.5 py-1 rounded-full bg-sky-50 text-[#185adb] border border-sky-200 text-xs font-medium">
             {activeSessionYear}
           </span>
         </div>
@@ -534,7 +533,7 @@ export default function ClassesDirectoryPage() {
                   )}
                 >
                   <div className="flex items-center justify-between">
-                    <span className="text-sm font-extrabold text-slate-900">
+                    <span className="text-sm font-semibold text-slate-900">
                       {cls.class_label || `${cls.class_grade}-${cls.section}`}
                     </span>
                     <span className="text-[11px] font-mono font-bold text-slate-600">
@@ -560,7 +559,7 @@ export default function ClassesDirectoryPage() {
               <div className="bg-white rounded-2xl p-4 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">Class</span>
-                  <span className="text-sm font-black text-slate-900">{currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}</span>
+                  <span className="text-sm font-semibold text-slate-900">{currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}</span>
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-slate-400 uppercase block">Homeroom</span>
@@ -817,7 +816,7 @@ export default function ClassesDirectoryPage() {
                 <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-sm font-bold text-slate-900">Fee Structure</span>
-                    <span className="text-sm font-black text-emerald-700">Total: ₹{totalFeePreview.toLocaleString('en-IN')}</span>
+                    <span className="text-sm font-semibold text-emerald-700">Total: ₹{totalFeePreview.toLocaleString('en-IN')}</span>
                   </div>
 
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -941,7 +940,7 @@ export default function ClassesDirectoryPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">New Class</h3>
+              <h3 className="text-sm font-semibold text-slate-900">New Class</h3>
               <button onClick={() => setIsCreateOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
                 <X className="w-4 h-4" />
               </button>
@@ -1029,7 +1028,7 @@ export default function ClassesDirectoryPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">Invite Faculty</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Invite Faculty</h3>
               <button onClick={() => setIsInviteTeacherOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
                 <X className="w-4 h-4" />
               </button>
@@ -1083,7 +1082,7 @@ export default function ClassesDirectoryPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-extrabold text-slate-900">Promote Batch</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Promote Batch</h3>
               <button onClick={() => setIsPromoteOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
                 <X className="w-4 h-4" />
               </button>

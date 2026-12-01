@@ -649,20 +649,12 @@ export default function StudentsModule() {
 
   return (
     <div className="space-y-4 pb-24">
-      {/* 1. Header & Actions Strip */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
+      {/* 1. Toolbar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/70">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
-            <span>Students</span>
-            <span className="text-slate-300">/</span>
-            <span className="text-[#185adb] font-bold">Roster &amp; Directory</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2">
-            <span>Students</span>
-            <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-[#185adb] border border-blue-200/80">
-              {students.length} Total Enrolled
-            </span>
-          </h1>
+          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-50 text-[#185adb] border border-sky-200/80">
+            {students.length} Total Enrolled
+          </span>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">

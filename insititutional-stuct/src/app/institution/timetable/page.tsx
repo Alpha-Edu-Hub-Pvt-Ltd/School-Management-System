@@ -309,22 +309,14 @@ export default function MasterTimetableModule() {
         </div>
       )}
 
-      {/* Header */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-black text-slate-900 tracking-tight">Master Timetable</h1>
-            <span className={cn(
-              'px-2.5 py-0.5 rounded-full text-[10px] font-bold border',
-              isPublished ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-            )}>
-              {isPublished ? 'Published' : stats.draftCount > 0 ? 'Draft Ready' : 'Unscheduled'}
-            </span>
-          </div>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Single relational source syncing class views and faculty schedules with clash protection.
-          </p>
-        </div>
+      {/* Action Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <span className={cn(
+          'px-2.5 py-1 rounded-full text-[11px] font-medium border',
+          isPublished ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+        )}>
+          {isPublished ? 'Published' : stats.draftCount > 0 ? 'Draft Ready' : 'Unscheduled'}
+        </span>
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -357,19 +349,19 @@ export default function MasterTimetableModule() {
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
           <span className="text-[10px] font-bold text-slate-400 uppercase">Classrooms</span>
-          <div className="text-xl font-black text-slate-900 mt-0.5">{classrooms.length}</div>
+          <div className="text-xl font-semibold text-slate-900 mt-0.5">{classrooms.length}</div>
         </div>
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
           <span className="text-[10px] font-bold text-slate-400 uppercase">Teachers</span>
-          <div className="text-xl font-black text-slate-900 mt-0.5">{teachers.length}</div>
+          <div className="text-xl font-semibold text-slate-900 mt-0.5">{teachers.length}</div>
         </div>
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
           <span className="text-[10px] font-bold text-slate-400 uppercase">Bell Slots</span>
-          <div className="text-xl font-black text-slate-900 mt-0.5">{periodSlots.length}</div>
+          <div className="text-xl font-semibold text-slate-900 mt-0.5">{periodSlots.length}</div>
         </div>
         <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
           <span className="text-[10px] font-bold text-emerald-600 uppercase">Assigned Periods</span>
-          <div className="text-xl font-black text-emerald-600 mt-0.5">{slots.length}</div>
+          <div className="text-xl font-semibold text-emerald-600 mt-0.5">{slots.length}</div>
         </div>
       </div>
 
@@ -773,7 +765,7 @@ export default function MasterTimetableModule() {
           <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-extrabold text-slate-900">
+                <h3 className="text-sm font-semibold text-slate-900">
                   Class {String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '')}-{currentClassroom.assigned_section} • {editingCell.day}
                 </h3>
                 <p className="text-[11px] text-slate-500">

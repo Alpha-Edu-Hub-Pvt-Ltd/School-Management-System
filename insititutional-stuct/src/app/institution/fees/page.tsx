@@ -289,14 +289,11 @@ export default function FeesModulePage() {
 
   return (
     <div className="space-y-5 pb-16">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/80">
-        <div className="flex items-center gap-2.5">
-          <h1 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">Fees</h1>
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-50 text-[#185adb] border border-sky-200">
-            {summary.receiptsCount} Receipts
-          </span>
-        </div>
+      {/* Action Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-sky-50 text-[#185adb] border border-sky-200">
+          {summary.receiptsCount} Receipts
+        </span>
 
         <div className="flex items-center gap-2">
           <button
@@ -327,23 +324,23 @@ export default function FeesModulePage() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Collected</span>
-          <div className="text-2xl font-black text-emerald-600 mt-1">
+          <div className="text-2xl font-semibold text-emerald-600 mt-1">
             ₹{summary.totalCollected.toLocaleString('en-IN')}
           </div>
         </div>
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Pending Due</span>
-          <div className="text-2xl font-black text-rose-600 mt-1">
+          <div className="text-2xl font-semibold text-rose-600 mt-1">
             ₹{summary.totalDue.toLocaleString('en-IN')}
           </div>
         </div>
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cleared</span>
-          <div className="text-2xl font-black text-slate-900 mt-1">{summary.paidCount}</div>
+          <div className="text-2xl font-semibold text-slate-900 mt-1">{summary.paidCount}</div>
         </div>
         <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-2xs">
           <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">With Dues</span>
-          <div className="text-2xl font-black text-amber-600 mt-1">{summary.dueCount}</div>
+          <div className="text-2xl font-semibold text-amber-600 mt-1">{summary.dueCount}</div>
         </div>
       </div>
 
@@ -538,7 +535,7 @@ export default function FeesModulePage() {
                     <td className="py-3 px-4 font-mono">₹{Number(fs.laboratory_fee || 0).toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4 font-mono">₹{Number(fs.library_fee || 0).toLocaleString('en-IN')}</td>
                     <td className="py-3 px-4 font-mono">₹{Number(fs.sports_activity_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 text-right font-black text-[#185adb]">
+                    <td className="py-3 px-4 text-right font-semibold text-[#185adb]">
                       ₹{Number(fs.total_annual_fee || 0).toLocaleString('en-IN')}
                     </td>
                   </tr>
