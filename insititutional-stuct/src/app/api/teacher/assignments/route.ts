@@ -80,21 +80,31 @@ export async function GET(request: Request) {
       };
     });
 
-    // 3. Build query for institutional_assignments
+    // 3. Build query for institutional_assignments scoped to current institution academic_year
+    const instYearRows = await query(
+      `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+      [institutionId]
+    ).catch(() => []);
+    const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
+
     let sql = `
-      SELECT id, institution_id, teacher_id, teacher_name, title, description,
+      SELECT id, institution_id, class_id, academic_year, teacher_id, teacher_name, title, description,
              class_target, class_grade, section, subject, assignment_type,
              assigned_date, due_date, max_marks, total_students, total_submissions,
              evaluated_count, status, instructions, attachments, submissions,
              created_at, updated_at
       FROM institutional_assignments
       WHERE institution_id = $1
+        AND COALESCE(NULLIF(TRIM(academic_year), ''), $2) = $2
     `;
-    const params: any[] = [institutionId];
+    const params: any[] = [institutionId, activeAcademicYear];
 
     if (teacherRow?.id) {
       params.push(teacherRow.id);
-      sql += ` AND (teacher_id = $${params.length} OR teacher_name = '${teacherRow.full_name}')`;
+      const tIdIdx = params.length;
+      params.push(teacherRow.full_name);
+      const tNameIdx = params.length;
+      sql += ` AND (teacher_id = $${tIdIdx} OR teacher_name = $${tNameIdx})`;
     }
 
     if (classTarget && classTarget !== 'all') {
@@ -121,12 +131,14 @@ export async function GET(request: Request) {
 
     const assignments = await query(sql, params);
 
-    // 4. Compute overall statistics for this teacher
+    // 4. Compute overall statistics for this teacher in the active session
     const allAssignmentsForStats = await query(
       `SELECT status, total_students, total_submissions, evaluated_count, due_date
        FROM institutional_assignments
-       WHERE institution_id = $1 AND (teacher_id = $2 OR teacher_name = $3);`,
-      [institutionId, teacherRow.id, teacherRow.full_name]
+       WHERE institution_id = $1
+         AND COALESCE(NULLIF(TRIM(academic_year), ''), $4) = $4
+         AND (teacher_id = $2 OR teacher_name = $3);`,
+      [institutionId, teacherRow.id, teacherRow.full_name, activeAcademicYear]
     );
 
     let activeCount = 0;
@@ -217,11 +229,11 @@ export async function POST(request: Request) {
     const section = match && match[2] ? match[2].toUpperCase() : '';
 
     // Calculate total students in that class
-    let totalStudents = 10;
+    let totalStudents = 0;
     if (grade) {
       const stuCountRes = await query(
         `SELECT COUNT(*)::text as count FROM institutional_students
-         WHERE institution_id = $1 AND (class_grade ILIKE $2 OR class_grade ILIKE $3) ${section ? 'AND section ILIKE $4' : ''};`,
+         WHERE institution_id = $1 AND status = 'active' AND (class_grade ILIKE $2 OR class_grade ILIKE $3) ${section ? 'AND section ILIKE $4' : ''};`,
         section ? [institutionId, `%${grade}%`, `Class ${grade}`, section] : [institutionId, `%${grade}%`, `Class ${grade}`]
       );
       if (stuCountRes.length && Number(stuCountRes[0].count) > 0) {
@@ -229,16 +241,23 @@ export async function POST(request: Request) {
       }
     }
 
+    const instYearRows = await query(
+      `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+      [institutionId]
+    ).catch(() => []);
+    const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
+
     const insertRes = await query(
       `INSERT INTO institutional_assignments (
-        institution_id, teacher_id, teacher_name, title, description,
+        institution_id, academic_year, teacher_id, teacher_name, title, description,
         class_target, class_grade, section, subject, assignment_type,
         assigned_date, due_date, max_marks, total_students, total_submissions,
         evaluated_count, status, instructions
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, CURRENT_DATE, $11, $12, $13, 0, 0, 'active', $14)
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_DATE, $12, $13, $14, 0, 0, 'active', $15)
       RETURNING *;`,
       [
         institutionId,
+        activeAcademicYear,
         teacherRow.id,
         teacherName,
         title.trim(),

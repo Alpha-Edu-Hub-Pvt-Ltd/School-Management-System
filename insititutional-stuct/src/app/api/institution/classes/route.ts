@@ -21,7 +21,8 @@ export async function GET(request: Request) {
       });
     }
 
-    const [classes, students, teachers, enrollments, invitations, feeStructures] = await Promise.all([
+    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures] = await Promise.all([
+      query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
       query(
         `SELECT c.*,
                 s.full_name as homeroom_teacher_name,
@@ -89,6 +90,7 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
+      currentAcademicYear: instRow[0]?.current_academic_year || '2026-2027',
       classes: enrichedClasses,
       students,
       teachers,
@@ -275,11 +277,11 @@ export async function POST(request: Request) {
         [instId, class_id, JSON.stringify(invitees), invited_by && isValidUUID(invited_by) ? invited_by : null]
       );
 
-      const clsRows = await query(
-        `SELECT academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
-        [class_id, instId]
-      );
-      const academicYear = clsRows[0]?.academic_year || '2026-2027';
+      const [clsRows, instRows] = await Promise.all([
+        query(`SELECT academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`, [class_id, instId]),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+      ]);
+      const academicYear = instRows[0]?.current_academic_year || clsRows[0]?.academic_year || '2026-2027';
 
       // Track INVITED status in institutional_class_enrollments for student invitees (unless already ACTIVE)
       for (const inv of invitees) {
@@ -289,7 +291,7 @@ export async function POST(request: Request) {
               institution_id, class_id, student_id, academic_year, roll_number, status, invited_at
             )
             VALUES ($1, $2, $3, $4, $5, 'INVITED', NOW())
-            ON CONFLICT (institution_id, class_id, student_id)
+            ON CONFLICT (institution_id, class_id, student_id, academic_year)
             DO UPDATE SET
               roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
               status = CASE WHEN institutional_class_enrollments.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INVITED' END,
@@ -322,6 +324,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
       }
       const cls = clsRows[0];
+
+      const instRows = await query(
+        `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+        [instId]
+      ).catch(() => []);
+      const activeSessionYear = instRows[0]?.current_academic_year || cls.academic_year || '2026-2027';
 
       const feeRes = await query(
         `SELECT total_annual_fee FROM institutional_fee_structures WHERE institution_id = $1 AND class_id = $2 LIMIT 1;`,
@@ -364,13 +372,13 @@ export async function POST(request: Request) {
             accepted_at, fee_amount_paid, fee_amount_due, fee_status
           )
           VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
-          ON CONFLICT (institution_id, class_id, student_id)
+          ON CONFLICT (institution_id, class_id, student_id, academic_year)
           DO UPDATE SET
             status = 'ACTIVE',
             roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
             accepted_at = NOW(),
             updated_at = NOW();`,
-          [instId, class_id, stuId, cls.academic_year || '2026-2027', item.roll_number || null, existingPaid, existingDue, feeStatus]
+          [instId, class_id, stuId, activeSessionYear, item.roll_number || null, existingPaid, existingDue, feeStatus]
         );
 
         // Mark any pending invite as accepted
@@ -436,6 +444,58 @@ export async function POST(request: Request) {
 
       invalidateCache('api_institution_');
       return NextResponse.json({ success: true, message: 'Invitation cancelled' });
+    }
+
+    // 8. PROMOTE BATCH (Archives Year-1 enrollments & activates next class/year via promote_class_batch RPC)
+    if (action === 'promote_batch') {
+      const {
+        source_class_id,
+        target_class_id,
+        target_academic_year,
+        student_ids = null,
+        reset_fees = true,
+      } = body;
+
+      if (!source_class_id || !isValidUUID(source_class_id) || !target_class_id || !isValidUUID(target_class_id) || !target_academic_year) {
+        return NextResponse.json(
+          { success: false, error: 'Source class, target class, and session year required' },
+          { status: 400 }
+        );
+      }
+
+      const validIds = Array.isArray(student_ids) && student_ids.length > 0
+        ? student_ids.filter((id: any) => isValidUUID(id))
+        : null;
+
+      const rpcRes = await query(
+        `SELECT public.promote_class_batch($1::uuid, $2::uuid, $3::uuid, $4::text, $5::uuid[], $6::boolean) AS result;`,
+        [instId, source_class_id, target_class_id, String(target_academic_year).trim(), validIds, Boolean(reset_fees)]
+      );
+
+      const result = rpcRes[0]?.result || { promoted_count: 0 };
+      invalidateCache('api_institution_');
+      invalidateCache(`students:${instId}`);
+      invalidateCache('api_teacher_');
+
+      return NextResponse.json({
+        success: true,
+        result,
+        message: `Promoted ${result.promoted_count || 0} student(s) to ${target_academic_year}`,
+      });
+    }
+
+    // 9. SET ACTIVE INSTITUTION ACADEMIC SESSION
+    if (action === 'set_academic_year') {
+      const year = String(body.academic_year || '').trim();
+      if (!year) {
+        return NextResponse.json({ success: false, error: 'Academic year required' }, { status: 400 });
+      }
+      await query(
+        `UPDATE institutions SET current_academic_year = $1, updated_at = NOW() WHERE id = $2;`,
+        [year, instId]
+      );
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, academic_year: year, message: `Session set to ${year}` });
     }
 
     return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });

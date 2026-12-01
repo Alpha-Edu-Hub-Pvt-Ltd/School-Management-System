@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   BookOpen, Plus, Users, UserCheck, CreditCard, Mail, Check, X,
-  Loader2, RefreshCw, Trash2, CheckCircle2, AlertCircle, Archive, Send
+  Loader2, RefreshCw, Trash2, CheckCircle2, AlertCircle, Archive, Send, ArrowUpRight
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -19,9 +19,18 @@ export default function ClassesDirectoryPage() {
   const [invitations, setInvitations] = useState<any[]>([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
+  const [activeSessionYear, setActiveSessionYear] = useState('2026-2027');
   const [subTab, setSubTab] = useState<'roster' | 'batch' | 'invites' | 'fees' | 'settings'>('roster');
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+
+  // Promote Batch Modal
+  const [isPromoteOpen, setIsPromoteOpen] = useState(false);
+  const [promoteForm, setPromoteForm] = useState({
+    target_class_id: '',
+    target_academic_year: `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`,
+    reset_fees: true,
+  });
 
   // Create Class Modal
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -76,6 +85,7 @@ export default function ClassesDirectoryPage() {
       const res = await fetch('/api/institution/classes');
       const json = await res.json();
       if (json.success) {
+        if (json.currentAcademicYear) setActiveSessionYear(json.currentAcademicYear);
         setClasses(json.classes || []);
         setStudents(json.students || []);
         setTeachers(json.teachers || []);
@@ -387,6 +397,49 @@ export default function ClassesDirectoryPage() {
     }
   };
 
+  const openPromoteModal = () => {
+    const otherClass = classes.find((c) => c.id !== currentClass?.id);
+    const yrParts = String(activeSessionYear || '2026-2027').split('-').map((n) => parseInt(n, 10));
+    const nextYear = yrParts.length === 2 && !isNaN(yrParts[0]) && !isNaN(yrParts[1])
+      ? `${yrParts[0] + 1}-${yrParts[1] + 1}`
+      : `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`;
+    setPromoteForm({
+      target_class_id: otherClass?.id || currentClass?.id || '',
+      target_academic_year: nextYear,
+      reset_fees: true,
+    });
+    setIsPromoteOpen(true);
+  };
+
+  const handlePromoteBatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass || !promoteForm.target_class_id || !promoteForm.target_academic_year.trim()) return;
+    try {
+      setBusy('promote');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'promote_batch',
+          source_class_id: currentClass.id,
+          target_class_id: promoteForm.target_class_id,
+          target_academic_year: promoteForm.target_academic_year.trim(),
+          reset_fees: promoteForm.reset_fees,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsPromoteOpen(false);
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const totalFeePreview =
     Number(feeForm.tuition_fee || 0) +
     Number(feeForm.development_fee || 0) +
@@ -416,6 +469,9 @@ export default function ClassesDirectoryPage() {
           <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
             {classes.length}
           </span>
+          <span className="px-2.5 py-0.5 rounded-full bg-sky-50 text-[#185adb] border border-sky-200 text-xs font-bold">
+            {activeSessionYear}
+          </span>
         </div>
 
         <div className="flex items-center gap-2">
@@ -426,6 +482,15 @@ export default function ClassesDirectoryPage() {
           >
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
+          {currentClass && (
+            <button
+              onClick={openPromoteModal}
+              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-bold flex items-center gap-1.5"
+            >
+              <ArrowUpRight className="w-4 h-4 text-emerald-600" />
+              <span>Promote</span>
+            </button>
+          )}
           <button
             onClick={() => setIsCreateOpen(true)}
             className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5"
@@ -1006,6 +1071,69 @@ export default function ClassesDirectoryPage() {
                 <button type="button" onClick={() => setIsInviteTeacherOpen(false)} className="px-4 py-2 rounded-xl text-slate-600">Cancel</button>
                 <button type="submit" disabled={busy === 'invite_teacher'} className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold">
                   Send Invite
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: PROMOTE BATCH */}
+      {isPromoteOpen && currentClass && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900">Promote Batch</h3>
+              <button onClick={() => setIsPromoteOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handlePromoteBatch} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">From Class</label>
+                <div className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-bold text-slate-700">
+                  {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`} ({currentClass.active_count} Active)
+                </div>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Target Class *</label>
+                <select
+                  required
+                  value={promoteForm.target_class_id}
+                  onChange={(e) => setPromoteForm({ ...promoteForm, target_class_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.class_label || `${c.class_grade}-${c.section}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">New Session *</label>
+                <input
+                  type="text"
+                  required
+                  value={promoteForm.target_academic_year}
+                  onChange={(e) => setPromoteForm({ ...promoteForm, target_academic_year: e.target.value })}
+                  placeholder="2027-2028"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                />
+              </div>
+              <label className="flex items-center gap-2 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={promoteForm.reset_fees}
+                  onChange={(e) => setPromoteForm({ ...promoteForm, reset_fees: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                <span className="font-semibold text-slate-700">Apply Target Fees</span>
+              </label>
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsPromoteOpen(false)} className="px-4 py-2 rounded-xl text-slate-600">Cancel</button>
+                <button type="submit" disabled={busy === 'promote'} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold">
+                  {busy === 'promote' ? 'Promoting...' : 'Promote'}
                 </button>
               </div>
             </form>
