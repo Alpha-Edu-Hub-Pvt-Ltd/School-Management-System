@@ -168,20 +168,18 @@ export default function UniversalStudentOnboardingPage() {
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
-      <div className="flex items-center justify-between bg-white p-4 rounded-2xl border border-slate-200">
+      <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
         <div className="flex items-center gap-3">
-          <Link href="/institution/students" className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600">
-            <ArrowLeft className="w-4 h-4" />
+          <Link href="/institution/students" className="text-xs font-medium text-slate-600 hover:text-[#185adb] flex items-center gap-1.5">
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back to Students</span>
           </Link>
-          <div>
-            <h1 className="text-lg font-black text-slate-900">Add Students</h1>
-            <span className="text-[11px] font-semibold text-slate-500 flex items-center gap-1">
-              <Lock className="w-3 h-3 text-slate-400" /> Permanent Identity • Assign classes later
-            </span>
-          </div>
+          <span className="text-[11px] font-medium text-slate-500 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white border border-slate-200">
+            <Lock className="w-3 h-3 text-slate-400" /> Permanent Identity
+          </span>
         </div>
 
-        <Link href="/institution/classes" className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-bold text-slate-700">
+        <Link href="/institution/classes" className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700">
           Open Classes
         </Link>
       </div>

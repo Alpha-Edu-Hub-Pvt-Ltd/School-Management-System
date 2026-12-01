@@ -122,24 +122,8 @@ export default function InstitutionSupportPage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. TOP BREADCRUMB & CONTEXT HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sky-100">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
-            <span className="text-slate-600">Campus Operations &amp; Finance</span>
-            <span className="text-slate-300 font-mono">/</span>
-            <span className="text-[#185adb] font-bold">Support &amp; Queries</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <span>Support &amp; Queries Desk</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold uppercase bg-sky-50 text-[#185adb] border border-sky-200">
-              SLA DESK
-            </span>
-          </h1>
-        </div>
-
-        {/* Action Controls */}
-        <div className="flex items-center gap-2.5">
+      {/* 1. Action Toolbar */}
+      <div className="flex items-center justify-end gap-2.5 flex-wrap pb-2 border-b border-slate-200/70">
           <Link
             href="/institution/billing"
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
@@ -160,12 +144,11 @@ export default function InstitutionSupportPage() {
           <button
             type="button"
             onClick={() => setShowNewQueryForm(!showNewQueryForm)}
-            className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Send className="w-3.5 h-3.5" />
             <span>{showNewQueryForm ? 'Close Form' : 'Raise New Ticket'}</span>
           </button>
-        </div>
       </div>
 
       {/* 2. SLA GUARANTEE BANNER */}
@@ -198,7 +181,7 @@ export default function InstitutionSupportPage() {
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-extrabold text-sm text-slate-900">Submit New Support Query</h3>
+              <h3 className="font-semibold text-sm text-slate-900">Submit New Support Query</h3>
               <p className="text-[11px] text-slate-500">Provide details for prompt Super Admin resolution.</p>
             </div>
           </div>
@@ -322,7 +305,7 @@ export default function InstitutionSupportPage() {
                 placeholder="Search ticket #, subject..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8.5 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20"
+                className="pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20"
               />
             </div>
 
@@ -416,7 +399,7 @@ export default function InstitutionSupportPage() {
                     </span>
                   </div>
 
-                  <h4 className="font-extrabold text-sm text-slate-900">{q.subject}</h4>
+                  <h4 className="font-semibold text-sm text-slate-900">{q.subject}</h4>
 
                   <p className="text-slate-700 leading-relaxed bg-slate-50/70 p-3.5 rounded-xl border border-slate-100">
                     {q.message}

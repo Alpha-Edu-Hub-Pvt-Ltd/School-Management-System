@@ -183,7 +183,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
               {activeTab === 'support' ? <LifeBuoy className="w-5 h-5" /> : <CreditCard className="w-5 h-5" />}
             </div>
             <div>
-              <h2 className="font-extrabold text-lg text-slate-900 leading-tight">
+              <h2 className="font-semibold text-lg text-slate-900 leading-tight">
                 Campus Support &amp; Payment Hub
               </h2>
               <p className="text-xs text-slate-500 font-medium">
@@ -499,7 +499,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   <span className="text-[10.5px] font-mono font-bold uppercase text-blue-700">
                     Institutional Subscription Model
                   </span>
-                  <h3 className="text-sm font-extrabold text-blue-950 mt-0.5">
+                  <h3 className="text-sm font-semibold text-blue-950 mt-0.5">
                     Per-Student Active Headcount Billing
                   </h3>
                   <p className="text-xs text-blue-700 mt-0.5">
@@ -525,7 +525,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Students
                   </span>
-                  <span className="text-lg font-black text-slate-900 block mt-1">
+                  <span className="text-lg font-semibold text-slate-900 block mt-1">
                     {studentCount.toLocaleString('en-IN')}
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Enrolled Roster</span>
@@ -535,7 +535,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                     Total Faculty
                   </span>
-                  <span className="text-lg font-black text-slate-900 block mt-1">
+                  <span className="text-lg font-semibold text-slate-900 block mt-1">
                     {staffCount.toLocaleString('en-IN')}
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Active Staff</span>
@@ -545,7 +545,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                     Charge / Student
                   </span>
-                  <span className="text-lg font-black text-blue-600 block mt-1">
+                  <span className="text-lg font-semibold text-blue-600 block mt-1">
                     ₹{perStudentCharge.toLocaleString('en-IN')}
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Set by Super Admin</span>
@@ -555,7 +555,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                   <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
                     Next Due Date
                   </span>
-                  <span className="text-xs font-black text-slate-800 block mt-2.5 truncate">
+                  <span className="text-xs font-semibold text-slate-800 block mt-2.5 truncate">
                     {nextDueDate}
                   </span>
                   <span className="text-[10px] text-slate-500 font-medium">Active Cycle</span>
@@ -588,7 +588,7 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
                     </div>
                   )}
 
-                  <div className="border-t border-slate-200 pt-2 flex items-center justify-between text-sm font-black text-slate-900">
+                  <div className="border-t border-slate-200 pt-2 flex items-center justify-between text-sm font-semibold text-slate-900">
                     <span>Total Calculated Charge</span>
                     <span className="text-base text-blue-600 font-mono">
                       ₹{effectiveCharge.toLocaleString('en-IN')}

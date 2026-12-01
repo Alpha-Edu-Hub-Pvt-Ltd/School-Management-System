@@ -38,6 +38,7 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/examinations')) return 'Examinations';
   if (pathname.startsWith('/institution/results')) return 'Results';
   if (pathname.startsWith('/institution/fees')) return 'Fees';
+  if (pathname.startsWith('/institution/billing')) return 'Billing';
   if (pathname.startsWith('/institution/support')) return 'Support';
   if (pathname.startsWith('/institution/payroll')) return 'Payroll';
   if (pathname.startsWith('/institution/leaves')) return 'Leaves';
@@ -281,7 +282,7 @@ export const InstitutionTopNav: React.FC = () => {
           {/* Top Bar Row: Identity & Controls */}
           <div className="relative z-10 flex items-start justify-between gap-4">
             <div className="max-w-xl">
-              <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-black tracking-tight text-white drop-shadow-xs flex items-center gap-2">
+              <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-semibold tracking-tight text-white drop-shadow-xs flex items-center gap-2">
                 <span>{instName}</span>
               </h1>
               <div className="text-[11px] font-mono font-bold tracking-[0.24em] text-sky-100 uppercase mt-1">
@@ -384,7 +385,7 @@ export const InstitutionTopNav: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setShowProfileMenu(!showProfileMenu)}
-                  className="w-10 h-10 rounded-full bg-white text-[#185adb] font-black text-sm flex items-center justify-center shadow-md border-2 border-white/90 hover:scale-105 transition-all cursor-pointer"
+                  className="w-10 h-10 rounded-full bg-white text-[#185adb] font-semibold text-sm flex items-center justify-center shadow-md border-2 border-white/90 hover:scale-105 transition-all cursor-pointer"
                   title={`${adminName} (${adminRole})`}
                   aria-label="Campus Admin Profile"
                 >
@@ -564,7 +565,7 @@ export const InstitutionTopNav: React.FC = () => {
         <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#185adb] flex items-center justify-center font-bold shadow-2xs">
           <ShieldCheck className="w-4 h-4 text-[#185adb]" />
         </div>
-        <span className="font-bold text-slate-900 tracking-tight text-sm">
+        <span className="font-semibold text-slate-900 tracking-tight text-sm">
           {directoryTitle}
         </span>
         <span className="text-slate-300 font-mono">/</span>

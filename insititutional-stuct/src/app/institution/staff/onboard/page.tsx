@@ -351,28 +351,16 @@ export default function FacultyOnboardingStudioPage() {
   return (
     <div className="space-y-6 pb-12 select-none">
       {/* ========================================================================= */}
-      {/* 1. TOP BREADCRUMB & CONTEXT HEADER                                        */}
+      {/* 1. ACTION BAR                                                             */}
       {/* ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sky-100">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
-            <Link
-              href="/institution/staff"
-              className="hover:text-[#185adb] transition-colors flex items-center gap-1 text-slate-600"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Faculty &amp; Staff</span>
-            </Link>
-            <span className="text-slate-300 font-mono">/</span>
-            <span className="text-[#185adb] font-bold">Onboarding Studio</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <span>Faculty Onboarding Studio</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold uppercase bg-sky-50 text-[#185adb] border border-sky-200">
-              CAMPUS PROVISIONING
-            </span>
-          </h1>
-        </div>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200/70">
+        <Link
+          href="/institution/staff"
+          className="text-xs font-medium text-slate-600 hover:text-[#185adb] transition-colors flex items-center gap-1.5"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          <span>Back to Faculty</span>
+        </Link>
 
         {/* Capacity Indicator & Back Button */}
         <div className="flex items-center gap-3">
@@ -408,7 +396,7 @@ export default function FacultyOnboardingStudioPage() {
                 <CheckCircle2 className="w-7 h-7" />
               </div>
               <div>
-                <h2 className="text-lg font-black text-slate-900 tracking-tight">
+                <h2 className="text-lg font-semibold text-slate-900 tracking-tight">
                   {provisionedResults.length} Faculty Account{provisionedResults.length > 1 ? 's' : ''} Successfully Provisioned!
                 </h2>
                 <p className="text-xs text-slate-600 mt-0.5">
@@ -733,7 +721,7 @@ export default function FacultyOnboardingStudioPage() {
                               onChange={(e) =>
                                 handleUpdateRow(row.id, 'monthly_salary', Number(e.target.value) || 0)
                               }
-                              className="w-full pl-6.5 pr-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                              className="w-full pl-7 pr-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </div>
                         </div>

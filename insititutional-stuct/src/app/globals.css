@@ -16,13 +16,13 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Standardized Typography Classes to avoid oversized/inconsistent text */
+/* Standardized Typography Classes */
 h1 {
-  @apply text-2xl font-bold tracking-tight text-slate-900;
+  @apply text-xl font-semibold tracking-tight text-slate-900;
 }
 
 h2 {
-  @apply text-xl font-bold tracking-tight text-slate-900;
+  @apply text-lg font-semibold tracking-tight text-slate-900;
 }
 
 h3 {
@@ -30,7 +30,7 @@ h3 {
 }
 
 h4 {
-  @apply text-sm font-semibold text-slate-800;
+  @apply text-sm font-medium text-slate-800;
 }
 
 /* Custom subtle scrollbar */

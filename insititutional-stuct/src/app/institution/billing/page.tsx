@@ -155,24 +155,8 @@ export default function CampusBillingPage() {
 
   return (
     <div className="space-y-6">
-      {/* 1. TOP BREADCRUMB & CONTEXT HEADER */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-sky-100">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 mb-1">
-            <span className="text-slate-600">Campus Operations &amp; Finance</span>
-            <span className="text-slate-300 font-mono">/</span>
-            <span className="text-[#185adb] font-bold">Platform Billing</span>
-          </div>
-          <h1 className="text-2xl font-black text-slate-900 tracking-tight flex items-center gap-2.5">
-            <span>Campus Platform Billing &amp; Invoicing</span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-bold uppercase bg-sky-50 text-[#185adb] border border-sky-200">
-              ERP LICENSING
-            </span>
-          </h1>
-        </div>
-
-        {/* Action Controls */}
-        <div className="flex items-center gap-2.5">
+      {/* 1. Action Toolbar */}
+      <div className="flex items-center justify-end gap-2.5 flex-wrap pb-2 border-b border-slate-200/70">
           <button
             type="button"
             onClick={fetchBillingData}
@@ -194,13 +178,12 @@ export default function CampusBillingPage() {
           <button
             type="button"
             onClick={handleOpenPaymentGateway}
-            className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <CreditCard className="w-4 h-4" />
             <span>Open Payment Gateway</span>
             <ExternalLink className="w-3 h-3 text-sky-200" />
           </button>
-        </div>
       </div>
 
       {/* 2. OPERATIONAL ERP RUN-TIME STATUS BANNER */}
@@ -211,7 +194,7 @@ export default function CampusBillingPage() {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-sm font-black text-slate-900 tracking-tight">
+              <h2 className="text-sm font-semibold text-slate-900 tracking-tight">
                 {institution?.name || 'Campus'} • ERP Production License
               </h2>
               <span
@@ -266,7 +249,7 @@ export default function CampusBillingPage() {
             </span>
           </div>
           <div>
-            <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+            <div className="text-2xl font-semibold text-slate-900 tracking-tight font-mono">
               ₹{(billing?.monthly_run_rate || 0).toLocaleString('en-IN')}
             </div>
             <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
@@ -284,7 +267,7 @@ export default function CampusBillingPage() {
             </span>
           </div>
           <div>
-            <div className="text-2xl font-black text-slate-900 tracking-tight font-mono">
+            <div className="text-2xl font-semibold text-slate-900 tracking-tight font-mono">
               {billing?.student_count || 0}
             </div>
             <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
@@ -302,7 +285,7 @@ export default function CampusBillingPage() {
             </span>
           </div>
           <div>
-            <div className="text-2xl font-black text-emerald-700 tracking-tight font-mono">
+            <div className="text-2xl font-semibold text-emerald-700 tracking-tight font-mono">
               ₹{totalSettledLifetime.toLocaleString('en-IN')}
             </div>
             <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
@@ -358,7 +341,7 @@ export default function CampusBillingPage() {
                 placeholder="Search invoice #, ref..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                className="pl-8.5 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20"
+                className="pl-9 pr-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20"
               />
             </div>
 
@@ -450,7 +433,7 @@ export default function CampusBillingPage() {
                         {billingDateFormatted} – {dueDateFormatted}
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-mono font-black text-slate-900 text-xs">
+                        <div className="font-mono font-semibold text-slate-900 text-xs">
                           ₹{amountNum.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                         </div>
                         <div className="text-[10px] text-emerald-600 font-semibold">Incl. 18% GST (SAC 998431)</div>
@@ -511,7 +494,7 @@ export default function CampusBillingPage() {
                   α
                 </div>
                 <div>
-                  <h3 className="text-sm font-black text-slate-900">Alpha Edu Hub Platform Tax Invoice</h3>
+                  <h3 className="text-sm font-semibold text-slate-900">Alpha Edu Hub Platform Tax Invoice</h3>
                   <span className="text-[10px] font-mono text-slate-400">GST Registration: 03ABCDE1234F1Z5</span>
                 </div>
               </div>
@@ -541,7 +524,7 @@ export default function CampusBillingPage() {
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block">Billed To (Campus Tenant):</span>
-                  <div className="text-sm font-black text-slate-900 mt-1">{institution?.name || 'Campus Tenant'}</div>
+                  <div className="text-sm font-semibold text-slate-900 mt-1">{institution?.name || 'Campus Tenant'}</div>
                   <div className="text-slate-600 font-mono text-[11px]">Tenant ID: {institution?.id}</div>
                   <div className="text-slate-500 mt-0.5">Contact: {institution?.contact_email || 'admin@campus.edu.in'}</div>
                 </div>
@@ -549,7 +532,7 @@ export default function CampusBillingPage() {
                 <div className="text-right space-y-1">
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Invoice Number:</span>
-                    <div className="font-mono font-black text-sm text-[#185adb]">{selectedInvoice.invoice_number}</div>
+                    <div className="font-mono font-semibold text-sm text-[#185adb]">{selectedInvoice.invoice_number}</div>
                   </div>
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Date of Issue:</span>
@@ -608,7 +591,7 @@ export default function CampusBillingPage() {
                     </tr>
                     <tr className="bg-slate-50/80 font-bold">
                       <td colSpan={4} className="py-2.5 px-3 text-right text-slate-900">Total Settled Amount (INR):</td>
-                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 text-sm font-black">
+                      <td className="py-2.5 px-3 text-right font-mono text-emerald-700 text-sm font-semibold">
                         ₹{parseFloat(selectedInvoice.amount.toString()).toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                       </td>
                     </tr>
