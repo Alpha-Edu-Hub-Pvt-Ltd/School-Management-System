@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,8 +74,9 @@ export async function PUT(
 
     const targetName = full_name || name;
 
-    // Fetch existing staff to merge personal_details cleanly
+    // Fetch existing staff to merge personal_details and academic_duties cleanly
     let existingPersonal: any = {};
+    let existingDuties: any = {};
     const existing = await query(
       'SELECT * FROM institutional_staff WHERE staff_code = $1 OR id::text = $1 LIMIT 1;',
       [id]
@@ -88,6 +90,14 @@ export async function PUT(
       } catch {}
     }
 
+    if (existing.length > 0 && existing[0].academic_duties) {
+      try {
+        existingDuties = typeof existing[0].academic_duties === 'string'
+          ? JSON.parse(existing[0].academic_duties)
+          : (existing[0].academic_duties || {});
+      } catch {}
+    }
+
     const mergedPersonal = personal_details !== undefined
       ? {
           ...existingPersonal,
@@ -95,7 +105,28 @@ export async function PUT(
         }
       : existingPersonal;
 
+    let mergedDuties = existingDuties;
+    if (academic_duties !== undefined && typeof academic_duties === 'object' && academic_duties !== null) {
+      const nextHomeroom = academic_duties.homeroomClass !== undefined
+        ? academic_duties.homeroomClass
+        : (academic_duties.class_teacher_of !== undefined ? academic_duties.class_teacher_of : existingDuties.homeroomClass);
+
+      const nextSubjects = Array.isArray(academic_duties.subjectsTaught)
+        ? academic_duties.subjectsTaught
+        : (Array.isArray(academic_duties.subjects) ? academic_duties.subjects : existingDuties.subjectsTaught || existingDuties.subjects || []);
+
+      mergedDuties = {
+        ...existingDuties,
+        ...academic_duties,
+        homeroomClass: nextHomeroom || null,
+        class_teacher_of: nextHomeroom || null,
+        subjectsTaught: nextSubjects,
+        subjects: nextSubjects,
+      };
+    }
+
     const finalPersonalString = JSON.stringify(mergedPersonal);
+    const finalDutiesString = JSON.stringify(mergedDuties);
 
     const updated = await query(
       `
@@ -110,8 +141,9 @@ export async function PUT(
         monthly_salary = COALESCE($7, monthly_salary),
         status = COALESCE($8, status),
         personal_details = $9,
+        academic_duties = $10::jsonb,
         updated_at = NOW()
-      WHERE staff_code = $10 OR id::text = $10
+      WHERE staff_code = $11 OR id::text = $11
       RETURNING *;
       `,
       [
@@ -124,6 +156,7 @@ export async function PUT(
         monthly_salary ? parseFloat(monthly_salary.toString()) : null,
         status ?? null,
         finalPersonalString,
+        finalDutiesString,
         id,
       ]
     );
@@ -134,6 +167,11 @@ export async function PUT(
         { status: 404 }
       );
     }
+
+    invalidateCache('api_institution_staff_');
+    invalidateCache('api_institution_timetable_');
+    invalidateCache('api_institution_exams_');
+    invalidateCache('api_teacher_');
 
     // Record audit log
     try {

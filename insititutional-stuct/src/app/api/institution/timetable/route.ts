@@ -4,13 +4,67 @@ import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import {
   generateMasterTimetable,
-  DEFAULT_GRADE_CURRICULUM,
   TIMETABLE_DAYS,
-  TIMETABLE_PERIODS,
   TimetableSlot,
 } from '@/lib/timetableGenerator';
 
 export const dynamic = 'force-dynamic';
+
+async function syncTeachersAcademicDuties(instId: string) {
+  const publishedSlots = await query(
+    `SELECT class_name, grade, section, room_number, day_of_week, period_number, start_time, end_time, subject, teacher_id
+     FROM institutional_timetable_master
+     WHERE institution_id = $1 AND status = 'published' AND is_break = false AND teacher_id IS NOT NULL
+     ORDER BY day_of_week, period_number ASC;`,
+    [instId]
+  ).catch(() => []);
+
+  const byTeacher = new Map<string, any[]>();
+  publishedSlots.forEach((s: any) => {
+    if (!byTeacher.has(s.teacher_id)) byTeacher.set(s.teacher_id, []);
+    byTeacher.get(s.teacher_id)!.push({
+      day: s.day_of_week,
+      time: s.start_time,
+      end_time: s.end_time,
+      period_number: s.period_number,
+      subject: s.subject,
+      class: s.class_name,
+      grade: s.grade,
+      section: s.section,
+      room: s.room_number,
+    });
+  });
+
+  // Update all teachers in institution so removed teachers also get refreshed counts, while preserving homeroomClass & subjectsTaught
+  const allTeachers = await query(
+    `SELECT id, academic_duties FROM institutional_staff WHERE institution_id = $1 AND staff_type = 'Teacher';`,
+    [instId]
+  ).catch(() => []);
+
+  for (const t of allTeachers) {
+    const existingDuties = typeof t.academic_duties === 'string'
+      ? JSON.parse(t.academic_duties || '{}')
+      : (t.academic_duties || {});
+    const slotsList = byTeacher.get(t.id) || [];
+    const uniqueClasses = Array.from(new Set(slotsList.map((s: any) => s.class)));
+    const weeklyHours = `${(slotsList.length * 0.75).toFixed(1)} Hours`;
+
+    const nextDuties = {
+      ...existingDuties,
+      timetable: slotsList,
+      classes_taught: uniqueClasses,
+      periods_per_week: slotsList.length,
+      weekly_workload_hours: weeklyHours,
+    };
+
+    await query(
+      `UPDATE institutional_staff SET academic_duties = $1::jsonb, updated_at = NOW() WHERE id = $2 AND institution_id = $3;`,
+      [JSON.stringify(nextDuties), t.id, instId]
+    ).catch(() => {});
+  }
+
+  return byTeacher.size;
+}
 
 export async function GET(request: Request) {
   try {
@@ -20,142 +74,110 @@ export async function GET(request: Request) {
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({
         success: true,
-        isGenerated: false,
-        academicYear: '2026-2027',
-        status: 'draft',
-        schedule: {},
+        isPublished: false,
+        slots: [],
         classrooms: [],
-        breakTimes: [],
-        unassignedSubjects: [],
-        facultyWorkload: {},
-        periodsCount: 8,
-        totalSlots: 0,
-        message: 'No active institution found.',
-      }, {
-        headers: {
-          'X-Cache': 'EMPTY-TENANT',
-        },
+        teachers: [],
+        timetablePeriods: [],
+        timetableDays: TIMETABLE_DAYS,
+        stats: { totalClasses: 0, totalFaculty: 0, totalPeriods: 0, conflicts: 0, draftCount: 0, publishedCount: 0 },
       });
     }
 
     const cacheKey = `api_institution_timetable_${instId}`;
     const cached = getCached<any>(cacheKey);
     if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
-      });
+      return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
 
-    // 1. Fetch published slots from institutional_timetable_master
-    const slots = await query(
-      `SELECT id, institution_id, academic_year, status, class_name, grade, section,
-              room_number, day_of_week, period_number, time_slot, start_time, end_time,
-              subject, teacher_id, teacher_name, is_break, created_at, updated_at
-       FROM institutional_timetable_master
-       WHERE institution_id = $1
-       ORDER BY day_of_week, period_number, class_name;`,
-      [instId]
-    );
+    const [slots, classrooms, teachers, customPeriods] = await Promise.all([
+      query(
+        `SELECT id, institution_id, academic_year, status, class_name, grade, section,
+                room_number, day_of_week, period_number, time_slot, start_time, end_time,
+                subject, teacher_id, teacher_name, is_break, created_at, updated_at
+         FROM institutional_timetable_master
+         WHERE institution_id = $1
+         ORDER BY day_of_week, period_number, class_name;`,
+        [instId]
+      ),
+      query(
+        `SELECT id, room_number, name, assigned_grade, assigned_section, building_block, standard_capacity
+         FROM institutional_infrastructure
+         WHERE institution_id = $1 AND space_type = 'classroom'
+         ORDER BY assigned_grade DESC, assigned_section ASC;`,
+        [instId]
+      ),
+      query(
+        `SELECT id, staff_code, full_name, designation, department, email, phone, academic_duties
+         FROM institutional_staff
+         WHERE institution_id = $1 AND staff_type = 'Teacher' AND status = 'active'
+         ORDER BY full_name ASC;`,
+        [instId]
+      ),
+      query(
+        `SELECT id, slot_order, label, start_time, end_time, is_break, break_name
+         FROM institutional_period_slots
+         WHERE institution_id = $1
+         ORDER BY slot_order ASC;`,
+        [instId]
+      ).catch(() => []),
+    ]);
 
-    // 2. Fetch all classrooms for this tenant
-    const classrooms = await query(
-      `SELECT id, room_number, name, assigned_grade, assigned_section, building_block, standard_capacity
-       FROM institutional_infrastructure
-       WHERE institution_id = $1 AND space_type = 'classroom'
-       ORDER BY assigned_grade DESC, assigned_section ASC;`,
-      [instId]
-    );
+    const publishedCount = slots.filter((s: any) => s.status === 'published').length;
+    const draftCount = slots.filter((s: any) => s.status !== 'published').length;
 
-    // 3. Fetch all teaching staff for this tenant
-    const teachers = await query(
-      `SELECT id, staff_code, full_name, designation, department, email, phone, academic_duties
-       FROM institutional_staff
-       WHERE institution_id = $1 AND staff_type = 'Teacher'
-       ORDER BY full_name ASC;`,
-      [instId]
-    );
-
-    // 4. Fetch custom period timings for this institution
-    const customPeriods = await query(
-      `SELECT id, slot_order, label, start_time, end_time, is_break, break_name
-       FROM institutional_period_slots
-       WHERE institution_id = $1
-       ORDER BY slot_order ASC;`,
-      [instId]
-    ).catch(() => []);
-
-    // 5. Compute stats
-    const totalPeriods = slots.length;
-    const isPublished = totalPeriods > 0;
-    const lastUpdated = slots.length > 0 ? slots[0].updated_at : null;
-
-    const classesScheduled = Array.from(new Set(slots.map((s: any) => s.class_name)));
-    const teachersScheduled = Array.from(new Set(slots.map((s: any) => s.teacher_name)));
-
-    const activePeriods = customPeriods && customPeriods.length > 0
-      ? customPeriods.map((p: any) => ({
-          number: p.slot_order,
-          startTime: p.start_time,
-          endTime: p.end_time,
-          label: p.label,
-          isBreak: Boolean(p.is_break),
-        }))
-      : [];
-
-    const shiftText = activePeriods.length > 0
-      ? `Shift (${activePeriods[0].startTime} – ${activePeriods[activePeriods.length - 1].endTime})`
-      : 'Schedule Not Configured';
+    const activePeriods = (customPeriods || []).map((p: any) => ({
+      id: p.id,
+      number: p.slot_order,
+      slot_order: p.slot_order,
+      startTime: p.start_time,
+      endTime: p.end_time,
+      label: p.label,
+      isBreak: Boolean(p.is_break),
+      break_name: p.break_name,
+    }));
 
     const payload = {
       success: true,
       institution: tenant,
-      isPublished,
-      lastUpdated,
+      isPublished: publishedCount > 0 && draftCount === 0,
+      hasDrafts: draftCount > 0,
       slots,
       classrooms,
-      teachers: teachers.map((t: any) => ({
-        id: t.id,
-        name: t.full_name,
-        code: t.staff_code,
-        designation: t.designation,
-        department: t.department,
-        email: t.email,
-        phone: t.phone,
-        subjects: Array.isArray(t.academic_duties?.subjects) ? t.academic_duties.subjects : [],
-        assignedClasses: Array.isArray(t.academic_duties?.classes_taught) ? t.academic_duties.classes_taught : [],
-        periodsPerWeek: t.academic_duties?.periods_per_week || 0,
-        weeklyWorkloadHours: t.academic_duties?.weekly_workload_hours || '0 Hours',
-      })),
+      teachers: teachers.map((t: any) => {
+        const duties = typeof t.academic_duties === 'string'
+          ? JSON.parse(t.academic_duties || '{}')
+          : (t.academic_duties || {});
+        return {
+          id: t.id,
+          name: t.full_name,
+          code: t.staff_code,
+          designation: t.designation,
+          department: t.department,
+          email: t.email,
+          homeroomClass: duties.homeroomClass || duties.class_teacher_of || null,
+          subjects: Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : (Array.isArray(duties.subjects) ? duties.subjects : []),
+          assignedClasses: Array.isArray(duties.classes_taught) ? duties.classes_taught : [],
+          periodsPerWeek: slots.filter((s: any) => s.teacher_id === t.id && !s.is_break).length,
+        };
+      }),
       stats: {
         totalClasses: classrooms.length,
-        classesScheduledCount: classesScheduled.length,
         totalFaculty: teachers.length,
-        facultyAllocatedCount: teachersScheduled.length,
-        totalPeriods,
+        totalPeriods: slots.length,
+        publishedCount,
+        draftCount,
         conflicts: 0,
-        workingShift: shiftText,
       },
-      curriculumRules: DEFAULT_GRADE_CURRICULUM,
       timetableDays: TIMETABLE_DAYS,
       timetablePeriods: activePeriods,
     };
 
-    setCached(cacheKey, payload, 30);
-
-    return NextResponse.json(payload, {
-      headers: {
-        'X-Cache': 'MISS',
-      },
-    });
+    setCached(cacheKey, payload, 20);
+    return NextResponse.json(payload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     console.error('Error fetching timetable:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch timetable' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: error.message || 'Failed to fetch timetable' }, { status: 500 });
   }
 }
 
@@ -163,57 +185,175 @@ export async function POST(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
-
-    const body = await request.json();
-    const { action, curriculumRules, generatedSlots } = body;
-
-    // ACTION 1: GENERATE PREVIEW
-    if (action === 'generate') {
-      const result = await generateMasterTimetable(curriculumRules, instId);
-      return NextResponse.json({
-        success: true,
-        preview: result,
-      });
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Active institution required' }, { status: 400 });
     }
 
-    // ACTION 2: ONE-CLICK PUBLISH TO ALL TEACHERS & SUPABASE
-    if (action === 'publish') {
-      let slotsToPublish: TimetableSlot[] = generatedSlots;
+    const body = await request.json();
+    const { action } = body;
 
-      // If client didn't supply generated slots, generate them fresh now
-      if (!slotsToPublish || slotsToPublish.length === 0) {
-        const result = await generateMasterTimetable(curriculumRules, instId);
-        slotsToPublish = result.slots;
-      }
+    // 1. SAVE SINGLE SLOT (with strict Class, Faculty, and Room clash detection)
+    if (action === 'save_slot') {
+      const {
+        grade,
+        section,
+        class_name,
+        room_number,
+        day_of_week,
+        period_number,
+        start_time,
+        end_time,
+        subject,
+        teacher_id,
+        teacher_name,
+        status = 'draft',
+      } = body;
 
-      if (!slotsToPublish || slotsToPublish.length === 0) {
+      if (!grade || !section || !day_of_week || !period_number || !subject || !teacher_id) {
         return NextResponse.json(
-          {
-            success: false,
-            error:
-              'No slots could be generated. Please ensure campus classrooms and faculty members are provisioned first.',
-          },
+          { success: false, error: 'Class, section, day, period, subject, and faculty are required.' },
           { status: 400 }
         );
       }
 
-      // Step A: Clear existing timetable slots for this institution
-      await query(`DELETE FROM institutional_timetable_master WHERE institution_id = $1;`, [instId]);
+      if (!isValidUUID(teacher_id)) {
+        return NextResponse.json({ success: false, error: 'Valid faculty member ID is required.' }, { status: 400 });
+      }
 
-      // Step B: Bulk insert all new slots into institutional_timetable_master using multi-row VALUES
-      if (slotsToPublish.length > 0) {
-        const valuePlaceholders: string[] = [];
-        const queryParams: any[] = [];
-        let pIndex = 1;
+      const normClassName = class_name || `Class ${String(grade).replace(/^Class\s*/i, '')} - ${section}`;
+      const normGrade = String(grade).replace(/^Class\s*/i, '').trim();
 
-        for (const slot of slotsToPublish) {
-          valuePlaceholders.push(
-            `($${pIndex}, '2026 - 27', 'published', $${pIndex + 1}, $${pIndex + 2}, $${pIndex + 3}, $${pIndex + 4}, $${pIndex + 5}, $${pIndex + 6}, $${pIndex + 7}, $${pIndex + 8}, $${pIndex + 9}, $${pIndex + 10}, $${pIndex + 11}, $${pIndex + 12}, $${pIndex + 13})`
+      // Rule A: No Faculty Clash in same (day_of_week, period_number) across other classes
+      const teacherClash = await query(
+        `SELECT class_name, subject FROM institutional_timetable_master
+         WHERE institution_id = $1 AND teacher_id = $2 AND day_of_week = $3 AND period_number = $4
+           AND is_break = false AND NOT (grade = $5 AND section = $6)
+         LIMIT 1;`,
+        [instId, teacher_id, day_of_week, Number(period_number), normGrade, section]
+      );
+
+      if (teacherClash.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Faculty clash: ${teacher_name || 'Selected teacher'} is already teaching ${teacherClash[0].subject} in ${teacherClash[0].class_name} on ${day_of_week} Period ${period_number}.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      // Rule B: No Room Clash in same (day_of_week, period_number)
+      if (room_number && room_number.trim()) {
+        const roomClash = await query(
+          `SELECT class_name, subject FROM institutional_timetable_master
+           WHERE institution_id = $1 AND room_number = $2 AND day_of_week = $3 AND period_number = $4
+             AND is_break = false AND NOT (grade = $5 AND section = $6)
+           LIMIT 1;`,
+          [instId, room_number.trim(), day_of_week, Number(period_number), normGrade, section]
+        );
+
+        if (roomClash.length > 0) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Room clash: Room ${room_number} is already booked by ${roomClash[0].class_name} (${roomClash[0].subject}) on ${day_of_week} Period ${period_number}.`,
+            },
+            { status: 409 }
           );
-          queryParams.push(
+        }
+      }
+
+      // Rule C: No Class Double-Booking — replace any existing slot at (grade, section, day, period)
+      await query(
+        `DELETE FROM institutional_timetable_master
+         WHERE institution_id = $1 AND grade = $2 AND section = $3 AND day_of_week = $4 AND period_number = $5;`,
+        [instId, normGrade, section, day_of_week, Number(period_number)]
+      );
+
+      const timeRange = `${start_time || '08:30 AM'} - ${end_time || '09:15 AM'}`;
+      const inserted = await query(
+        `INSERT INTO institutional_timetable_master (
+          institution_id, academic_year, status, class_name, grade, section,
+          room_number, day_of_week, period_number, time_slot, start_time, end_time,
+          subject, teacher_id, teacher_name, is_break
+        )
+        VALUES ($1, '2026 - 27', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false)
+        RETURNING *;`,
+        [
+          instId,
+          status,
+          normClassName,
+          normGrade,
+          section,
+          (room_number || 'TBD').trim(),
+          day_of_week,
+          Number(period_number),
+          timeRange,
+          start_time || '08:30 AM',
+          end_time || '09:15 AM',
+          subject.trim(),
+          teacher_id,
+          teacher_name || 'Faculty',
+        ]
+      );
+
+      if (status === 'published') {
+        await syncTeachersAcademicDuties(instId);
+      }
+
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+
+      return NextResponse.json({
+        success: true,
+        slot: inserted[0],
+        message: `Assigned ${subject} (${teacher_name}) to ${normClassName} • ${day_of_week} P${period_number}.`,
+      });
+    }
+
+    // 2. DELETE SINGLE SLOT
+    if (action === 'delete_slot') {
+      const { id, grade, section, day_of_week, period_number } = body;
+      if (id) {
+        await query(`DELETE FROM institutional_timetable_master WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+      } else {
+        const normGrade = String(grade || '').replace(/^Class\s*/i, '').trim();
+        await query(
+          `DELETE FROM institutional_timetable_master
+           WHERE institution_id = $1 AND grade = $2 AND section = $3 AND day_of_week = $4 AND period_number = $5;`,
+          [instId, normGrade, section, day_of_week, Number(period_number)]
+        );
+      }
+      await syncTeachersAcademicDuties(instId);
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+      return NextResponse.json({ success: true, message: 'Slot cleared.' });
+    }
+
+    // 3. GENERATE DRAFT SCHEDULE FROM BELL SLOTS + CLASSROOMS + TEACHERS
+    if (action === 'generate_draft') {
+      const result = await generateMasterTimetable(body.curriculumRules, instId);
+      if (result.slots.length === 0) {
+        return NextResponse.json({
+          success: false,
+          error: result.conflictDetails[0] || 'Unable to generate schedule. Verify classrooms and teachers exist.',
+        }, { status: 400 });
+      }
+
+      // Save as draft
+      await query(`DELETE FROM institutional_timetable_master WHERE institution_id = $1;`, [instId]);
+      for (const slot of result.slots) {
+        await query(
+          `INSERT INTO institutional_timetable_master (
+            institution_id, academic_year, status, class_name, grade, section,
+            room_number, day_of_week, period_number, time_slot, start_time, end_time,
+            subject, teacher_id, teacher_name, is_break
+          )
+          VALUES ($1, '2026 - 27', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);`,
+          [
             instId,
             slot.class_name,
-            slot.grade,
+            String(slot.grade).replace(/^Class\s*/i, '').trim(),
             slot.section,
             slot.room_number,
             slot.day_of_week,
@@ -224,134 +364,100 @@ export async function POST(request: Request) {
             slot.subject,
             slot.teacher_id,
             slot.teacher_name,
-            slot.is_break || false
-          );
-          pIndex += 14;
-        }
-
-        const bulkQuery = `
-          INSERT INTO institutional_timetable_master (
-            institution_id, academic_year, status, class_name, grade, section,
-            room_number, day_of_week, period_number, time_slot, start_time, end_time,
-            subject, teacher_id, teacher_name, is_break
-          ) VALUES ${valuePlaceholders.join(', ')};
-        `;
-        await query(bulkQuery, queryParams);
+            Boolean(slot.is_break),
+          ]
+        );
       }
 
-      // Step C: Partition slots by teacher_id and update each teacher's institutional_staff record
-      const teacherSlotsMap = new Map<string, any[]>();
-      slotsToPublish.forEach((s) => {
-        if (!s.teacher_id) return;
-        if (!teacherSlotsMap.has(s.teacher_id)) {
-          teacherSlotsMap.set(s.teacher_id, []);
-        }
-        teacherSlotsMap.get(s.teacher_id)!.push({
-          day: s.day_of_week,
-          time: s.start_time,
-          period_number: s.period_number,
-          subject: s.subject,
-          class: s.class_name,
-          room: s.room_number,
-        });
+      invalidateCache(`api_institution_timetable_${instId}`);
+      return NextResponse.json({
+        success: true,
+        message: `Generated ${result.slots.length} draft slots (${result.conflicts} conflicts). Review and publish when ready.`,
+        totalPeriods: result.totalPeriods,
+        conflicts: result.conflicts,
       });
+    }
 
-      let updatedTeachersCount = 0;
-      for (const [teacherId, slotsList] of Array.from(teacherSlotsMap.entries())) {
-        const uniqueClasses = Array.from(new Set(slotsList.map((s: any) => s.class)));
-        const weeklyWorkloadHours = `${(slotsList.length * 0.75).toFixed(1)} Hours`;
+    // 4. PUBLISH SCHEDULE (Validates 0 clashes before flipping draft -> published)
+    if (action === 'publish') {
+      const allSlots = await query(
+        `SELECT * FROM institutional_timetable_master WHERE institution_id = $1 AND is_break = false;`,
+        [instId]
+      );
 
-        await query(
-          `UPDATE institutional_staff
-           SET academic_duties = jsonb_set(
-             jsonb_set(
-               jsonb_set(
-                 jsonb_set(
-                   COALESCE(academic_duties, '{}'::jsonb),
-                   '{timetable}', $1::jsonb
-                 ),
-                 '{classes_taught}', $2::jsonb
-               ),
-               '{periods_per_week}', $3::jsonb
-             ),
-             '{weekly_workload_hours}', $4::jsonb
-           ),
-           updated_at = NOW()
-           WHERE id = $5 AND institution_id = $6;`,
-          [
-            JSON.stringify(slotsList),
-            JSON.stringify(uniqueClasses),
-            JSON.stringify(slotsList.length),
-            JSON.stringify(weeklyWorkloadHours),
-            teacherId,
-            instId,
-          ]
-        );
-        updatedTeachersCount++;
+      if (allSlots.length === 0) {
+        return NextResponse.json({ success: false, error: 'No timetable slots exist to publish.' }, { status: 400 });
       }
 
-      // Step D: Sync institutional_schedules for master overview
-      await query(`DELETE FROM institutional_schedules WHERE institution_id = $1;`, [instId]);
-      for (const slot of slotsToPublish.slice(0, 14)) {
-        await query(
-          `INSERT INTO institutional_schedules (institution_id, time_slot, title, subtitle, event_type)
-           VALUES ($1, $2, $3, $4, 'class');`,
-          [
-            instId,
-            slot.start_time,
-            slot.subject,
-            `${slot.class_name} • Room ${slot.room_number} • ${slot.teacher_name}`,
-          ]
-        );
+      // Validate zero teacher/room/class conflicts across entire grid
+      const teacherSeen = new Map<string, string>();
+      const roomSeen = new Map<string, string>();
+      const classSeen = new Map<string, string>();
+
+      for (const s of allSlots) {
+        const slotTimeKey = `${s.day_of_week}-${s.period_number}`;
+        if (s.teacher_id) {
+          const tKey = `${s.teacher_id}::${slotTimeKey}`;
+          if (teacherSeen.has(tKey)) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `Cannot publish — Faculty clash: ${s.teacher_name} is assigned to both ${teacherSeen.get(tKey)} and ${s.class_name} on ${s.day_of_week} Period ${s.period_number}.`,
+              },
+              { status: 409 }
+            );
+          }
+          teacherSeen.set(tKey, s.class_name);
+        }
+
+        if (s.room_number && s.room_number !== 'TBD') {
+          const rKey = `${s.room_number}::${slotTimeKey}`;
+          if (roomSeen.has(rKey)) {
+            return NextResponse.json(
+              {
+                success: false,
+                error: `Cannot publish — Room clash: Room ${s.room_number} is double-booked (${roomSeen.get(rKey)} & ${s.class_name}) on ${s.day_of_week} Period ${s.period_number}.`,
+              },
+              { status: 409 }
+            );
+          }
+          roomSeen.set(rKey, s.class_name);
+        }
+
+        const cKey = `${s.grade}-${s.section}::${slotTimeKey}`;
+        if (classSeen.has(cKey)) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: `Cannot publish — Class double-booking for ${s.class_name} on ${s.day_of_week} Period ${s.period_number}.`,
+            },
+            { status: 409 }
+          );
+        }
+        classSeen.set(cKey, s.subject);
       }
 
-      // Step E: Insert platform audit activity
-      try {
-        await query(
-          `INSERT INTO platform_activities (institution_id, type, title, description, color, metadata)
-           VALUES ($1, 'TIMETABLE_PUBLISHED', 'Master Timetable Published', $2, 'indigo', $3);`,
-          [
-            instId,
-            `Master Timetable published with ${slotsToPublish.length} periods across ${teacherSlotsMap.size} teachers.`,
-            JSON.stringify({
-              totalSlots: slotsToPublish.length,
-              teachersUpdated: updatedTeachersCount,
-              academicYear: '2026 - 27',
-            }),
-          ]
-        );
-      } catch (actErr) {
-        console.warn('Activity log skipped:', actErr);
-      }
+      await query(
+        `UPDATE institutional_timetable_master SET status = 'published', updated_at = NOW() WHERE institution_id = $1;`,
+        [instId]
+      );
 
-      // Step F: Broadcast official notice to all teachers
-      try {
-        await query(
-          `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority)
-           VALUES ($1, 'Master Academic Timetable Published (2026-27)',
-                   'The master schedule for Academic Year 2026-27 has been finalized and published. All faculty members can now view their assigned periods and classrooms directly in their Teacher Timetable.',
-                   'Teachers', 'High');`,
-          [instId]
-        );
-      } catch (notErr) {
-        console.warn('Notice broadcast skipped:', notErr);
-      }
+      const updatedTeachersCount = await syncTeachersAcademicDuties(instId);
+
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
 
       return NextResponse.json({
         success: true,
-        message: 'Timetable published successfully across all teachers and classes',
-        publishedCount: slotsToPublish.length,
+        message: `Published ${allSlots.length} periods across ${updatedTeachersCount} faculty members.`,
+        publishedCount: allSlots.length,
         updatedTeachersCount,
-        publishedAt: new Date().toISOString(),
       });
     }
 
     return NextResponse.json({ success: false, error: 'Unknown action specified' }, { status: 400 });
   } catch (error: any) {
     console.error('Error in timetable POST:', error);
-    return NextResponse.json(
-      { success: false, error: error.message || 'Timetable operation failed' },
-      { status: 500 }
-    );
+    return NextResponse.json({ success: false, error: error.message || 'Timetable operation failed' }, { status: 500 });
   }
 }

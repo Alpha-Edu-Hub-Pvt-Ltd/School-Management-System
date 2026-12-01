@@ -320,9 +320,7 @@ export async function GET(request: Request) {
       : 'Yet to mark';
 
     // 7. Homeroom Class
-    const homeroomClass = duties.class_teacher_of
-      ? duties.class_teacher_of
-      : (classes[0]?.name || 'Not assigned');
+    const homeroomClass = duties.homeroomClass || duties.class_teacher_of || (classes[0]?.name || 'Not assigned');
 
     // 8. Pending work items (dynamic based on teacher duties & classes)
     const pendingWork = classes.length > 0 ? [
@@ -385,23 +383,7 @@ export async function GET(request: Request) {
       ).catch(() => []),
     ]);
 
-    // If teacher has no direct duties assigned, synthesize from published exams matching teacher's assigned classes
-    const examDuties = examDutiesRes.length > 0 ? examDutiesRes : (
-      activeExamsRes.slice(0, 3).map((ex: any, idx: number) => ({
-        id: `duty-${ex.id}-${idx}`,
-        exam_id: ex.id,
-        exam_title: ex.title,
-        exam_phase: ex.phase,
-        staff_id: teacher.id,
-        staff_name: teacher.full_name,
-        role: idx === 0 ? 'Chief Invigilator' : 'Room Invigilator',
-        room_number: infraRes[idx]?.room_number || `Room ${101 + idx}`,
-        exam_date: ex.start_date || new Date().toISOString().slice(0, 10),
-        start_time: '09:00 AM',
-        end_time: '12:00 PM',
-        status: 'Assigned',
-      }))
-    );
+    const examDuties = examDutiesRes;
 
     // Enrich teacher object by flattening personal_details and leave_details to top-level for mobile app
     const pd = typeof teacher.personal_details === 'string'

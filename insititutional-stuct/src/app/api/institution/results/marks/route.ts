@@ -5,7 +5,18 @@ import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
-function calculateGrade(percentage: number, passingMarksPercentage = 33) {
+function calculateGrade(percentage: number, passingMarksPercentage = 33, customBands?: any[]) {
+  if (Array.isArray(customBands) && customBands.length > 0) {
+    const sorted = [...customBands].sort((a, b) => Number(b.min_pct ?? b.minPct ?? 0) - Number(a.min_pct ?? a.minPct ?? 0));
+    const matched = sorted.find((b) => percentage >= Number(b.min_pct ?? b.minPct ?? 0));
+    if (matched) {
+      return {
+        grade: matched.grade,
+        gradePoint: Number(matched.point ?? 0),
+        isPass: percentage >= passingMarksPercentage,
+      };
+    }
+  }
   if (percentage < passingMarksPercentage) {
     return { grade: percentage >= 21 ? 'E1' : 'E2', gradePoint: 0, isPass: false };
   }
@@ -147,6 +158,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Invalid marks entry payload' }, { status: 400 });
     }
 
+    // Enforce is_locked freeze & load exam grading scale
+    const examCheck = await query(
+      `SELECT id, title, is_locked, grading_scale_name FROM institutional_examinations WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [exam_id, instId]
+    );
+    if (examCheck.length === 0) {
+      return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
+    }
+    if (examCheck[0].is_locked) {
+      return NextResponse.json(
+        { success: false, error: `Examination "${examCheck[0].title}" is locked. Unlock it before modifying marks.` },
+        { status: 403 }
+      );
+    }
+
+    const scaleRows = await query(
+      `SELECT scale_name, pass_percentage, grades FROM institutional_grading_scales
+       WHERE institution_id = $1 AND (scale_name = $2 OR is_default = true)
+       ORDER BY (scale_name = $2) DESC, is_default DESC LIMIT 1;`,
+      [instId, examCheck[0].grading_scale_name || '']
+    ).catch(() => []);
+
+    const activeScale = scaleRows[0] || null;
+    const activeBands = Array.isArray(activeScale?.grades) ? activeScale.grades : undefined;
+
     let savedCount = 0;
 
     for (const item of marks) {
@@ -160,9 +196,9 @@ export async function POST(request: Request) {
       effectiveMarks = Math.min(maxMarks, Math.max(0, effectiveMarks));
 
       const percentage = marksObt !== null ? Math.round((effectiveMarks / maxMarks) * 1000) / 10 : null;
-      const passPct = (passMarks / maxMarks) * 100;
+      const passPct = activeScale?.pass_percentage ? Number(activeScale.pass_percentage) : (passMarks / maxMarks) * 100;
       const { grade, gradePoint, isPass } = percentage !== null
-        ? calculateGrade(percentage, passPct)
+        ? calculateGrade(percentage, passPct, activeBands)
         : { grade: item.is_absent ? 'AB' : (item.is_exempt ? 'EX' : null), gradePoint: 0, isPass: false };
 
       await query(

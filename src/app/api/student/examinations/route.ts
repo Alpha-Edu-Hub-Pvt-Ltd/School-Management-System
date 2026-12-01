@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     let student: any = null;
     if (studentId) {
       const studentRes = await query(
-        `SELECT id, first_name, last_name, admission_number, roll_number, class_grade, section, academic_year
+        `SELECT id, full_name, student_code, roll_number, class_grade, section
          FROM institutional_students
          WHERE institution_id = $1 AND id = $2 LIMIT 1;`,
         [instId, studentId]
@@ -30,26 +30,27 @@ export async function GET(request: Request) {
       student = {
         class_grade: classGradeParam,
         section: sectionParam || 'A',
-        first_name: 'Enrolled',
-        last_name: 'Student',
+        full_name: 'Student',
         roll_number: '01',
       };
     } else if (!student) {
-      // Pick first student in DB as demo default
       const defaultStudent = await query(
-        `SELECT id, first_name, last_name, admission_number, roll_number, class_grade, section, academic_year
+        `SELECT id, full_name, student_code, roll_number, class_grade, section
          FROM institutional_students
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY class_grade ASC, section ASC, roll_number ASC LIMIT 1;`,
         [instId]
       ).catch(() => []);
-      student = defaultStudent[0] || {
-        class_grade: 'Class 10',
-        section: 'A',
-        first_name: 'Aarav',
-        last_name: 'Sharma',
-        roll_number: '101',
-      };
+      student = defaultStudent[0] || null;
+    }
+
+    if (!student) {
+      return NextResponse.json({
+        success: true,
+        student: null,
+        examinations: [],
+        totalCount: 0,
+      });
     }
 
     const currentGrade = student.class_grade;
@@ -95,8 +96,8 @@ export async function GET(request: Request) {
            JOIN institutional_examinations e ON e.id = m.exam_id
            WHERE m.exam_id = ANY($1::uuid[])
              AND (m.student_id = $2 OR (m.class_grade = $3 AND m.section = $4 AND m.student_name ILIKE $5))
-             AND e.status = 'Results Published';`,
-          [examIds, student.id || '00000000-0000-0000-0000-000000000000', currentGrade, currentSection, `%${student.first_name}%`]
+             AND (e.status = 'Results Published' OR m.status = 'published');`,
+          [examIds, student.id || '00000000-0000-0000-0000-000000000000', currentGrade, currentSection, `%${student.full_name || ''}%`]
         ).catch(() => []),
       ]);
 
