@@ -1394,9 +1394,9 @@ export async function POST(request: Request) {
       ).catch(() => []),
 
       query(
-        `SELECT room_number, name, space_type, standard_capacity, exam_capacity, assigned_grade, assigned_section, has_smartboard
-         FROM institutional_infrastructure
-         WHERE institution_id = $1
+        `SELECT room_number, class_label as name, 'classroom' as space_type, max_capacity as standard_capacity, max_capacity as exam_capacity, class_grade as assigned_grade, section as assigned_section, false as has_smartboard
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
          ORDER BY room_number ASC LIMIT 15;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
       ).catch(() => []),

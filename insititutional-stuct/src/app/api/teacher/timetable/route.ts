@@ -59,9 +59,10 @@ export async function GET(request: Request) {
         [institutionId, teacher.id, `%${teacher.full_name}%`]
       ),
       query(
-        `SELECT id, room_number, name, building_block, floor_number, assigned_grade, assigned_section
-         FROM institutional_infrastructure
-         WHERE institution_id = $1
+        `SELECT id, room_number, class_label as name, academic_year as building_block,
+                '' as floor_number, REGEXP_REPLACE(class_grade, '^Class\\s*', '', 'i') as assigned_grade, section as assigned_section
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
          ORDER BY room_number ASC;`,
         [institutionId]
       ),

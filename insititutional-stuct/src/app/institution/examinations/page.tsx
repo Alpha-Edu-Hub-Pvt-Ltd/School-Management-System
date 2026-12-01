@@ -23,12 +23,6 @@ const EXAM_PHASES = [
 
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 
-const DEFAULT_CLASSES = [
-  'Class 1', 'Class 2', 'Class 3', 'Class 4', 'Class 5', 'Class 6',
-  'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12',
-];
-const DEFAULT_SECTIONS = ['A', 'B', 'C', 'D'];
-
 export default function ExaminationsModule() {
   const { institution } = useInstitution();
   const [activeTab, setActiveTab] = useState<'exams' | 'datesheet' | 'seating' | 'duties'>('exams');
@@ -39,8 +33,8 @@ export default function ExaminationsModule() {
   const [duties, setDuties] = useState<any[]>([]);
   const [faculty, setFaculty] = useState<any[]>([]);
   const [gradingScales, setGradingScales] = useState<any[]>([]);
-  const [availableClasses, setAvailableClasses] = useState<string[]>(DEFAULT_CLASSES);
-  const [availableSections, setAvailableSections] = useState<string[]>(DEFAULT_SECTIONS);
+  const [availableClasses, setAvailableClasses] = useState<string[]>([]);
+  const [availableSections, setAvailableSections] = useState<string[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -133,12 +127,8 @@ export default function ExaminationsModule() {
     setDuties(data.duties || []);
     setFaculty(data.faculty || []);
     setGradingScales(data.gradingScales || []);
-    if (Array.isArray(data.availableClasses) && data.availableClasses.length > 0) {
-      setAvailableClasses(data.availableClasses);
-    }
-    if (Array.isArray(data.availableSections) && data.availableSections.length > 0) {
-      setAvailableSections(data.availableSections);
-    }
+    setAvailableClasses(Array.isArray(data.availableClasses) ? data.availableClasses : []);
+    setAvailableSections(Array.isArray(data.availableSections) ? data.availableSections : []);
     if (list.length > 0 && (!selectedExamId || !list.some((e: any) => e.id === selectedExamId))) {
       setSelectedExamId(list[0].id);
     }

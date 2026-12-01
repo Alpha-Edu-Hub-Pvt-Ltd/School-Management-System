@@ -45,27 +45,32 @@ export async function POST(request: Request) {
         continue;
       }
 
+      const fullName = String(s.full_name || s.name || '').trim();
+      const studentEmail = String(s.student_email || s.email || s.gmail || '').trim();
+      const parentName = String(s.parent_name || s.guardian_name || '').trim();
+      const parentPhone = String(s.parent_phone || s.phone || '').trim();
+
+      if (!fullName || !studentEmail || !parentName || !parentPhone) {
+        errors.push(`Row ${i + 1}: Missing required permanent fields (full_name, student_email, parent_name, parent_phone)`);
+        continue;
+      }
+
       currentNum++;
       const yearPrefix = new Date().getFullYear().toString().slice(-2);
-      const studentCode = s.student_code || s.registration_id || `${yearPrefix}${currentNum}`;
-      const fullName = String(s.full_name || s.name || '').trim();
-      const rawCandidateEmail = String(s.student_email || s.email || s.gmail || '').trim();
-      const studentEmail = rawCandidateEmail || `${fullName.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
-      const classGrade = s.class_grade || s.class || 'Class 10';
-      const section = s.section || 'A';
-      const rollNumber = s.roll_number || s.roll_no || String(currentNum % 50 || 1);
-      const dob = s.dob || s.date_of_birth || '2011-05-10';
-      const gender = s.gender || 'Male';
-      const bloodGroup = s.blood_group || 'O+';
-      const parentName = s.parent_name || s.guardian_name || `${fullName.split(' ').slice(-1)[0]} Guardian`;
-      const parentPhone = s.parent_phone || s.phone || '+91 98123 45678';
-      const parentEmail = s.parent_email || 'parent@example.com';
+      const studentCode = String(s.student_code || s.registration_id || `${yearPrefix}${currentNum}`).trim();
+      const classGrade = s.class_grade || s.class || null;
+      const section = s.section || null;
+      const rollNumber = s.roll_number || s.roll_no || null;
+      const dob = s.dob || s.date_of_birth || null;
+      const gender = s.gender || null;
+      const bloodGroup = s.blood_group || null;
+      const parentEmail = s.parent_email || null;
       const emergencyContact = s.emergency_contact || parentPhone;
-      const address = s.address || 'Ludhiana, Punjab';
-      const feeStatus = String(s.fee_status || 'paid').toLowerCase().includes('due') ? 'due' : 'paid';
-      const feeAmountDue = parseFloat(s.fee_amount_due || (feeStatus === 'due' ? 12500 : 0)) || 0;
-      const feeAmountPaid = parseFloat(s.fee_amount_paid || (feeStatus === 'paid' ? 45000 : 32500)) || 0;
-      const attendance = parseFloat(s.attendance_percentage || s.attendance || 96.5) || 96.5;
+      const address = s.address || null;
+      const feeStatus = 'paid';
+      const feeAmountDue = parseFloat(s.fee_amount_due || 0) || 0;
+      const feeAmountPaid = parseFloat(s.fee_amount_paid || 0) || 0;
+      const attendance = parseFloat(s.attendance_percentage || s.attendance || 100) || 100;
 
       // Generate credentials
       const rawPassword = s.password || generateRandomPassword(10);
@@ -109,7 +114,7 @@ export async function POST(request: Request) {
         insertedCount++;
 
         // Determine candidate email for credentials
-        const deliveryTarget = rawCandidateEmail || (parentEmail !== 'parent@example.com' ? parentEmail : '');
+        const deliveryTarget = studentEmail || parentEmail || '';
         if (deliveryTarget && deliveryTarget.includes('@') && !deliveryTarget.endsWith('@student.alphaeduhub.com')) {
           try {
             const emailRes = await sendStudentOnboardingEmail({

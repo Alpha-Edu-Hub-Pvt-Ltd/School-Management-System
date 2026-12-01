@@ -72,15 +72,21 @@ export async function PUT(
       academic_duties,
     } = body;
 
-    const targetName = full_name || name;
-
-    // Fetch existing staff to merge personal_details and academic_duties cleanly
+    // Fetch existing staff to lock immutable identity fields and merge JSONB payloads cleanly
     let existingPersonal: any = {};
     let existingDuties: any = {};
     const existing = await query(
       'SELECT * FROM institutional_staff WHERE staff_code = $1 OR id::text = $1 LIMIT 1;',
       [id]
     );
+
+    if (existing.length === 0) {
+      return NextResponse.json({ success: false, error: 'Staff record not found' }, { status: 404 });
+    }
+
+    const targetName = existing[0].full_name || full_name || name;
+    const immutablePhone = existing[0].phone || phone;
+    const immutableEmail = existing[0].email || email;
 
     if (existing.length > 0 && existing[0].personal_details) {
       try {
@@ -148,8 +154,8 @@ export async function PUT(
       `,
       [
         targetName ?? null,
-        phone ?? null,
-        email ?? null,
+        immutablePhone ?? null,
+        immutableEmail ?? null,
         designation ?? null,
         department ?? null,
         reporting_to ?? null,

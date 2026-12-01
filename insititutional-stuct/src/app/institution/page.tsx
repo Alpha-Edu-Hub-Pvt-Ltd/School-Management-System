@@ -264,28 +264,28 @@ export default function InstitutionalDashboard() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-2.5">
-            {/* Step 1: 1-Click Campus Template Scaffolding */}
+            {/* Step 1: Create Classes */}
             <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-sky-50 text-[#185adb] rounded">
-                  STEP 1 • ARCHITECTURE
+                  STEP 1 • CLASSES
                 </span>
-                {staffCount > 0 ? (
+                {classesCount > 0 ? (
                   <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                    <Check className="w-3 h-3" /> Provisioned
+                    <Check className="w-3 h-3" /> Active
                   </span>
                 ) : (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                 )}
               </div>
               <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                1-Click Campus Template Scaffolding
+                Setup Classes
               </h3>
               <Link
-                href="/institution/infrastructure"
+                href="/institution/classes"
                 className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span>Scaffold Campus</span>
+                <span>Open Classes</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>

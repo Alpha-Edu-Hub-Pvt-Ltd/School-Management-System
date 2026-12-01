@@ -117,9 +117,9 @@ export async function POST(request: Request) {
       registration_number,
     } = body;
 
-    if (!full_name || !email) {
+    if (!full_name?.trim() || !email?.trim() || !phone?.trim()) {
       return NextResponse.json(
-        { success: false, error: 'Full name and email (Gmail) are required.' },
+        { success: false, error: 'Full name, email, and phone are required.' },
         { status: 400 }
       );
     }

@@ -62,17 +62,32 @@ export async function POST(request: Request) {
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
+    let resolvedClassId = body.class_id || null;
+    if (!resolvedClassId) {
+      const ng = String(class_grade || '').replace(/^Class\s*/i, '').trim();
+      const clsRow = await query(
+        `SELECT id FROM institutional_classes
+         WHERE institution_id = $1
+           AND (LOWER(TRIM(class_grade)) = LOWER($2) OR LOWER(TRIM(class_grade)) = LOWER($3))
+           AND UPPER(TRIM(section)) = UPPER(TRIM($4))
+         LIMIT 1;`,
+        [instId, ng, `Class ${ng}`, section]
+      ).catch(() => []);
+      if (clsRow.length > 0) resolvedClassId = clsRow[0].id;
+    }
+
     const res = await query(
       `INSERT INTO institutional_exam_papers (
-        institution_id, exam_id, class_grade, section, subject, paper_code,
+        institution_id, exam_id, class_id, class_grade, section, subject, paper_code,
         exam_date, start_time, end_time, duration_minutes, max_marks, passing_marks,
         exam_mode, room_id, room_number, status
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, 'Scheduled')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'Scheduled')
       RETURNING *;`,
       [
         instId,
         exam_id,
+        resolvedClassId,
         class_grade,
         section,
         subject.trim(),

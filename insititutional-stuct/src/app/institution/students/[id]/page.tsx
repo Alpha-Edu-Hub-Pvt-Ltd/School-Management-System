@@ -121,7 +121,7 @@ export default function StudentDossierPage() {
           setStudent(cached);
           setEditProfile(cached);
           setNewPayment({
-            amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '15000',
+            amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '',
             method: 'UPI',
             receipt_no: `REC-${Date.now().toString().slice(-6)}`,
             remarks: 'Term tuition installment',
@@ -139,7 +139,7 @@ export default function StudentDossierPage() {
         setEditProfile(data.student);
         setClientNavCache(cacheKey, data.student);
         setNewPayment({
-          amount: data.student.fee_amount_due && data.student.fee_amount_due > 0 ? String(data.student.fee_amount_due) : '15000',
+          amount: data.student.fee_amount_due && data.student.fee_amount_due > 0 ? String(data.student.fee_amount_due) : '',
           method: 'UPI',
           receipt_no: `REC-${Date.now().toString().slice(-6)}`,
           remarks: 'Term tuition installment',
@@ -465,7 +465,7 @@ export default function StudentDossierPage() {
                 {student.student_code}
               </span>
               <span className="px-2.5 py-0.5 rounded-md text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {student.class_grade} — Sec {student.section}
+                {student.class_grade ? `${student.class_grade} — Sec ${student.section}` : 'Unassigned'}
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -630,33 +630,32 @@ export default function StudentDossierPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Full Legal Name *</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">Full Name (Locked)</label>
                 <input
                   type="text"
+                  readOnly
                   value={editProfile.full_name || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, full_name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-medium text-sm cursor-not-allowed"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Student Institutional Email</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">Email (Locked)</label>
                 <input
                   type="email"
+                  readOnly
                   value={editProfile.student_email || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, student_email: e.target.value })}
-                  placeholder="student@alphaeduhub.com"
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-medium text-sm cursor-not-allowed"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Registration / Admission ID</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">Student Code (Locked)</label>
                 <input
                   type="text"
+                  readOnly
                   value={editProfile.student_code || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, student_code: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-mono font-bold text-sm cursor-not-allowed"
                 />
               </div>
 
@@ -738,22 +737,22 @@ export default function StudentDossierPage() {
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Guardian Full Name *</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">Guardian Full Name (Locked)</label>
                 <input
                   type="text"
+                  readOnly
                   value={editProfile.parent_name || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, parent_name: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-medium text-sm cursor-not-allowed focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Guardian Phone Number *</label>
+                <label className="block text-slate-700 font-semibold mb-1.5">Guardian Phone (Locked)</label>
                 <input
                   type="text"
+                  readOnly
                   value={editProfile.parent_phone || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, parent_phone: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-slate-600 font-medium text-sm cursor-not-allowed focus:outline-none"
                 />
               </div>
 

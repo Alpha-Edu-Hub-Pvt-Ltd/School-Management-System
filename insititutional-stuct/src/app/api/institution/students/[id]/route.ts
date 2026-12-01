@@ -71,17 +71,18 @@ export async function PUT(
 
     const current = existing[0];
 
-    const fullName = body.full_name !== undefined ? body.full_name : current.full_name;
-    const studentEmail = body.student_email !== undefined ? body.student_email : current.student_email;
-    const studentCode = body.student_code !== undefined ? body.student_code : current.student_code;
+    // Permanent identity fields are immutable once created
+    const fullName = current.full_name || body.full_name;
+    const studentEmail = current.student_email || body.student_email;
+    const studentCode = current.student_code || body.student_code;
     const classGrade = body.class_grade !== undefined ? body.class_grade : current.class_grade;
     const section = body.section !== undefined ? body.section : current.section;
     const rollNumber = body.roll_number !== undefined ? body.roll_number : current.roll_number;
     const dob = body.dob !== undefined ? body.dob : current.dob;
     const gender = body.gender !== undefined ? body.gender : current.gender;
     const bloodGroup = body.blood_group !== undefined ? body.blood_group : current.blood_group;
-    const parentName = body.parent_name !== undefined ? body.parent_name : current.parent_name;
-    const parentPhone = body.parent_phone !== undefined ? body.parent_phone : current.parent_phone;
+    const parentName = current.parent_name || body.parent_name;
+    const parentPhone = current.parent_phone || body.parent_phone;
     const parentEmail = body.parent_email !== undefined ? body.parent_email : current.parent_email;
     const emergencyContact = body.emergency_contact !== undefined ? body.emergency_contact : current.emergency_contact;
     const address = body.address !== undefined ? body.address : current.address;
