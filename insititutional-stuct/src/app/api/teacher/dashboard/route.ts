@@ -46,9 +46,11 @@ export async function GET(request: Request) {
     const [instRes, infraRes, studentsRes, schedulesRes, noticesRes] = await Promise.all([
       query(`SELECT id, name, slug, domain, contact_email FROM institutions WHERE id = $1 LIMIT 1;`, [institutionId]),
       query(
-        `SELECT id, room_number, name, space_type, building_block, floor_number, assigned_grade, assigned_section, standard_capacity, exam_capacity
-         FROM institutional_infrastructure
-         WHERE institution_id = $1 AND space_type = 'classroom'
+        `SELECT id, room_number, class_label as name, 'classroom' as space_type, academic_year as building_block,
+                '' as floor_number, REGEXP_REPLACE(class_grade, '^Class\\s*', '', 'i') as assigned_grade,
+                section as assigned_section, max_capacity as standard_capacity, max_capacity as exam_capacity
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
          ORDER BY room_number ASC;`,
         [institutionId]
       ),

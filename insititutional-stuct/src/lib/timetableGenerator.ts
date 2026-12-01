@@ -72,6 +72,7 @@ export const DEFAULT_GRADE_CURRICULUM: Record<string, SubjectRule[]> = {
 };
 
 export interface TimetableSlot {
+  class_id?: string | null;
   class_name: string;
   grade: string;
   section: string;
@@ -116,14 +117,23 @@ export async function generateMasterTimetable(
     };
   }
 
-  // 1. Fetch classrooms for this specific institution
-  const classrooms = await query(
-    `SELECT id, room_number, name, assigned_grade, assigned_section, building_block
-     FROM institutional_infrastructure
-     WHERE institution_id = $1 AND space_type = 'classroom'
-     ORDER BY assigned_grade DESC, assigned_section ASC;`,
+  // 1. Fetch canonical classrooms from institutional_classes for this institution
+  const rawClasses = await query(
+    `SELECT id, class_grade, section, class_label, room_number, academic_year, subjects
+     FROM institutional_classes
+     WHERE institution_id = $1 AND is_active = true
+     ORDER BY class_grade DESC, section ASC;`,
     [targetInstId]
   );
+  const classrooms = rawClasses.map((c: any) => ({
+    id: c.id,
+    room_number: c.room_number || 'TBD',
+    name: c.class_label || `${c.class_grade} - ${c.section}`,
+    assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
+    assigned_section: c.section || 'A',
+    building_block: c.academic_year || 'Academic Block',
+    subjects: Array.isArray(c.subjects) ? c.subjects : [],
+  }));
 
   // 2. Fetch teaching staff for this specific institution
   const staff = await query(
@@ -344,6 +354,7 @@ export async function generateMasterTimetable(
         teacherPeriodsCount[chosenTeacher.id] = (teacherPeriodsCount[chosenTeacher.id] || 0) + 1;
 
         masterSlots.push({
+          class_id: cls.id || null,
           class_name: classKey,
           grade: cls.assigned_grade,
           section: cls.assigned_section,

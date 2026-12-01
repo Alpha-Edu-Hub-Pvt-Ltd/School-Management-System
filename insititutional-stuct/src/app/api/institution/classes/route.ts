@@ -1,0 +1,512 @@
+import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
+import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import { invalidateCache } from '@/lib/cache';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({
+        success: true,
+        classes: [],
+        students: [],
+        teachers: [],
+        enrollments: [],
+        invitations: [],
+      });
+    }
+
+    const [classes, students, teachers, enrollments, invitations, feeStructures] = await Promise.all([
+      query(
+        `SELECT c.*,
+                s.full_name as homeroom_teacher_name,
+                s.staff_code as homeroom_teacher_code,
+                s.email as homeroom_teacher_email
+         FROM institutional_classes c
+         LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
+         WHERE c.institution_id = $1
+         ORDER BY c.class_grade ASC, c.section ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, student_code, full_name, student_email, parent_name, parent_phone,
+                class_id, class_grade, section, roll_number, status, fee_status, fee_amount_due, fee_amount_paid
+         FROM institutional_students
+         WHERE institution_id = $1 AND status = 'active'
+         ORDER BY full_name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, staff_code, full_name, email, phone, designation, department, academic_duties, status
+         FROM institutional_staff
+         WHERE institution_id = $1 AND staff_type = 'Teacher' AND status = 'active'
+         ORDER BY full_name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT e.*, st.full_name as student_name, st.student_code, st.student_email
+         FROM institutional_class_enrollments e
+         JOIN institutional_students st ON st.id = e.student_id
+         WHERE e.institution_id = $1
+         ORDER BY e.roll_number ASC NULLS LAST, st.full_name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT inv.*
+         FROM institutional_class_invitations inv
+         WHERE inv.institution_id = $1
+         ORDER BY inv.created_at DESC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT * FROM institutional_fee_structures WHERE institution_id = $1;`,
+        [instId]
+      ).catch(() => []),
+    ]);
+
+    const feeByClassId = new Map<string, any>();
+    feeStructures.forEach((f: any) => {
+      if (f.class_id) feeByClassId.set(f.class_id, f);
+    });
+
+    const enrichedClasses = classes.map((cls: any) => {
+      const clsEnrollments = enrollments.filter((e: any) => e.class_id === cls.id);
+      const clsInvites = invitations.filter((i: any) => i.class_id === cls.id);
+      return {
+        ...cls,
+        subjects: Array.isArray(cls.subjects) ? cls.subjects : [],
+        fee_structure: feeByClassId.get(cls.id) || null,
+        active_count: clsEnrollments.filter((e: any) => e.status === 'ACTIVE').length,
+        invited_count: clsInvites.filter((i: any) => i.status === 'PENDING').length,
+        archived_count: clsEnrollments.filter((e: any) => e.status === 'ARCHIVED').length,
+      };
+    });
+
+    return NextResponse.json({
+      success: true,
+      classes: enrichedClasses,
+      students,
+      teachers,
+      enrollments,
+      invitations,
+    });
+  } catch (error: any) {
+    console.error('Error loading classes directory:', error);
+    return NextResponse.json({ success: false, error: error.message || 'Failed to load classes' }, { status: 500 });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Active institution required' }, { status: 400 });
+    }
+
+    const body = await request.json();
+    const action = body.action || 'create_class';
+
+    // 1. CREATE CANONICAL CLASS
+    if (action === 'create_class') {
+      const {
+        class_grade,
+        section = 'A',
+        class_label,
+        academic_year = '2026-2027',
+        room_number,
+        homeroom_teacher_id = null,
+        subjects = [],
+      } = body;
+
+      if (!class_grade || !String(class_grade).trim()) {
+        return NextResponse.json({ success: false, error: 'Class grade is required' }, { status: 400 });
+      }
+
+      const normGrade = String(class_grade).trim();
+      const normSection = String(section || 'A').trim().toUpperCase();
+      const label = (class_label || `${normGrade}-${normSection}`).trim();
+
+      if (homeroom_teacher_id && isValidUUID(homeroom_teacher_id)) {
+        // Ensure teacher isn't homeroom of another class (uq_inst_homeroom_teacher)
+        const conflict = await query(
+          `SELECT class_label, class_grade, section FROM institutional_classes
+           WHERE institution_id = $1 AND homeroom_teacher_id = $2 LIMIT 1;`,
+          [instId, homeroom_teacher_id]
+        );
+        if (conflict.length > 0 && !body.transfer_homeroom) {
+          return NextResponse.json(
+            { success: false, error: `Selected teacher is already homeroom for ${conflict[0].class_label || `${conflict[0].class_grade}-${conflict[0].section}`}.` },
+            { status: 409 }
+          );
+        }
+        if (conflict.length > 0 && body.transfer_homeroom) {
+          await query(
+            `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW() WHERE institution_id = $1 AND homeroom_teacher_id = $2;`,
+            [instId, homeroom_teacher_id]
+          );
+        }
+      }
+
+      const inserted = await query(
+        `INSERT INTO institutional_classes (
+          institution_id, class_grade, section, class_label, academic_year,
+          room_number, homeroom_teacher_id, subjects
+        )
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+        RETURNING *;`,
+        [
+          instId,
+          normGrade,
+          normSection,
+          label,
+          academic_year,
+          room_number ? String(room_number).trim() : null,
+          homeroom_teacher_id && isValidUUID(homeroom_teacher_id) ? homeroom_teacher_id : null,
+          JSON.stringify(Array.isArray(subjects) ? subjects : []),
+        ]
+      );
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
+    }
+
+    // 2. ASSIGN HOMEROOM FACULTY (updates institutional_classes.homeroom_teacher_id; trigger syncs staff.academic_duties)
+    if (action === 'assign_homeroom') {
+      const { class_id, homeroom_teacher_id, transfer_homeroom = true } = body;
+      if (!class_id || !isValidUUID(class_id)) {
+        return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+      }
+
+      if (homeroom_teacher_id && isValidUUID(homeroom_teacher_id)) {
+        if (transfer_homeroom) {
+          await query(
+            `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW()
+             WHERE institution_id = $1 AND homeroom_teacher_id = $2 AND id <> $3;`,
+            [instId, homeroom_teacher_id, class_id]
+          );
+        }
+      }
+
+      const updated = await query(
+        `UPDATE institutional_classes
+         SET homeroom_teacher_id = $1, updated_at = NOW()
+         WHERE id = $2 AND institution_id = $3
+         RETURNING *;`,
+        [homeroom_teacher_id && isValidUUID(homeroom_teacher_id) ? homeroom_teacher_id : null, class_id, instId]
+      );
+
+      invalidateCache('api_institution_');
+      invalidateCache('api_teacher_');
+      return NextResponse.json({ success: true, classItem: updated[0], message: 'Homeroom updated' });
+    }
+
+    // 3. ATTACH / SAVE FEE STRUCTURE BY class_id
+    if (action === 'save_fee_structure') {
+      const {
+        class_id,
+        class_grade,
+        academic_year = '2026-2027',
+        tuition_fee = 0,
+        development_fee = 0,
+        laboratory_fee = 0,
+        library_fee = 0,
+        sports_activity_fee = 0,
+      } = body;
+
+      if (!class_id || !isValidUUID(class_id)) {
+        return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+      }
+
+      const t = Number(tuition_fee) || 0;
+      const d = Number(development_fee) || 0;
+      const lab = Number(laboratory_fee) || 0;
+      const lib = Number(library_fee) || 0;
+      const sp = Number(sports_activity_fee) || 0;
+      const total = t + d + lab + lib + sp;
+
+      const existing = await query(
+        `SELECT id FROM institutional_fee_structures WHERE institution_id = $1 AND class_id = $2 LIMIT 1;`,
+        [instId, class_id]
+      );
+
+      let feeRow: any;
+      if (existing.length > 0) {
+        const upd = await query(
+          `UPDATE institutional_fee_structures
+           SET class_grade = $1, academic_year = $2, tuition_fee = $3, development_fee = $4,
+               laboratory_fee = $5, library_fee = $6, sports_activity_fee = $7, total_annual_fee = $8
+           WHERE id = $9 AND institution_id = $10
+           RETURNING *;`,
+          [class_grade, academic_year, t, d, lab, lib, sp, total, existing[0].id, instId]
+        );
+        feeRow = upd[0];
+      } else {
+        const ins = await query(
+          `INSERT INTO institutional_fee_structures (
+            institution_id, class_id, class_grade, academic_year,
+            tuition_fee, development_fee, laboratory_fee, library_fee, sports_activity_fee, total_annual_fee
+          )
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          RETURNING *;`,
+          [instId, class_id, class_grade, academic_year, t, d, lab, lib, sp, total]
+        );
+        feeRow = ins[0];
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, feeStructure: feeRow, message: 'Fee structure saved' });
+    }
+
+    // 4. BATCH INVITE VIA SUPABASE RPC send_class_invitations
+    if (action === 'batch_invite') {
+      const { class_id, invitees = [], invited_by = null } = body;
+      if (!class_id || !isValidUUID(class_id) || !Array.isArray(invitees) || invitees.length === 0) {
+        return NextResponse.json({ success: false, error: 'Class ID and invitees list required' }, { status: 400 });
+      }
+
+      const rpcRes = await query(
+        `SELECT public.send_class_invitations($1::uuid, $2::uuid, $3::jsonb, $4::uuid) as result;`,
+        [instId, class_id, JSON.stringify(invitees), invited_by && isValidUUID(invited_by) ? invited_by : null]
+      );
+
+      const clsRows = await query(
+        `SELECT academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [class_id, instId]
+      );
+      const academicYear = clsRows[0]?.academic_year || '2026-2027';
+
+      // Track INVITED status in institutional_class_enrollments for student invitees (unless already ACTIVE)
+      for (const inv of invitees) {
+        if (String(inv.invitee_type || 'STUDENT').toUpperCase() === 'STUDENT' && isValidUUID(inv.invitee_id)) {
+          await query(
+            `INSERT INTO institutional_class_enrollments (
+              institution_id, class_id, student_id, academic_year, roll_number, status, invited_at
+            )
+            VALUES ($1, $2, $3, $4, $5, 'INVITED', NOW())
+            ON CONFLICT (institution_id, class_id, student_id)
+            DO UPDATE SET
+              roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+              status = CASE WHEN institutional_class_enrollments.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INVITED' END,
+              updated_at = NOW();`,
+            [instId, class_id, inv.invitee_id, academicYear, inv.roll_number || null]
+          ).catch(() => {});
+        }
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({
+        success: true,
+        rpcResult: rpcRes[0]?.result || { invited_count: invitees.length },
+        message: `Sent ${invitees.length} invitation(s)`,
+      });
+    }
+
+    // 5. DIRECT BATCH ENROLL AS ACTIVE (triggers trg_sync_student_from_enrollment)
+    if (action === 'batch_enroll_direct') {
+      const { class_id, students = [] } = body;
+      if (!class_id || !isValidUUID(class_id) || !Array.isArray(students) || students.length === 0) {
+        return NextResponse.json({ success: false, error: 'Class ID and students list required' }, { status: 400 });
+      }
+
+      const clsRows = await query(
+        `SELECT * FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [class_id, instId]
+      );
+      if (clsRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
+      }
+      const cls = clsRows[0];
+
+      const feeRes = await query(
+        `SELECT total_annual_fee FROM institutional_fee_structures WHERE institution_id = $1 AND class_id = $2 LIMIT 1;`,
+        [instId, class_id]
+      );
+      const classFeeTotal = Number(feeRes[0]?.total_annual_fee || 0);
+
+      let enrolledCount = 0;
+      for (const item of students) {
+        const stuId = item.student_id;
+        if (!isValidUUID(stuId)) continue;
+
+        // Archive any existing ACTIVE enrollment in another class to satisfy uq_inst_one_active_enrollment
+        await query(
+          `UPDATE institutional_class_enrollments
+           SET status = 'ARCHIVED', updated_at = NOW()
+           WHERE institution_id = $1 AND student_id = $2 AND status = 'ACTIVE' AND class_id <> $3;`,
+          [instId, stuId, class_id]
+        );
+
+        const stuRows = await query(
+          `SELECT fee_amount_paid, fee_amount_due FROM institutional_students WHERE id = $1 LIMIT 1;`,
+          [stuId]
+        );
+        const existingPaid = Number(stuRows[0]?.fee_amount_paid || 0);
+        let existingDue = Number(stuRows[0]?.fee_amount_due || 0);
+        if (existingPaid === 0 && existingDue === 0 && classFeeTotal > 0) {
+          existingDue = classFeeTotal;
+          await query(
+            `UPDATE institutional_students SET fee_amount_due = $1, fee_status = 'due', updated_at = NOW() WHERE id = $2;`,
+            [classFeeTotal, stuId]
+          );
+        }
+
+        const feeStatus = existingDue <= 0 && existingPaid > 0 ? 'paid' : existingPaid > 0 && existingDue > 0 ? 'partial' : existingDue > 0 ? 'due' : 'paid';
+
+        await query(
+          `INSERT INTO institutional_class_enrollments (
+            institution_id, class_id, student_id, academic_year, roll_number, status,
+            accepted_at, fee_amount_paid, fee_amount_due, fee_status
+          )
+          VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
+          ON CONFLICT (institution_id, class_id, student_id)
+          DO UPDATE SET
+            status = 'ACTIVE',
+            roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+            accepted_at = NOW(),
+            updated_at = NOW();`,
+          [instId, class_id, stuId, cls.academic_year || '2026-2027', item.roll_number || null, existingPaid, existingDue, feeStatus]
+        );
+
+        // Mark any pending invite as accepted
+        await query(
+          `UPDATE institutional_class_invitations SET status = 'ACCEPTED', responded_at = NOW(), updated_at = NOW()
+           WHERE institution_id = $1 AND class_id = $2 AND invitee_id = $3 AND status = 'PENDING';`,
+          [instId, class_id, stuId]
+        ).catch(() => {});
+
+        enrolledCount++;
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, enrolledCount, message: `Enrolled ${enrolledCount} student(s)` });
+    }
+
+    // 6. ARCHIVE ENROLLMENT
+    if (action === 'archive_enrollment') {
+      const { enrollment_id } = body;
+      if (!enrollment_id || !isValidUUID(enrollment_id)) {
+        return NextResponse.json({ success: false, error: 'Enrollment ID required' }, { status: 400 });
+      }
+
+      const upd = await query(
+        `UPDATE institutional_class_enrollments SET status = 'ARCHIVED', updated_at = NOW()
+         WHERE id = $1 AND institution_id = $2 RETURNING student_id, class_id;`,
+        [enrollment_id, instId]
+      );
+
+      if (upd.length > 0) {
+        await query(
+          `UPDATE institutional_students
+           SET class_id = NULL, class_grade = NULL, section = NULL, roll_number = NULL, updated_at = NOW()
+           WHERE id = $1 AND class_id = $2;`,
+          [upd[0].student_id, upd[0].class_id]
+        ).catch(() => {});
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, message: 'Archived' });
+    }
+
+    // 7. CANCEL INVITATION
+    if (action === 'cancel_invitation') {
+      const { invitation_id } = body;
+      if (!invitation_id || !isValidUUID(invitation_id)) {
+        return NextResponse.json({ success: false, error: 'Invitation ID required' }, { status: 400 });
+      }
+
+      const upd = await query(
+        `UPDATE institutional_class_invitations SET status = 'CANCELLED', updated_at = NOW()
+         WHERE id = $1 AND institution_id = $2 RETURNING class_id, invitee_id, invitee_type;`,
+        [invitation_id, instId]
+      );
+
+      if (upd.length > 0 && upd[0].invitee_type === 'STUDENT') {
+        await query(
+          `DELETE FROM institutional_class_enrollments
+           WHERE institution_id = $1 AND class_id = $2 AND student_id = $3 AND status = 'INVITED';`,
+          [instId, upd[0].class_id, upd[0].invitee_id]
+        ).catch(() => {});
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, message: 'Invitation cancelled' });
+    }
+
+    return NextResponse.json({ success: false, error: 'Unknown action' }, { status: 400 });
+  } catch (error: any) {
+    console.error('Error in classes POST:', error);
+    const msg = error.code === '23505' ? 'Duplicate class or homeroom assignment conflict.' : (error.message || 'Operation failed');
+    return NextResponse.json({ success: false, error: msg }, { status: error.code === '23505' ? 409 : 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    const body = await request.json();
+    const { id, class_label, room_number, academic_year, subjects } = body;
+
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+    }
+
+    const updated = await query(
+      `UPDATE institutional_classes
+       SET class_label = COALESCE($1, class_label),
+           room_number = COALESCE($2, room_number),
+           academic_year = COALESCE($3, academic_year),
+           subjects = COALESCE($4::jsonb, subjects),
+           updated_at = NOW()
+       WHERE id = $5 AND institution_id = $6
+       RETURNING *;`,
+      [
+        class_label || null,
+        room_number !== undefined ? room_number : null,
+        academic_year || null,
+        Array.isArray(subjects) ? JSON.stringify(subjects) : null,
+        id,
+        instId,
+      ]
+    );
+
+    invalidateCache('api_institution_');
+    return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+    }
+
+    // Clear student class pointers cleanly first
+    await query(
+      `UPDATE institutional_students SET class_id = NULL, class_grade = NULL, section = NULL, roll_number = NULL WHERE class_id = $1 AND institution_id = $2;`,
+      [id, instId]
+    ).catch(() => {});
+    await query(`DELETE FROM institutional_class_invitations WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_fee_structures WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
+    await query(`DELETE FROM institutional_classes WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+
+    invalidateCache('api_institution_');
+    return NextResponse.json({ success: true, message: 'Class deleted' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  }
+}

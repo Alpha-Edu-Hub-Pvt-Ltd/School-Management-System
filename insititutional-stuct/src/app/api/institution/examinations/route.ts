@@ -167,8 +167,10 @@ export async function GET(request: Request) {
         [instId]
       ).catch(() => []),
       query(
-        `SELECT assigned_grade, assigned_section FROM institutional_infrastructure
-         WHERE institution_id = $1 AND space_type = 'classroom' AND assigned_grade IS NOT NULL;`,
+        `SELECT id, class_grade as assigned_grade, section as assigned_section, class_label, room_number, subjects
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY class_grade ASC, section ASC;`,
         [instId]
       ).catch(() => []),
       query(
@@ -327,26 +329,46 @@ export async function POST(request: Request) {
 
     const exam = insertResult[0];
 
+    // Load canonical classes once to attach class_id cleanly onto scheduled papers
+    const instClasses = await query(
+      `SELECT id, class_grade, section FROM institutional_classes WHERE institution_id = $1;`,
+      [instId]
+    ).catch(() => []);
+    const resolveExamClassId = (g: string, sec: string): string | null => {
+      const ng = String(g || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+      const ns = String(sec || 'A').trim().toUpperCase();
+      const found = instClasses.find(
+        (c: any) =>
+          String(c.class_grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === ng &&
+          String(c.section || 'A').trim().toUpperCase() === ns
+      );
+      return found?.id || null;
+    };
+
     // Insert scheduled subject papers across selected classes and sections
     const createdPapers: any[] = [];
     if (Array.isArray(papers) && papers.length > 0) {
       for (const p of papers) {
+        const pGrade = p.class_grade || target_grades[0];
+        const pSec = p.section || 'A';
+        const pClassId = p.class_id || resolveExamClassId(pGrade, pSec);
         const paperRes = await query(
           `
           INSERT INTO institutional_exam_papers (
-            institution_id, exam_id, class_grade, section, subject,
+            institution_id, exam_id, class_id, class_grade, section, subject,
             paper_code, exam_date, start_time, end_time, duration_minutes,
             max_marks, passing_marks, exam_mode, room_number,
             invigilator_id, invigilator_name, status
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
           RETURNING *;
           `,
           [
             instId,
             exam.id,
-            p.class_grade || target_grades[0],
-            p.section || 'A',
+            pClassId,
+            pGrade,
+            pSec,
             p.subject || 'General Assessment',
             p.paper_code || `${(p.subject || 'SUB').slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
             p.exam_date || start_date || new Date().toISOString().slice(0, 10),
@@ -413,19 +435,21 @@ export async function POST(request: Request) {
             examDate.setDate(baseDate.getDate() + i * 2);
             const dateStr = examDate.toISOString().slice(0, 10);
 
+            const pClassId = resolveExamClassId(grade, sec);
             const paperRes = await query(
               `
               INSERT INTO institutional_exam_papers (
-                institution_id, exam_id, class_grade, section, subject,
+                institution_id, exam_id, class_id, class_grade, section, subject,
                 paper_code, exam_date, start_time, end_time, duration_minutes,
                 max_marks, passing_marks, exam_mode, status
               )
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
               RETURNING *;
               `,
               [
                 instId,
                 exam.id,
+                pClassId,
                 grade,
                 sec,
                 subName,

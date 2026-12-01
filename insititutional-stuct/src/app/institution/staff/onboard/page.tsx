@@ -171,10 +171,14 @@ export default function FacultyOnboardingStudioPage() {
       return;
     }
 
-    // Verify Gmail addresses
+    // Verify Gmail addresses & required phone
     for (const row of validRows) {
       if (!row.email.includes('@')) {
         showToast(`Please enter a valid email address for "${row.full_name}".`, 'error');
+        return;
+      }
+      if (!row.phone.trim()) {
+        showToast(`Please enter a phone number for "${row.full_name}".`, 'error');
         return;
       }
     }
@@ -232,8 +236,8 @@ export default function FacultyOnboardingStudioPage() {
   const handleDeploySingle = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!singleStaff.full_name.trim() || !singleStaff.email.trim()) {
-      showToast('Full Name and Personal Gmail are required.', 'error');
+    if (!singleStaff.full_name.trim() || !singleStaff.email.trim() || !singleStaff.phone.trim()) {
+      showToast('Full Name, Email, and Phone are required.', 'error');
       return;
     }
 
@@ -658,7 +662,8 @@ export default function FacultyOnboardingStudioPage() {
                         <div className="col-span-10 sm:col-span-2">
                           <input
                             type="text"
-                            placeholder="Phone Number"
+                            required
+                            placeholder="Phone Number *"
                             value={row.phone}
                             onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
                             className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
@@ -848,9 +853,10 @@ export default function FacultyOnboardingStudioPage() {
 
                   {/* Contact Phone */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">Contact Phone</label>
+                    <label className="block font-bold text-slate-700 mb-1">Contact Phone *</label>
                     <input
                       type="text"
+                      required
                       placeholder="+91 98765 43210"
                       value={singleStaff.phone}
                       onChange={(e) => setSingleStaff({ ...singleStaff, phone: e.target.value })}

@@ -133,31 +133,31 @@ export async function POST(request: Request) {
     const {
       full_name,
       student_email,
-      class_grade = 'Class 10',
-      section = 'A',
-      roll_number,
-      dob = '2011-05-10',
-      gender = 'Male',
-      blood_group = 'O+',
+      class_grade = null,
+      section = null,
+      roll_number = null,
+      dob = null,
+      gender = null,
+      blood_group = null,
       parent_name,
       parent_phone,
-      parent_email,
-      emergency_contact,
-      address = 'Ludhiana, Punjab',
+      parent_email = null,
+      emergency_contact = null,
+      address = null,
       fee_status = 'paid',
       fee_amount_due = 0,
       fee_amount_paid = 0,
     } = body;
 
-    if (!full_name) {
+    if (!full_name?.trim() || !student_email?.trim() || !parent_name?.trim() || !parent_phone?.trim()) {
       return NextResponse.json(
-        { success: false, error: 'Student full name is required' },
+        { success: false, error: 'Full name, email, guardian name, and guardian phone are required.' },
         { status: 400 }
       );
     }
 
-    const cleanParentName = parent_name || `${full_name.trim()} Guardian`;
-    const cleanParentPhone = parent_phone || '+91 98000 00000';
+    const cleanParentName = parent_name.trim();
+    const cleanParentPhone = parent_phone.trim();
 
     const countRes = await query(
       "SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1;",
@@ -165,11 +165,10 @@ export async function POST(request: Request) {
     );
     const nextNum = parseInt(countRes[0].count, 10) + 101;
     const yearPrefix = new Date().getFullYear().toString().slice(-2);
-    // Registration number format: pure integer (e.g. 26101 = year 26 + student 101)
     const student_code = body.student_code ? String(body.student_code).trim() : `${yearPrefix}${nextNum}`;
-    const assignedRoll = roll_number || String(nextNum % 50 || 1);
-    const cleanPersonalEmail = (student_email || '').trim();
-    const assignedEmail = cleanPersonalEmail || `${full_name.toLowerCase().replace(/[^a-z0-9]/g, '.')}@student.alphaeduhub.com`;
+    const assignedRoll = roll_number ? String(roll_number).trim() : null;
+    const cleanPersonalEmail = student_email.trim();
+    const assignedEmail = cleanPersonalEmail;
 
     // Generate secure random temporary credentials for student
     const rawPassword = body.password || generateRandomPassword(10);
@@ -236,9 +235,9 @@ export async function POST(request: Request) {
           password: rawPassword,
           registrationNumber: student_code,
           institutionName: tenant.name,
-          classGrade: class_grade,
-          section: section,
-          rollNumber: assignedRoll,
+          classGrade: class_grade || undefined,
+          section: section || undefined,
+          rollNumber: assignedRoll || undefined,
           parentName: parent_name,
         });
 

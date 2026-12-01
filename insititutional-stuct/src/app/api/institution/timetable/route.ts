@@ -101,11 +101,22 @@ export async function GET(request: Request) {
         [instId]
       ),
       query(
-        `SELECT id, room_number, name, assigned_grade, assigned_section, building_block, standard_capacity
-         FROM institutional_infrastructure
-         WHERE institution_id = $1 AND space_type = 'classroom'
-         ORDER BY assigned_grade DESC, assigned_section ASC;`,
+        `SELECT id, class_grade, section, class_label, room_number, academic_year, max_capacity, subjects
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY class_grade DESC, section ASC;`,
         [instId]
+      ).then((rows: any[]) =>
+        rows.map((c: any) => ({
+          id: c.id,
+          room_number: c.room_number || 'TBD',
+          name: c.class_label || `${c.class_grade} - ${c.section}`,
+          assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
+          assigned_section: c.section || 'A',
+          building_block: c.academic_year || 'Campus',
+          standard_capacity: c.max_capacity || 40,
+          subjects: Array.isArray(c.subjects) ? c.subjects : [],
+        }))
       ),
       query(
         `SELECT id, staff_code, full_name, designation, department, email, phone, academic_duties
@@ -270,32 +281,55 @@ export async function POST(request: Request) {
         [instId, normGrade, section, day_of_week, Number(period_number)]
       );
 
+      // Resolve canonical class_id from institutional_classes
+      const classRow = await query(
+        `SELECT id FROM institutional_classes
+         WHERE institution_id = $1
+           AND (LOWER(TRIM(class_grade)) = LOWER($2) OR LOWER(TRIM(class_grade)) = LOWER($3))
+           AND UPPER(TRIM(section)) = UPPER(TRIM($4))
+         LIMIT 1;`,
+        [instId, normGrade, `Class ${normGrade}`, section]
+      ).catch(() => []);
+      const resolvedClassId = classRow[0]?.id || null;
+
       const timeRange = `${start_time || '08:30 AM'} - ${end_time || '09:15 AM'}`;
-      const inserted = await query(
-        `INSERT INTO institutional_timetable_master (
-          institution_id, academic_year, status, class_name, grade, section,
-          room_number, day_of_week, period_number, time_slot, start_time, end_time,
-          subject, teacher_id, teacher_name, is_break
-        )
-        VALUES ($1, '2026 - 27', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, false)
-        RETURNING *;`,
-        [
-          instId,
-          status,
-          normClassName,
-          normGrade,
-          section,
-          (room_number || 'TBD').trim(),
-          day_of_week,
-          Number(period_number),
-          timeRange,
-          start_time || '08:30 AM',
-          end_time || '09:15 AM',
-          subject.trim(),
-          teacher_id,
-          teacher_name || 'Faculty',
-        ]
-      );
+      let inserted;
+      try {
+        inserted = await query(
+          `INSERT INTO institutional_timetable_master (
+            institution_id, class_id, academic_year, status, class_name, grade, section,
+            room_number, day_of_week, period_number, time_slot, start_time, end_time,
+            subject, teacher_id, teacher_name, is_break
+          )
+          VALUES ($1, $2, '2026 - 27', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, false)
+          RETURNING *;`,
+          [
+            instId,
+            resolvedClassId,
+            status,
+            normClassName,
+            normGrade,
+            section,
+            (room_number || 'TBD').trim(),
+            day_of_week,
+            Number(period_number),
+            timeRange,
+            start_time || '08:30 AM',
+            end_time || '09:15 AM',
+            subject.trim(),
+            teacher_id,
+            teacher_name || 'Faculty',
+          ]
+        );
+      } catch (dbErr: any) {
+        if (dbErr?.code === '23505') {
+          return NextResponse.json(
+            { success: false, error: 'Timetable slot conflict: class, teacher, or room already booked for this period.' },
+            { status: 409 }
+          );
+        }
+        throw dbErr;
+      }
 
       if (status === 'published') {
         await syncTeachersAcademicDuties(instId);
@@ -345,13 +379,14 @@ export async function POST(request: Request) {
       for (const slot of result.slots) {
         await query(
           `INSERT INTO institutional_timetable_master (
-            institution_id, academic_year, status, class_name, grade, section,
+            institution_id, class_id, academic_year, status, class_name, grade, section,
             room_number, day_of_week, period_number, time_slot, start_time, end_time,
             subject, teacher_id, teacher_name, is_break
           )
-          VALUES ($1, '2026 - 27', 'draft', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);`,
+          VALUES ($1, $2, '2026 - 27', 'draft', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);`,
           [
             instId,
+            slot.class_id || null,
             slot.class_name,
             String(slot.grade).replace(/^Class\s*/i, '').trim(),
             slot.section,

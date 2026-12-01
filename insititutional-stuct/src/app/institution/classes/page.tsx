@@ -1,642 +1,1011 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  BookOpen, Plus, Users, GraduationCap, MapPin,
-  Calendar, Check, X, ArrowRight, Loader2, RefreshCw,
-  Download, Building2, UserCheck, Eye, Layers
+  BookOpen, Plus, Users, UserCheck, CreditCard, Mail, Check, X,
+  Loader2, RefreshCw, Trash2, CheckCircle2, AlertCircle, Archive, Send
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
-interface ClassItem {
-  id: string;
-  grade: string;
-  section: string;
-  class_teacher: string;
-  room: string;
-  student_count: number;
-  max_capacity: number;
-  active_periods: number;
-  status: string;
-}
-
-export default function ClassesModule() {
+export default function ClassesDirectoryPage() {
   const { institution } = useInstitution();
-  const [mounted, setMounted] = useState(false);
-  const [classesList, setClassesList] = useState<ClassItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [teachers, setTeachers] = useState<string[]>([]);
-  const [search, setSearch] = useState('');
-  const [gradeFilter, setGradeFilter] = useState('All');
-  const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
 
+  const [loading, setLoading] = useState(true);
+  const [classes, setClasses] = useState<any[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [enrollments, setEnrollments] = useState<any[]>([]);
+  const [invitations, setInvitations] = useState<any[]>([]);
+
+  const [selectedClassId, setSelectedClassId] = useState('');
+  const [subTab, setSubTab] = useState<'roster' | 'batch' | 'invites' | 'fees' | 'settings'>('roster');
+  const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  // Create Class Modal
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newClass, setNewClass] = useState({
-    grade: 'Class 10',
-    section: 'B',
-    class_teacher: '',
-    room: 'Room 202',
-    max_capacity: 40,
+    class_grade: '',
+    section: 'A',
+    room_number: '',
+    academic_year: `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+    homeroom_teacher_id: '',
+    subjectsText: '',
   });
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  // Batch Invite / Enroll State
+  const [studentFilter, setStudentFilter] = useState<'unassigned' | 'all'>('unassigned');
+  const [selectedStudentIds, setSelectedStudentIds] = useState<Record<string, boolean>>({});
+  const [rollNumbers, setRollNumbers] = useState<Record<string, string>>({});
 
-  const cacheKey = `classes_${institution?.id || 'default'}`;
+  // Invite Faculty Modal
+  const [isInviteTeacherOpen, setIsInviteTeacherOpen] = useState(false);
+  const [teacherInviteForm, setTeacherInviteForm] = useState({
+    invitee_id: '',
+    role: 'HOMEROOM' as 'HOMEROOM' | 'SUBJECT_TEACHER',
+    subjectsText: '',
+  });
 
-  const fetchClassesData = async (force = false) => {
+  // Fee Structure Form
+  const [feeForm, setFeeForm] = useState({
+    tuition_fee: 0,
+    development_fee: 0,
+    laboratory_fee: 0,
+    library_fee: 0,
+    sports_activity_fee: 0,
+  });
+
+  // Edit Class Form
+  const [editForm, setEditForm] = useState({
+    class_label: '',
+    room_number: '',
+    academic_year: '',
+    subjectsText: '',
+    homeroom_teacher_id: '',
+  });
+
+  const notify = (text: string, type: 'success' | 'error' = 'success') => {
+    setToast({ text, type });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  const fetchData = async () => {
     try {
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<{ classesList: ClassItem[]; teachers: string[] }>(cacheKey);
-        if (cached) {
-          setClassesList(cached.classesList);
-          setTeachers(cached.teachers);
-          setLoading(false);
-          return;
-        }
-      }
       setLoading(true);
-      const [stuRes, staffRes, infraRes] = await Promise.all([
-        fetch('/api/institution/students').then((r) => r.json()).catch(() => ({ success: false })),
-        fetch('/api/institution/staff').then((r) => r.json()).catch(() => ({ success: false })),
-        fetch('/api/institution/infrastructure').then((r) => r.json()).catch(() => ({ success: false })),
-      ]);
-
-      const staffNames = staffRes.success && staffRes.staff ? staffRes.staff.map((s: any) => s.full_name) : [];
-      setTeachers(staffNames);
-      if (staffNames.length > 0 && !newClass.class_teacher) {
-        setNewClass((prev) => ({ ...prev, class_teacher: staffNames[0] }));
-      }
-
-      const students = stuRes.success && stuRes.students ? stuRes.students : [];
-      const infraSpaces = infraRes.success && infraRes.spaces ? infraRes.spaces : [];
-
-      // Map infrastructure classrooms with homeroom assignments
-      const classroomsWithCohort = infraSpaces.filter(
-        (sp: any) => sp.space_type === 'classroom' && sp.assigned_grade
-      );
-
-      // Group students by class_grade + section
-      const studentCountMap: { [key: string]: number } = {};
-      students.forEach((s: any) => {
-        const gradeKey = String(s.class_grade || '10').replace(/^Class\s*/i, '');
-        const secKey = String(s.section || 'A').toUpperCase();
-        const key = `${gradeKey}-${secKey}`;
-        studentCountMap[key] = (studentCountMap[key] || 0) + 1;
-      });
-
-      const list: ClassItem[] = [];
-      const processedKeys = new Set<string>();
-
-      // 1. Populate from real Infrastructure classrooms
-      classroomsWithCohort.forEach((sp: any, idx: number) => {
-        const gradeClean = String(sp.assigned_grade).replace(/^Class\s*/i, '');
-        const secClean = String(sp.assigned_section || 'A').toUpperCase();
-        const key = `${gradeClean}-${secClean}`;
-        processedKeys.add(key);
-
-        const assignedTeacher = staffNames.length > 0 ? staffNames[idx % staffNames.length] : 'Unassigned';
-
-        list.push({
-          id: sp.id || `cls-infra-${idx}`,
-          grade: `Class ${gradeClean}`,
-          section: secClean,
-          class_teacher: assignedTeacher,
-          room: `Room ${sp.room_number} (${sp.building_block || 'Main Wing'})`,
-          student_count: studentCountMap[key] || 0,
-          max_capacity: sp.standard_capacity || 40,
-          active_periods: 6,
-          status: 'active',
-        });
-      });
-
-      // 2. Add any real student cohorts not yet assigned to an infrastructure room
-      students.forEach((s: any, idx: number) => {
-        const gradeClean = String(s.class_grade || '').replace(/^Class\s*/i, '');
-        const secClean = String(s.section || 'A').toUpperCase();
-        if (!gradeClean) return;
-        const key = `${gradeClean}-${secClean}`;
-        if (!processedKeys.has(key)) {
-          processedKeys.add(key);
-          list.push({
-            id: `cls-stu-${idx}`,
-            grade: `Class ${gradeClean}`,
-            section: secClean,
-            class_teacher: staffNames.length > 0 ? staffNames[0] : 'Unassigned',
-            room: 'Unallocated Room',
-            student_count: studentCountMap[key] || 0,
-            max_capacity: 40,
-            active_periods: 6,
-            status: 'active',
-          });
+      const res = await fetch('/api/institution/classes');
+      const json = await res.json();
+      if (json.success) {
+        setClasses(json.classes || []);
+        setStudents(json.students || []);
+        setTeachers(json.teachers || []);
+        setEnrollments(json.enrollments || []);
+        setInvitations(json.invitations || []);
+        if (json.classes?.length > 0 && (!selectedClassId || !json.classes.some((c: any) => c.id === selectedClassId))) {
+          setSelectedClassId(json.classes[0].id);
         }
-      });
-
-      // Strictly zero fake fallbacks - fresh institutions start completely clean at 0
-
-      setClassesList(list);
-      setClientNavCache(cacheKey, { classesList: list, teachers: staffNames });
-    } catch (err) {
-      console.error('Failed to load class sections:', err);
+      }
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<{ classesList: ClassItem[]; teachers: string[] }>(cacheKey);
-      if (cached && !cached.classesList?.some((c) => c.id === 'cls-default-10a')) {
-        setClassesList(cached.classesList);
-        setTeachers(cached.teachers);
-        setLoading(false);
-        return;
-      } else {
-        invalidateClientNavCache(cacheKey);
-      }
-    }
-    fetchClassesData();
+    fetchData();
   }, [institution?.id]);
 
-  const handleAddClass = (e: React.FormEvent) => {
+  const currentClass = useMemo(
+    () => classes.find((c) => c.id === selectedClassId) || classes[0] || null,
+    [classes, selectedClassId]
+  );
+
+  // Sync forms when selected class changes
+  useEffect(() => {
+    if (!currentClass) return;
+    const fs = currentClass.fee_structure;
+    setFeeForm({
+      tuition_fee: Number(fs?.tuition_fee || 0),
+      development_fee: Number(fs?.development_fee || 0),
+      laboratory_fee: Number(fs?.laboratory_fee || 0),
+      library_fee: Number(fs?.library_fee || 0),
+      sports_activity_fee: Number(fs?.sports_activity_fee || 0),
+    });
+    setEditForm({
+      class_label: currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`,
+      room_number: currentClass.room_number || '',
+      academic_year: currentClass.academic_year || `${new Date().getFullYear()}-${new Date().getFullYear() + 1}`,
+      subjectsText: Array.isArray(currentClass.subjects) ? currentClass.subjects.join(', ') : '',
+      homeroom_teacher_id: currentClass.homeroom_teacher_id || '',
+    });
+  }, [currentClass?.id]);
+
+  const classEnrollments = useMemo(
+    () => enrollments.filter((e) => e.class_id === currentClass?.id),
+    [enrollments, currentClass?.id]
+  );
+
+  const classInvitations = useMemo(
+    () => invitations.filter((i) => i.class_id === currentClass?.id),
+    [invitations, currentClass?.id]
+  );
+
+  const candidateStudents = useMemo(() => {
+    if (studentFilter === 'unassigned') {
+      return students.filter((s) => !s.class_id && !s.class_grade);
+    }
+    return students;
+  }, [students, studentFilter]);
+
+  const selectedList = useMemo(
+    () => students.filter((s) => selectedStudentIds[s.id]),
+    [students, selectedStudentIds]
+  );
+
+  // Actions
+  const handleCreateClass = async (e: React.FormEvent) => {
     e.preventDefault();
-    setClassesList((prev) => [
-      ...prev,
-      {
-        id: `cls-${Date.now()}`,
-        grade: newClass.grade,
-        section: newClass.section,
-        class_teacher: newClass.class_teacher || (teachers.length > 0 ? teachers[0] : 'Unassigned'),
-        room: newClass.room || 'Room 101',
-        student_count: 0,
-        max_capacity: newClass.max_capacity,
-        active_periods: 6,
-        status: 'active',
-      },
-    ]);
-    setIsAddModalOpen(false);
+    try {
+      setBusy('create');
+      const subjects = newClass.subjectsText.split(',').map((s) => s.trim()).filter(Boolean);
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'create_class',
+          class_grade: newClass.class_grade,
+          section: newClass.section,
+          room_number: newClass.room_number,
+          academic_year: newClass.academic_year,
+          homeroom_teacher_id: newClass.homeroom_teacher_id || null,
+          transfer_homeroom: true,
+          subjects,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsCreateOpen(false);
+        setNewClass({ ...newClass, class_grade: '', room_number: '', subjectsText: '', homeroom_teacher_id: '' });
+        if (json.classItem?.id) setSelectedClassId(json.classItem.id);
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const handleExportData = () => {
-    const reportData = {
-      institution: institution?.name || 'Educational Institution',
-      module: 'Classes & Academic Sections',
-      generatedAt: new Date().toISOString(),
-      classes: classesList,
-    };
-    const blob = new Blob([JSON.stringify(reportData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Classes_Roster_${new Date().toISOString().slice(0, 10)}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleBatchInvite = async () => {
+    if (!currentClass || selectedList.length === 0) return;
+    try {
+      setBusy('invite');
+      const invitees = selectedList.map((stu) => ({
+        invitee_type: 'STUDENT',
+        invitee_id: stu.id,
+        invitee_name: stu.full_name,
+        invitee_email: stu.student_email || '',
+        role: 'STUDENT',
+        roll_number: rollNumbers[stu.id] || stu.roll_number || null,
+      }));
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'batch_invite', class_id: currentClass.id, invitees }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setSelectedStudentIds({});
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
   };
 
-  const totalEnrolment = classesList.reduce((sum, c) => sum + c.student_count, 0);
-  const avgClassSize = classesList.length > 0 ? Math.round(totalEnrolment / classesList.length) : 0;
-  const uniqueGrades = Array.from(new Set(classesList.map((c) => c.grade))).sort();
+  const handleBatchEnrollDirect = async () => {
+    if (!currentClass || selectedList.length === 0) return;
+    try {
+      setBusy('enroll');
+      const payload = selectedList.map((stu) => ({
+        student_id: stu.id,
+        roll_number: rollNumbers[stu.id] || stu.roll_number || null,
+      }));
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'batch_enroll_direct', class_id: currentClass.id, students: payload }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setSelectedStudentIds({});
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  const filteredClasses = classesList.filter((cls) => {
-    const matchesSearch =
-      cls.grade.toLowerCase().includes(search.toLowerCase()) ||
-      cls.section.toLowerCase().includes(search.toLowerCase()) ||
-      cls.class_teacher.toLowerCase().includes(search.toLowerCase()) ||
-      cls.room.toLowerCase().includes(search.toLowerCase());
+  const handleAutoRollNumbers = () => {
+    const next: Record<string, string> = { ...rollNumbers };
+    let seq = classEnrollments.filter((e) => e.status === 'ACTIVE').length + 1;
+    candidateStudents.forEach((stu) => {
+      if (selectedStudentIds[stu.id]) {
+        next[stu.id] = String(seq++).padStart(2, '0');
+      }
+    });
+    setRollNumbers(next);
+  };
 
-    if (!matchesSearch) return false;
-    if (gradeFilter !== 'All' && cls.grade !== gradeFilter) return false;
-    return true;
-  });
+  const handleSaveFeeStructure = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass) return;
+    try {
+      setBusy('fees');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'save_fee_structure',
+          class_id: currentClass.id,
+          class_grade: currentClass.class_grade,
+          academic_year: currentClass.academic_year,
+          ...feeForm,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
 
-  if (!mounted) {
-    return (
-      <div className="space-y-6 animate-pulse" suppressHydrationWarning>
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-slate-200/60">
-          <div>
-            <div className="h-4 w-48 bg-slate-200/60 rounded mb-2" />
-            <div className="h-7 w-64 bg-slate-200/80 rounded mb-1" />
-            <div className="h-3.5 w-96 bg-slate-200/50 rounded" />
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="h-9 w-20 bg-slate-200/60 rounded-xl" />
-            <div className="h-9 w-28 bg-slate-200/70 rounded-xl" />
-          </div>
-        </div>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="h-24 bg-white rounded-2xl border border-slate-200/80 p-4" />
-          ))}
-        </div>
-        <div className="h-96 bg-white rounded-2xl border border-slate-200/80" />
-      </div>
-    );
-  }
+  const handleUpdateClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass) return;
+    try {
+      setBusy('update');
+      const subjects = editForm.subjectsText.split(',').map((s) => s.trim()).filter(Boolean);
+      const [updRes, hrRes] = await Promise.all([
+        fetch('/api/institution/classes', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            id: currentClass.id,
+            class_label: editForm.class_label,
+            room_number: editForm.room_number,
+            academic_year: editForm.academic_year,
+            subjects,
+          }),
+        }).then((r) => r.json()),
+        fetch('/api/institution/classes', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'assign_homeroom',
+            class_id: currentClass.id,
+            homeroom_teacher_id: editForm.homeroom_teacher_id || null,
+            transfer_homeroom: true,
+          }),
+        }).then((r) => r.json()),
+      ]);
+      if (updRes.success && hrRes.success) {
+        notify('Class saved');
+        await fetchData();
+      } else {
+        notify(updRes.error || hrRes.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleInviteTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass || !teacherInviteForm.invitee_id) return;
+    const t = teachers.find((x) => x.id === teacherInviteForm.invitee_id);
+    if (!t) return;
+    try {
+      setBusy('invite_teacher');
+      const subjects = teacherInviteForm.subjectsText.split(',').map((s) => s.trim()).filter(Boolean);
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_invite',
+          class_id: currentClass.id,
+          invitees: [
+            {
+              invitee_type: 'TEACHER',
+              invitee_id: t.id,
+              invitee_name: t.full_name,
+              invitee_email: t.email,
+              role: teacherInviteForm.role,
+              subjects,
+            },
+          ],
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsInviteTeacherOpen(false);
+        notify('Teacher invited');
+        await fetchData();
+      } else {
+        notify(json.error, 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleArchiveEnrollment = async (enrollmentId: string) => {
+    const res = await fetch('/api/institution/classes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'archive_enrollment', enrollment_id: enrollmentId }),
+    });
+    const json = await res.json();
+    if (json.success) {
+      notify('Archived');
+      await fetchData();
+    }
+  };
+
+  const handleCancelInvitation = async (invitationId: string) => {
+    const res = await fetch('/api/institution/classes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel_invitation', invitation_id: invitationId }),
+    });
+    const json = await res.json();
+    if (json.success) {
+      notify('Cancelled');
+      await fetchData();
+    }
+  };
+
+  const handleDeleteClass = async () => {
+    if (!currentClass || !confirm(`Delete ${currentClass.class_label || currentClass.class_grade}?`)) return;
+    const res = await fetch(`/api/institution/classes?id=${currentClass.id}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (json.success) {
+      setSelectedClassId('');
+      notify('Class deleted');
+      await fetchData();
+    }
+  };
+
+  const totalFeePreview =
+    Number(feeForm.tuition_fee || 0) +
+    Number(feeForm.development_fee || 0) +
+    Number(feeForm.laboratory_fee || 0) +
+    Number(feeForm.library_fee || 0) +
+    Number(feeForm.sports_activity_fee || 0);
 
   return (
-    <div className="space-y-6" suppressHydrationWarning>
-      {/* Action Toolbar */}
-      <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
-        <button
-          onClick={() => fetchClassesData(true)}
-          title="Refresh Database Records"
-          className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
+    <div className="space-y-5 max-w-7xl mx-auto pb-12">
+      {toast && (
+        <div
+          role="alert"
+          className={cn(
+            'fixed top-6 right-6 z-50 px-4 py-3 rounded-2xl shadow-lg flex items-center gap-2 text-xs font-bold border',
+            toast.type === 'success' ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'
+          )}
         >
-          <RefreshCw className={cn('w-4 h-4 text-slate-500', loading && 'animate-spin')} />
-        </button>
+          {toast.type === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertCircle className="w-4 h-4 text-red-600" />}
+          <span>{toast.text}</span>
+        </div>
+      )}
 
-        <button
-          onClick={handleExportData}
-          title="Export Roster"
-          className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
-        >
-          <Download className="w-3.5 h-3.5 text-slate-400" />
-          <span>Export</span>
-        </button>
-
-        <button
-          onClick={() => setIsAddModalOpen(true)}
-          className="px-4 py-2 text-xs font-semibold text-white bg-sky-600 hover:bg-sky-700 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Create Section</span>
-        </button>
-      </div>
-
-      {/* 2. Key Administrative Stats Strip (Subtle Colors & Borders) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {/* Card 1: Active Classes */}
-        <div className="bg-gradient-to-br from-blue-50/60 via-white to-white rounded-2xl p-4 border border-blue-200/80 hover:border-blue-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-blue-100/70 text-blue-700 border border-blue-200/70">
-              COHORTS
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
-              <Layers className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl font-bold text-slate-900 block leading-tight">{classesList.length}</span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">Configured academic sections</span>
-          </div>
+      {/* Header */}
+      <div className="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <h1 className="text-lg font-black text-slate-900">Classes</h1>
+          <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">
+            {classes.length}
+          </span>
         </div>
 
-        {/* Card 2: Assigned Teachers */}
-        <div className="bg-gradient-to-br from-emerald-50/60 via-white to-white rounded-2xl p-4 border border-emerald-200/80 hover:border-emerald-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-emerald-100/70 text-emerald-700 border border-emerald-200/70">
-              FACULTY
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
-              <GraduationCap className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl font-bold text-emerald-600 block leading-tight">
-              {classesList.length === 0 ? 0 : Math.min(classesList.length, teachers.length)}
-            </span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">Class teachers in charge</span>
-          </div>
-        </div>
-
-        {/* Card 3: Total Enrolment */}
-        <div className="bg-gradient-to-br from-teal-50/60 via-white to-white rounded-2xl p-4 border border-teal-200/80 hover:border-teal-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-teal-100/70 text-teal-700 border border-teal-200/70">
-              STUDENTS
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center">
-              <UserCheck className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl font-bold text-teal-600 block leading-tight">{totalEnrolment}</span>
-            <span className="text-[11px] text-teal-700 font-medium block mt-0.5">Enrolled across all sections</span>
-          </div>
-        </div>
-
-        {/* Card 4: Average Class Size */}
-        <div className="bg-gradient-to-br from-amber-50/60 via-white to-white rounded-2xl p-4 border border-amber-200/80 hover:border-amber-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-amber-100/70 text-amber-700 border border-amber-200/70">
-              CAPACITY
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center">
-              <Users className="w-3.5 h-3.5" />
-            </div>
-          </div>
-          <div className="mt-3">
-            <span className="text-2xl font-bold text-amber-600 block leading-tight">{avgClassSize}</span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">Average students per section</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Search & Multi-Filter Command Bar with Excel Density Controls */}
-      <div className="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-2.5">
-        <div className="relative flex-1 min-w-[240px]">
-          <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by grade, section, class teacher, or room..."
-            className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
-          />
-        </div>
-
-        {/* Grade Filter Dropdown */}
-        <div className="flex items-center gap-1.5 text-xs">
-          <span className="text-slate-400 font-semibold text-[11px]">Grade:</span>
-          <select
-            value={gradeFilter}
-            onChange={(e) => setGradeFilter(e.target.value)}
-            className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          >
-            <option value="All">All Grades</option>
-            {uniqueGrades.map((g) => (
-              <option key={g} value={g}>{g}</option>
-            ))}
-          </select>
-        </div>
-
-        {/* Density Toggle (Compact Excel vs Comfortable) */}
-        <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-medium text-slate-600">
+        <div className="flex items-center gap-2">
           <button
-            onClick={() => setDensity('compact')}
-            className={cn(
-              'px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1',
-              density === 'compact' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-            )}
-            title="Excel Sheet Density (~38px row height)"
+            onClick={fetchData}
+            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600"
+            title="Refresh"
           >
-            Excel Compact
+            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
           <button
-            onClick={() => setDensity('comfortable')}
-            className={cn(
-              'px-2.5 py-1 rounded-lg text-xs font-medium transition-colors',
-              density === 'comfortable' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
-            )}
-            title="Comfortable Density"
+            onClick={() => setIsCreateOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5"
           >
-            Comfortable
+            <Plus className="w-4 h-4" />
+            <span>New Class</span>
           </button>
         </div>
       </div>
 
-      {/* 4. Dense Excel-Style Institutional Class Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                <th className="py-2 px-2.5 w-8 text-center">#</th>
-                <th className="py-2 px-2.5 w-[140px]">Grade & Section</th>
-                <th className="py-2 px-2.5 min-w-[170px]">Class Teacher</th>
-                <th className="py-2 px-2.5 min-w-[170px]">Room & Wing</th>
-                <th className="py-2 px-2.5 w-[140px]">Student Strength</th>
-                <th className="py-2 px-2.5 w-[110px]">Active Periods</th>
-                <th className="py-2 px-2.5 w-[85px]">Status</th>
-                <th className="py-2 px-2.5 text-right w-[110px]">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                Array.from({ length: 4 }).map((_, idx) => (
-                  <tr key={`cls-skel-${idx}`} className="animate-pulse">
-                    <td className="py-2 px-2.5 text-center"><div className="h-4 w-4 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-24 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-20 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-16 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5"><div className="h-4 w-12 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5 text-right"><div className="h-5 w-16 bg-slate-100 rounded ml-auto" /></td>
-                  </tr>
-                ))
-              ) : filteredClasses.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <div className="max-w-sm mx-auto space-y-2.5">
-                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-                        <BookOpen className="w-5 h-5" />
-                      </div>
-                      <h4 className="text-xs font-semibold text-slate-800">
-                        {classesList.length === 0 ? 'No Academic Cohorts Configured' : 'No Matching Sections Found'}
-                      </h4>
-                      <p className="text-[11px] text-slate-400 leading-relaxed">
-                        {classesList.length === 0
-                          ? 'This institution currently has 0 classes enrolled. Click "Create Class Section" or allocate classrooms to configure academic cohorts.'
-                          : 'No class section matches the active search query or selected grade filter.'}
-                      </p>
-                      <button
-                        onClick={() => setIsAddModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors cursor-pointer"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                        <span>Create Class Section</span>
-                      </button>
+      {/* Main Split View */}
+      {loading && classes.length === 0 ? (
+        <div className="py-20 text-center text-xs text-slate-500">
+          <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[#185adb]" />
+          Loading...
+        </div>
+      ) : classes.length === 0 ? (
+        <div className="bg-white rounded-2xl p-12 border border-slate-200 text-center space-y-3">
+          <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
+          <div className="text-sm font-bold text-slate-800">No Classes</div>
+          <button
+            onClick={() => setIsCreateOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#185adb] text-white text-xs font-bold"
+          >
+            New Class
+          </button>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Class Selector List */}
+          <div className="lg:col-span-4 space-y-2">
+            {classes.map((cls) => {
+              const active = currentClass?.id === cls.id;
+              return (
+                <button
+                  key={cls.id}
+                  onClick={() => setSelectedClassId(cls.id)}
+                  className={cn(
+                    'w-full text-left p-3.5 rounded-2xl border transition-all',
+                    active ? 'bg-sky-50/70 border-[#185adb] shadow-2xs' : 'bg-white border-slate-200 hover:bg-slate-50'
+                  )}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-extrabold text-slate-900">
+                      {cls.class_label || `${cls.class_grade}-${cls.section}`}
+                    </span>
+                    <span className="text-[11px] font-mono font-bold text-slate-600">
+                      {cls.room_number ? `Room ${cls.room_number}` : 'No Room'}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                    <span className="truncate">{cls.homeroom_teacher_name || 'No Homeroom'}</span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-bold text-emerald-700">{cls.active_count} Active</span>
+                      {cls.invited_count > 0 && <span className="font-bold text-amber-600">{cls.invited_count} Pending</span>}
                     </div>
-                  </td>
-                </tr>
-              ) : (
-                filteredClasses.map((cls, idx) => {
-                  const rowPadding = density === 'compact' ? 'py-1.5 px-2.5' : 'py-3 px-2.5';
-
-                  return (
-                    <tr 
-                      key={cls.id} 
-                      className="hover:bg-blue-50/50 transition-colors group text-xs items-center"
-                    >
-                      {/* 1. # Index */}
-                      <td className={cn(rowPadding, "text-center font-mono text-[11px] text-slate-400 font-medium")}>
-                        {idx + 1}
-                      </td>
-
-                      {/* 2. Grade & Section */}
-                      <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <div className="flex items-center gap-2">
-                          <span className="px-2.5 py-0.5 rounded-md bg-blue-50 text-blue-800 font-bold text-xs border border-blue-200/80">
-                            {cls.grade} - Section {cls.section}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* 3. Class Teacher */}
-                      <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <div className="flex items-center gap-1.5 font-semibold text-slate-800 text-xs">
-                          <GraduationCap className="w-3.5 h-3.5 text-blue-600" />
-                          <span>{cls.class_teacher}</span>
-                        </div>
-                      </td>
-
-                      {/* 4. Room & Wing */}
-                      <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <div className="flex items-center gap-1 text-slate-600 text-xs">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{cls.room}</span>
-                        </div>
-                      </td>
-
-                      {/* 5. Student Strength */}
-                      <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-bold text-slate-900 text-xs">{cls.student_count}</span>
-                          <span className="text-[11px] text-slate-400">/ {cls.max_capacity} seats</span>
-                          <span className="text-[10px] text-blue-600 font-mono">
-                            ({Math.round((cls.student_count / cls.max_capacity) * 100)}%)
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* 6. Active Periods */}
-                      <td className={cn(rowPadding, "whitespace-nowrap font-mono text-slate-600 text-xs")}>
-                        {cls.active_periods} Periods/Day
-                      </td>
-
-                      {/* 7. Status */}
-                      <td className={cn(rowPadding, "whitespace-nowrap")}>
-                        <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50/80 px-2 py-0.5 rounded-md border border-emerald-100">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Active
-                        </span>
-                      </td>
-
-                      {/* 8. Actions */}
-                      <td className={cn(rowPadding, "text-right whitespace-nowrap")}>
-                        <Link
-                          href="/institution/students"
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:text-white hover:bg-blue-600 border border-blue-200 hover:border-blue-600 rounded-lg transition-all shadow-3xs"
-                          title="View Student Roster"
-                        >
-                          <span>Roster</span>
-                          <ArrowRight className="w-3 h-3" />
-                        </Link>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Excel-Style Table Status Footer */}
-        <div className="px-4 py-2 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-xs text-slate-500 font-mono gap-2">
-          <span>Showing {filteredClasses.length} of {classesList.length} class cohorts</span>
-          <div className="flex items-center gap-3 text-[11px] text-slate-400">
-            <span>Density: {density === 'compact' ? 'Excel Compact (~38px)' : 'Comfortable'}</span>
-            <span>•</span>
-            <span className="text-emerald-600 font-semibold">● Live PostgreSQL Synced</span>
+                  </div>
+                </button>
+              );
+            })}
           </div>
-        </div>
-      </div>
 
-      {/* Create Section Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
-                  <BookOpen className="w-4 h-4" />
+          {/* Class Detail Workspace */}
+          {currentClass && (
+            <div className="lg:col-span-8 space-y-4">
+              {/* Summary Strip */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Class</span>
+                  <span className="text-sm font-black text-slate-900">{currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}</span>
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Create Academic Section</h3>
-                  <p className="text-xs text-slate-400">Class & Section Management</p>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Homeroom</span>
+                  <span className="font-bold text-slate-800 truncate block">{currentClass.homeroom_teacher_name || 'Unassigned'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Students</span>
+                  <span className="font-bold text-emerald-700">{currentClass.active_count} Active</span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Annual Fee</span>
+                  <span className="font-bold text-slate-900">
+                    {currentClass.fee_structure ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}` : 'Unset'}
+                  </span>
                 </div>
               </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
-              >
+
+              {/* Sub Tabs */}
+              <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 overflow-x-auto">
+                {[
+                  { id: 'roster', label: 'Roster' },
+                  { id: 'batch', label: 'Batch Invite' },
+                  { id: 'invites', label: 'Invitations' },
+                  { id: 'fees', label: 'Fee Structure' },
+                  { id: 'settings', label: 'Settings' },
+                ].map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => setSubTab(t.id as any)}
+                    className={cn(
+                      'px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap',
+                      subTab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                    )}
+                  >
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* TAB: ROSTER */}
+              {subTab === 'roster' && (
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  {classEnrollments.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-slate-500">No Enrollments</div>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                        <tr>
+                          <th className="px-4 py-2.5">Roll</th>
+                          <th className="px-4 py-2.5">Student</th>
+                          <th className="px-4 py-2.5">Code</th>
+                          <th className="px-4 py-2.5">Status</th>
+                          <th className="px-4 py-2.5 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {classEnrollments.map((en) => (
+                          <tr key={en.id}>
+                            <td className="px-4 py-2.5 font-mono font-bold">{en.roll_number || '—'}</td>
+                            <td className="px-4 py-2.5 font-bold text-slate-900">{en.student_name}</td>
+                            <td className="px-4 py-2.5 font-mono text-slate-500">{en.student_code}</td>
+                            <td className="px-4 py-2.5">
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                en.status === 'ACTIVE' && 'bg-emerald-50 text-emerald-700',
+                                en.status === 'INVITED' && 'bg-amber-50 text-amber-700',
+                                en.status === 'ARCHIVED' && 'bg-slate-100 text-slate-500'
+                              )}>
+                                {en.status}
+                              </span>
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              {en.status === 'ACTIVE' && (
+                                <button
+                                  onClick={() => handleArchiveEnrollment(en.id)}
+                                  className="px-2 py-1 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100"
+                                >
+                                  Archive
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: BATCH INVITE / ENROLL */}
+              {subTab === 'batch' && (
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => setStudentFilter('unassigned')}
+                        className={cn('px-3 py-1 rounded-lg text-xs font-bold border', studentFilter === 'unassigned' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200')}
+                      >
+                        Unassigned
+                      </button>
+                      <button
+                        onClick={() => setStudentFilter('all')}
+                        className={cn('px-3 py-1 rounded-lg text-xs font-bold border', studentFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200')}
+                      >
+                        All Students
+                      </button>
+                      <button
+                        onClick={handleAutoRollNumbers}
+                        disabled={selectedList.length === 0}
+                        className="px-3 py-1 rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-50 disabled:opacity-40"
+                      >
+                        Auto Roll #
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={handleBatchInvite}
+                        disabled={selectedList.length === 0 || busy === 'invite'}
+                        className="px-3.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-bold disabled:opacity-40"
+                      >
+                        {busy === 'invite' ? 'Sending...' : `Invite (${selectedList.length})`}
+                      </button>
+                      <button
+                        onClick={handleBatchEnrollDirect}
+                        disabled={selectedList.length === 0 || busy === 'enroll'}
+                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold disabled:opacity-40"
+                      >
+                        {busy === 'enroll' ? 'Enrolling...' : `Enroll Active (${selectedList.length})`}
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[380px] overflow-y-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 w-10">
+                            <input
+                              type="checkbox"
+                              checked={candidateStudents.length > 0 && candidateStudents.every((s) => selectedStudentIds[s.id])}
+                              onChange={(e) => {
+                                const next: Record<string, boolean> = {};
+                                if (e.target.checked) candidateStudents.forEach((s) => { next[s.id] = true; });
+                                setSelectedStudentIds(next);
+                              }}
+                            />
+                          </th>
+                          <th className="px-3 py-2">Student</th>
+                          <th className="px-3 py-2">Code</th>
+                          <th className="px-3 py-2">Current Class</th>
+                          <th className="px-3 py-2 w-24">Roll #</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {candidateStudents.length === 0 ? (
+                          <tr><td colSpan={5} className="py-8 text-center text-slate-400">No Students</td></tr>
+                        ) : (
+                          candidateStudents.map((stu) => (
+                            <tr key={stu.id}>
+                              <td className="px-3 py-2">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(selectedStudentIds[stu.id])}
+                                  onChange={(e) => setSelectedStudentIds({ ...selectedStudentIds, [stu.id]: e.target.checked })}
+                                />
+                              </td>
+                              <td className="px-3 py-2 font-bold text-slate-900">{stu.full_name}</td>
+                              <td className="px-3 py-2 font-mono text-slate-500">{stu.student_code}</td>
+                              <td className="px-3 py-2 text-slate-600">{stu.class_grade ? `${stu.class_grade}-${stu.section}` : 'Unassigned'}</td>
+                              <td className="px-3 py-2">
+                                <input
+                                  type="text"
+                                  value={rollNumbers[stu.id] || ''}
+                                  onChange={(e) => setRollNumbers({ ...rollNumbers, [stu.id]: e.target.value })}
+                                  placeholder="Roll"
+                                  className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs"
+                                />
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {/* TAB: INVITATIONS */}
+              {subTab === 'invites' && (
+                <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800">Invitations ({classInvitations.length})</span>
+                    <button
+                      onClick={() => {
+                        setTeacherInviteForm({ invitee_id: teachers[0]?.id || '', role: 'HOMEROOM', subjectsText: '' });
+                        setIsInviteTeacherOpen(true);
+                      }}
+                      className="px-3 py-1.5 rounded-xl bg-[#185adb] text-white text-xs font-bold"
+                    >
+                      Invite Faculty
+                    </button>
+                  </div>
+
+                  {classInvitations.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400">No Invitations</div>
+                  ) : (
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                        <tr>
+                          <th className="px-3 py-2">Invitee</th>
+                          <th className="px-3 py-2">Role</th>
+                          <th className="px-3 py-2">Code</th>
+                          <th className="px-3 py-2">Status</th>
+                          <th className="px-3 py-2 text-right">Action</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {classInvitations.map((inv) => (
+                          <tr key={inv.id}>
+                            <td className="px-3 py-2 font-bold text-slate-900">{inv.invitee_name || inv.invitee_email}</td>
+                            <td className="px-3 py-2 text-slate-600">{inv.invitee_type} • {inv.role}</td>
+                            <td className="px-3 py-2 font-mono font-bold text-[#185adb]">{inv.invite_code}</td>
+                            <td className="px-3 py-2">
+                              <span className={cn(
+                                'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                inv.status === 'PENDING' && 'bg-amber-50 text-amber-700',
+                                inv.status === 'ACCEPTED' && 'bg-emerald-50 text-emerald-700',
+                                inv.status === 'CANCELLED' && 'bg-slate-100 text-slate-500'
+                              )}>
+                                {inv.status}
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-right">
+                              {inv.status === 'PENDING' && (
+                                <button
+                                  onClick={() => handleCancelInvitation(inv.id)}
+                                  className="text-red-500 hover:underline text-[11px] font-semibold"
+                                >
+                                  Cancel
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
+
+              {/* TAB: FEE STRUCTURE */}
+              {subTab === 'fees' && (
+                <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm font-bold text-slate-900">Fee Structure</span>
+                    <span className="text-sm font-black text-emerald-700">Total: ₹{totalFeePreview.toLocaleString('en-IN')}</span>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {[
+                      { key: 'tuition_fee', label: 'Tuition Fee' },
+                      { key: 'development_fee', label: 'Development Fee' },
+                      { key: 'laboratory_fee', label: 'Lab Fee' },
+                      { key: 'library_fee', label: 'Library Fee' },
+                      { key: 'sports_activity_fee', label: 'Sports Fee' },
+                    ].map((f) => (
+                      <div key={f.key}>
+                        <label className="block font-bold text-slate-700 mb-1">{f.label}</label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={(feeForm as any)[f.key]}
+                          onChange={(e) => setFeeForm({ ...feeForm, [f.key]: Number(e.target.value) })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                        />
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="flex justify-end">
+                    <button
+                      type="submit"
+                      disabled={busy === 'fees'}
+                      className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold disabled:opacity-50"
+                    >
+                      {busy === 'fees' ? 'Saving...' : 'Save Fees'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* TAB: SETTINGS */}
+              {subTab === 'settings' && (
+                <form onSubmit={handleUpdateClass} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3 text-xs">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Label</label>
+                      <input
+                        type="text"
+                        value={editForm.class_label}
+                        onChange={(e) => setEditForm({ ...editForm, class_label: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Room</label>
+                      <input
+                        type="text"
+                        value={editForm.room_number}
+                        onChange={(e) => setEditForm({ ...editForm, room_number: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Homeroom Faculty</label>
+                      <select
+                        value={editForm.homeroom_teacher_id}
+                        onChange={(e) => setEditForm({ ...editForm, homeroom_teacher_id: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                      >
+                        <option value="">Unassigned</option>
+                        {teachers.map((t) => (
+                          <option key={t.id} value={t.id}>{t.full_name} ({t.staff_code})</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 mb-1">Academic Year</label>
+                      <input
+                        type="text"
+                        value={editForm.academic_year}
+                        onChange={(e) => setEditForm({ ...editForm, academic_year: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1">Subjects (comma-separated)</label>
+                    <input
+                      type="text"
+                      value={editForm.subjectsText}
+                      onChange={(e) => setEditForm({ ...editForm, subjectsText: e.target.value })}
+                      placeholder="Mathematics, Science, English"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    />
+                  </div>
+
+                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={handleDeleteClass}
+                      className="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-bold"
+                    >
+                      Delete Class
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy === 'update'}
+                      className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold"
+                    >
+                      {busy === 'update' ? 'Saving...' : 'Save Changes'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* MODAL: CREATE CLASS */}
+      {isCreateOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900">New Class</h3>
+              <button onClick={() => setIsCreateOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleAddClass} className="p-6 space-y-4 text-xs">
-              <div className="grid grid-cols-2 gap-3">
+            <form onSubmit={handleCreateClass} className="p-5 space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Grade</label>
+                  <label className="block font-bold text-slate-700 mb-1">Grade *</label>
                   <input
                     type="text"
                     required
-                    value={newClass.grade}
-                    onChange={(e) => setNewClass({ ...newClass, grade: e.target.value })}
-                    placeholder="e.g. Class 10"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    value={newClass.class_grade}
+                    onChange={(e) => setNewClass({ ...newClass, class_grade: e.target.value })}
+                    placeholder="Class 10"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Section</label>
+                  <label className="block font-bold text-slate-700 mb-1">Section *</label>
                   <input
                     type="text"
                     required
                     value={newClass.section}
                     onChange={(e) => setNewClass({ ...newClass, section: e.target.value })}
-                    placeholder="e.g. A, B, or C"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    placeholder="A"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
                   />
                 </div>
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Class Teacher</label>
-                {teachers.length > 0 ? (
-                  <select
-                    value={newClass.class_teacher}
-                    onChange={(e) => setNewClass({ ...newClass, class_teacher: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-                  >
-                    {teachers.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Room</label>
                   <input
                     type="text"
-                    required
-                    value={newClass.class_teacher}
-                    onChange={(e) => setNewClass({ ...newClass, class_teacher: e.target.value })}
-                    placeholder="Enter teacher name"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                    value={newClass.room_number}
+                    onChange={(e) => setNewClass({ ...newClass, room_number: e.target.value })}
+                    placeholder="101"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
-                )}
+                </div>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">Academic Year</label>
+                  <input
+                    type="text"
+                    value={newClass.academic_year}
+                    onChange={(e) => setNewClass({ ...newClass, academic_year: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
               </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Room Assignment</label>
+                <label className="block font-bold text-slate-700 mb-1">Homeroom Faculty</label>
+                <select
+                  value={newClass.homeroom_teacher_id}
+                  onChange={(e) => setNewClass({ ...newClass, homeroom_teacher_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="">Unassigned</option>
+                  {teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subjects (comma-separated)</label>
                 <input
                   type="text"
-                  required
-                  value={newClass.room}
-                  onChange={(e) => setNewClass({ ...newClass, room: e.target.value })}
-                  placeholder="e.g. Room 201 (Main Wing)"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                  value={newClass.subjectsText}
+                  onChange={(e) => setNewClass({ ...newClass, subjectsText: e.target.value })}
+                  placeholder="Mathematics, Science, English"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 transition-colors font-medium"
-                >
-                  Cancel
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsCreateOpen(false)} className="px-4 py-2 rounded-xl text-slate-600">Cancel</button>
+                <button type="submit" disabled={busy === 'create'} className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold">
+                  {busy === 'create' ? 'Creating...' : 'Create'}
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-xl hover:bg-blue-700 transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: INVITE FACULTY */}
+      {isInviteTeacherOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-extrabold text-slate-900">Invite Faculty</h3>
+              <button onClick={() => setIsInviteTeacherOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleInviteTeacher} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Faculty *</label>
+                <select
+                  required
+                  value={teacherInviteForm.invitee_id}
+                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, invitee_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
                 >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Create Section</span>
+                  {teachers.map((t) => <option key={t.id} value={t.id}>{t.full_name} ({t.staff_code})</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Role</label>
+                <select
+                  value={teacherInviteForm.role}
+                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, role: e.target.value as any })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="HOMEROOM">HOMEROOM</option>
+                  <option value="SUBJECT_TEACHER">SUBJECT_TEACHER</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-bold text-slate-700 mb-1">Subjects</label>
+                <input
+                  type="text"
+                  value={teacherInviteForm.subjectsText}
+                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, subjectsText: e.target.value })}
+                  placeholder="Mathematics, Physics"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsInviteTeacherOpen(false)} className="px-4 py-2 rounded-xl text-slate-600">Cancel</button>
+                <button type="submit" disabled={busy === 'invite_teacher'} className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold">
+                  Send Invite
                 </button>
               </div>
             </form>

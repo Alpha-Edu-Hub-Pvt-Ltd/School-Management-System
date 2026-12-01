@@ -115,12 +115,12 @@ export default function StudentsModule() {
   }>({
     full_name: '',
     student_email: '',
-    class_grade: 'Class 10',
-    section: 'A',
+    class_grade: '',
+    section: '',
     roll_number: '',
-    gender: 'Male',
-    dob: '2011-05-10',
-    blood_group: 'O+',
+    gender: '',
+    dob: '',
+    blood_group: '',
     parent_name: '',
     parent_phone: '',
     parent_email: '',
@@ -136,10 +136,13 @@ export default function StudentsModule() {
     recordPaymentReceipt: '',
   });
 
+  // Live Canonical Classes State
+  const [canonicalClasses, setCanonicalClasses] = useState<{ id: string; class_grade: string; section: string }[]>([]);
+
   // Bulk Action Drawer / Bar State
   const [bulkModal, setBulkModal] = useState<BulkModalType>('none');
-  const [bulkClassGrade, setBulkClassGrade] = useState('Class 10');
-  const [bulkSection, setBulkSection] = useState('A');
+  const [bulkClassGrade, setBulkClassGrade] = useState('');
+  const [bulkSection, setBulkSection] = useState('');
   const [bulkGroupTag, setBulkGroupTag] = useState('Phoenix House');
   const [bulkFeeStatus, setBulkFeeStatus] = useState('paid');
   const [bulkFeeDue, setBulkFeeDue] = useState('0');
@@ -170,8 +173,18 @@ export default function StudentsModule() {
         }
       }
       if (!students.length && !cachedStudentsList) setLoading(true);
-      const res = await fetch('/api/institution/students');
-      const data = await res.json();
+      const [res, classesRes] = await Promise.all([
+        fetch('/api/institution/students'),
+        fetch('/api/institution/classes'),
+      ]);
+      const [data, classesData] = await Promise.all([res.json(), classesRes.json()]);
+      if (classesData.success && Array.isArray(classesData.classes)) {
+        setCanonicalClasses(classesData.classes);
+        if (classesData.classes.length > 0) {
+          setBulkClassGrade((prev) => prev || classesData.classes[0].class_grade);
+          setBulkSection((prev) => prev || classesData.classes[0].section);
+        }
+      }
       if (data.success) {
         cachedStudentsList = data.students || [];
         cachedStudentsStats = data.stats || null;
@@ -218,12 +231,12 @@ export default function StudentsModule() {
     setDrawerForm({
       full_name: student.full_name || '',
       student_email: student.student_email || '',
-      class_grade: student.class_grade || 'Class 10',
-      section: student.section || 'A',
+      class_grade: student.class_grade || '',
+      section: student.section || '',
       roll_number: student.roll_number || '',
-      gender: student.gender || 'Male',
-      dob: student.dob || '2011-05-10',
-      blood_group: student.blood_group || 'O+',
+      gender: student.gender || '',
+      dob: student.dob || '',
+      blood_group: student.blood_group || '',
       parent_name: student.parent_name || '',
       parent_phone: student.parent_phone || '',
       parent_email: student.parent_email || '',
@@ -526,18 +539,18 @@ export default function StudentsModule() {
           registration_id: row['Registration ID'] || row['registration_id'] || row['Student Code'] || row['student_code'] || '',
           full_name: row['Full Name'] || row['full_name'] || row['Name'] || row['Student Name'] || '',
           student_email: row['Student Email'] || row['student_email'] || row['Email'] || '',
-          class_grade: row['Class'] || row['class_grade'] || row['Grade'] || 'Class 10',
-          section: row['Section'] || row['section'] || 'A',
+          class_grade: row['Class'] || row['class_grade'] || row['Grade'] || '',
+          section: row['Section'] || row['section'] || '',
           roll_number: row['Roll Number'] || row['Roll'] || row['roll_number'] || '',
-          gender: row['Gender'] || row['gender'] || 'Male',
-          dob: row['Date of Birth'] || row['dob'] || '2011-05-10',
-          blood_group: row['Blood Group'] || row['blood_group'] || 'O+',
-          parent_name: row['Parent Name'] || row['parent_name'] || row['Guardian Name'] || 'Guardian',
-          parent_phone: row['Parent Phone'] || row['parent_phone'] || row['Phone'] || '+91 98123 45678',
-          parent_email: row['Parent Email'] || row['parent_email'] || 'parent@example.com',
+          gender: row['Gender'] || row['gender'] || '',
+          dob: row['Date of Birth'] || row['dob'] || '',
+          blood_group: row['Blood Group'] || row['blood_group'] || '',
+          parent_name: row['Parent Name'] || row['parent_name'] || row['Guardian Name'] || '',
+          parent_phone: row['Parent Phone'] || row['parent_phone'] || row['Phone'] || '',
+          parent_email: row['Parent Email'] || row['parent_email'] || '',
           emergency_contact: row['Emergency Contact'] || row['emergency_contact'] || '',
-          address: row['Address'] || row['address'] || 'Ludhiana, Punjab',
-          fee_status: row['Fee Status'] || row['fee_status'] || 'Paid',
+          address: row['Address'] || row['address'] || '',
+          fee_status: row['Fee Status'] || row['fee_status'] || 'paid',
           fee_amount_due: row['Fee Due Amount'] || row['fee_amount_due'] || 0,
           fee_amount_paid: row['Fee Paid Amount'] || row['fee_amount_paid'] || 0,
         }));
@@ -589,14 +602,24 @@ export default function StudentsModule() {
     setTimeout(() => setCopiedField(null), 2500);
   };
 
-  // Distinct Classes & Sections for Filters
+  // Distinct Classes & Sections for Filters (live DB classes + enrolled students)
   const uniqueClasses = useMemo(() => {
-    return Array.from(new Set(students.map((s) => s.class_grade).filter(Boolean))).sort();
-  }, [students]);
+    return Array.from(
+      new Set([
+        ...canonicalClasses.map((c) => c.class_grade),
+        ...students.map((s) => s.class_grade),
+      ].filter(Boolean))
+    ).sort();
+  }, [canonicalClasses, students]);
 
   const uniqueSections = useMemo(() => {
-    return Array.from(new Set(students.map((s) => s.section).filter(Boolean))).sort();
-  }, [students]);
+    return Array.from(
+      new Set([
+        ...canonicalClasses.map((c) => c.section),
+        ...students.map((s) => s.section),
+      ].filter(Boolean))
+    ).sort();
+  }, [canonicalClasses, students]);
 
   // Clean, Student-Focused Filtering (No fee tabs)
   const filteredStudents = useMemo(() => {
@@ -1231,7 +1254,8 @@ export default function StudentsModule() {
                   onChange={(e) => setBulkClassGrade(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
                 >
-                  {['Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'].map((c) => (
+                  <option value="">Select Class</option>
+                  {uniqueClasses.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
                 </select>
@@ -1243,7 +1267,8 @@ export default function StudentsModule() {
                   onChange={(e) => setBulkSection(e.target.value)}
                   className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
                 >
-                  {['A', 'B', 'C', 'D'].map((s) => (
+                  <option value="">Select Section</option>
+                  {uniqueSections.map((s) => (
                     <option key={s} value={s}>Section {s}</option>
                   ))}
                 </select>
@@ -1403,7 +1428,7 @@ export default function StudentsModule() {
                       </span>
                     </div>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      {activeDrawerStudent.class_grade} - {activeDrawerStudent.section} • Roll #{activeDrawerStudent.roll_number || '1'}
+                      {activeDrawerStudent.class_grade ? `${activeDrawerStudent.class_grade}-${activeDrawerStudent.section} • Roll #${activeDrawerStudent.roll_number || '—'}` : 'Unassigned'}
                     </p>
                   </div>
                 </div>
@@ -1627,7 +1652,8 @@ export default function StudentsModule() {
                           onChange={(e) => setDrawerForm((prev) => ({ ...prev, class_grade: e.target.value }))}
                           className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
                         >
-                          {['Class 6', 'Class 7', 'Class 8', 'Class 9', 'Class 10', 'Class 11', 'Class 12'].map((c) => (
+                          <option value="">Unassigned</option>
+                          {uniqueClasses.map((c) => (
                             <option key={c} value={c}>{c}</option>
                           ))}
                         </select>
@@ -1640,7 +1666,8 @@ export default function StudentsModule() {
                           onChange={(e) => setDrawerForm((prev) => ({ ...prev, section: e.target.value }))}
                           className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
                         >
-                          {['A', 'B', 'C', 'D'].map((s) => (
+                          <option value="">Unassigned</option>
+                          {uniqueSections.map((s) => (
                             <option key={s} value={s}>Section {s}</option>
                           ))}
                         </select>
@@ -1693,12 +1720,12 @@ export default function StudentsModule() {
                 {drawerTab === 'dossier' && (
                   <div className="space-y-4 text-xs">
                     <div>
-                      <label className="block text-slate-700 font-semibold mb-1">Full Student Name</label>
+                      <label className="block text-slate-700 font-semibold mb-1">Full Name (Locked)</label>
                       <input
                         type="text"
+                        readOnly
                         value={drawerForm.full_name}
-                        onChange={(e) => setDrawerForm((prev) => ({ ...prev, full_name: e.target.value }))}
-                        className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
+                        className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-600 font-semibold cursor-not-allowed"
                       />
                     </div>
 
@@ -1744,35 +1771,32 @@ export default function StudentsModule() {
                       <h4 className="font-bold text-slate-800">Parent / Guardian Contacts</h4>
                       <div className="grid grid-cols-2 gap-2.5">
                         <div>
-                          <label className="block text-slate-500 font-medium mb-1">Guardian Name</label>
+                          <label className="block text-slate-500 font-medium mb-1">Guardian Name (Locked)</label>
                           <input
                             type="text"
+                            readOnly
                             value={drawerForm.parent_name}
-                            onChange={(e) => setDrawerForm((prev) => ({ ...prev, parent_name: e.target.value }))}
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800"
+                            className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-600 cursor-not-allowed"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-slate-500 font-medium mb-1">Parent Phone</label>
+                          <label className="block text-slate-500 font-medium mb-1">Parent Phone (Locked)</label>
                           <input
                             type="text"
+                            readOnly
                             value={drawerForm.parent_phone}
-                            onChange={(e) => setDrawerForm((prev) => ({ ...prev, parent_phone: e.target.value }))}
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono"
+                            className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-600 font-mono cursor-not-allowed"
                           />
                         </div>
 
                         <div>
-                          <label className="block text-slate-500 font-medium mb-1">Parent / Student Email</label>
+                          <label className="block text-slate-500 font-medium mb-1">Student Email (Locked)</label>
                           <input
                             type="email"
+                            readOnly
                             value={drawerForm.student_email || drawerForm.parent_email}
-                            onChange={(e) => {
-                              const v = e.target.value;
-                              setDrawerForm((prev) => ({ ...prev, student_email: v, parent_email: v }));
-                            }}
-                            className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-mono"
+                            className="w-full p-2 bg-slate-100 border border-slate-200 rounded-lg text-slate-600 font-mono cursor-not-allowed"
                           />
                         </div>
 

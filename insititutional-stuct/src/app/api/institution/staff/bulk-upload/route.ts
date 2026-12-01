@@ -77,8 +77,11 @@ export async function POST(request: Request) {
       const rawPassword = row.password || generateRandomPassword(10);
       const passwordHash = await bcrypt.hash(rawPassword, 12);
 
-      const phone =
-        String(row.phone || row['Phone'] || row.contact || '+91 98765 43210').trim();
+      const phone = String(row.phone || row['Phone'] || row.contact || '').trim();
+      if (!phone) {
+        errors.push(`Row ${i + 1} (${fullName}): Missing phone number.`);
+        continue;
+      }
       const designation =
         String(row.designation || row['Designation'] || 'Teacher').trim();
       const staffType =
@@ -88,9 +91,9 @@ export async function POST(request: Request) {
       const employmentType =
         String(row.employment_type || row['Employment Type'] || 'Full-time').trim();
       const monthlySalary =
-        parseFloat(row.monthly_salary || row['Monthly Salary'] || row.salary || 45000) || 45000;
+        parseFloat(row.monthly_salary || row['Monthly Salary'] || row.salary || '0') || 0;
       const reportingTo =
-        String(row.reporting_to || row['Reporting To'] || 'Principal').trim();
+        String(row.reporting_to || row['Reporting To'] || '').trim();
 
       const accountAccess: Record<string, any> = {
         login_username: loginUsername,

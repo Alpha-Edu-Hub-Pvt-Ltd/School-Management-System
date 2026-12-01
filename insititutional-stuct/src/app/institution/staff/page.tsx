@@ -133,15 +133,15 @@ export default function StaffDirectoryPage() {
   };
 
   useEffect(() => {
-    fetch('/api/institution/infrastructure?space_type=classroom')
+    fetch('/api/institution/classes')
       .then((r) => r.json())
       .then((d) => {
-        if (d.success && Array.isArray(d.spaces)) {
-          const opts = d.spaces
-            .filter((sp: any) => sp.assigned_grade)
-            .map((sp: any) => {
-              const g = String(sp.assigned_grade).startsWith('Class') ? sp.assigned_grade : `Class ${sp.assigned_grade}`;
-              return `${g}-${sp.assigned_section || 'A'}`;
+        if (d.success && Array.isArray(d.classes)) {
+          const opts = d.classes
+            .filter((c: any) => c.class_grade)
+            .map((c: any) => {
+              const g = String(c.class_grade).startsWith('Class') ? c.class_grade : `Class ${c.class_grade}`;
+              return `${g}-${c.section || 'A'}`;
             });
           setClassroomOptions(Array.from(new Set(opts)) as string[]);
         }
