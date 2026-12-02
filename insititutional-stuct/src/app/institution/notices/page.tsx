@@ -1,13 +1,12 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Megaphone, Plus, Bell, Trash2, X, Check,
-  AlertCircle, Loader2, Users, Calendar
+  Megaphone, Plus, Trash2, X, Loader2, Pin, RefreshCw
 } from 'lucide-react';
-import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
+import { invalidateClientNavCache } from '@/lib/client-cache';
 
 interface NoticeItem {
   id: string;
@@ -15,13 +14,24 @@ interface NoticeItem {
   content: string;
   target_audience: string;
   priority: string;
+  category?: string;
+  is_pinned?: boolean;
   created_at: string;
 }
+
+const AUDIENCES = [
+  { id: 'all', label: 'All' },
+  { id: 'students', label: 'Students' },
+  { id: 'teachers', label: 'Teachers' },
+];
+
+const CATEGORIES = ['Academic', 'Activities', 'Events', 'Fee'];
 
 export default function NoticesModule() {
   const { institution } = useInstitution();
   const [notices, setNotices] = useState<NoticeItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [audienceFilter, setAudienceFilter] = useState('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
@@ -29,51 +39,37 @@ export default function NoticesModule() {
     title: '',
     content: '',
     target_audience: 'all',
+    category: 'Academic',
     priority: 'normal',
+    is_pinned: false,
   });
 
-  const cacheKey = `notices_${institution?.id || 'default'}`;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsAddModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
-  const fetchNotices = async (force = false) => {
+  const fetchNotices = async () => {
     try {
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<NoticeItem[]>(cacheKey);
-        if (cached) {
-          setNotices(cached);
-          setLoading(false);
-          return;
-        }
-      }
       setLoading(true);
       const res = await fetch('/api/institution/notices');
       const data = await res.json();
-      if (data.success) {
-        const list = data.notices || [];
-        setNotices(list);
-        setClientNavCache(cacheKey, list);
-      }
-    } catch (err) {
-      console.error(err);
+      if (data.success) setNotices(data.notices || []);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<NoticeItem[]>(cacheKey);
-      if (cached) {
-        setNotices(cached);
-        setLoading(false);
-        return;
-      }
-    }
     fetchNotices();
   }, [institution?.id]);
 
   const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newNotice.title || !newNotice.content) return;
+    if (!newNotice.title.trim() || !newNotice.content.trim()) return;
     try {
       setSubmitting(true);
       const res = await fetch('/api/institution/notices', {
@@ -84,200 +80,211 @@ export default function NoticesModule() {
       const data = await res.json();
       if (data.success) {
         setIsAddModalOpen(false);
-        setNewNotice({ title: '', content: '', target_audience: 'all', priority: 'normal' });
+        setNewNotice({ title: '', content: '', target_audience: 'all', category: 'Academic', priority: 'normal', is_pinned: false });
         invalidateClientNavCache('notices_');
-        fetchNotices(true);
+        fetchNotices();
       }
-    } catch (err) {
-      console.error(err);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleDelete = async (id: string) => {
-    try {
-      const res = await fetch(`/api/institution/notices?id=${id}`, {
-        method: 'DELETE',
-      });
-      const data = await res.json();
-      if (data.success) {
-        invalidateClientNavCache('notices_');
-        setNotices((prev) => prev.filter((n) => n.id !== id));
-      }
-    } catch (err) {
-      console.error(err);
+  const handleTogglePin = async (item: NoticeItem) => {
+    const res = await fetch('/api/institution/notices', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, is_pinned: !item.is_pinned }),
+    });
+    const data = await res.json();
+    if (data.success) {
+      invalidateClientNavCache('notices_');
+      fetchNotices();
     }
   };
 
-  const getPriorityBadge = (priority: string) => {
-    switch (priority) {
-      case 'urgent':
-        return <span className="px-2.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-50 text-rose-600 border border-rose-200">Urgent</span>;
-      case 'important':
-        return <span className="px-2.5 py-0.5 text-[10px] font-semibold rounded-full bg-amber-50 text-amber-600 border border-amber-200">Important</span>;
-      default:
-        return <span className="px-2.5 py-0.5 text-[10px] font-medium rounded-full bg-slate-100 text-slate-600 border border-slate-200/60">Normal</span>;
+  const handleDelete = async (id: string) => {
+    const res = await fetch(`/api/institution/notices?id=${id}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (data.success) {
+      invalidateClientNavCache('notices_');
+      setNotices((prev) => prev.filter((n) => n.id !== id));
     }
   };
+
+  const filteredNotices = useMemo(() => {
+    if (audienceFilter === 'all') return notices;
+    return notices.filter((n) => String(n.target_audience || 'all').toLowerCase() === audienceFilter);
+  }, [notices, audienceFilter]);
 
   return (
-    <>
-      <ModulePageSkeleton
-        title="Notices, Circulars & Communication"
-        subtitle="Digital circular publishing, parent broadcast alerts, staff notices, and PTM schedules"
-        primaryActionLabel="Publish Notice"
-        onPrimaryAction={() => setIsAddModalOpen(true)}
-        searchPlaceholder="Search notices by title, audience, or date..."
-        filterOptions={['All Notices', 'Parents', 'Staff Only', 'Students']}
-        stats={[
-          { label: 'Published Notices', value: notices.length.toString(), subtext: 'In Supabase database' },
-          { label: 'Parent Reach Rate', value: '100%', subtext: 'Targeted SMS & Portal' },
-          { label: 'Urgent Circulars', value: notices.filter(n => n.priority === 'urgent').length.toString(), subtext: 'Priority alerts' },
-          { label: 'Target Scope', value: 'All / Parents', subtext: institution?.name || 'Active Tenant' },
-        ]}
-        columns={[
-          { header: 'Circular Title & Content', accessor: 'title' },
-          { header: 'Target Audience', accessor: 'target' },
-          { header: 'Priority', accessor: 'priority' },
-          { header: 'Published Date', accessor: 'date' },
-        ]}
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                <th className="py-3 px-4">Circular Title & Summary</th>
-                <th className="py-3 px-4">Target Audience</th>
-                <th className="py-3 px-4">Priority Level</th>
-                <th className="py-3 px-4">Published Date</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
-                    <span>Loading institutional notices from Supabase...</span>
-                  </td>
-                </tr>
-              ) : notices.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="py-12 text-center text-slate-400">
-                    No active notices published yet. Click &quot;Publish Notice&quot; to broadcast.
-                  </td>
-                </tr>
-              ) : (
-                notices.map((n) => (
-                  <tr key={n.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4 max-w-md">
-                      <div className="flex items-start gap-2.5">
-                        <Bell className="w-4 h-4 text-[#185adb] mt-0.5 flex-shrink-0" />
-                        <div>
-                          <p className="font-semibold text-slate-800 text-sm">{n.title}</p>
-                          <p className="text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
-                            {n.content}
-                          </p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="py-3.5 px-4 capitalize">
-                      <span className="px-2 py-0.5 text-[11px] font-medium rounded-full bg-sky-50 text-[#185adb] border border-sky-100">
-                        {n.target_audience}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      {getPriorityBadge(n.priority)}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500 whitespace-nowrap">
-                      {n.created_at ? new Date(n.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Today'}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <button
-                        onClick={() => handleDelete(n.id)}
-                        title="Delete circular"
-                        className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))
+    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+      {/* Action Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs">
+          {AUDIENCES.map((a) => (
+            <button
+              key={a.id}
+              onClick={() => setAudienceFilter(a.id)}
+              className={cn(
+                'px-3 py-1 rounded-lg font-medium cursor-pointer',
+                audienceFilter === a.id ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600 hover:bg-slate-50'
               )}
-            </tbody>
-          </table>
+            >
+              {a.label}
+            </button>
+          ))}
         </div>
-      </ModulePageSkeleton>
 
-      {/* Publish Notice Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
-                  <Megaphone className="w-4 h-4" />
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchNotices}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+            title="Refresh"
+          >
+            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+          </button>
+          <button
+            onClick={() => setIsAddModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Notice</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Notices Feed */}
+      {loading && notices.length === 0 ? (
+        <div className="py-16 text-center text-xs text-slate-500">
+          <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#185adb]" />
+          Loading...
+        </div>
+      ) : filteredNotices.length === 0 ? (
+        <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center space-y-2">
+          <Megaphone className="w-7 h-7 text-slate-300 mx-auto" />
+          <div className="text-xs font-semibold text-slate-600">No Notices</div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {filteredNotices.map((n) => (
+            <div
+              key={n.id}
+              className={cn(
+                'bg-white rounded-2xl p-4 border transition-colors flex items-start justify-between gap-4',
+                n.is_pinned ? 'border-sky-300 bg-sky-50/20' : 'border-slate-200'
+              )}
+            >
+              <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {n.is_pinned && (
+                    <span className="px-2 py-0.5 rounded-full bg-sky-100 text-[#185adb] text-[10px] font-semibold inline-flex items-center gap-1">
+                      <Pin className="w-3 h-3" /> Pinned
+                    </span>
+                  )}
+                  <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold capitalize">
+                    {n.target_audience || 'all'}
+                  </span>
+                  {n.category && (
+                    <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                      {n.category}
+                    </span>
+                  )}
+                  <span
+                    className={cn(
+                      'px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize',
+                      n.priority === 'urgent'
+                        ? 'bg-rose-50 text-rose-700'
+                        : n.priority === 'important'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-slate-100 text-slate-600'
+                    )}
+                  >
+                    {n.priority}
+                  </span>
+                  <span className="text-[11px] text-slate-400 font-mono">
+                    {String(n.created_at || '').slice(0, 10)}
+                  </span>
                 </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Publish Notice</h3>
-                  <p className="text-xs text-slate-400">{institution?.name || 'Institutional'} Broadcast</p>
-                </div>
+                <div className="text-sm font-semibold text-slate-900">{n.title}</div>
+                <p className="text-xs text-slate-600 whitespace-pre-line">{n.content}</p>
               </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
-              >
+
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  onClick={() => handleTogglePin(n)}
+                  title={n.is_pinned ? 'Unpin' : 'Pin'}
+                  className={cn(
+                    'p-1.5 rounded-lg border cursor-pointer',
+                    n.is_pinned
+                      ? 'bg-sky-50 border-sky-200 text-[#185adb]'
+                      : 'border-transparent text-slate-400 hover:bg-slate-100'
+                  )}
+                >
+                  <Pin className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  onClick={() => handleDelete(n.id)}
+                  title="Delete"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Create Notice Modal */}
+      {isAddModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">New Notice</h3>
+              <button onClick={() => setIsAddModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handlePublishNotice} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handlePublishNotice} className="p-5 space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Notice Title</label>
+                <label className="block font-semibold text-slate-700 mb-1">Title *</label>
                 <input
                   type="text"
                   required
                   value={newNotice.title}
                   onChange={(e) => setNewNotice({ ...newNotice, title: e.target.value })}
-                  placeholder="e.g. Winter Vacation Schedule or PTM Alert"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Content / Message</label>
-                <textarea
-                  required
-                  rows={4}
-                  value={newNotice.content}
-                  onChange={(e) => setNewNotice({ ...newNotice, content: e.target.value })}
-                  placeholder="Type official notification body here..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none leading-relaxed"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Target Audience</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Audience</label>
                   <select
                     value={newNotice.target_audience}
                     onChange={(e) => setNewNotice({ ...newNotice, target_audience: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                   >
-                    <option value="all">All Stakeholders</option>
-                    <option value="parents">Parents</option>
-                    <option value="staff">Staff Only</option>
+                    <option value="all">All</option>
                     <option value="students">Students</option>
+                    <option value="teachers">Teachers</option>
                   </select>
                 </div>
-
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Category</label>
+                  <select
+                    value={newNotice.category}
+                    onChange={(e) => setNewNotice({ ...newNotice, category: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                  >
+                    {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Priority</label>
                   <select
                     value={newNotice.priority}
                     onChange={(e) => setNewNotice({ ...newNotice, priority: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                   >
                     <option value="normal">Normal</option>
                     <option value="important">Important</option>
@@ -285,28 +292,41 @@ export default function NoticesModule() {
                   </select>
                 </div>
               </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 transition-colors font-medium"
-                >
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Message *</label>
+                <textarea
+                  rows={4}
+                  required
+                  value={newNotice.content}
+                  onChange={(e) => setNewNotice({ ...newNotice, content: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl resize-none"
+                />
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newNotice.is_pinned}
+                  onChange={(e) => setNewNotice({ ...newNotice, is_pinned: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                <span className="font-medium text-slate-700">Pin Notice</span>
+              </label>
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsAddModalOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl hover:bg-[#1344a8] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                  <span>Publish Notice</span>
+                  {submitting ? 'Publishing...' : 'Publish'}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </>
+    </div>
   );
 }

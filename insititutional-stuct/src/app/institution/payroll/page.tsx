@@ -1,219 +1,358 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Wallet, Plus, CheckCircle2, Download,
-  User, DollarSign, Calendar, ArrowRight, Check, Loader2
+  Wallet, Plus, Loader2, RefreshCw, X, CheckCircle2
 } from 'lucide-react';
-import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
-interface PayrollItem {
-  id: string;
-  staff_id: string;
-  staff_code: string;
-  staff_name: string;
-  designation: string;
-  department: string;
-  gross_salary: number;
-  deductions: number;
-  net_disbursed: number;
-  payment_method: string;
-  status: string;
-  disbursement_date: string;
-}
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
 
 export default function PayrollModule() {
-  const [payrollList, setPayrollList] = useState<PayrollItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [toast, setToast] = useState(false);
-
   const { institution } = useInstitution();
-  const cacheKey = `payroll_${institution?.id || 'default'}`;
+  const [payslips, setPayslips] = useState<any[]>([]);
+  const [staff, setStaff] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  const fetchPayrollData = async (force = false) => {
+  const now = new Date();
+  const [filterMonth, setFilterMonth] = useState(MONTHS[now.getMonth()]);
+  const [filterYear, setFilterYear] = useState(String(now.getFullYear()));
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const [form, setForm] = useState({
+    staff_id: '',
+    billing_month: MONTHS[now.getMonth()],
+    billing_year: String(now.getFullYear()),
+    basic_pay: 0,
+    hra: 0,
+    special_allowance: 0,
+    pf_deduction: 0,
+    tax_deduction: 0,
+    other_deductions: 0,
+    transaction_ref: '',
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const fetchPayroll = async () => {
     try {
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<PayrollItem[]>(cacheKey);
-        if (cached) {
-          setPayrollList(cached);
-          setLoading(false);
-          return;
+      setLoading(true);
+      const res = await fetch('/api/institution/payroll');
+      const data = await res.json();
+      if (data.success) {
+        setPayslips(data.payslips || []);
+        setStaff(data.staff || []);
+        if ((data.staff || []).length > 0 && !form.staff_id) {
+          const st = data.staff[0];
+          const m = Number(st.monthly_salary || 0);
+          setForm((prev) => ({
+            ...prev,
+            staff_id: st.id,
+            basic_pay: Math.round(m * 0.6),
+            hra: Math.round(m * 0.25),
+            special_allowance: Math.max(0, m - Math.round(m * 0.6) - Math.round(m * 0.25)),
+            pf_deduction: Math.round(m * 0.6 * 0.12),
+          }));
         }
       }
-      setLoading(true);
-      const res = await fetch('/api/institution/staff');
-      const data = await res.json();
-      if (data.success && data.staff) {
-        const list: PayrollItem[] = data.staff.map((st: any) => {
-          const gross = parseFloat(st.monthly_salary?.toString() || '0');
-          const deductions = Math.round(gross * 0.09); // standard PF / tax ratio
-          const net = gross - deductions;
-          return {
-            id: `pay-${st.id}`,
-            staff_id: st.id,
-            staff_code: st.staff_code,
-            staff_name: st.full_name,
-            designation: st.designation || 'Staff',
-            department: st.department || 'General',
-            gross_salary: gross,
-            deductions,
-            net_disbursed: net,
-            payment_method: 'Direct Bank Transfer',
-            status: 'disbursed',
-            disbursement_date: '01 Nov 2026',
-          };
-        });
-        setPayrollList(list);
-        setClientNavCache(cacheKey, list);
-      }
-    } catch (err) {
-      console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<PayrollItem[]>(cacheKey);
-      if (cached) {
-        setPayrollList(cached);
-        setLoading(false);
-        return;
-      }
-    }
-    fetchPayrollData();
+    fetchPayroll();
   }, [institution?.id]);
 
-  const handleRunPayroll = () => {
-    setToast(true);
-    setTimeout(() => setToast(false), 3000);
+  const handleStaffSelect = (staffId: string) => {
+    const st = staff.find((s) => s.id === staffId);
+    const m = Number(st?.monthly_salary || 0);
+    const b = Math.round(m * 0.6);
+    const h = Math.round(m * 0.25);
+    setForm((prev) => ({
+      ...prev,
+      staff_id: staffId,
+      basic_pay: b,
+      hra: h,
+      special_allowance: Math.max(0, m - b - h),
+      pf_deduction: Math.round(b * 0.12),
+      tax_deduction: m > 50000 ? Math.round(m * 0.05) : 0,
+    }));
   };
 
-  const totalMonthlyPayroll = payrollList.reduce((sum, p) => sum + p.gross_salary, 0);
-  const totalDeductions = payrollList.reduce((sum, p) => sum + p.deductions, 0);
+  const handleGenerateSingle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setBusy(true);
+      const res = await fetch('/api/institution/payroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'generate_single', ...form }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIsModalOpen(false);
+        fetchPayroll();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleGenerateBatch = async () => {
+    try {
+      setBusy(true);
+      const res = await fetch('/api/institution/payroll', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate_batch',
+          billing_month: filterMonth,
+          billing_year: filterYear,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) fetchPayroll();
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filteredPayslips = useMemo(
+    () =>
+      payslips.filter(
+        (p) =>
+          (!filterMonth || String(p.billing_month).toLowerCase() === filterMonth.toLowerCase()) &&
+          (!filterYear || String(p.billing_year) === filterYear)
+      ),
+    [payslips, filterMonth, filterYear]
+  );
+
+  const totalNet = filteredPayslips.reduce((sum, p) => sum + Number(p.net_salary || 0), 0);
+  const netPreview = Math.max(
+    0,
+    Number(form.basic_pay || 0) +
+      Number(form.hra || 0) +
+      Number(form.special_allowance || 0) -
+      Number(form.pf_deduction || 0) -
+      Number(form.tax_deduction || 0) -
+      Number(form.other_deductions || 0)
+  );
 
   return (
-    <ModulePageSkeleton
-      title="Staff Payroll & Salary Slips"
-      subtitle="Monthly salary register, allowances, EPF / tax deductions, payslip generation, and bank transfers"
-      primaryActionLabel="Run Monthly Payroll"
-      onPrimaryAction={handleRunPayroll}
-      searchPlaceholder="Search salary records by staff name, employee ID, or department..."
-      filterOptions={['Current Month', 'Disbursed', 'Pending Approval']}
-      stats={[
-        { label: 'Monthly Payroll', value: `₹${totalMonthlyPayroll.toLocaleString('en-IN')}`, subtext: 'Total faculty compensation' },
-        { label: 'Active Faculty', value: payrollList.length.toString(), subtext: 'Confirmed payroll records' },
-        { label: 'Disbursement Status', value: 'Processed', subtext: 'Direct bank transfer' },
-        { label: 'Tax & PF Deductions', value: `₹${totalDeductions.toLocaleString('en-IN')}`, subtext: 'Statutory withholdings' },
-      ]}
-      columns={[
-        { header: 'Employee Details', accessor: 'staff' },
-        { header: 'Designation & Dept', accessor: 'designation' },
-        { header: 'Gross Salary', accessor: 'salary' },
-        { header: 'Deductions (PF+Tax)', accessor: 'deductions' },
-        { header: 'Net Disbursed', accessor: 'net' },
-        { header: 'Payment Status', accessor: 'status' },
-      ]}
-    >
-      <div className="space-y-4">
-        {toast && (
-          <div className="p-3 mx-4 mt-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-            <span>Monthly payroll cycle executed and reconciled with bank batch transfer.</span>
-          </div>
-        )}
+    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+      {/* Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <div className="flex items-center gap-2">
+          <select
+            value={filterMonth}
+            onChange={(e) => setFilterMonth(e.target.value)}
+            className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+          >
+            {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <input
+            type="text"
+            value={filterYear}
+            onChange={(e) => setFilterYear(e.target.value)}
+            className="w-20 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono"
+          />
+          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+            ₹{totalNet.toLocaleString('en-IN')} Net
+          </span>
+        </div>
 
-        <div className="overflow-x-auto">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchPayroll}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+            title="Refresh"
+          >
+            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+          </button>
+          <button
+            disabled={busy || staff.length === 0}
+            onClick={handleGenerateBatch}
+            className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold disabled:opacity-40 cursor-pointer"
+          >
+            Generate All
+          </button>
+          <button
+            onClick={() => setIsModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Payslip</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Payslips Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+        {loading && payslips.length === 0 ? (
+          <div className="py-16 text-center text-xs text-slate-500">
+            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#185adb]" />
+            Loading...
+          </div>
+        ) : filteredPayslips.length === 0 ? (
+          <div className="py-14 text-center space-y-2">
+            <Wallet className="w-7 h-7 text-slate-300 mx-auto" />
+            <div className="text-xs font-semibold text-slate-600">No Payslips ({filterMonth} {filterYear})</div>
+          </div>
+        ) : (
           <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                <th className="py-3 px-4">Faculty Member</th>
-                <th className="py-3 px-4">Department & Role</th>
-                <th className="py-3 px-4">Gross Salary</th>
-                <th className="py-3 px-4">Deductions</th>
-                <th className="py-3 px-4">Net Disbursed</th>
-                <th className="py-3 px-4">Disbursement Mode</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Profile</th>
+            <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+              <tr>
+                <th className="px-4 py-3">Faculty</th>
+                <th className="px-4 py-3">Gross</th>
+                <th className="px-4 py-3">Deductions</th>
+                <th className="px-4 py-3">Net Salary</th>
+                <th className="px-4 py-3">Ref #</th>
+                <th className="px-4 py-3">Status</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {loading ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
-                    <span>Loading payroll register from database...</span>
-                  </td>
-                </tr>
-              ) : payrollList.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    No staff records provisioned in database.
-                  </td>
-                </tr>
-              ) : (
-                payrollList.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] font-bold flex items-center justify-center text-xs">
-                          {p.staff_name
-                            .split(' ')
-                            .filter(Boolean)
-                            .map((n) => n[0])
-                            .join('')
-                            .toUpperCase()
-                            .slice(0, 2)}
-                        </div>
-                        <div>
-                          <p className="font-semibold text-slate-800 text-sm">{p.staff_name}</p>
-                          <p className="text-[11px] text-slate-400">{p.staff_code}</p>
-                        </div>
-                      </div>
+              {filteredPayslips.map((p) => {
+                const gross = Number(p.basic_pay || 0) + Number(p.hra || 0) + Number(p.special_allowance || 0);
+                const ded = Number(p.pf_deduction || 0) + Number(p.tax_deduction || 0) + Number(p.other_deductions || 0);
+                return (
+                  <tr key={p.id} className="hover:bg-slate-50/50">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900">{p.staff_name}</div>
+                      <div className="text-[11px] font-mono text-slate-400">{p.staff_code} • {p.designation}</div>
                     </td>
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-slate-700">{p.designation}</p>
-                      <p className="text-[11px] text-slate-400">{p.department} Dept</p>
+                    <td className="px-4 py-3 font-mono">₹{gross.toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 font-mono text-rose-600">-₹{ded.toLocaleString('en-IN')}</td>
+                    <td className="px-4 py-3 font-mono font-semibold text-emerald-700">
+                      ₹{Number(p.net_salary || 0).toLocaleString('en-IN')}
                     </td>
-                    <td className="py-3.5 px-4 font-bold text-slate-900">
-                      ₹{p.gross_salary.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-4 text-rose-600 font-medium">
-                      -₹{p.deductions.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-emerald-600">
-                      ₹{p.net_disbursed.toLocaleString('en-IN')}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      <p>{p.payment_method}</p>
-                      <p className="text-[10px] text-slate-400">{p.disbursement_date}</p>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                        Disbursed
+                    <td className="px-4 py-3 font-mono text-slate-500">{p.transaction_ref || '—'}</td>
+                    <td className="px-4 py-3">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                        <CheckCircle2 className="w-3 h-3" /> {p.payment_status}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <Link
-                        href={`/institution/staff/${p.staff_id}`}
-                        className="text-xs font-semibold text-[#185adb] hover:text-[#185adb] inline-flex items-center gap-1"
-                      >
-                        <span>View Payslip</span>
-                        <ArrowRight className="w-3 h-3" />
-                      </Link>
-                    </td>
                   </tr>
-                ))
-              )}
+                );
+              })}
             </tbody>
           </table>
-        </div>
+        )}
       </div>
-    </ModulePageSkeleton>
+
+      {/* Generate Single Payslip Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Generate Payslip</h3>
+              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleGenerateSingle} className="p-5 space-y-3.5 text-xs">
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="col-span-3 sm:col-span-1">
+                  <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
+                  <select
+                    required
+                    value={form.staff_id}
+                    onChange={(e) => handleStaffSelect(e.target.value)}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                  >
+                    {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Month</label>
+                  <select
+                    value={form.billing_month}
+                    onChange={(e) => setForm({ ...form, billing_month: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Year</label>
+                  <input
+                    type="text"
+                    required
+                    value={form.billing_year}
+                    onChange={(e) => setForm({ ...form, billing_year: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                {[
+                  { k: 'basic_pay', l: 'Basic Pay' },
+                  { k: 'hra', l: 'HRA' },
+                  { k: 'special_allowance', l: 'Allowances' },
+                  { k: 'pf_deduction', l: 'PF' },
+                  { k: 'tax_deduction', l: 'Tax' },
+                  { k: 'other_deductions', l: 'Other' },
+                ].map((f) => (
+                  <div key={f.k}>
+                    <label className="block font-semibold text-slate-700 mb-1">{f.l}</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={(form as any)[f.k]}
+                      onChange={(e) => setForm({ ...form, [f.k]: Number(e.target.value) })}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 items-center pt-1">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Ref #</label>
+                  <input
+                    type="text"
+                    value={form.transaction_ref}
+                    onChange={(e) => setForm({ ...form, transaction_ref: e.target.value })}
+                    placeholder="Auto-generated"
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] text-slate-500 block">Net Disbursed</span>
+                  <span className="text-base font-semibold text-emerald-700 font-mono">
+                    ₹{netPreview.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {busy ? 'Saving...' : 'Disburse'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

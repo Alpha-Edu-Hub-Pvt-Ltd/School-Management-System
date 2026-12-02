@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -685,6 +686,28 @@ export async function PATCH(request: Request) {
         `Examination "${updatedExam.title}" updated: status=${updatedExam.status}`,
       ]
     );
+
+    if (status === 'Published' || status === 'Results Published') {
+      await logInstitutionAudit({
+        institutionId: instId,
+        actorName: actor_name,
+        action: 'EXAM_PUBLISHED',
+        entity: 'institutional_examinations',
+        entityId: id,
+        details: `Published examination "${updatedExam.title}" (${updatedExam.status})`,
+      });
+    }
+    if (typeof is_locked === 'boolean' && is_locked) {
+      await logInstitutionAudit({
+        institutionId: instId,
+        actorName: actor_name,
+        action: 'EXAM_LOCKED',
+        entity: 'institutional_examinations',
+        entityId: id,
+        details: `Locked results for examination "${updatedExam.title}"`,
+        severity: 'warning',
+      });
+    }
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');

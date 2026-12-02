@@ -1,308 +1,390 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
-  CalendarDays, Plus, CheckCircle2, Clock,
-  Calendar, Check, X, User, Loader2
+  CalendarDays, Plus, Check, X, Loader2, RefreshCw
 } from 'lucide-react';
-import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
-
-interface LeaveRequestItem {
-  id: string;
-  staff_name: string;
-  staff_code: string;
-  leave_type: string;
-  duration: string;
-  dates: string;
-  reason: string;
-  substitute: string;
-  status: string;
-}
 
 export default function LeaveManagementModule() {
   const { institution } = useInstitution();
+  const [leaves, setLeaves] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
-  const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
+  const [typeFilter, setTypeFilter] = useState<'ALL' | 'TEACHER' | 'STUDENT'>('TEACHER');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
+  const [isAddOpen, setIsAddOpen] = useState(false);
+  const [reviewTarget, setReviewTarget] = useState<{ item: any; decision: 'APPROVED' | 'REJECTED' } | null>(null);
+  const [reviewRemarks, setReviewRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const [newRequest, setNewRequest] = useState({
-    staff_id: '',
+  const [form, setForm] = useState({
+    applicant_id: '',
     leave_type: 'Casual Leave',
-    dates: '24 Dec 2026',
-    duration: '1 Day',
-    reason: 'Family event',
+    start_date: new Date().toISOString().slice(0, 10),
+    end_date: new Date().toISOString().slice(0, 10),
+    reason: '',
   });
 
-  const cacheKey = `leaves_${institution?.id || 'default'}`;
-
-  const fetchLeavesData = (force = false) => {
-    if (!force && hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<{ staff: any[]; requests: LeaveRequestItem[] }>(cacheKey);
-      if (cached) {
-        setStaff(cached.staff);
-        setRequests(cached.requests);
-        if (cached.staff.length > 0) {
-          setNewRequest((prev) => ({ ...prev, staff_id: cached.staff[0].id }));
-        }
-        setLoading(false);
-        return;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsAddOpen(false);
+        setReviewTarget(null);
       }
-    }
-    setLoading(true);
-    fetch('/api/institution/staff')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.staff) {
-          setStaff(data.staff);
-          const initialRequests: LeaveRequestItem[] = data.staff.length > 0 ? [
-            {
-              id: 'lv-01',
-              staff_name: data.staff[0].full_name,
-              staff_code: data.staff[0].staff_code,
-              leave_type: 'Casual Leave',
-              duration: '1 Day',
-              dates: '12 Oct 2026',
-              reason: 'Personal family emergency',
-              substitute: 'Internal substitution arranged',
-              status: 'approved',
-            },
-          ] : [];
-          setRequests(initialRequests);
-          if (data.staff.length > 0) {
-            setNewRequest((prev) => ({ ...prev, staff_id: data.staff[0].id }));
-          }
-          setClientNavCache(cacheKey, { staff: data.staff, requests: initialRequests });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const fetchLeaves = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/institution/leaves');
+      const data = await res.json();
+      if (data.success) {
+        setLeaves(data.leaves || []);
+        setStaff(data.staff || []);
+        if ((data.staff || []).length > 0 && !form.applicant_id) {
+          setForm((prev) => ({ ...prev, applicant_id: data.staff[0].id }));
         }
-      })
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
-    fetchLeavesData();
+    fetchLeaves();
   }, [institution?.id]);
 
-  const handleApplyLeave = (e: React.FormEvent) => {
+  const handleApplyLeave = async (e: React.FormEvent) => {
     e.preventDefault();
-    const selectedStaff = staff.find((s) => s.id === newRequest.staff_id) || staff[0];
-    if (!selectedStaff) return;
-
-    setRequests((prev) => [
-      {
-        id: `lv-${Date.now()}`,
-        staff_name: selectedStaff.full_name,
-        staff_code: selectedStaff.staff_code,
-        leave_type: newRequest.leave_type,
-        duration: newRequest.duration,
-        dates: newRequest.dates,
-        reason: newRequest.reason,
-        substitute: 'Pending principal assignment',
-        status: 'pending',
-      },
-      ...prev,
-    ]);
-    setIsAddModalOpen(false);
+    if (!form.applicant_id) return;
+    try {
+      setBusy(true);
+      const res = await fetch('/api/institution/leaves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...form, applicant_type: 'TEACHER' }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setIsAddOpen(false);
+        fetchLeaves();
+      }
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const primaryStaff = staff[0]?.full_name || 'Active Faculty';
+  const handleConfirmReview = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reviewTarget) return;
+    try {
+      setBusy(true);
+      const res = await fetch('/api/institution/leaves', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: reviewTarget.item.id,
+          status: reviewTarget.decision,
+          remarks: reviewRemarks,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setReviewTarget(null);
+        setReviewRemarks('');
+        fetchLeaves();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const filtered = useMemo(() => {
+    return leaves.filter((l) => {
+      if (typeFilter !== 'ALL' && String(l.applicant_type).toUpperCase() !== typeFilter) return false;
+      if (statusFilter !== 'ALL' && String(l.status).toUpperCase() !== statusFilter) return false;
+      return true;
+    });
+  }, [leaves, typeFilter, statusFilter]);
 
   return (
-    <>
-      <ModulePageSkeleton
-        title="Staff Leave Requests & Approvals"
-        subtitle="Online leave applications, quota balances (casual, medical, earned), and substitute teacher allocations"
-        primaryActionLabel="Apply Leave Request"
-        onPrimaryAction={() => setIsAddModalOpen(true)}
-        searchPlaceholder="Search leave requests by staff name, reason, or date..."
-        filterOptions={['All Applications', 'Approved', 'Pending Approval']}
-        stats={[
-          { label: 'Pending Requests', value: requests.filter((r) => r.status === 'pending').length.toString(), subtext: 'Awaiting principal review' },
-          { label: 'Staff On Duty Today', value: `${staff.length} / ${staff.length}`, subtext: '100% faculty present' },
-          { label: 'Casual Leave Balance', value: '8 Days', subtext: 'Annual allocated quota' },
-          { label: 'Medical Leave Balance', value: '10 Days', subtext: 'Annual allocated quota' },
-        ]}
-        columns={[
-          { header: 'Applicant Staff', accessor: 'staff' },
-          { header: 'Leave Category', accessor: 'type' },
-          { header: 'Duration & Dates', accessor: 'dates' },
-          { header: 'Reason / Notes', accessor: 'reason' },
-          { header: 'Substitute Arranged', accessor: 'substitute' },
-          { header: 'Status', accessor: 'status' },
-        ]}
-      >
-        <div className="overflow-x-auto">
+    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+      {/* Toolbar */}
+      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs">
+            {(['TEACHER', 'STUDENT', 'ALL'] as const).map((t) => (
+              <button
+                key={t}
+                onClick={() => setTypeFilter(t)}
+                className={cn(
+                  'px-3 py-1 rounded-lg font-medium cursor-pointer',
+                  typeFilter === t ? 'bg-slate-900 text-white font-semibold' : 'text-slate-600 hover:bg-slate-50'
+                )}
+              >
+                {t === 'TEACHER' ? 'Faculty' : t === 'STUDENT' ? 'Students' : 'All'}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs">
+            {(['ALL', 'PENDING', 'APPROVED', 'REJECTED'] as const).map((s) => (
+              <button
+                key={s}
+                onClick={() => setStatusFilter(s)}
+                className={cn(
+                  'px-2.5 py-1 rounded-lg font-medium capitalize cursor-pointer',
+                  statusFilter === s ? 'bg-[#185adb] text-white font-semibold' : 'text-slate-600 hover:bg-slate-50'
+                )}
+              >
+                {s.toLowerCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={fetchLeaves}
+            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+            title="Refresh"
+          >
+            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+          </button>
+          <button
+            onClick={() => setIsAddOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Leave</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Leaves Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
+        {loading && leaves.length === 0 ? (
+          <div className="py-16 text-center text-xs text-slate-500">
+            <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2 text-[#185adb]" />
+            Loading...
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="py-14 text-center space-y-2">
+            <CalendarDays className="w-7 h-7 text-slate-300 mx-auto" />
+            <div className="text-xs font-semibold text-slate-600">No Leave Requests</div>
+          </div>
+        ) : (
           <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-                <th className="py-3 px-4">Applicant Staff</th>
-                <th className="py-3 px-4">Leave Category</th>
-                <th className="py-3 px-4">Dates & Duration</th>
-                <th className="py-3 px-4">Reason / Notes</th>
-                <th className="py-3 px-4">Substitute Teacher</th>
-                <th className="py-3 px-4 text-right">Approval Status</th>
+            <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+              <tr>
+                <th className="px-4 py-3">Applicant</th>
+                <th className="px-4 py-3">Role</th>
+                <th className="px-4 py-3">Type</th>
+                <th className="px-4 py-3">Dates</th>
+                <th className="px-4 py-3">Reason</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {requests.length === 0 ? (
-                <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
-                    {loading ? 'Loading leave applications...' : 'No leave applications on record.'}
-                  </td>
-                </tr>
-              ) : (
-                requests.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-50/50 transition-colors">
-                    <td className="py-3.5 px-4">
-                      <p className="font-semibold text-slate-800 text-sm">{r.staff_name}</p>
-                      <p className="text-[11px] text-slate-400">{r.staff_code}</p>
+              {filtered.map((l) => {
+                const st = String(l.status || 'PENDING').toUpperCase();
+                return (
+                  <tr key={l.id} className="hover:bg-slate-50/50">
+                    <td className="px-4 py-3">
+                      <div className="font-semibold text-slate-900">{l.applicant_name}</div>
+                      <div className="text-[11px] font-mono text-slate-400">{l.applicant_code}</div>
                     </td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-700">
-                      <span className="px-2 py-0.5 rounded-full bg-sky-50 text-[#185adb] text-[11px]">
-                        {r.leave_type}
+                    <td className="px-4 py-3">
+                      <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-semibold">
+                        {l.applicant_type}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-600 font-medium">
-                      <p>{r.dates}</p>
-                      <p className="text-[11px] text-slate-400">{r.duration}</p>
+                    <td className="px-4 py-3 font-medium text-slate-700">{l.leave_type}</td>
+                    <td className="px-4 py-3 font-mono text-slate-600">
+                      {String(l.start_date).slice(0, 10)} → {String(l.end_date).slice(0, 10)} ({l.days_count}d)
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
-                      {r.reason}
+                    <td className="px-4 py-3 text-slate-600 max-w-xs truncate">{l.reason || '—'}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-[10px] font-semibold',
+                          st === 'APPROVED' && 'bg-emerald-50 text-emerald-700',
+                          st === 'REJECTED' && 'bg-rose-50 text-rose-700',
+                          st === 'PENDING' && 'bg-amber-50 text-amber-700'
+                        )}
+                      >
+                        {st}
+                      </span>
                     </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {r.substitute}
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      {r.status === 'approved' ? (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                          <CheckCircle2 className="w-3 h-3" />
-                          Approved
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-100">
-                          <Clock className="w-3 h-3" />
-                          Pending Review
-                        </span>
-                      )}
+                    <td className="px-4 py-3 text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {st !== 'APPROVED' && (
+                          <button
+                            onClick={() => {
+                              setReviewRemarks(l.remarks || '');
+                              setReviewTarget({ item: l, decision: 'APPROVED' });
+                            }}
+                            className="p-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                            title="Approve"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {st !== 'REJECTED' && (
+                          <button
+                            onClick={() => {
+                              setReviewRemarks(l.remarks || '');
+                              setReviewTarget({ item: l, decision: 'REJECTED' });
+                            }}
+                            className="p-1.5 rounded-lg bg-rose-50 text-rose-700 hover:bg-rose-100 cursor-pointer"
+                            title="Reject"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
-                ))
-              )}
+                );
+              })}
             </tbody>
           </table>
-        </div>
-      </ModulePageSkeleton>
+        )}
+      </div>
 
-      {/* Apply Leave Modal */}
-      {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-sm animate-in fade-in duration-150">
-          <div className="bg-white rounded-3xl w-full max-w-md shadow-2xl border border-slate-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-2xl bg-sky-50 text-[#185adb] flex items-center justify-center">
-                  <CalendarDays className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Apply Leave Request</h3>
-                  <p className="text-xs text-slate-400">{institution?.name || 'Institutional Portal'}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
-              >
+      {/* Add Leave Modal */}
+      {isAddOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Record Faculty Leave</h3>
+              <button onClick={() => setIsAddOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
-
-            <form onSubmit={handleApplyLeave} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleApplyLeave} className="p-5 space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Applicant Faculty Member</label>
+                <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
                 <select
-                  value={newRequest.staff_id}
-                  onChange={(e) => setNewRequest({ ...newRequest, staff_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                  required
+                  value={form.applicant_id}
+                  onChange={(e) => setForm({ ...form, applicant_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 >
                   {staff.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.staff_code} • {s.designation})
+                      {s.full_name} ({s.staff_code})
                     </option>
                   ))}
                 </select>
               </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Leave Category</label>
-                <select
-                  value={newRequest.leave_type}
-                  onChange={(e) => setNewRequest({ ...newRequest, leave_type: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
-                >
-                  <option value="Casual Leave">Casual Leave (8 days balance)</option>
-                  <option value="Medical Leave">Medical Leave (10 days balance)</option>
-                  <option value="Earned Leave">Earned Leave (14 days balance)</option>
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Date</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Type</label>
+                  <select
+                    value={form.leave_type}
+                    onChange={(e) => setForm({ ...form, leave_type: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Casual Leave">Casual</option>
+                    <option value="Medical Leave">Medical</option>
+                    <option value="Earned Leave">Earned</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">From</label>
                   <input
-                    type="text"
+                    type="date"
                     required
-                    value={newRequest.dates}
-                    onChange={(e) => setNewRequest({ ...newRequest, dates: e.target.value })}
-                    placeholder="e.g. 24 Dec 2026"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    value={form.start_date}
+                    onChange={(e) => setForm({ ...form, start_date: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Duration</label>
+                  <label className="block font-semibold text-slate-700 mb-1">To</label>
                   <input
-                    type="text"
+                    type="date"
                     required
-                    value={newRequest.duration}
-                    onChange={(e) => setNewRequest({ ...newRequest, duration: e.target.value })}
-                    placeholder="e.g. 1 Day"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-semibold focus:outline-none focus:ring-2 focus:ring-sky-500/20"
+                    value={form.end_date}
+                    onChange={(e) => setForm({ ...form, end_date: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
                   />
                 </div>
               </div>
-
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Reason / Notes</label>
+                <label className="block font-semibold text-slate-700 mb-1">Reason</label>
                 <textarea
-                  required
-                  rows={3}
-                  value={newRequest.reason}
-                  onChange={(e) => setNewRequest({ ...newRequest, reason: e.target.value })}
-                  placeholder="Specify brief reason for leave..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal focus:outline-none focus:ring-2 focus:ring-sky-500/20 resize-none leading-relaxed"
+                  rows={2}
+                  value={form.reason}
+                  onChange={(e) => setForm({ ...form, reason: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl resize-none"
                 />
               </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsAddModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 transition-colors font-medium"
-                >
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsAddOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
                   Cancel
                 </button>
-                <button
-                  type="submit"
-                  className="px-4 py-2 bg-[#185adb] text-white rounded-xl hover:bg-[#1344a8] transition-colors font-semibold shadow-xs flex items-center gap-1.5"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  <span>Submit Application</span>
+                <button type="submit" disabled={busy} className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer">
+                  Submit
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
-    </>
+
+      {/* Review Modal */}
+      {reviewTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {reviewTarget.decision === 'APPROVED' ? 'Approve Leave' : 'Reject Leave'}
+              </h3>
+              <button onClick={() => setReviewTarget(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmReview} className="p-5 space-y-3.5 text-xs">
+              <div className="px-3 py-2 rounded-xl bg-slate-100 font-medium text-slate-700">
+                {reviewTarget.item.applicant_name} • {reviewTarget.item.leave_type}
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Remark</label>
+                <input
+                  type="text"
+                  value={reviewRemarks}
+                  onChange={(e) => setReviewRemarks(e.target.value)}
+                  placeholder="Optional remark"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setReviewTarget(null)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className={cn(
+                    'px-5 py-2 rounded-xl text-white font-semibold cursor-pointer',
+                    reviewTarget.decision === 'APPROVED' ? 'bg-emerald-600' : 'bg-rose-600'
+                  )}
+                >
+                  Confirm
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
