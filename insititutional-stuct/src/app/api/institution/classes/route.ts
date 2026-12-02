@@ -5,6 +5,16 @@ import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
+/** Normalize user-supplied grade ("10", "10th", "class 10") -> canonical "Class 10". */
+function normalizeCanonicalGrade(raw: string): string {
+  const cleaned = String(raw || '').trim();
+  const numMatch = cleaned.match(/^(?:class\s*)?(\d+)(?:st|nd|rd|th)?$/i);
+  if (numMatch) {
+    return `Class ${numMatch[1]}`;
+  }
+  return cleaned;
+}
+
 export async function GET(request: Request) {
   try {
     const tenant = await resolveTenant(request);
@@ -78,11 +88,21 @@ export async function GET(request: Request) {
     const enrichedClasses = classes.map((cls: any) => {
       const clsEnrollments = enrollments.filter((e: any) => e.class_id === cls.id);
       const clsInvites = invitations.filter((i: any) => i.class_id === cls.id);
+
+      // Union of ACTIVE enrollments + students linked directly by class_id so counts never drift
+      const activeStudentIds = new Set<string>();
+      clsEnrollments.forEach((e: any) => {
+        if (e.status === 'ACTIVE' && e.student_id) activeStudentIds.add(e.student_id);
+      });
+      students.forEach((s: any) => {
+        if (s.class_id === cls.id && s.id) activeStudentIds.add(s.id);
+      });
+
       return {
         ...cls,
         subjects: Array.isArray(cls.subjects) ? cls.subjects : [],
         fee_structure: feeByClassId.get(cls.id) || null,
-        active_count: clsEnrollments.filter((e: any) => e.status === 'ACTIVE').length,
+        active_count: activeStudentIds.size,
         invited_count: clsInvites.filter((i: any) => i.status === 'PENDING').length,
         archived_count: clsEnrollments.filter((e: any) => e.status === 'ARCHIVED').length,
       };
@@ -114,6 +134,93 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = body.action || 'create_class';
 
+    // 1A. ONE-GO INITIAL GRADE SETUP (Creates Section A per chosen grade in institutional_classes)
+    if (action === 'configure_grades') {
+      const { grades = [] } = body;
+      if (!Array.isArray(grades) || grades.length === 0) {
+        return NextResponse.json({ success: false, error: 'Select at least one grade' }, { status: 400 });
+      }
+
+      const instRows = await query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []);
+      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+
+      const created: any[] = [];
+      for (const rawGrade of grades) {
+        const normGrade = normalizeCanonicalGrade(rawGrade);
+        if (!normGrade) continue;
+
+        const existingForGrade = await query(
+          `SELECT id FROM institutional_classes WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2) LIMIT 1;`,
+          [instId, normGrade]
+        );
+        if (existingForGrade.length > 0) continue;
+
+        const label = `${normGrade}-A`;
+        const ins = await query(
+          `INSERT INTO institutional_classes (
+            institution_id, class_grade, section, class_label, academic_year, subjects
+          )
+          VALUES ($1, $2, 'A', $3, $4, '[]'::jsonb)
+          ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section))) DO NOTHING
+          RETURNING *;`,
+          [instId, normGrade, label, sessionYear]
+        );
+        if (ins.length > 0) created.push(ins[0]);
+      }
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({
+        success: true,
+        createdCount: created.length,
+        classes: created,
+        message: `Configured ${created.length} grade(s)`,
+      });
+    }
+
+    // 1B. AUTO-ADD NEXT UNUSED SECTION (A..Z) FOR A GRADE (Zero manual picker, gap-safe)
+    if (action === 'auto_add_section') {
+      const normGrade = normalizeCanonicalGrade(body.class_grade);
+      if (!normGrade) {
+        return NextResponse.json({ success: false, error: 'Class grade is required' }, { status: 400 });
+      }
+
+      const [existingSections, instRows] = await Promise.all([
+        query(
+          `SELECT UPPER(TRIM(section)) AS section FROM institutional_classes
+           WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2);`,
+          [instId, normGrade]
+        ),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+      ]);
+
+      const used = new Set(existingSections.map((r: any) => String(r.section || '').trim().toUpperCase()));
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+      const nextSection = alphabet.find((letter) => !used.has(letter));
+
+      if (!nextSection) {
+        return NextResponse.json({ success: false, error: `All sections A–Z exist for ${normGrade}` }, { status: 400 });
+      }
+
+      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+      const label = `${normGrade}-${nextSection}`;
+
+      const inserted = await query(
+        `INSERT INTO institutional_classes (
+          institution_id, class_grade, section, class_label, academic_year, subjects
+        )
+        VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)
+        RETURNING *;`,
+        [instId, normGrade, nextSection, label, sessionYear]
+      );
+
+      invalidateCache('api_institution_');
+      return NextResponse.json({
+        success: true,
+        classItem: inserted[0],
+        message: `Added ${normGrade} Section ${nextSection}`,
+      });
+    }
+
     // 1. CREATE CANONICAL CLASS
     if (action === 'create_class') {
       const {
@@ -130,7 +237,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Class grade is required' }, { status: 400 });
       }
 
-      const normGrade = String(class_grade).trim();
+      const normGrade = normalizeCanonicalGrade(class_grade);
       const normSection = String(section || 'A').trim().toUpperCase();
       const label = (class_label || `${normGrade}-${normSection}`).trim();
 
@@ -178,15 +285,35 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
     }
 
-    // 2. ASSIGN HOMEROOM FACULTY (updates institutional_classes.homeroom_teacher_id; trigger syncs staff.academic_duties)
+    // 2. ASSIGN HOMEROOM FACULTY (enforces uq_inst_homeroom_teacher cleanly; trigger syncs staff.academic_duties)
     if (action === 'assign_homeroom') {
-      const { class_id, homeroom_teacher_id, transfer_homeroom = true } = body;
+      const { class_id, homeroom_teacher_id, transfer_homeroom = false } = body;
       if (!class_id || !isValidUUID(class_id)) {
         return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
       }
 
       if (homeroom_teacher_id && isValidUUID(homeroom_teacher_id)) {
-        if (transfer_homeroom) {
+        const conflict = await query(
+          `SELECT c.class_label, c.class_grade, c.section, s.full_name
+           FROM institutional_classes c
+           LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
+           WHERE c.institution_id = $1 AND c.homeroom_teacher_id = $2 AND c.id <> $3
+           LIMIT 1;`,
+          [instId, homeroom_teacher_id, class_id]
+        );
+
+        if (conflict.length > 0) {
+          if (!transfer_homeroom) {
+            const clsName = conflict[0].class_label || `${conflict[0].class_grade}-${conflict[0].section}`;
+            return NextResponse.json(
+              {
+                success: false,
+                error: `${conflict[0].full_name || 'Selected teacher'} is already homeroom teacher for ${clsName}. Unassign them first.`,
+              },
+              { status: 409 }
+            );
+          }
+
           await query(
             `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW()
              WHERE institution_id = $1 AND homeroom_teacher_id = $2 AND id <> $3;`,
@@ -554,17 +681,44 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
     }
 
-    // Clear student class pointers cleanly first
-    await query(
-      `UPDATE institutional_students SET class_id = NULL, class_grade = NULL, section = NULL, roll_number = NULL WHERE class_id = $1 AND institution_id = $2;`,
+    const clsRows = await query(
+      `SELECT id, class_grade, section, homeroom_teacher_id FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
       [id, instId]
-    ).catch(() => {});
+    );
+    if (clsRows.length === 0) {
+      return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
+    }
+    const cls = clsRows[0];
+
+    // 1. Trigger staff.academic_duties homeroom cleanup before row removal
+    if (cls.homeroom_teacher_id) {
+      await query(
+        `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW() WHERE id = $1 AND institution_id = $2;`,
+        [id, instId]
+      ).catch(() => {});
+    }
+
+    // 2. Reset class_id, class_grade, section, and roll_number on all affected students so no stale text remains
+    await query(
+      `UPDATE institutional_students
+       SET class_id = NULL, class_grade = NULL, section = NULL, roll_number = NULL, updated_at = NOW()
+       WHERE institution_id = $2
+         AND (
+           class_id = $1
+           OR id IN (SELECT student_id FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2 AND status = 'ACTIVE')
+           OR (LOWER(TRIM(COALESCE(class_grade, ''))) = LOWER(TRIM($3)) AND UPPER(TRIM(COALESCE(section, ''))) = UPPER(TRIM($4)))
+         );`,
+      [id, instId, cls.class_grade || '', cls.section || '']
+    );
+
     await query(`DELETE FROM institutional_class_invitations WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
     await query(`DELETE FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
     await query(`DELETE FROM institutional_fee_structures WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
     await query(`DELETE FROM institutional_classes WHERE id = $1 AND institution_id = $2;`, [id, instId]);
 
     invalidateCache('api_institution_');
+    invalidateCache(`students:${instId}`);
+    invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, message: 'Class deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
