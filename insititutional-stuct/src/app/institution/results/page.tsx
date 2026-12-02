@@ -36,6 +36,8 @@ export default function ResultsModule() {
   // Data State
   const [loading, setLoading] = useState(true);
   const [exams, setExams] = useState<any[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<string[]>([]);
+  const [availableSections, setAvailableSections] = useState<string[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [records, setRecords] = useState<any[]>([]);
   const [kpis, setKpis] = useState({
@@ -228,12 +230,20 @@ export default function ResultsModule() {
       if (data.success) {
         setClientNavCache(cacheKey, data);
         setExams(data.exams || []);
+        if (Array.isArray(data.availableClasses)) setAvailableClasses(data.availableClasses);
+        if (Array.isArray(data.availableSections)) setAvailableSections(data.availableSections);
         setStudents(data.students || []);
         setRecords(data.records || []);
         if (data.kpis) setKpis(data.kpis);
 
         if (data.exams && data.exams.length > 0 && !entryExamId) {
-          setEntryExamId(data.exams[0].id);
+          const first = data.exams[0];
+          setEntryExamId(first.id);
+          if (Array.isArray(first.target_grades) && first.target_grades[0]) setEntryGrade(first.target_grades[0]);
+          if (Array.isArray(first.sections) && first.sections[0]) setEntrySection(first.sections[0]);
+          if (Array.isArray(first.subjects) && first.subjects[0]) {
+            setEntrySubject(typeof first.subjects[0] === 'string' ? first.subjects[0] : first.subjects[0].name);
+          }
         }
       }
     } catch (err) {
@@ -249,6 +259,8 @@ export default function ResultsModule() {
       const cached = getClientNavCache<any>(cacheKey);
       if (cached) {
         setExams(cached.exams || []);
+        if (Array.isArray(cached.availableClasses)) setAvailableClasses(cached.availableClasses);
+        if (Array.isArray(cached.availableSections)) setAvailableSections(cached.availableSections);
         setStudents(cached.students || []);
         setRecords(cached.records || []);
         if (cached.kpis) setKpis(cached.kpis);
@@ -369,28 +381,35 @@ export default function ResultsModule() {
       if (data.success) {
         setActionSuccessMsg(data.message);
         invalidateClientNavCache('results_');
+        invalidateClientNavCache('exams_');
         fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
+      } else {
+        alert(data.error || 'Status transition failed');
       }
     } catch (err) {
       console.error('Lifecycle transition error:', err);
     }
   };
 
-  // 7. Publish Results Workflow
-  const handlePublishAction = async (examId: string, action: 'approve' | 'publish' | 'rollback') => {
+  // 7. Publish Results & Lock Workflow
+  const handlePublishAction = async (examId: string, action: 'approve' | 'publish' | 'publish_and_lock' | 'rollback') => {
     try {
+      const apiAction = action === 'publish' ? 'publish_and_lock' : action;
       const res = await fetch('/api/institution/results/publish', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam_id: examId, action }),
+        body: JSON.stringify({ exam_id: examId, action: apiAction, lock_marks: apiAction === 'publish_and_lock' }),
       });
       const data = await res.json();
       if (data.success) {
         setActionSuccessMsg(data.message);
         invalidateClientNavCache('results_');
+        invalidateClientNavCache('exams_');
         fetchResultsData(true);
-        setTimeout(() => setActionSuccessMsg(null), 3000);
+        setTimeout(() => setActionSuccessMsg(null), 4000);
+      } else {
+        alert(data.error || 'Publication update failed');
       }
     } catch (err) {
       console.error('Publish error:', err);
@@ -480,9 +499,31 @@ export default function ResultsModule() {
     return true;
   });
 
-  const uniqueClasses = Array.from(new Set(students.map((s) => s.class_grade))).sort();
-  const uniqueSections = Array.from(new Set(students.map((s) => s.section))).sort();
-  const uniqueSubjects = Array.from(new Set(records.map((r) => r.subject))).sort();
+  const uniqueClasses = Array.from(new Set([...availableClasses, ...students.map((s) => s.class_grade).filter(Boolean)])).sort();
+  const uniqueSections = Array.from(new Set([...availableSections, ...students.map((s) => s.section).filter(Boolean)])).sort();
+  const uniqueSubjects = Array.from(new Set(records.map((r) => r.subject).filter(Boolean))).sort();
+  const activeEntryExam = exams.find((e) => e.id === entryExamId) || null;
+  const entryClassOptions = Array.from(
+    new Set([
+      ...(Array.isArray(activeEntryExam?.target_grades) ? activeEntryExam.target_grades : []),
+      ...uniqueClasses,
+    ])
+  ).filter(Boolean);
+  const entrySectionOptions = Array.from(
+    new Set([
+      ...(Array.isArray(activeEntryExam?.sections) ? activeEntryExam.sections : []),
+      ...uniqueSections,
+    ])
+  ).filter(Boolean);
+  const entrySubjectOptions = Array.from(
+    new Set([
+      ...(Array.isArray(activeEntryExam?.subjects)
+        ? activeEntryExam.subjects.map((s: any) => (typeof s === 'string' ? s : s?.name)).filter(Boolean)
+        : []),
+      ...uniqueSubjects,
+    ])
+  );
+  const selectedOverviewExam = selectedExamId !== 'All' ? exams.find((e) => e.id === selectedExamId) || null : null;
 
   if (!mounted) {
     return (
@@ -822,6 +863,30 @@ export default function ResultsModule() {
                 Comfortable
               </button>
             </div>
+
+            {selectedOverviewExam && (
+              <div className="flex items-center gap-2">
+                {selectedOverviewExam.status !== 'Published' ? (
+                  <button
+                    type="button"
+                    onClick={() => handlePublishAction(selectedOverviewExam.id, 'publish_and_lock')}
+                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                    <span>Publish Results &amp; Lock</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handlePublishAction(selectedOverviewExam.id, 'rollback')}
+                    className="px-3 py-1.5 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Unlock className="w-3.5 h-3.5" />
+                    <span>Unlock &amp; Rollback</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Excel-Dense Results Directory Table */}
@@ -1058,7 +1123,6 @@ export default function ResultsModule() {
             ) : (
               exams.map((ex) => {
                 const isPublished = ex.status === 'Published';
-                const isApproved = ex.status === 'Approved';
 
                 return (
                   <div key={ex.id} className="bg-white rounded-2xl p-4.5 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
@@ -1067,20 +1131,27 @@ export default function ResultsModule() {
                         <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold uppercase bg-blue-50 text-blue-700 border border-blue-200/60">
                           {ex.phase}
                         </span>
-                        <span className={cn(
-                          'px-2 py-0.5 rounded-full text-[10px] font-bold',
-                          ex.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
-                          ex.status === 'Approved' ? 'bg-sky-50 text-[#185adb] border border-sky-200' :
-                          ex.status === 'Marks Entry' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
-                          'bg-slate-100 text-slate-700'
-                        )}>
-                          {ex.status}
-                        </span>
+                        <div className="flex items-center gap-1">
+                          {ex.is_locked && (
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-0.5">
+                              <Lock className="w-2.5 h-2.5" /> Locked
+                            </span>
+                          )}
+                          <span className={cn(
+                            'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                            ex.status === 'Published' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' :
+                            ex.status === 'Evaluating' || ex.status === 'Completed' ? 'bg-purple-50 text-purple-700 border border-purple-200' :
+                            ex.status === 'Ongoing' ? 'bg-amber-50 text-amber-700 border border-amber-200' :
+                            'bg-slate-100 text-slate-700'
+                          )}>
+                            {ex.status}
+                          </span>
+                        </div>
                       </div>
 
                       <h4 className="text-sm font-bold text-slate-900 mt-2 line-clamp-1">{ex.title}</h4>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        {ex.academic_year} • {ex.term}
+                        {ex.academic_year} • {ex.start_date ? String(ex.start_date).slice(0, 10) : 'TBD'} to {ex.end_date ? String(ex.end_date).slice(0, 10) : 'TBD'}
                       </p>
 
                       <div className="mt-3.5 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
@@ -1091,21 +1162,9 @@ export default function ResultsModule() {
                           </span>
                         </div>
                         <div>
-                          <span className="text-[10px] text-slate-400 block">Evaluated</span>
+                          <span className="text-[10px] text-slate-400 block">Marks (Draft / Live)</span>
                           <span className="font-semibold text-slate-800">
-                            {ex.evaluated_students_count || 0} students
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block">Pass Rate</span>
-                          <span className="font-semibold text-emerald-600">
-                            {ex.pass_percentage ? `${ex.pass_percentage}%` : '—'}
-                          </span>
-                        </div>
-                        <div>
-                          <span className="text-[10px] text-slate-400 block">Avg Score</span>
-                          <span className="font-semibold text-blue-600">
-                            {ex.average_score ? `${ex.average_score}%` : '—'}
+                            {ex.draft_marks_count || 0} / {ex.published_marks_count || 0}
                           </span>
                         </div>
                       </div>
@@ -1117,7 +1176,7 @@ export default function ResultsModule() {
                         {ex.status === 'Draft' && (
                           <button
                             onClick={() => handleLifecycleAction(ex.id, 'Scheduled')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-50 border border-blue-200 rounded-lg transition-colors cursor-pointer"
                           >
                             Schedule
                           </button>
@@ -1125,49 +1184,41 @@ export default function ResultsModule() {
                         {ex.status === 'Scheduled' && (
                           <button
                             onClick={() => handleLifecycleAction(ex.id, 'Ongoing')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-amber-600 hover:bg-amber-50 border border-amber-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-amber-600 hover:bg-amber-50 border border-amber-200 rounded-lg transition-colors cursor-pointer"
                           >
                             Mark Ongoing
                           </button>
                         )}
                         {ex.status === 'Ongoing' && (
                           <button
-                            onClick={() => handleLifecycleAction(ex.id, 'Marks Entry')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                            onClick={() => handleLifecycleAction(ex.id, 'Completed')}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-indigo-600 hover:bg-indigo-50 border border-indigo-200 rounded-lg transition-colors cursor-pointer"
                           >
-                            Open Marks Entry
+                            Mark Completed
                           </button>
                         )}
-                        {ex.status === 'Marks Entry' && (
+                        {ex.status === 'Completed' && (
                           <button
-                            onClick={() => handleLifecycleAction(ex.id, 'Under Evaluation')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-[#185adb] hover:bg-sky-50 border border-sky-200 rounded-lg transition-colors"
+                            onClick={() => handleLifecycleAction(ex.id, 'Evaluating')}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-purple-600 hover:bg-purple-50 border border-purple-200 rounded-lg transition-colors cursor-pointer"
                           >
-                            Submit for Review
+                            Start Evaluating
                           </button>
                         )}
-                        {ex.status === 'Under Evaluation' && (
+                        {(ex.status === 'Evaluating' || ex.status === 'Under Evaluation' || ex.status === 'Marks Entry' || ex.status === 'Approved') && (
                           <button
-                            onClick={() => handlePublishAction(ex.id, 'approve')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-emerald-600 hover:bg-emerald-50 border border-emerald-200 rounded-lg transition-colors"
+                            onClick={() => handlePublishAction(ex.id, 'publish_and_lock')}
+                            className="px-2.5 py-1 text-[11px] font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-2xs inline-flex items-center gap-1 cursor-pointer"
                           >
-                            Approve Results
-                          </button>
-                        )}
-                        {isApproved && (
-                          <button
-                            onClick={() => handlePublishAction(ex.id, 'publish')}
-                            className="px-2.5 py-1 text-[11px] font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors shadow-2xs"
-                          >
-                            Publish Live
+                            <Lock className="w-3 h-3" /> Publish Results &amp; Lock
                           </button>
                         )}
                         {isPublished && (
                           <button
                             onClick={() => handlePublishAction(ex.id, 'rollback')}
-                            className="px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors"
+                            className="px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg transition-colors cursor-pointer"
                           >
-                            Rollback
+                            Unlock &amp; Rollback
                           </button>
                         )}
                       </div>
@@ -1175,11 +1226,16 @@ export default function ResultsModule() {
                       <button
                         onClick={() => {
                           setEntryExamId(ex.id);
+                          if (Array.isArray(ex.target_grades) && ex.target_grades[0]) setEntryGrade(ex.target_grades[0]);
+                          if (Array.isArray(ex.sections) && ex.sections[0]) setEntrySection(ex.sections[0]);
+                          if (Array.isArray(ex.subjects) && ex.subjects[0]) {
+                            setEntrySubject(typeof ex.subjects[0] === 'string' ? ex.subjects[0] : ex.subjects[0].name);
+                          }
                           setActiveTab('marks_entry');
                         }}
-                        className="text-xs font-semibold text-blue-600 hover:underline inline-flex items-center gap-1"
+                        className="text-xs font-semibold text-blue-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
                       >
-                        <span>Enter Marks</span>
+                        <span>Review Marks</span>
                         <ArrowRight className="w-3 h-3" />
                       </button>
                     </div>
@@ -1205,7 +1261,18 @@ export default function ResultsModule() {
                 </label>
                 <select
                   value={entryExamId}
-                  onChange={(e) => setEntryExamId(e.target.value)}
+                  onChange={(e) => {
+                    const nextId = e.target.value;
+                    setEntryExamId(nextId);
+                    const picked = exams.find((ex) => ex.id === nextId);
+                    if (picked) {
+                      if (Array.isArray(picked.target_grades) && picked.target_grades[0]) setEntryGrade(picked.target_grades[0]);
+                      if (Array.isArray(picked.sections) && picked.sections[0]) setEntrySection(picked.sections[0]);
+                      if (Array.isArray(picked.subjects) && picked.subjects[0]) {
+                        setEntrySubject(typeof picked.subjects[0] === 'string' ? picked.subjects[0] : picked.subjects[0].name);
+                      }
+                    }
+                  }}
                   className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                 >
                   {exams.map((ex) => (
@@ -1224,9 +1291,9 @@ export default function ResultsModule() {
                   onChange={(e) => setEntryGrade(e.target.value)}
                   className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                 >
-                  <option value="Class 10">Class 10</option>
-                  <option value="Class 9">Class 9</option>
-                  <option value="Class 8">Class 8</option>
+                  {(entryClassOptions.length > 0 ? entryClassOptions : ['Class 10']).map((cls) => (
+                    <option key={cls} value={cls}>{cls}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1240,9 +1307,9 @@ export default function ResultsModule() {
                   onChange={(e) => setEntrySection(e.target.value)}
                   className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                 >
-                  <option value="A">Section A</option>
-                  <option value="B">Section B</option>
-                  <option value="C">Section C</option>
+                  {(entrySectionOptions.length > 0 ? entrySectionOptions : ['A']).map((sec) => (
+                    <option key={sec} value={sec}>Section {sec}</option>
+                  ))}
                 </select>
               </div>
 
@@ -1256,31 +1323,49 @@ export default function ResultsModule() {
                   onChange={(e) => setEntrySubject(e.target.value)}
                   className="px-3 py-1.5 text-xs font-semibold bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none"
                 >
-                  <option value="Mathematics">Mathematics (Max: 100)</option>
-                  <option value="Science">Science (Max: 100)</option>
-                  <option value="English">English (Max: 100)</option>
-                  <option value="Social Science">Social Science (Max: 100)</option>
-                  <option value="Hindi">Hindi (Max: 100)</option>
+                  {(entrySubjectOptions.length > 0 ? entrySubjectOptions : ['Mathematics']).map((sub) => (
+                    <option key={sub} value={sub}>{sub}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <button
                 onClick={() => handleSaveMarks('draft')}
-                disabled={isSavingMarks || entryRoster.length === 0}
-                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-2xs disabled:opacity-50"
+                disabled={isSavingMarks || entryRoster.length === 0 || Boolean(activeEntryExam?.is_locked)}
+                className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors shadow-2xs disabled:opacity-50 cursor-pointer"
               >
                 Save Draft
               </button>
               <button
                 onClick={() => handleSaveMarks('submitted')}
-                disabled={isSavingMarks || entryRoster.length === 0}
-                className="px-4 py-2 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs disabled:opacity-50 flex items-center gap-1.5"
+                disabled={isSavingMarks || entryRoster.length === 0 || Boolean(activeEntryExam?.is_locked)}
+                className="px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded-xl transition-colors shadow-xs disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
               >
                 {isSavingMarks ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
-                <span>Commit & Evaluate Marks</span>
+                <span>Commit Marks</span>
               </button>
+              {activeEntryExam && activeEntryExam.status !== 'Published' && (
+                <button
+                  type="button"
+                  onClick={() => handlePublishAction(activeEntryExam.id, 'publish_and_lock')}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Publish Results &amp; Lock</span>
+                </button>
+              )}
+              {activeEntryExam && activeEntryExam.is_locked && (
+                <button
+                  type="button"
+                  onClick={() => handlePublishAction(activeEntryExam.id, 'rollback')}
+                  className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 hover:bg-rose-100 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Unlock className="w-3.5 h-3.5" />
+                  <span>Unlock Marks</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -2211,17 +2296,15 @@ export default function ResultsModule() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Applicable Classes</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Applicable Classes *</label>
                   <select
                     value={newExam.target_grades[0]}
                     onChange={(e) => setNewExam({ ...newExam, target_grades: [e.target.value] })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none font-semibold"
                   >
-                    <option value="Class 10">Class 10 (Secondary)</option>
-                    <option value="Class 9">Class 9 (Secondary)</option>
-                    <option value="Class 8">Class 8 (Middle)</option>
-                    <option value="Class 11">Class 11 (Senior)</option>
-                    <option value="Class 12">Class 12 (Senior)</option>
+                    {(availableClasses.length > 0 ? availableClasses : ['Class 10', 'Class 9', 'Class 8', 'Class 11', 'Class 12']).map((cls) => (
+                      <option key={cls} value={cls}>{cls}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -2238,18 +2321,20 @@ export default function ResultsModule() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Commencement Date</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Commencement Date *</label>
                   <input
                     type="date"
+                    required
                     value={newExam.start_date}
                     onChange={(e) => setNewExam({ ...newExam, start_date: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none font-mono"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Conclusion Date</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Conclusion Date *</label>
                   <input
                     type="date"
+                    required
                     value={newExam.end_date}
                     onChange={(e) => setNewExam({ ...newExam, end_date: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 focus:outline-none font-mono"

@@ -83,7 +83,19 @@ export async function GET(request: Request) {
         COALESCE(
           (SELECT COUNT(*)::int FROM institutional_exam_seating st WHERE st.exam_id = e.id),
           0
-        ) as total_seated_students_count
+        ) as total_seated_students_count,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status = 'draft'),
+          0
+        ) as draft_marks_count,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status = 'submitted'),
+          0
+        ) as submitted_marks_count,
+        COALESCE(
+          (SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status = 'published'),
+          0
+        ) as published_marks_count
       FROM institutional_examinations e
       WHERE e.institution_id = $1
     `;
@@ -214,11 +226,12 @@ export async function GET(request: Request) {
     // Calculate aggregated dashboard metrics
     const stats = {
       totalExams: enrichedExams.length,
-      upcomingCount: enrichedExams.filter((e: any) => ['Scheduled', 'Published'].includes(e.status)).length,
+      upcomingCount: enrichedExams.filter((e: any) => ['Scheduled', 'Ongoing'].includes(e.status)).length,
       ongoingCount: enrichedExams.filter((e: any) => e.status === 'Ongoing').length,
-      completedCount: enrichedExams.filter((e: any) => ['Completed', 'Results Published'].includes(e.status)).length,
+      evaluatingCount: enrichedExams.filter((e: any) => ['Completed', 'Evaluating', 'Under Evaluation', 'Marks Entry'].includes(e.status)).length,
+      completedCount: enrichedExams.filter((e: any) => ['Completed', 'Published', 'Results Published'].includes(e.status)).length,
       draftCount: enrichedExams.filter((e: any) => e.status === 'Draft').length,
-      publishedCount: enrichedExams.filter((e: any) => e.status === 'Published').length,
+      publishedCount: enrichedExams.filter((e: any) => ['Published', 'Results Published'].includes(e.status)).length,
       totalPapers: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_papers_count || 0), 0),
       totalDuties: duties ? duties.length : enrichedExams.reduce((acc: number, e: any) => acc + (e.total_duties_count || 0), 0),
       totalSeated: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_seated_students_count || 0), 0),
@@ -230,6 +243,7 @@ export async function GET(request: Request) {
       examinations: enrichedExams,
       totalCount: enrichedExams.length,
       duties: duties || [],
+      classConfigs: classroomRows || [],
       availableClasses: dynamicClasses.length > 0 ? dynamicClasses : null,
       availableSections: dynamicSections.length > 0 ? dynamicSections : null,
       availableSubjects: dynamicSubjects.length > 0 ? dynamicSubjects : null,
@@ -264,8 +278,8 @@ export async function POST(request: Request) {
       title,
       academic_year = '2026-2027',
       phase = 'Mid-Term Examination',
-      target_grades = ['Class 10'],
-      sections = ['A'],
+      target_grades = [],
+      sections = [],
       section_mapping = {},
       subjects = [],
       papers = [],
@@ -286,6 +300,51 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'At least one target class must be selected' }, { status: 400 });
     }
 
+    if (!Array.isArray(sections) || sections.length === 0) {
+      return NextResponse.json({ success: false, error: 'At least one section must be selected' }, { status: 400 });
+    }
+
+    const normalizedSubjects = Array.isArray(subjects)
+      ? subjects
+          .map((sub: any) => {
+            if (typeof sub === 'string') {
+              const nm = sub.trim();
+              if (!nm) return null;
+              return { name: nm, code: nm.slice(0, 4).toUpperCase(), max_marks: 100, passing_marks: 33 };
+            }
+            const nm = String(sub?.name || '').trim();
+            if (!nm) return null;
+            return {
+              name: nm,
+              code: String(sub?.code || nm.slice(0, 4).toUpperCase()).trim(),
+              max_marks: Number(sub?.max_marks) || 100,
+              passing_marks: sub?.passing_marks !== undefined && sub?.passing_marks !== '' ? Number(sub.passing_marks) : 33,
+            };
+          })
+          .filter(Boolean)
+      : [];
+
+    if (status !== 'Draft') {
+      if (!start_date || !end_date) {
+        return NextResponse.json(
+          { success: false, error: 'Start Date and End Date are required when scheduling an examination.' },
+          { status: 400 }
+        );
+      }
+      if (new Date(end_date) < new Date(start_date)) {
+        return NextResponse.json(
+          { success: false, error: 'End Date cannot be earlier than Start Date.' },
+          { status: 400 }
+        );
+      }
+      if (normalizedSubjects.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Add at least one subject (name, max marks, passing marks) before scheduling.' },
+          { status: 400 }
+        );
+      }
+    }
+
     // Determine implied academic term from the chosen examination phase (no redundant selector box)
     let derivedTerm = 'Term 1';
     const lowerPhase = phase.toLowerCase();
@@ -304,9 +363,9 @@ export async function POST(request: Request) {
         institution_id, title, academic_year, term, phase,
         target_grades, sections, subjects, weightage,
         grading_scale_name, status, start_date, end_date,
-        instructions, created_by
+        published_at, instructions, created_by
       )
-      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15)
+      VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, $11, $12, $13, $14, $15, $16)
       RETURNING *;
       `,
       [
@@ -317,12 +376,13 @@ export async function POST(request: Request) {
         phase,
         JSON.stringify(target_grades),
         JSON.stringify(sections),
-        JSON.stringify(subjects),
+        JSON.stringify(normalizedSubjects),
         weightage,
         grading_scale_name,
         status,
         start_date || null,
         end_date || null,
+        status === 'Published' ? new Date().toISOString() : null,
         instructions || '',
         created_by,
       ]
@@ -528,8 +588,11 @@ export async function PATCH(request: Request) {
       instructions,
       target_grades,
       sections,
+      subjects,
       grading_scale_name,
+      weightage,
       is_locked,
+      publish_marks,
       papers,
       actor_name = 'Institutional Admin',
     } = body;
@@ -538,13 +601,48 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
+    if (status && status !== 'Draft') {
+      const existingRows = await query(
+        `SELECT start_date, end_date, target_grades, sections, subjects FROM institutional_examinations WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [id, instId]
+      );
+      if (existingRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
+      }
+      const ex = existingRows[0];
+      const effStart = start_date !== undefined ? start_date : ex.start_date;
+      const effEnd = end_date !== undefined ? end_date : ex.end_date;
+      const effGrades = target_grades !== undefined ? target_grades : ex.target_grades;
+      const effSections = sections !== undefined ? sections : ex.sections;
+      const effSubjects = subjects !== undefined ? subjects : ex.subjects;
+
+      if (!effStart || !effEnd) {
+        return NextResponse.json(
+          { success: false, error: 'Set Start Date and End Date before advancing out of Draft.' },
+          { status: 400 }
+        );
+      }
+      if (!Array.isArray(effGrades) || effGrades.length === 0 || !Array.isArray(effSections) || effSections.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Target classes and sections are required before scheduling.' },
+          { status: 400 }
+        );
+      }
+      if (!Array.isArray(effSubjects) || effSubjects.length === 0) {
+        return NextResponse.json(
+          { success: false, error: 'Configure at least one subject (name, max marks, passing marks) before scheduling.' },
+          { status: 400 }
+        );
+      }
+    }
+
     let updateFields: string[] = ['updated_at = NOW()'];
     let params: any[] = [id, instId];
 
     if (status) {
       params.push(status);
       updateFields.push(`status = $${params.length}`);
-      if (status === 'Published') {
+      if (status === 'Published' || status === 'Results Published') {
         updateFields.push(`published_at = NOW()`);
       }
     }
@@ -564,13 +662,13 @@ export async function PATCH(request: Request) {
       updateFields.push(`academic_year = $${params.length}`);
     }
 
-    if (start_date) {
-      params.push(start_date);
+    if (start_date !== undefined) {
+      params.push(start_date || null);
       updateFields.push(`start_date = $${params.length}`);
     }
 
-    if (end_date) {
-      params.push(end_date);
+    if (end_date !== undefined) {
+      params.push(end_date || null);
       updateFields.push(`end_date = $${params.length}`);
     }
 
@@ -589,9 +687,33 @@ export async function PATCH(request: Request) {
       updateFields.push(`sections = $${params.length}::jsonb`);
     }
 
+    if (subjects !== undefined) {
+      const normalizedSubjects = Array.isArray(subjects)
+        ? subjects
+            .map((sub: any) =>
+              typeof sub === 'string'
+                ? { name: sub.trim(), code: sub.trim().slice(0, 4).toUpperCase(), max_marks: 100, passing_marks: 33 }
+                : {
+                    name: String(sub?.name || '').trim(),
+                    code: String(sub?.code || String(sub?.name || 'SUB').slice(0, 4).toUpperCase()).trim(),
+                    max_marks: Number(sub?.max_marks) || 100,
+                    passing_marks: sub?.passing_marks !== undefined && sub?.passing_marks !== '' ? Number(sub.passing_marks) : 33,
+                  }
+            )
+            .filter((s: any) => s.name)
+        : [];
+      params.push(JSON.stringify(normalizedSubjects));
+      updateFields.push(`subjects = $${params.length}::jsonb`);
+    }
+
     if (grading_scale_name !== undefined) {
       params.push(grading_scale_name);
       updateFields.push(`grading_scale_name = $${params.length}`);
+    }
+
+    if (weightage !== undefined) {
+      params.push(Number(weightage) || 100);
+      updateFields.push(`weightage = $${params.length}`);
     }
 
     if (typeof is_locked === 'boolean') {
@@ -614,26 +736,22 @@ export async function PATCH(request: Request) {
 
     const updatedExam = result[0];
 
-    // If status changed to Published, update all associated papers to published
-    if (status === 'Published') {
+    // If status changed to Published or publish_marks is true, mark papers & marks published cleanly
+    if (status === 'Published' || status === 'Results Published' || publish_marks) {
       await query(
         `UPDATE institutional_exam_papers
          SET status = 'Published', updated_at = NOW()
          WHERE exam_id = $1 AND institution_id = $2;`,
         [id, instId]
       ).catch(() => {});
-    }
-
-    // If status changed to Results Published, publish all marks
-    if (status === 'Results Published') {
-      await query(
-        `
-        UPDATE institutional_exam_marks
-        SET status = 'published', updated_at = NOW()
-        WHERE exam_id = $1 AND institution_id = $2;
-        `,
-        [id, instId]
-      ).catch(() => {});
+      if (publish_marks || status === 'Published' || status === 'Results Published') {
+        await query(
+          `UPDATE institutional_exam_marks
+           SET status = 'published', updated_at = NOW()
+           WHERE exam_id = $1 AND institution_id = $2;`,
+          [id, instId]
+        ).catch(() => {});
+      }
     }
 
     // Update or insert papers if supplied

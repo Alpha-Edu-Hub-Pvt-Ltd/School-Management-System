@@ -46,7 +46,7 @@ export async function GET(request: Request) {
 
     // 1. Fetch exam configuration to verify subjects & marks
     const examResult = await query(
-      `SELECT id, title, target_grades, sections, subjects, status FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`,
+      `SELECT id, title, target_grades, sections, subjects, status, COALESCE(is_locked, false) as is_locked FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`,
       [examId, instId]
     );
 
@@ -95,8 +95,18 @@ export async function GET(request: Request) {
     });
 
     // 4. Construct entry roster: for each student, provide either existing marks or blank template
+    const configuredSubjects = Array.isArray(exam.subjects) ? exam.subjects : [];
+    const firstConfiguredSub = configuredSubjects[0]
+      ? (typeof configuredSubjects[0] === 'string' ? configuredSubjects[0] : configuredSubjects[0].name)
+      : 'Mathematics';
+    const activeSubject = subject && subject !== 'All' ? subject : firstConfiguredSub;
+    const matchedSubConfig = configuredSubjects.find(
+      (s: any) => String(typeof s === 'string' ? s : s?.name || '').toLowerCase() === activeSubject.toLowerCase()
+    );
+    const defaultMaxMarks = matchedSubConfig && typeof matchedSubConfig === 'object' ? Number(matchedSubConfig.max_marks || 100) : 100;
+    const defaultPassingMarks = matchedSubConfig && typeof matchedSubConfig === 'object' ? Number(matchedSubConfig.passing_marks ?? 33) : 33;
+
     const roster = students.map((stu) => {
-      const activeSubject = subject && subject !== 'All' ? subject : 'Mathematics';
       const key = `${stu.id}_${activeSubject}`;
       const existing = marksMap[key];
 
@@ -109,8 +119,8 @@ export async function GET(request: Request) {
         roll_number: stu.roll_number || '01',
         subject: activeSubject,
         marks_obtained: existing ? existing.marks_obtained : null,
-        max_marks: existing ? existing.max_marks : 100,
-        passing_marks: existing ? existing.passing_marks : 33,
+        max_marks: existing ? existing.max_marks : defaultMaxMarks,
+        passing_marks: existing ? existing.passing_marks : defaultPassingMarks,
         is_absent: existing ? existing.is_absent : false,
         is_exempt: existing ? existing.is_exempt : false,
         grace_marks: existing ? existing.grace_marks : 0,
