@@ -41,16 +41,30 @@ export async function GET(request: Request) {
       });
     }
 
-    // 1. Fetch available exams for the filter dropdown
-    const exams = await query(
-      `
-      SELECT id, title, academic_year, term, phase, target_grades, sections, subjects, status, published_at
-      FROM institutional_examinations
-      WHERE institution_id = $1
-      ORDER BY created_at DESC;
-      `,
-      [instId]
-    );
+    // 1. Fetch available exams for the filter dropdown along with mark status counts & lock state
+    const [exams, classConfigs] = await Promise.all([
+      query(
+        `
+        SELECT e.id, e.title, e.academic_year, e.term, e.phase, e.target_grades, e.sections, e.subjects,
+               e.status, e.start_date, e.end_date, e.published_at, COALESCE(e.is_locked, false) as is_locked,
+               e.instructions,
+               COALESCE((SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status = 'draft'), 0) as draft_marks_count,
+               COALESCE((SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status IN ('submitted', 'approved', 'reviewed')), 0) as submitted_marks_count,
+               COALESCE((SELECT COUNT(*)::int FROM institutional_exam_marks m WHERE m.exam_id = e.id AND m.status = 'published'), 0) as published_marks_count
+        FROM institutional_examinations e
+        WHERE e.institution_id = $1
+        ORDER BY e.created_at DESC;
+        `,
+        [instId]
+      ),
+      query(
+        `SELECT DISTINCT class_grade, section FROM institutional_classes WHERE institution_id = $1 AND is_active = true ORDER BY class_grade ASC, section ASC;`,
+        [instId]
+      ).catch(() => []),
+    ]);
+
+    const availableClasses = Array.from(new Set((classConfigs as any[]).map((c) => c.class_grade).filter(Boolean)));
+    const availableSections = Array.from(new Set((classConfigs as any[]).map((c) => c.section).filter(Boolean)));
 
     // 2. Fetch marks records with student & exam details
     let sql = `
@@ -235,6 +249,8 @@ export async function GET(request: Request) {
       success: true,
       institution: tenant,
       exams,
+      availableClasses,
+      availableSections,
       records: marksRecords,
       students: studentSummaries,
       kpis: {
