@@ -39,6 +39,8 @@ export default function ClassesDirectoryPage() {
   const [invitations, setInvitations] = useState<any[]>([]);
   const [periodSlots, setPeriodSlots] = useState<any[]>([]);
   const [timetableSlots, setTimetableSlots] = useState<any[]>([]);
+  const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
+  const [classSubjects, setClassSubjects] = useState<any[]>([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [activeSessionYear, setActiveSessionYear] = useState('2026-2027');
@@ -74,6 +76,14 @@ export default function ClassesDirectoryPage() {
     subjects: [] as string[],
   });
   const [subjectDraft, setSubjectDraft] = useState('');
+  const [curriculumForm, setCurriculumForm] = useState({
+    subject_id: '',
+    subject_name: '',
+    teacher_id: '',
+    max_marks: 100,
+    passing_marks: 33,
+    periods_per_week: 5,
+  });
   const [feeForm, setFeeForm] = useState({
     tuition_fee: 0,
     development_fee: 0,
@@ -86,6 +96,7 @@ export default function ClassesDirectoryPage() {
   const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
   const [slotForm, setSlotForm] = useState({
     subject: '',
+    subject_id: '',
     teacher_id: '',
     room_number: '',
     status: 'draft' as 'draft' | 'published',
@@ -139,6 +150,8 @@ export default function ClassesDirectoryPage() {
         setInvitations(json.invitations || []);
         setPeriodSlots(json.periodSlots || []);
         setTimetableSlots(json.timetableSlots || []);
+        setSubjectsCatalog(json.subjectsCatalog || []);
+        setClassSubjects(json.classSubjects || []);
         if (list.length > 0 && (!selectedClassId || !list.some((c: any) => c.id === selectedClassId))) {
           setSelectedClassId(list[0].id);
         }
@@ -648,6 +661,7 @@ export default function ClassesDirectoryPage() {
           start_time: editingCell.period.start_time,
           end_time: editingCell.period.end_time,
           subject: slotForm.subject,
+          subject_id: slotForm.subject_id || null,
           teacher_id: slotForm.teacher_id,
           teacher_name: t?.full_name || 'Faculty',
           room_number: slotForm.room_number || currentClass.room_number || 'TBD',
@@ -661,6 +675,82 @@ export default function ClassesDirectoryPage() {
         await fetchData();
       } else {
         notify(json.error || 'Conflict detected', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const currentClassSubjects = useMemo(() => {
+    if (!currentClass) return [];
+    return classSubjects.filter((cs) => cs.class_id === currentClass.id);
+  }, [classSubjects, currentClass]);
+
+  const handleSeedStandardSubjects = async () => {
+    try {
+      setBusy('seed_sub');
+      const res = await fetch('/api/institution/subjects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'seed_defaults' }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Failed to seed subjects', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleMapClassSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass) return;
+    if (!curriculumForm.subject_id && !curriculumForm.subject_name.trim()) {
+      return notify('Choose or enter a subject', 'error');
+    }
+    try {
+      setBusy('map_sub');
+      const res = await fetch('/api/institution/subjects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign_class_subject',
+          class_id: currentClass.id,
+          subject_id: curriculumForm.subject_id || null,
+          subject_name: curriculumForm.subject_name.trim() || null,
+          teacher_id: curriculumForm.teacher_id || null,
+          max_marks: curriculumForm.max_marks,
+          passing_marks: curriculumForm.passing_marks,
+          periods_per_week: curriculumForm.periods_per_week,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setCurriculumForm({ subject_id: '', subject_name: '', teacher_id: '', max_marks: 100, passing_marks: 33, periods_per_week: 5 });
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Mapping failed', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleRemoveClassSubject = async (classSubjectId: string) => {
+    try {
+      setBusy('del_sub');
+      const res = await fetch(`/api/institution/subjects?class_subject_id=${classSubjectId}`, { method: 'DELETE' });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Remove failed', 'error');
       }
     } finally {
       setBusy(null);
@@ -1442,8 +1532,8 @@ export default function ClassesDirectoryPage() {
                     </div>
                   </form>
 
-                  {/* Fee Plan linked to class_id */}
-                  <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                    {/* Fee Plan linked to class_id */}
+                    <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <CreditCard className="w-4 h-4 text-[#185adb]" />
@@ -1485,6 +1575,162 @@ export default function ClassesDirectoryPage() {
                       </button>
                     </div>
                   </form>
+
+                  {/* Canonical Subject Curriculum for this Class (Drives Timetable & Exam Papers) */}
+                  <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <BookOpen className="w-4 h-4 text-[#185adb]" />
+                        <span className="text-sm font-semibold text-slate-900">Class Curriculum ({currentClassSubjects.length})</span>
+                      </div>
+                      {subjectsCatalog.length < 5 && (
+                        <button
+                          type="button"
+                          onClick={handleSeedStandardSubjects}
+                          disabled={busy === 'seed_sub'}
+                          className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
+                        >
+                          {busy === 'seed_sub' ? 'Loading...' : 'Load Standard'}
+                        </button>
+                      )}
+                    </div>
+
+                    {currentClassSubjects.length > 0 && (
+                      <div className="border border-slate-200 rounded-xl overflow-hidden">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                            <tr>
+                              <th className="px-3 py-2">Subject</th>
+                              <th className="px-3 py-2">Faculty</th>
+                              <th className="px-3 py-2">Wkly</th>
+                              <th className="px-3 py-2">Pass / Max</th>
+                              <th className="px-3 py-2 text-right">Action</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {currentClassSubjects.map((cs) => (
+                              <tr key={cs.id}>
+                                <td className="px-3 py-2 font-semibold text-slate-900">
+                                  {cs.subject_name} <span className="text-[10px] font-mono text-slate-400">({cs.subject_code})</span>
+                                </td>
+                                <td className="px-3 py-2 text-slate-600">{cs.resolved_teacher_name || cs.teacher_name || 'Unassigned'}</td>
+                                <td className="px-3 py-2 font-mono">{cs.periods_per_week || 5}/wk</td>
+                                <td className="px-3 py-2 font-mono">{cs.passing_marks} / {cs.max_marks}</td>
+                                <td className="px-3 py-2 text-right">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRemoveClassSubject(cs.id)}
+                                    className="text-red-500 hover:bg-red-50 p-1 rounded cursor-pointer"
+                                    title="Remove subject"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleMapClassSubject} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-slate-100">
+                      <div className="sm:col-span-3">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">Subject</label>
+                        {subjectsCatalog.length > 0 ? (
+                          <select
+                            value={curriculumForm.subject_id}
+                            onChange={(e) => {
+                              const picked = subjectsCatalog.find((s) => s.id === e.target.value);
+                              setCurriculumForm({
+                                ...curriculumForm,
+                                subject_id: e.target.value,
+                                subject_name: picked ? '' : curriculumForm.subject_name,
+                                max_marks: picked ? Number(picked.default_max_marks) || 100 : curriculumForm.max_marks,
+                                passing_marks: picked ? Number(picked.default_passing_marks) || 33 : curriculumForm.passing_marks,
+                              });
+                            }}
+                            className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          >
+                            <option value="">Custom Subject...</option>
+                            {subjectsCatalog.map((s) => (
+                              <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            placeholder="e.g. Mathematics"
+                            value={curriculumForm.subject_name}
+                            onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
+                            className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          />
+                        )}
+                      </div>
+                      {subjectsCatalog.length > 0 && !curriculumForm.subject_id && (
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-semibold text-slate-500 mb-1">Custom Name</label>
+                          <input
+                            type="text"
+                            placeholder="New subject"
+                            value={curriculumForm.subject_name}
+                            onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
+                            className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                          />
+                        </div>
+                      )}
+                      <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-3' : 'sm:col-span-4')}>
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">Faculty</label>
+                        <select
+                          value={curriculumForm.teacher_id}
+                          onChange={(e) => setCurriculumForm({ ...curriculumForm, teacher_id: e.target.value })}
+                          className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                        >
+                          <option value="">Any Faculty</option>
+                          {teachers.map((t) => (
+                            <option key={t.id} value={t.id}>{t.full_name}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">Max</label>
+                        <input
+                          type="number"
+                          value={curriculumForm.max_marks}
+                          onChange={(e) => setCurriculumForm({ ...curriculumForm, max_marks: Number(e.target.value) })}
+                          className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">Pass</label>
+                        <input
+                          type="number"
+                          value={curriculumForm.passing_marks}
+                          onChange={(e) => setCurriculumForm({ ...curriculumForm, passing_marks: Number(e.target.value) })}
+                          className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                        />
+                      </div>
+                      <div className="sm:col-span-1">
+                        <label className="block text-[10px] font-semibold text-slate-500 mb-1">Wkly</label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={15}
+                          value={curriculumForm.periods_per_week}
+                          onChange={(e) => setCurriculumForm({ ...curriculumForm, periods_per_week: Number(e.target.value) })}
+                          className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                        />
+                      </div>
+                      <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-1' : 'sm:col-span-2')}>
+                        <button
+                          type="submit"
+                          disabled={busy === 'map_sub'}
+                          className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Map
+                        </button>
+                      </div>
+                    </form>
+                  </div>
                 </div>
               )}
 
@@ -1584,9 +1830,11 @@ export default function ClassesDirectoryPage() {
                                       <button
                                         type="button"
                                         onClick={() => {
+                                          const firstMapped = currentClassSubjects[0];
                                           setSlotForm({
-                                            subject: existing?.subject || academicsForm.subjects[0] || '',
-                                            teacher_id: existing?.teacher_id || '',
+                                            subject: existing?.subject || firstMapped?.subject_name || academicsForm.subjects[0] || '',
+                                            subject_id: existing?.subject_id || firstMapped?.subject_id || '',
+                                            teacher_id: existing?.teacher_id || firstMapped?.teacher_id || '',
                                             room_number: existing?.room_number || currentClass.room_number || '',
                                             status: existing?.status === 'published' ? 'published' : 'draft',
                                           });
@@ -1850,20 +2098,51 @@ export default function ClassesDirectoryPage() {
             <form onSubmit={handleSaveSlot} className="p-5 space-y-3.5 text-xs">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Subject *</label>
-                <input
-                  type="text"
-                  required
-                  list="class-subjects-list"
-                  value={slotForm.subject}
-                  onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value })}
-                  placeholder="Mathematics"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                />
-                <datalist id="class-subjects-list">
-                  {academicsForm.subjects.map((sub) => (
-                    <option key={sub} value={sub} />
-                  ))}
-                </datalist>
+                {currentClassSubjects.length > 0 ? (
+                  <select
+                    required
+                    value={slotForm.subject_id || slotForm.subject}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const mapped = currentClassSubjects.find((cs) => cs.subject_id === val || cs.subject_name === val);
+                      if (mapped) {
+                        setSlotForm((prev) => ({
+                          ...prev,
+                          subject_id: mapped.subject_id,
+                          subject: mapped.subject_name,
+                          teacher_id: mapped.teacher_id && !slotOccupancy.busyTeachers.has(mapped.teacher_id) ? mapped.teacher_id : prev.teacher_id,
+                        }));
+                      } else {
+                        setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                  >
+                    <option value="">Select Class Subject</option>
+                    {currentClassSubjects.map((cs) => (
+                      <option key={cs.id} value={cs.subject_id}>
+                        {cs.subject_name} ({cs.subject_code})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      required
+                      list="class-subjects-list"
+                      value={slotForm.subject}
+                      onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value, subject_id: '' })}
+                      placeholder="Mathematics"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                    />
+                    <datalist id="class-subjects-list">
+                      {academicsForm.subjects.map((sub) => (
+                        <option key={sub} value={sub} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
               </div>
 
               <div>

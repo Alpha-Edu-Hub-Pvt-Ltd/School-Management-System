@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
+import { ensureCanonicalSubject } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots] = await Promise.all([
+    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots, subjectsCatalog, classSubjects] = await Promise.all([
       query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
       query(
         `SELECT c.*,
@@ -89,10 +90,27 @@ export async function GET(request: Request) {
       query(
         `SELECT id, class_id, class_name, grade, section, room_number,
                 day_of_week, period_number, start_time, end_time,
-                subject, teacher_id, teacher_name, is_break, status
+                subject, subject_id, teacher_id, teacher_name, is_break, status
          FROM institutional_timetable_master
          WHERE institution_id = $1
          ORDER BY day_of_week ASC, period_number ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, name, code, category, default_max_marks, default_passing_marks
+         FROM institutional_subjects
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
+                st.full_name as resolved_teacher_name
+         FROM institutional_class_subjects cs
+         JOIN institutional_subjects s ON s.id = cs.subject_id
+         LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
+         WHERE cs.institution_id = $1
+         ORDER BY s.name ASC;`,
         [instId]
       ).catch(() => []),
     ]);
@@ -115,9 +133,16 @@ export async function GET(request: Request) {
         if (s.class_id === cls.id && s.id) activeStudentIds.add(s.id);
       });
 
+      const clsSubjects = classSubjects.filter((cs: any) => cs.class_id === cls.id);
+      const legacyNames = Array.isArray(cls.subjects) ? cls.subjects : [];
+      const mergedNames = clsSubjects.length > 0
+        ? clsSubjects.map((cs: any) => cs.subject_name)
+        : legacyNames;
+
       return {
         ...cls,
-        subjects: Array.isArray(cls.subjects) ? cls.subjects : [],
+        subjects: mergedNames,
+        class_subjects: clsSubjects,
         fee_structure: feeByClassId.get(cls.id) || null,
         active_count: activeStudentIds.size,
         invited_count: clsInvites.filter((i: any) => i.status === 'PENDING').length,
@@ -135,6 +160,8 @@ export async function GET(request: Request) {
       invitations,
       periodSlots,
       timetableSlots,
+      subjectsCatalog,
+      classSubjects,
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);
@@ -779,18 +806,23 @@ export async function POST(request: Request) {
         start_time = '08:30 AM',
         end_time = '09:15 AM',
         subject,
+        subject_id = null,
         teacher_id,
         teacher_name,
         room_number = 'TBD',
         status = 'draft',
       } = body;
 
-      if (!class_id || !isValidUUID(class_id) || !day_of_week || !period_number || !subject || !teacher_id || !isValidUUID(teacher_id)) {
+      if (!class_id || !isValidUUID(class_id) || !day_of_week || !period_number || (!subject && !subject_id) || !teacher_id || !isValidUUID(teacher_id)) {
         return NextResponse.json(
           { success: false, error: 'Class, day, period, subject, and faculty required' },
           { status: 400 }
         );
       }
+
+      const resolvedSub = await ensureCanonicalSubject(instId, { subject_id, name: subject });
+      const canonicalSubjectName = resolvedSub?.name || String(subject || '').trim();
+      const canonicalSubjectId = resolvedSub?.id || null;
 
       const clsRows = await query(
         `SELECT id, class_grade, section, class_label, academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
@@ -845,9 +877,9 @@ export async function POST(request: Request) {
         `INSERT INTO institutional_timetable_master (
            institution_id, class_id, academic_year, status, class_name, grade, section,
            room_number, day_of_week, period_number, time_slot, start_time, end_time,
-           subject, teacher_id, teacher_name, is_break
+           subject, subject_id, teacher_id, teacher_name, is_break
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, false)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, false)
          RETURNING *;`,
         [
           instId,
@@ -863,7 +895,8 @@ export async function POST(request: Request) {
           timeRange,
           start_time,
           end_time,
-          subject.trim(),
+          canonicalSubjectName,
+          canonicalSubjectId,
           teacher_id,
           teacher_name || 'Faculty',
         ]
@@ -960,6 +993,34 @@ export async function PATCH(request: Request) {
         instId,
       ]
     );
+
+    if (Array.isArray(subjects)) {
+      const keptSubjectIds: string[] = [];
+      for (const rawName of subjects) {
+        const sub = await ensureCanonicalSubject(instId, { name: String(rawName) });
+        if (sub) {
+          keptSubjectIds.push(sub.id);
+          await query(
+            `INSERT INTO institutional_class_subjects (institution_id, class_id, subject_id, max_marks, passing_marks)
+             VALUES ($1, $2, $3, $4, $5)
+             ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
+            [instId, id, sub.id, sub.default_max_marks || 100, sub.default_passing_marks || 33]
+          ).catch(() => {});
+        }
+      }
+      if (keptSubjectIds.length > 0) {
+        await query(
+          `DELETE FROM institutional_class_subjects
+           WHERE institution_id = $1 AND class_id = $2 AND NOT (subject_id = ANY($3::uuid[]));`,
+          [instId, id, keptSubjectIds]
+        ).catch(() => {});
+      } else {
+        await query(
+          `DELETE FROM institutional_class_subjects WHERE institution_id = $1 AND class_id = $2;`,
+          [instId, id]
+        ).catch(() => {});
+      }
+    }
 
     invalidateCache('api_institution_');
     return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });

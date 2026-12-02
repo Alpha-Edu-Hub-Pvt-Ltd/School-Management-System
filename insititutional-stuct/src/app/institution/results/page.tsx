@@ -84,6 +84,7 @@ export default function ResultsModule() {
   const [entryGrade, setEntryGrade] = useState<string>('Class 10');
   const [entrySection, setEntrySection] = useState<string>('A');
   const [entrySubject, setEntrySubject] = useState<string>('Mathematics');
+  const [entryAvailableSubjects, setEntryAvailableSubjects] = useState<any[]>([]);
   const [entryRoster, setEntryRoster] = useState<any[]>([]);
   const [entryLoading, setEntryLoading] = useState(false);
   const [isSavingMarks, setIsSavingMarks] = useState(false);
@@ -285,6 +286,11 @@ export default function ResultsModule() {
       const data = await res.json();
       if (data.success) {
         setEntryRoster(data.roster || []);
+        const classSubs = Array.isArray(data.availableSubjects) ? data.availableSubjects : [];
+        setEntryAvailableSubjects(classSubs);
+        if (classSubs.length > 0 && !classSubs.some((s: any) => s.name.toLowerCase() === entrySubject.toLowerCase())) {
+          setEntrySubject(classSubs[0].name);
+        }
       }
     } catch (err) {
       console.error('Failed to fetch marks roster:', err);
@@ -517,6 +523,7 @@ export default function ResultsModule() {
   ).filter(Boolean);
   const entrySubjectOptions = Array.from(
     new Set([
+      ...entryAvailableSubjects.map((s: any) => s.name).filter(Boolean),
       ...(Array.isArray(activeEntryExam?.subjects)
         ? activeEntryExam.subjects.map((s: any) => (typeof s === 'string' ? s : s?.name)).filter(Boolean)
         : []),

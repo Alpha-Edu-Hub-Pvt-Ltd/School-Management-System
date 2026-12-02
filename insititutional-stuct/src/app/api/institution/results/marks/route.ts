@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
+import { ensureCanonicalSubject } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -94,17 +95,61 @@ export async function GET(request: Request) {
       marksMap[`${m.student_id}_${m.subject}`] = m;
     });
 
-    // 4. Construct entry roster: for each student, provide either existing marks or blank template
+    // 4. Construct entry roster using class-specific papers & curricula before generic exam subjects
+    const [examPapers, classSubRows] = await Promise.all([
+      query(
+        `SELECT subject, subject_id, max_marks, passing_marks, class_grade, section
+         FROM institutional_exam_papers
+         WHERE institution_id = $1 AND exam_id = $2
+         ORDER BY exam_date ASC, subject ASC;`,
+        [instId, examId]
+      ).catch(() => []),
+      classGrade && classGrade !== 'All'
+        ? query(
+            `SELECT cs.subject_id, s.name as subject_name, cs.max_marks, cs.passing_marks
+             FROM institutional_class_subjects cs
+             JOIN institutional_subjects s ON s.id = cs.subject_id
+             JOIN institutional_classes c ON c.id = cs.class_id
+             WHERE cs.institution_id = $1
+               AND LOWER(TRIM(c.class_grade)) = LOWER(TRIM($2))
+               AND ($3 = 'All' OR UPPER(TRIM(c.section)) = UPPER(TRIM($3)))
+             ORDER BY s.name ASC;`,
+            [instId, classGrade, section || 'All']
+          ).catch(() => [])
+        : Promise.resolve([]),
+    ]);
+
+    const scopedPapers = examPapers.filter((p: any) => {
+      const gOk = !classGrade || classGrade === 'All' || String(p.class_grade || '').toLowerCase() === classGrade.toLowerCase();
+      const sOk = !section || section === 'All' || String(p.section || '').toUpperCase() === section.toUpperCase();
+      return gOk && sOk;
+    });
+
     const configuredSubjects = Array.isArray(exam.subjects) ? exam.subjects : [];
-    const firstConfiguredSub = configuredSubjects[0]
-      ? (typeof configuredSubjects[0] === 'string' ? configuredSubjects[0] : configuredSubjects[0].name)
-      : 'Mathematics';
-    const activeSubject = subject && subject !== 'All' ? subject : firstConfiguredSub;
-    const matchedSubConfig = configuredSubjects.find(
-      (s: any) => String(typeof s === 'string' ? s : s?.name || '').toLowerCase() === activeSubject.toLowerCase()
+    const availableSubjectsForClass: { name: string; subject_id?: string | null; max_marks: number; passing_marks: number }[] = [];
+    const seenSubLower = new Set<string>();
+    const addAvailable = (name: string, subject_id: string | null | undefined, max_marks: number, passing_marks: number) => {
+      const clean = String(name || '').trim();
+      if (!clean || seenSubLower.has(clean.toLowerCase())) return;
+      seenSubLower.add(clean.toLowerCase());
+      availableSubjectsForClass.push({ name: clean, subject_id: subject_id || null, max_marks: Number(max_marks) || 100, passing_marks: passing_marks ?? 33 });
+    };
+
+    scopedPapers.forEach((p: any) => addAvailable(p.subject, p.subject_id, p.max_marks, p.passing_marks));
+    (classSubRows as any[]).forEach((cs: any) => addAvailable(cs.subject_name, cs.subject_id, cs.max_marks, cs.passing_marks));
+    if (availableSubjectsForClass.length === 0) {
+      configuredSubjects.forEach((s: any) =>
+        addAvailable(typeof s === 'string' ? s : s?.name, s?.subject_id, s?.max_marks || 100, s?.passing_marks ?? 33)
+      );
+    }
+
+    const firstSub = availableSubjectsForClass[0]?.name || 'Mathematics';
+    const activeSubject = subject && subject !== 'All' ? subject : firstSub;
+    const matchedSubConfig = availableSubjectsForClass.find(
+      (s) => s.name.toLowerCase() === activeSubject.toLowerCase()
     );
-    const defaultMaxMarks = matchedSubConfig && typeof matchedSubConfig === 'object' ? Number(matchedSubConfig.max_marks || 100) : 100;
-    const defaultPassingMarks = matchedSubConfig && typeof matchedSubConfig === 'object' ? Number(matchedSubConfig.passing_marks ?? 33) : 33;
+    const defaultMaxMarks = matchedSubConfig ? Number(matchedSubConfig.max_marks || 100) : 100;
+    const defaultPassingMarks = matchedSubConfig ? Number(matchedSubConfig.passing_marks ?? 33) : 33;
 
     const roster = students.map((stu) => {
       const key = `${stu.id}_${activeSubject}`;
@@ -118,6 +163,7 @@ export async function GET(request: Request) {
         section: stu.section,
         roll_number: stu.roll_number || '01',
         subject: activeSubject,
+        subject_id: existing?.subject_id || matchedSubConfig?.subject_id || null,
         marks_obtained: existing ? existing.marks_obtained : null,
         max_marks: existing ? existing.max_marks : defaultMaxMarks,
         passing_marks: existing ? existing.passing_marks : defaultPassingMarks,
@@ -140,7 +186,8 @@ export async function GET(request: Request) {
       success: true,
       exam,
       roster,
-      subjects: Array.isArray(exam.subjects) ? exam.subjects : [],
+      availableSubjects: availableSubjectsForClass,
+      subjects: availableSubjectsForClass.length > 0 ? availableSubjectsForClass : (Array.isArray(exam.subjects) ? exam.subjects : []),
     });
   } catch (error: any) {
     console.error('Error fetching marks entry roster:', error);
@@ -211,21 +258,26 @@ export async function POST(request: Request) {
         ? calculateGrade(percentage, passPct, activeBands)
         : { grade: item.is_absent ? 'AB' : (item.is_exempt ? 'EX' : null), gradePoint: 0, isPass: false };
 
+      const resolvedSub = await ensureCanonicalSubject(instId, { subject_id: item.subject_id, name: item.subject, max_marks: maxMarks, passing_marks: passMarks });
+      const canonicalSubName = resolvedSub?.name || item.subject;
+      const canonicalSubId = resolvedSub?.id || item.subject_id || null;
+
       await query(
         `
         INSERT INTO institutional_exam_marks (
           institution_id, exam_id, student_id, student_code, student_name,
-          class_grade, section, roll_number, subject, marks_obtained, max_marks,
+          class_grade, section, roll_number, subject, subject_id, marks_obtained, max_marks,
           passing_marks, is_absent, is_exempt, grace_marks, moderation_marks,
           retest_requested, retest_marks, percentage, grade, grade_point,
           is_pass, evaluator_name, remarks, status, updated_at
         )
         VALUES (
-          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15,
-          $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, NOW()
+          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16,
+          $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, NOW()
         )
         ON CONFLICT (institution_id, exam_id, student_id, subject)
         DO UPDATE SET
+          subject_id = COALESCE(EXCLUDED.subject_id, institutional_exam_marks.subject_id),
           marks_obtained = EXCLUDED.marks_obtained,
           max_marks = EXCLUDED.max_marks,
           passing_marks = EXCLUDED.passing_marks,
@@ -253,7 +305,8 @@ export async function POST(request: Request) {
           item.class_grade,
           item.section,
           item.roll_number || '01',
-          item.subject,
+          canonicalSubName,
+          canonicalSubId,
           marksObt,
           maxMarks,
           passMarks,

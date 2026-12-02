@@ -83,6 +83,7 @@ export interface TimetableSlot {
   start_time: string;
   end_time: string;
   subject: string;
+  subject_id?: string | null;
   teacher_id: string;
   teacher_name: string;
   is_break: boolean;
@@ -117,14 +118,35 @@ export async function generateMasterTimetable(
     };
   }
 
-  // 1. Fetch canonical classrooms from institutional_classes for this institution
-  const rawClasses = await query(
-    `SELECT id, class_grade, section, class_label, room_number, academic_year, subjects
-     FROM institutional_classes
-     WHERE institution_id = $1 AND is_active = true
-     ORDER BY class_grade DESC, section ASC;`,
-    [targetInstId]
-  );
+  // 1. Fetch canonical classrooms and their mapped subjects from institutional_class_subjects
+  const [rawClasses, rawClassSubjects] = await Promise.all([
+    query(
+      `SELECT id, class_grade, section, class_label, room_number, academic_year, subjects
+       FROM institutional_classes
+       WHERE institution_id = $1 AND is_active = true
+       ORDER BY class_grade DESC, section ASC;`,
+      [targetInstId]
+    ),
+    query(
+      `SELECT cs.class_id, cs.subject_id, cs.teacher_id, cs.periods_per_week, s.name as subject_name
+       FROM institutional_class_subjects cs
+       JOIN institutional_subjects s ON s.id = cs.subject_id
+       WHERE cs.institution_id = $1
+       ORDER BY s.name ASC;`,
+      [targetInstId]
+    ).catch(() => []),
+  ]);
+
+  const classSubjectByClassId = new Map<string, any[]>();
+  const subjectIdLookup = new Map<string, string>();
+  rawClassSubjects.forEach((cs: any) => {
+    if (!classSubjectByClassId.has(cs.class_id)) classSubjectByClassId.set(cs.class_id, []);
+    classSubjectByClassId.get(cs.class_id)!.push(cs);
+    if (cs.subject_name && cs.subject_id) {
+      subjectIdLookup.set(`${cs.class_id}::${cs.subject_name.toLowerCase()}`, cs.subject_id);
+    }
+  });
+
   const classrooms = rawClasses.map((c: any) => ({
     id: c.id,
     room_number: c.room_number || 'TBD',
@@ -133,6 +155,7 @@ export async function generateMasterTimetable(
     assigned_section: c.section || 'A',
     building_block: c.academic_year || 'Academic Block',
     subjects: Array.isArray(c.subjects) ? c.subjects : [],
+    mappedSubjects: classSubjectByClassId.get(c.id) || [],
   }));
 
   // 2. Fetch teaching staff for this specific institution
@@ -226,18 +249,38 @@ export async function generateMasterTimetable(
   // Map each class and subject to a designated primary teacher
   const classSubjectTeacherMap: Record<string, any> = {};
 
+  const getClassRules = (c: any): SubjectRule[] => {
+    if (c.mappedSubjects && c.mappedSubjects.length > 0) {
+      return c.mappedSubjects.map((ms: any) => ({
+        subject: ms.subject_name,
+        periodsPerWeek: Number(ms.periods_per_week) || 5,
+      }));
+    }
+    if (Array.isArray(c.subjects) && c.subjects.length > 0) {
+      return c.subjects.map((subName: string) => ({
+        subject: String(subName),
+        periodsPerWeek: 5,
+      }));
+    }
+    const grade = c.assigned_grade || '10';
+    return curriculumRules[grade] || curriculumRules['10'] || DEFAULT_GRADE_CURRICULUM['10'];
+  };
+
   classrooms.forEach((c) => {
     const classKey = `Class ${c.assigned_grade} - ${c.assigned_section}`;
-    const grade = c.assigned_grade || '10';
-    const rules = curriculumRules[grade] || curriculumRules['10'] || DEFAULT_GRADE_CURRICULUM['10'];
+    const rules = getClassRules(c);
 
     rules.forEach((rule) => {
       const pairKey = `${classKey}__${rule.subject}`;
-      const eligible = getEligibleTeachers(rule.subject);
-
-      // Stable distribution among eligible teachers
-      const hash = (classKey + rule.subject).split('').reduce((a, b) => a + b.charCodeAt(0), 0);
-      classSubjectTeacherMap[pairKey] = eligible[hash % eligible.length];
+      const mapped = (c.mappedSubjects || []).find((ms: any) => ms.subject_name === rule.subject && ms.teacher_id);
+      const assignedTeacher = mapped ? teachers.find((t) => t.id === mapped.teacher_id) : null;
+      if (assignedTeacher) {
+        classSubjectTeacherMap[pairKey] = assignedTeacher;
+      } else {
+        const eligible = getEligibleTeachers(rule.subject);
+        const hash = (classKey + rule.subject).split('').reduce((a, b) => a + b.charCodeAt(0), 0);
+        classSubjectTeacherMap[pairKey] = eligible[hash % eligible.length];
+      }
     });
   });
 
@@ -258,8 +301,7 @@ export async function generateMasterTimetable(
   // Build subject pool for each class
   const classSubjectPools: Record<string, string[]> = {};
   classrooms.forEach((c) => {
-    const grade = c.assigned_grade || '10';
-    const rules = curriculumRules[grade] || curriculumRules['10'] || DEFAULT_GRADE_CURRICULUM['10'];
+    const rules = getClassRules(c);
     const pool: string[] = [];
     rules.forEach((req) => {
       for (let i = 0; i < req.periodsPerWeek; i++) {
@@ -365,6 +407,7 @@ export async function generateMasterTimetable(
           start_time: period.startTime,
           end_time: period.endTime,
           subject: subject,
+          subject_id: subjectIdLookup.get(`${cls.id}::${subject.toLowerCase()}`) || null,
           teacher_id: chosenTeacher.id,
           teacher_name: chosenTeacher.name,
           is_break: false,

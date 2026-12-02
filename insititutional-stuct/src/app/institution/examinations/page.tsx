@@ -43,6 +43,8 @@ export default function ExaminationsModule() {
   const [faculty, setFaculty] = useState<any[]>([]);
   const [gradingScales, setGradingScales] = useState<any[]>([]);
   const [classConfigs, setClassConfigs] = useState<any[]>([]);
+  const [classSubjects, setClassSubjects] = useState<any[]>([]);
+  const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
   const [availableClasses, setAvailableClasses] = useState<string[]>([]);
   const [availableSections, setAvailableSections] = useState<string[]>([]);
   const [stats, setStats] = useState<any>(null);
@@ -143,6 +145,8 @@ export default function ExaminationsModule() {
     setFaculty(data.faculty || []);
     setGradingScales(data.gradingScales || []);
     setClassConfigs(Array.isArray(data.classConfigs) ? data.classConfigs : []);
+    setClassSubjects(Array.isArray(data.classSubjects) ? data.classSubjects : []);
+    setSubjectsCatalog(Array.isArray(data.subjectsCatalog) ? data.subjectsCatalog : []);
     setAvailableClasses(Array.isArray(data.availableClasses) ? data.availableClasses : []);
     setAvailableSections(Array.isArray(data.availableSections) ? data.availableSections : []);
     if (list.length > 0 && (!selectedExamId || !list.some((e: any) => e.id === selectedExamId))) {
@@ -343,8 +347,12 @@ export default function ExaminationsModule() {
       if (new Date(examForm.end_date) < new Date(examForm.start_date)) {
         return notify('End Date cannot be earlier than Start Date', 'error');
       }
-      if (examForm.subjects.length === 0) {
-        return notify('Add at least one subject with Max & Passing marks', 'error');
+      const hasClassCurriculum = classConfigs.some((cc) => {
+        const g = String(cc.assigned_grade || '').startsWith('Class') ? cc.assigned_grade : `Class ${cc.assigned_grade}`;
+        return examForm.target_grades.includes(g) && classSubjects.some((cs) => cs.class_id === cc.id);
+      });
+      if (examForm.subjects.length === 0 && !hasClassCurriculum) {
+        return notify('Map subjects in Class Academics or add at least one subject below', 'error');
       }
     }
 
@@ -366,6 +374,28 @@ export default function ExaminationsModule() {
         await fetchAll(true);
       } else {
         notify(json.error || 'Failed to save examination', 'error');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handlePopulateCurriculaPapers = async () => {
+    if (!currentExam) return;
+    try {
+      setBusyAction('populate_papers');
+      const res = await fetch('/api/institution/examinations/papers', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'populate_from_curricula', exam_id: currentExam.id }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        invalidateClientNavCache('exams_');
+        await fetchAll(true);
+      } else {
+        notify(json.error || 'Failed to populate papers', 'error');
       }
     } finally {
       setBusyAction(null);
@@ -965,31 +995,44 @@ export default function ExaminationsModule() {
               </select>
             </div>
 
-            <button
-              onClick={() => {
-                setEditingPaperId(null);
-                setPaperForm({
-                  class_grade: availableClasses[0] || 'Class 10',
-                  section: availableSections[0] || 'A',
-                  subject: '',
-                  paper_code: '',
-                  exam_date: currentExam?.start_date ? String(currentExam.start_date).slice(0, 10) : '',
-                  start_time: '09:00 AM',
-                  end_time: '12:00 PM',
-                  duration_minutes: 180,
-                  max_marks: 100,
-                  passing_marks: 33,
-                  exam_mode: 'Written',
-                  room_number: rooms[0]?.room_number || '',
-                });
-                setIsPaperModalOpen(true);
-              }}
-              disabled={!currentExam}
-              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Add Paper</span>
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePopulateCurriculaPapers}
+                disabled={!currentExam || busyAction === 'populate_papers'}
+                className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                title="Generate missing papers using each target class's mapped subjects"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#185adb]" />
+                <span>{busyAction === 'populate_papers' ? 'Populating...' : 'Populate Class Subjects'}</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  setEditingPaperId(null);
+                  setPaperForm({
+                    class_grade: availableClasses[0] || 'Class 10',
+                    section: availableSections[0] || 'A',
+                    subject: '',
+                    paper_code: '',
+                    exam_date: currentExam?.start_date ? String(currentExam.start_date).slice(0, 10) : '',
+                    start_time: '09:00 AM',
+                    end_time: '12:00 PM',
+                    duration_minutes: 180,
+                    max_marks: 100,
+                    passing_marks: 33,
+                    exam_mode: 'Written',
+                    room_number: rooms[0]?.room_number || '',
+                  });
+                  setIsPaperModalOpen(true);
+                }}
+                disabled={!currentExam}
+                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Paper</span>
+              </button>
+            </div>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
@@ -1776,11 +1819,32 @@ export default function ExaminationsModule() {
                   <input
                     type="text"
                     required
+                    list="exam-paper-subjects"
                     value={paperForm.subject}
-                    onChange={(e) => setPaperForm({ ...paperForm, subject: e.target.value })}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const matchCatalog = subjectsCatalog.find((s) => s.name.toLowerCase() === val.toLowerCase());
+                      setPaperForm((prev) => ({
+                        ...prev,
+                        subject: val,
+                        paper_code: matchCatalog && !prev.paper_code ? `${matchCatalog.code}-${prev.class_grade.replace(/\D/g, '') || '01'}` : prev.paper_code,
+                        max_marks: matchCatalog ? Number(matchCatalog.default_max_marks) || prev.max_marks : prev.max_marks,
+                        passing_marks: matchCatalog ? Number(matchCatalog.default_passing_marks) ?? prev.passing_marks : prev.passing_marks,
+                      }));
+                    }}
                     placeholder="e.g. Mathematics"
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
+                  <datalist id="exam-paper-subjects">
+                    {Array.from(
+                      new Set([
+                        ...classSubjects.map((cs) => cs.subject_name),
+                        ...subjectsCatalog.map((s) => s.name),
+                      ])
+                    ).map((subName) => (
+                      <option key={subName} value={subName} />
+                    ))}
+                  </datalist>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Paper Code</label>
