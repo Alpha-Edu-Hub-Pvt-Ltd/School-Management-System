@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Calendar,
   Bell,
@@ -18,6 +18,9 @@ import {
   LayoutGrid,
   LogOut,
   Sparkles,
+  Search,
+  BookOpen,
+  X,
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
@@ -53,6 +56,7 @@ const getDirectoryName = (pathname: string): string => {
 
 export const InstitutionTopNav: React.FC = () => {
   const pathname = usePathname();
+  const router = useRouter();
   const { institution } = useInstitution();
   const { user } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
@@ -60,6 +64,17 @@ export const InstitutionTopNav: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(2);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  // Cmd/Ctrl+K Quick Search Palette
+  const [showQuickSearch, setShowQuickSearch] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
+  const [quickResults, setQuickResults] = useState<{ classes: any[]; students: any[]; faculty: any[] }>({
+    classes: [],
+    students: [],
+    faculty: [],
+  });
+  const [searchingQuick, setSearchingQuick] = useState(false);
+  const quickInputRef = useRef<HTMLInputElement>(null);
 
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const notificationsRef = useRef<HTMLDivElement>(null);
@@ -91,18 +106,45 @@ export const InstitutionTopNav: React.FC = () => {
     year: 'numeric',
   });
 
-  // Escape listener to close popovers
+  // Cmd/Ctrl+K & Escape keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowQuickSearch((prev) => !prev);
+      } else if (e.key === 'Escape') {
         setShowProfileMenu(false);
         setShowNotifications(false);
+        setShowQuickSearch(false);
       }
     };
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  useEffect(() => {
+    if (!showQuickSearch) return;
+    setTimeout(() => quickInputRef.current?.focus(), 20);
+    const timer = setTimeout(async () => {
+      try {
+        setSearchingQuick(true);
+        const res = await fetch(`/api/institution/search?q=${encodeURIComponent(quickQuery)}`);
+        const data = await res.json();
+        if (data.success) {
+          setQuickResults({
+            classes: data.classes || [],
+            students: data.students || [],
+            faculty: data.faculty || [],
+          });
+        }
+      } catch {
+      } finally {
+        setSearchingQuick(false);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [showQuickSearch, quickQuery]);
 
   // Click outside listener
   useEffect(() => {
@@ -576,6 +618,23 @@ export const InstitutionTopNav: React.FC = () => {
 
       {/* 2. Right Side Context & User Controls */}
       <div className="flex items-center flex-wrap gap-2 sm:gap-2.5">
+        {/* Cmd/Ctrl+K Quick Search Trigger */}
+        <button
+          type="button"
+          onClick={() => {
+            setQuickQuery('');
+            setShowQuickSearch(true);
+          }}
+          className="hidden sm:flex items-center gap-2 h-9 px-3 bg-slate-50 hover:bg-white border border-slate-200/80 rounded-xl text-xs text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
+          title="Quick Search (Cmd/Ctrl+K)"
+        >
+          <Search className="w-3.5 h-3.5 text-slate-400" />
+          <span className="font-medium">Search</span>
+          <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded text-slate-400">
+            ⌘K
+          </kbd>
+        </button>
+
         {/* Daily Date */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
           <Calendar className="w-3.5 h-3.5 text-sky-500" />
@@ -711,6 +770,122 @@ export const InstitutionTopNav: React.FC = () => {
           )}
         </div>
       </div>
+
+      {/* Cmd/Ctrl+K Quick Search Palette */}
+      {showQuickSearch && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-start justify-center pt-20 p-4"
+          onClick={() => setShowQuickSearch(false)}
+        >
+          <div
+            className="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2.5">
+              <Search className="w-4 h-4 text-slate-400 shrink-0" />
+              <input
+                ref={quickInputRef}
+                type="text"
+                value={quickQuery}
+                onChange={(e) => setQuickQuery(e.target.value)}
+                placeholder="Search classes, students, faculty..."
+                className="flex-1 text-xs text-slate-900 bg-transparent outline-none"
+              />
+              {searchingQuick && <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#185adb]" />}
+              <button
+                type="button"
+                onClick={() => setShowQuickSearch(false)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="max-h-[380px] overflow-y-auto divide-y divide-slate-100 text-xs">
+              {quickResults.classes.length > 0 && (
+                <div className="p-2">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase text-slate-400">Classes</div>
+                  {quickResults.classes.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => {
+                        setShowQuickSearch(false);
+                        router.push(`/institution/classes?classId=${c.id}`);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-sky-50 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-900">
+                        <BookOpen className="w-3.5 h-3.5 text-[#185adb]" />
+                        {c.class_label || `${c.class_grade}-${c.section}`}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {c.room_number ? `Room ${c.room_number}` : ''}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {quickResults.students.length > 0 && (
+                <div className="p-2">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase text-slate-400">Students</div>
+                  {quickResults.students.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => {
+                        setShowQuickSearch(false);
+                        router.push(`/institution/students/${s.id}`);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-sky-50 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-900">
+                        <Users className="w-3.5 h-3.5 text-emerald-600" />
+                        {s.full_name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {s.student_code}{s.class_grade ? ` • ${s.class_grade}-${s.section}` : ''}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {quickResults.faculty.length > 0 && (
+                <div className="p-2">
+                  <div className="px-2 py-1 text-[10px] font-semibold uppercase text-slate-400">Faculty</div>
+                  {quickResults.faculty.map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => {
+                        setShowQuickSearch(false);
+                        router.push(`/institution/staff/${f.id}`);
+                      }}
+                      className="w-full px-3 py-2 rounded-xl hover:bg-sky-50 flex items-center justify-between text-left cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2 font-semibold text-slate-900">
+                        <GraduationCap className="w-3.5 h-3.5 text-indigo-600" />
+                        {f.full_name}
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-400">
+                        {f.staff_code} • {f.designation}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {quickResults.classes.length === 0 &&
+                quickResults.students.length === 0 &&
+                quickResults.faculty.length === 0 && (
+                  <div className="py-10 text-center text-slate-400">No matches</div>
+                )}
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 };

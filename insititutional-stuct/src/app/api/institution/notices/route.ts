@@ -11,43 +11,27 @@ export async function GET(request: Request) {
     const instId = tenant.id;
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({
-        success: true,
-        notices: [],
-      }, {
-        headers: {
-          'X-Cache': 'EMPTY-TENANT',
-        },
-      });
+      return NextResponse.json({ success: true, notices: [] }, { headers: { 'X-Cache': 'EMPTY-TENANT' } });
     }
 
     const cacheKey = `api_institution_notices_${instId}`;
     const cached = getCached<any>(cacheKey);
     if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
-      });
+      return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
 
     const notices = await query(
-      `SELECT id, title, content, target_audience, priority, created_at
+      `SELECT id, title, content, target_audience, priority, category, author, is_pinned, attachment_url, created_at
        FROM institutional_notices
        WHERE institution_id = $1
-       ORDER BY created_at DESC;`,
+       ORDER BY COALESCE(is_pinned, false) DESC, created_at DESC;`,
       [instId]
     );
 
     const payload = { success: true, notices };
     setCached(cacheKey, payload, 30);
 
-    return NextResponse.json(payload, {
-      headers: {
-        'X-Cache': 'MISS',
-      },
-    });
+    return NextResponse.json(payload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch notices' },
@@ -60,31 +44,100 @@ export async function POST(request: Request) {
   try {
     const tenant = await resolveTenant(request);
     const instId = tenant.id;
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
 
     const body = await request.json();
-    const { title, content, target_audience = 'all', priority = 'normal' } = body;
+    const {
+      title,
+      content,
+      target_audience = 'all',
+      priority = 'normal',
+      category = 'Academic',
+      author = 'Institutional Admin',
+      is_pinned = false,
+    } = body;
 
     if (!title || !content) {
-      return NextResponse.json(
-        { success: false, error: 'Title and content are required' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'Title and content are required' }, { status: 400 });
     }
 
     const result = await query(
-      `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO institutional_notices (
+         institution_id, title, content, target_audience, priority, category, author, is_pinned
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *;`,
-      [instId, title, content, target_audience, priority]
+      [instId, title.trim(), content.trim(), target_audience, priority, category, author, Boolean(is_pinned)]
     );
 
     invalidateCache('api_institution_notices_');
     invalidateCache('api_institution_data_');
+    invalidateCache('api_teacher_');
 
     return NextResponse.json({ success: true, notice: result[0] });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to create notice' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { id, is_pinned } = body;
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Notice ID required' }, { status: 400 });
+    }
+
+    const updated = await query(
+      `UPDATE institutional_notices SET is_pinned = $1 WHERE id = $2 AND institution_id = $3 RETURNING *;`,
+      [Boolean(is_pinned), id, instId]
+    );
+
+    invalidateCache('api_institution_notices_');
+    invalidateCache('api_teacher_');
+
+    return NextResponse.json({ success: true, notice: updated[0] });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to update notice' },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const tenant = await resolveTenant(request);
+    const instId = tenant.id;
+    if (!instId || !isValidUUID(instId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Notice ID required' }, { status: 400 });
+    }
+
+    await query(`DELETE FROM institutional_notices WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    invalidateCache('api_institution_notices_');
+    invalidateCache('api_teacher_');
+
+    return NextResponse.json({ success: true });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to delete notice' },
       { status: 500 }
     );
   }

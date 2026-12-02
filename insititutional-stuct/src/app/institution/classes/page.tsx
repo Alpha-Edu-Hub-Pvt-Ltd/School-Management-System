@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  BookOpen, Plus, Users, CreditCard, Mail, Check, X,
-  Loader2, RefreshCw, Trash2, CheckCircle2, AlertCircle, ArrowUpRight, ExternalLink
+  BookOpen, Plus, Check, X, Loader2, RefreshCw, Trash2, CheckCircle2,
+  AlertCircle, ArrowUpRight, ExternalLink, Search, Copy, UserPlus,
+  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -20,6 +21,8 @@ const STANDARD_GRADES = [
   'Class 12',
 ];
 
+const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+
 function extractGradeNumber(grade: string): number {
   const m = String(grade || '').match(/(\d+)/);
   return m ? parseInt(m[1], 10) : -1;
@@ -34,42 +37,43 @@ export default function ClassesDirectoryPage() {
   const [teachers, setTeachers] = useState<any[]>([]);
   const [enrollments, setEnrollments] = useState<any[]>([]);
   const [invitations, setInvitations] = useState<any[]>([]);
+  const [periodSlots, setPeriodSlots] = useState<any[]>([]);
+  const [timetableSlots, setTimetableSlots] = useState<any[]>([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [activeSessionYear, setActiveSessionYear] = useState('2026-2027');
-  const [subTab, setSubTab] = useState<'roster' | 'edit' | 'batch' | 'invites' | 'fees'>('roster');
+  const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'promote'>('roster');
+  const [rosterSubTab, setRosterSubTab] = useState<'active' | 'invited' | 'archived'>('active');
+
+  const [inlineError, setInlineError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  // One-Go Initial Grade Setup State (Grades Class 5 - Class 12)
+  // Modals & Drawers
   const [isGradeSetupOpen, setIsGradeSetupOpen] = useState(false);
   const [selectedSetupGrades, setSelectedSetupGrades] = useState<Record<string, boolean>>({});
-
-  // Delete Confirmation Modal State
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
-  // Promote Batch Modal
-  const [isPromoteOpen, setIsPromoteOpen] = useState(false);
-  const [promoteForm, setPromoteForm] = useState({
-    target_class_id: '',
-    target_academic_year: `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`,
-    reset_fees: true,
+  // Add Students Drawer
+  const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
+  const [addSearch, setAddSearch] = useState('');
+  const [selectedAddIds, setSelectedAddIds] = useState<Record<string, boolean>>({});
+
+  // Transfer Active Students Modal
+  const [selectedRosterIds, setSelectedRosterIds] = useState<Record<string, boolean>>({});
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [transferTargetClassId, setTransferTargetClassId] = useState('');
+
+  // Academics State (Homeroom + Subjects Chip Editor + Room + Fee Plan)
+  const [academicsForm, setAcademicsForm] = useState({
+    class_label: '',
+    room_number: '',
+    academic_year: '',
+    homeroom_teacher_id: '',
+    subjects: [] as string[],
   });
-
-  // Batch Invite / Enroll State
-  const [studentFilter, setStudentFilter] = useState<'unassigned' | 'all'>('unassigned');
-  const [selectedStudentIds, setSelectedStudentIds] = useState<Record<string, boolean>>({});
-  const [rollNumbers, setRollNumbers] = useState<Record<string, string>>({});
-
-  // Invite Faculty Modal
-  const [isInviteTeacherOpen, setIsInviteTeacherOpen] = useState(false);
-  const [teacherInviteForm, setTeacherInviteForm] = useState({
-    invitee_id: '',
-    role: 'HOMEROOM' as 'HOMEROOM' | 'SUBJECT_TEACHER',
-    subjectsText: '',
-  });
-
-  // Fee Structure Form
+  const [subjectDraft, setSubjectDraft] = useState('');
   const [feeForm, setFeeForm] = useState({
     tuition_fee: 0,
     development_fee: 0,
@@ -78,19 +82,47 @@ export default function ClassesDirectoryPage() {
     sports_activity_fee: 0,
   });
 
-  // Edit Class Form
-  const [editForm, setEditForm] = useState({
-    class_label: '',
+  // Timetable Cell Editor Modal
+  const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
+  const [slotForm, setSlotForm] = useState({
+    subject: '',
+    teacher_id: '',
     room_number: '',
-    academic_year: '',
-    subjectsText: '',
-    homeroom_teacher_id: '',
+    status: 'draft' as 'draft' | 'published',
   });
 
+  // Promote Tab State
+  const [promoteForm, setPromoteForm] = useState({
+    target_class_id: '',
+    target_academic_year: `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`,
+    reset_fees: true,
+  });
+  const [promoteCheckedIds, setPromoteCheckedIds] = useState<Record<string, boolean>>({});
+
   const notify = (text: string, type: 'success' | 'error' = 'success') => {
+    if (type === 'error') {
+      setInlineError(text);
+    } else {
+      setInlineError(null);
+    }
     setToast({ text, type });
     setTimeout(() => setToast(null), 4000);
   };
+
+  // Esc closes any open drawer or modal
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsGradeSetupOpen(false);
+        setDeleteTarget(null);
+        setIsAddDrawerOpen(false);
+        setIsTransferOpen(false);
+        setEditingCell(null);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   const fetchData = async () => {
     try {
@@ -105,6 +137,8 @@ export default function ClassesDirectoryPage() {
         setTeachers(json.teachers || []);
         setEnrollments(json.enrollments || []);
         setInvitations(json.invitations || []);
+        setPeriodSlots(json.periodSlots || []);
+        setTimetableSlots(json.timetableSlots || []);
         if (list.length > 0 && (!selectedClassId || !list.some((c: any) => c.id === selectedClassId))) {
           setSelectedClassId(list[0].id);
         }
@@ -118,7 +152,17 @@ export default function ClassesDirectoryPage() {
     fetchData();
   }, [institution?.id]);
 
-  // Group classes by canonical class_grade (Class 12 -> Class 5, sections A..Z)
+  // Support deep link from Cmd+K search (?classId=...)
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const cid = sp.get('classId');
+      if (cid && classes.some((c) => c.id === cid)) {
+        setSelectedClassId(cid);
+      }
+    }
+  }, [classes]);
+
   const groupedGrades = useMemo(() => {
     const map = new Map<string, any[]>();
     classes.forEach((cls) => {
@@ -127,7 +171,6 @@ export default function ClassesDirectoryPage() {
       arr.push(cls);
       map.set(g, arr);
     });
-
     return Array.from(map.entries())
       .map(([grade, sections]) => ({
         grade,
@@ -153,9 +196,20 @@ export default function ClassesDirectoryPage() {
     [classes, selectedClassId]
   );
 
-  // Sync forms when selected class changes
+  // Map teacherId -> class assigned as homeroom (to show conflicts before clicking save)
+  const teacherHomeroomMap = useMemo(() => {
+    const map = new Map<string, any>();
+    classes.forEach((c) => {
+      if (c.homeroom_teacher_id) map.set(c.homeroom_teacher_id, c);
+    });
+    return map;
+  }, [classes]);
+
+  // Sync forms when current class changes
   useEffect(() => {
     if (!currentClass) return;
+    setInlineError(null);
+    setSelectedRosterIds({});
     const fs = currentClass.fee_structure;
     setFeeForm({
       tuition_fee: Number(fs?.tuition_fee || 0),
@@ -164,21 +218,32 @@ export default function ClassesDirectoryPage() {
       library_fee: Number(fs?.library_fee || 0),
       sports_activity_fee: Number(fs?.sports_activity_fee || 0),
     });
-    setEditForm({
+    setAcademicsForm({
       class_label: currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`,
       room_number: currentClass.room_number || '',
       academic_year: currentClass.academic_year || activeSessionYear,
-      subjectsText: Array.isArray(currentClass.subjects) ? currentClass.subjects.join(', ') : '',
       homeroom_teacher_id: currentClass.homeroom_teacher_id || '',
+      subjects: Array.isArray(currentClass.subjects) ? currentClass.subjects : [],
     });
-  }, [currentClass?.id, currentClass?.room_number, currentClass?.homeroom_teacher_id, currentClass?.academic_year]);
+
+    const other = classes.find((c) => c.id !== currentClass.id);
+    const yrParts = String(activeSessionYear || '2026-2027').split('-').map((n) => parseInt(n, 10));
+    const nextYear = yrParts.length === 2 && !isNaN(yrParts[0]) && !isNaN(yrParts[1])
+      ? `${yrParts[0] + 1}-${yrParts[1] + 1}`
+      : `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`;
+    setPromoteForm({
+      target_class_id: other?.id || currentClass.id,
+      target_academic_year: nextYear,
+      reset_fees: true,
+    });
+  }, [currentClass?.id, classes.length]);
 
   const classEnrollments = useMemo(() => {
     if (!currentClass) return [];
     const fromTable = enrollments.filter((e) => e.class_id === currentClass.id);
-    const seenStudentIds = new Set(fromTable.map((e) => e.student_id));
+    const seenIds = new Set(fromTable.map((e) => e.student_id));
     const fallbackDirect = students
-      .filter((s) => s.class_id === currentClass.id && !seenStudentIds.has(s.id))
+      .filter((s) => s.class_id === currentClass.id && !seenIds.has(s.id))
       .map((s) => ({
         id: `stu-${s.id}`,
         student_id: s.id,
@@ -191,29 +256,108 @@ export default function ClassesDirectoryPage() {
     return [...fromTable, ...fallbackDirect];
   }, [enrollments, students, currentClass]);
 
-  const classInvitations = useMemo(
-    () => (currentClass ? invitations.filter((i) => i.class_id === currentClass.id) : []),
+  const activeRoster = useMemo(
+    () => classEnrollments.filter((e) => e.status === 'ACTIVE'),
+    [classEnrollments]
+  );
+
+  // Default all active roster students checked for Promote checklist
+  useEffect(() => {
+    const next: Record<string, boolean> = {};
+    activeRoster.forEach((e) => { next[e.student_id] = true; });
+    setPromoteCheckedIds(next);
+  }, [currentClass?.id, activeRoster.length]);
+
+  const archivedRoster = useMemo(
+    () => classEnrollments.filter((e) => e.status === 'ARCHIVED'),
+    [classEnrollments]
+  );
+
+  const pendingStudentInvites = useMemo(
+    () =>
+      currentClass
+        ? invitations.filter(
+            (i) => i.class_id === currentClass.id && i.invitee_type === 'STUDENT' && i.status === 'PENDING'
+          )
+        : [],
     [invitations, currentClass]
   );
 
-  const candidateStudents = useMemo(() => {
-    if (!currentClass) return [];
-    const activeIdsInClass = new Set(
-      classEnrollments.filter((e) => e.status === 'ACTIVE').map((e) => e.student_id)
-    );
+  // Unassigned universal students (class_id IS NULL) for Add Students Drawer
+  const unassignedStudents = useMemo(() => {
+    const q = addSearch.toLowerCase().trim();
     return students.filter((s) => {
-      if (activeIdsInClass.has(s.id)) return false;
-      if (studentFilter === 'unassigned') return !s.class_id;
-      return true;
+      if (s.class_id) return false;
+      if (!q) return true;
+      return (
+        String(s.full_name || '').toLowerCase().includes(q) ||
+        String(s.student_code || '').toLowerCase().includes(q) ||
+        String(s.student_email || '').toLowerCase().includes(q)
+      );
     });
-  }, [students, classEnrollments, studentFilter, currentClass]);
+  }, [students, addSearch]);
 
-  const selectedList = useMemo(
-    () => candidateStudents.filter((s) => selectedStudentIds[s.id]),
-    [candidateStudents, selectedStudentIds]
+  const selectedAddList = useMemo(
+    () => unassignedStudents.filter((s) => selectedAddIds[s.id]),
+    [unassignedStudents, selectedAddIds]
   );
 
-  // One-go batch setup for Grades Class 5 .. Class 12
+  const selectedTransferIds = useMemo(
+    () => activeRoster.filter((e) => selectedRosterIds[e.student_id]).map((e) => e.student_id),
+    [activeRoster, selectedRosterIds]
+  );
+
+  // Class Timetable Slots
+  const classTimetableSlots = useMemo(() => {
+    if (!currentClass) return [];
+    const normG = String(currentClass.class_grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+    return timetableSlots.filter(
+      (s) =>
+        s.class_id === currentClass.id ||
+        (String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === normG &&
+          String(s.section || '').toUpperCase() === String(currentClass.section || '').toUpperCase())
+    );
+  }, [timetableSlots, currentClass]);
+
+  const classTimetableStatus: 'published' | 'draft' | 'empty' = useMemo(() => {
+    if (classTimetableSlots.length === 0) return 'empty';
+    return classTimetableSlots.every((s) => s.status === 'published') ? 'published' : 'draft';
+  }, [classTimetableSlots]);
+
+  const distinctRooms = useMemo(() => {
+    const set = new Set<string>();
+    classes.forEach((c) => {
+      if (c.room_number) set.add(String(c.room_number).trim());
+    });
+    if (academicsForm.room_number) set.add(academicsForm.room_number.trim());
+    return Array.from(set).sort();
+  }, [classes, academicsForm.room_number]);
+
+  // Availability lookup for currently open (day, period) cell across all OTHER classes
+  const slotOccupancy = useMemo(() => {
+    const busyTeachers = new Map<string, string>();
+    const busyRooms = new Map<string, string>();
+    if (!editingCell || !currentClass) return { busyTeachers, busyRooms };
+
+    const normG = String(currentClass.class_grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+    timetableSlots.forEach((s) => {
+      if (s.is_break) return;
+      if (s.day_of_week !== editingCell.day || Number(s.period_number) !== Number(editingCell.period.slot_order)) {
+        return;
+      }
+      const sameClass =
+        s.class_id === currentClass.id ||
+        (String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === normG &&
+          String(s.section || '').toUpperCase() === String(currentClass.section || '').toUpperCase());
+      if (sameClass) return;
+
+      if (s.teacher_id) busyTeachers.set(s.teacher_id, s.class_name || `${s.grade}-${s.section}`);
+      if (s.room_number && s.room_number !== 'TBD') busyRooms.set(s.room_number, s.class_name || `${s.grade}-${s.section}`);
+    });
+    return { busyTeachers, busyRooms };
+  }, [editingCell, currentClass, timetableSlots]);
+
+  // API Handlers
   const handleConfigureGrades = async (e: React.FormEvent) => {
     e.preventDefault();
     const chosen = STANDARD_GRADES.filter((g) => selectedSetupGrades[g] && !existingGradesSet.has(g.toLowerCase()));
@@ -221,7 +365,6 @@ export default function ClassesDirectoryPage() {
       notify('Select at least one grade', 'error');
       return;
     }
-
     try {
       setBusy('configure');
       const res = await fetch('/api/institution/classes', {
@@ -244,7 +387,6 @@ export default function ClassesDirectoryPage() {
     }
   };
 
-  // Automatic successive section assignment (+ button on Grade header, zero picker)
   const handleAutoAddSection = async (grade: string) => {
     try {
       setBusy(`add-${grade}`);
@@ -266,71 +408,199 @@ export default function ClassesDirectoryPage() {
     }
   };
 
-  const handleBatchInvite = async () => {
-    if (!currentClass || selectedList.length === 0) return;
+  const handleAddStudentsAction = async (mode: 'invite' | 'direct') => {
+    if (!currentClass || selectedAddList.length === 0) return;
     try {
-      setBusy('invite');
-      const invitees = selectedList.map((stu) => ({
-        invitee_type: 'STUDENT',
-        invitee_id: stu.id,
-        invitee_name: stu.full_name,
-        invitee_email: stu.student_email || '',
-        role: 'STUDENT',
-        roll_number: rollNumbers[stu.id] || stu.roll_number || null,
-      }));
+      setBusy(mode);
       const res = await fetch('/api/institution/classes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'batch_invite', class_id: currentClass.id, invitees }),
+        body: JSON.stringify(
+          mode === 'invite'
+            ? {
+                action: 'batch_invite',
+                class_id: currentClass.id,
+                invitees: selectedAddList.map((stu) => ({
+                  invitee_type: 'STUDENT',
+                  invitee_id: stu.id,
+                  invitee_name: stu.full_name,
+                  invitee_email: stu.student_email || '',
+                  role: 'STUDENT',
+                  roll_number: stu.roll_number || null,
+                })),
+              }
+            : {
+                action: 'batch_enroll_direct',
+                class_id: currentClass.id,
+                students: selectedAddList.map((stu) => ({
+                  student_id: stu.id,
+                  roll_number: stu.roll_number || null,
+                })),
+              }
+        ),
       });
       const json = await res.json();
       if (json.success) {
-        setSelectedStudentIds({});
+        setSelectedAddIds({});
+        setIsAddDrawerOpen(false);
+        setRosterSubTab(mode === 'invite' ? 'invited' : 'active');
         notify(json.message);
         await fetchData();
       } else {
-        notify(json.error, 'error');
+        notify(json.error || 'Action failed', 'error');
       }
     } finally {
       setBusy(null);
     }
   };
 
-  const handleBatchEnrollDirect = async () => {
-    if (!currentClass || selectedList.length === 0) return;
+  const handleAutoRollNumbers = async () => {
+    if (!currentClass) return;
     try {
-      setBusy('enroll');
-      const payload = selectedList.map((stu) => ({
-        student_id: stu.id,
-        roll_number: rollNumbers[stu.id] || stu.roll_number || null,
-      }));
+      setBusy('autoroll');
       const res = await fetch('/api/institution/classes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'batch_enroll_direct', class_id: currentClass.id, students: payload }),
+        body: JSON.stringify({ action: 'auto_roll_numbers', class_id: currentClass.id }),
       });
       const json = await res.json();
       if (json.success) {
-        setSelectedStudentIds({});
         notify(json.message);
         await fetchData();
       } else {
-        notify(json.error, 'error');
+        notify(json.error || 'Failed', 'error');
       }
     } finally {
       setBusy(null);
     }
   };
 
-  const handleAutoRollNumbers = () => {
-    const next: Record<string, string> = { ...rollNumbers };
-    let seq = classEnrollments.filter((e) => e.status === 'ACTIVE').length + 1;
-    candidateStudents.forEach((stu) => {
-      if (selectedStudentIds[stu.id]) {
-        next[stu.id] = String(seq++).padStart(2, '0');
+  const handleTransferStudents = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass || !transferTargetClassId || selectedTransferIds.length === 0) return;
+    try {
+      setBusy('transfer');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'transfer_students',
+          source_class_id: currentClass.id,
+          target_class_id: transferTargetClassId,
+          student_ids: selectedTransferIds,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsTransferOpen(false);
+        setSelectedRosterIds({});
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Transfer failed', 'error');
       }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleCopyInviteCode = (code: string) => {
+    navigator.clipboard.writeText(code);
+    setCopiedCode(code);
+    setTimeout(() => setCopiedCode(null), 2000);
+  };
+
+  const handleCancelInvitation = async (invitationId: string) => {
+    const res = await fetch('/api/institution/classes', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'cancel_invitation', invitation_id: invitationId }),
     });
-    setRollNumbers(next);
+    const json = await res.json();
+    if (json.success) {
+      notify('Cancelled');
+      await fetchData();
+    }
+  };
+
+  const handleSaveAcademics = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass) return;
+    try {
+      setBusy('academics');
+      const hrRes = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'assign_homeroom',
+          class_id: currentClass.id,
+          homeroom_teacher_id: academicsForm.homeroom_teacher_id || null,
+          transfer_homeroom: false,
+        }),
+      }).then((r) => r.json());
+
+      if (!hrRes.success) {
+        notify(hrRes.error || 'Homeroom conflict', 'error');
+        return;
+      }
+
+      const updRes = await fetch('/api/institution/classes', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: currentClass.id,
+          class_label: academicsForm.class_label,
+          room_number: academicsForm.room_number,
+          academic_year: academicsForm.academic_year,
+          subjects: academicsForm.subjects,
+        }),
+      }).then((r) => r.json());
+
+      if (updRes.success) {
+        notify('Academics saved');
+        await fetchData();
+      } else {
+        notify(updRes.error || 'Save failed', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleInviteHomeroomTeacher = async () => {
+    if (!currentClass || !academicsForm.homeroom_teacher_id) {
+      notify('Select faculty first', 'error');
+      return;
+    }
+    const t = teachers.find((x) => x.id === academicsForm.homeroom_teacher_id);
+    if (!t) return;
+    try {
+      setBusy('invite_hr');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'batch_invite',
+          class_id: currentClass.id,
+          invitees: [
+            {
+              invitee_type: 'TEACHER',
+              invitee_id: t.id,
+              invitee_name: t.full_name,
+              invitee_email: t.email,
+              role: 'HOMEROOM',
+              subjects: academicsForm.subjects,
+            },
+          ],
+        }),
+      });
+      const json = await res.json();
+      if (json.success) notify('Homeroom invite sent');
+      else notify(json.error || 'Invite failed', 'error');
+      await fetchData();
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleSaveFeeStructure = async (e: React.FormEvent) => {
@@ -354,121 +624,126 @@ export default function ClassesDirectoryPage() {
         notify(json.message);
         await fetchData();
       } else {
-        notify(json.error, 'error');
+        notify(json.error || 'Save failed', 'error');
       }
     } finally {
       setBusy(null);
     }
   };
 
-  const handleUpdateClass = async (e: React.FormEvent) => {
+  const handleSaveSlot = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentClass) return;
+    if (!currentClass || !editingCell || !slotForm.subject || !slotForm.teacher_id) return;
+    const t = teachers.find((x) => x.id === slotForm.teacher_id);
     try {
-      setBusy('update');
-      const subjects = editForm.subjectsText.split(',').map((s) => s.trim()).filter(Boolean);
-
-      // Enforce homeroom uniqueness (uq_inst_homeroom_teacher) before/alongside class metadata save
-      const hrRes = await fetch('/api/institution/classes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'assign_homeroom',
-          class_id: currentClass.id,
-          homeroom_teacher_id: editForm.homeroom_teacher_id || null,
-          transfer_homeroom: false,
-        }),
-      }).then((r) => r.json());
-
-      if (!hrRes.success) {
-        notify(hrRes.error || 'Homeroom assignment conflict', 'error');
-        return;
-      }
-
-      const updRes = await fetch('/api/institution/classes', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          id: currentClass.id,
-          class_label: editForm.class_label,
-          room_number: editForm.room_number,
-          academic_year: editForm.academic_year,
-          subjects,
-        }),
-      }).then((r) => r.json());
-
-      if (updRes.success) {
-        notify('Class saved');
-        await fetchData();
-      } else {
-        notify(updRes.error, 'error');
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleInviteTeacher = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentClass || !teacherInviteForm.invitee_id) return;
-    const t = teachers.find((x) => x.id === teacherInviteForm.invitee_id);
-    if (!t) return;
-    try {
-      setBusy('invite_teacher');
+      setBusy('save_slot');
       const res = await fetch('/api/institution/classes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'batch_invite',
+          action: 'save_class_slot',
           class_id: currentClass.id,
-          invitees: [
-            {
-              invitee_type: 'TEACHER',
-              invitee_id: t.id,
-              invitee_name: t.full_name,
-              invitee_email: t.email,
-              role: teacherInviteForm.role,
-              subjects: teacherInviteForm.subjectsText.split(',').map((s) => s.trim()).filter(Boolean),
-            },
-          ],
+          day_of_week: editingCell.day,
+          period_number: editingCell.period.slot_order,
+          start_time: editingCell.period.start_time,
+          end_time: editingCell.period.end_time,
+          subject: slotForm.subject,
+          teacher_id: slotForm.teacher_id,
+          teacher_name: t?.full_name || 'Faculty',
+          room_number: slotForm.room_number || currentClass.room_number || 'TBD',
+          status: slotForm.status,
         }),
       });
       const json = await res.json();
       if (json.success) {
-        setIsInviteTeacherOpen(false);
-        notify('Teacher invited');
+        setEditingCell(null);
+        notify(json.message);
         await fetchData();
       } else {
-        notify(json.error, 'error');
+        notify(json.error || 'Conflict detected', 'error');
       }
     } finally {
       setBusy(null);
     }
   };
 
-  const handleArchiveEnrollment = async (enrollmentId: string) => {
-    const res = await fetch('/api/institution/classes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'archive_enrollment', enrollment_id: enrollmentId }),
-    });
-    const json = await res.json();
-    if (json.success) {
-      notify('Archived');
-      await fetchData();
+  const handleClearSlot = async () => {
+    if (!editingCell?.existing?.id) return;
+    try {
+      setBusy('clear_slot');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete_class_slot', slot_id: editingCell.existing.id }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setEditingCell(null);
+        notify('Slot cleared');
+        await fetchData();
+      }
+    } finally {
+      setBusy(null);
     }
   };
 
-  const handleCancelInvitation = async (invitationId: string) => {
-    const res = await fetch('/api/institution/classes', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'cancel_invitation', invitation_id: invitationId }),
-    });
-    const json = await res.json();
-    if (json.success) {
-      notify('Cancelled');
-      await fetchData();
+  const handleToggleTimetablePublish = async () => {
+    if (!currentClass) return;
+    const targetStatus = classTimetableStatus === 'published' ? 'draft' : 'published';
+    try {
+      setBusy('pub_tt');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'publish_class_timetable',
+          class_id: currentClass.id,
+          status: targetStatus,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Update failed', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handlePromoteSelected = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentClass || !promoteForm.target_class_id || !promoteForm.target_academic_year.trim()) return;
+    const selectedIds = activeRoster.filter((r) => promoteCheckedIds[r.student_id]).map((r) => r.student_id);
+    if (selectedIds.length === 0) {
+      notify('Select at least one student', 'error');
+      return;
+    }
+    try {
+      setBusy('promote');
+      const res = await fetch('/api/institution/classes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'promote_batch',
+          source_class_id: currentClass.id,
+          target_class_id: promoteForm.target_class_id,
+          target_academic_year: promoteForm.target_academic_year.trim(),
+          student_ids: selectedIds,
+          reset_fees: promoteForm.reset_fees,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify(json.message);
+        await fetchData();
+      } else {
+        notify(json.error || 'Promotion failed', 'error');
+      }
+    } finally {
+      setBusy(null);
     }
   };
 
@@ -491,49 +766,6 @@ export default function ClassesDirectoryPage() {
     }
   };
 
-  const openPromoteModal = () => {
-    const otherClass = classes.find((c) => c.id !== currentClass?.id);
-    const yrParts = String(activeSessionYear || '2026-2027').split('-').map((n) => parseInt(n, 10));
-    const nextYear = yrParts.length === 2 && !isNaN(yrParts[0]) && !isNaN(yrParts[1])
-      ? `${yrParts[0] + 1}-${yrParts[1] + 1}`
-      : `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`;
-    setPromoteForm({
-      target_class_id: otherClass?.id || currentClass?.id || '',
-      target_academic_year: nextYear,
-      reset_fees: true,
-    });
-    setIsPromoteOpen(true);
-  };
-
-  const handlePromoteBatch = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentClass || !promoteForm.target_class_id || !promoteForm.target_academic_year.trim()) return;
-    try {
-      setBusy('promote');
-      const res = await fetch('/api/institution/classes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'promote_batch',
-          source_class_id: currentClass.id,
-          target_class_id: promoteForm.target_class_id,
-          target_academic_year: promoteForm.target_academic_year.trim(),
-          reset_fees: promoteForm.reset_fees,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setIsPromoteOpen(false);
-        notify(json.message);
-        await fetchData();
-      } else {
-        notify(json.error, 'error');
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const openGradeSetupModal = () => {
     const initial: Record<string, boolean> = {};
     STANDARD_GRADES.forEach((g) => {
@@ -541,6 +773,15 @@ export default function ClassesDirectoryPage() {
     });
     setSelectedSetupGrades(initial);
     setIsGradeSetupOpen(true);
+  };
+
+  const addSubjectChip = () => {
+    const clean = subjectDraft.trim();
+    if (!clean) return;
+    if (!academicsForm.subjects.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+      setAcademicsForm((prev) => ({ ...prev, subjects: [...prev.subjects, clean] }));
+    }
+    setSubjectDraft('');
   };
 
   const totalFeePreview =
@@ -582,23 +823,14 @@ export default function ClassesDirectoryPage() {
         <div className="flex items-center gap-2">
           <button
             onClick={fetchData}
-            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
             title="Refresh"
           >
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
-          {currentClass && (
-            <button
-              onClick={openPromoteModal}
-              className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-            >
-              <ArrowUpRight className="w-4 h-4 text-emerald-600" />
-              <span>Promote</span>
-            </button>
-          )}
           <button
             onClick={openGradeSetupModal}
-            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Configure Grades</span>
@@ -606,11 +838,28 @@ export default function ClassesDirectoryPage() {
         </div>
       </div>
 
-      {/* Main View */}
+      {/* Inline Constraint Error Banner */}
+      {inlineError && (
+        <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-800 text-xs font-medium flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{inlineError}</span>
+          </div>
+          <button onClick={() => setInlineError(null)} className="text-red-500 hover:text-red-700 cursor-pointer">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Skeleton Loading State */}
       {loading && classes.length === 0 ? (
-        <div className="py-20 text-center text-xs text-slate-500">
-          <Loader2 className="w-6 h-6 animate-spin mx-auto mb-2 text-[#185adb]" />
-          Loading...
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-pulse">
+          <div className="lg:col-span-4 space-y-3">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="h-32 bg-white rounded-2xl border border-slate-200" />
+            ))}
+          </div>
+          <div className="lg:col-span-8 h-96 bg-white rounded-2xl border border-slate-200" />
         </div>
       ) : classes.length === 0 ? (
         /* ONE-GO INITIAL GRADE SETUP (Class 5 - Class 12) */
@@ -682,15 +931,14 @@ export default function ClassesDirectoryPage() {
           </div>
         </form>
       ) : (
-        /* GRADE-GROUPED DIRECTORY + SELECTED SECTION DOSSIER */
+        /* GRADE-GROUPED LIST + 4-TAB CLASS COMMAND CENTER */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left: Grade Groups & Section Cards */}
-          <div className="lg:col-span-5 space-y-3.5">
+          {/* Left: Grade Groups */}
+          <div className="lg:col-span-4 space-y-3.5">
             {groupedGrades.map(({ grade, sections }) => {
               const isAdding = busy === `add-${grade}`;
               return (
                 <div key={grade} className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-                  {/* Grade Group Header with Zero-Picker Auto '+' Button */}
                   <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-xs font-semibold text-slate-900">{grade}</span>
@@ -704,14 +952,13 @@ export default function ClassesDirectoryPage() {
                       disabled={isAdding}
                       onClick={() => handleAutoAddSection(grade)}
                       title={`Add next section to ${grade}`}
-                      className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] hover:text-[#185adb] text-slate-600 flex items-center justify-center transition-colors disabled:opacity-50 cursor-pointer"
+                      className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] hover:text-[#185adb] text-slate-600 flex items-center justify-center transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
                     >
                       {isAdding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                     </button>
                   </div>
 
-                  {/* Section Cards */}
-                  <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                  <div className="p-2.5 space-y-2">
                     {sections.map((cls) => {
                       const active = currentClass?.id === cls.id;
                       const hasHomeroom = Boolean(cls.homeroom_teacher_id);
@@ -720,14 +967,14 @@ export default function ClassesDirectoryPage() {
                           key={cls.id}
                           onClick={() => setSelectedClassId(cls.id)}
                           className={cn(
-                            'p-3 rounded-xl border transition-all cursor-pointer group flex items-center justify-between gap-2',
+                            'p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2',
                             active
                               ? 'bg-sky-50/70 border-[#185adb] shadow-2xs'
                               : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/40'
                           )}
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-2 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-xs font-semibold text-slate-900">
                                 Section {cls.section}
                               </span>
@@ -777,63 +1024,75 @@ export default function ClassesDirectoryPage() {
             })}
           </div>
 
-          {/* Right: Class Detail Workspace */}
+          {/* Right: 4-Tab Class Command Center */}
           {currentClass && (
-            <div className="lg:col-span-7 space-y-4">
-              {/* Summary Card */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <span className="text-[10px] font-medium text-slate-400 uppercase block">Class</span>
-                  <span className="text-sm font-semibold text-slate-900">
-                    {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-medium text-slate-400 uppercase block">Homeroom</span>
-                  <div className="flex items-center gap-1 mt-0.5">
-                    {currentClass.homeroom_teacher_id && (
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                    )}
-                    <span className="font-semibold text-slate-800 truncate">
-                      {currentClass.homeroom_teacher_name || 'Unassigned'}
+            <div className="lg:col-span-8 space-y-4">
+              {/* Compact Summary Header */}
+              <div className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div className="flex items-center gap-4 flex-wrap">
+                  <div>
+                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Class</span>
+                    <span className="text-sm font-semibold text-slate-900">
+                      {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
                     </span>
                   </div>
+                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+                  <div>
+                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Homeroom</span>
+                    <div className="flex items-center gap-1 mt-0.5">
+                      {currentClass.homeroom_teacher_id && (
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                      )}
+                      <span className="font-semibold text-slate-800">
+                        {currentClass.homeroom_teacher_name || 'Unassigned'}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+                  <div>
+                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Enrolled</span>
+                    <span className="font-semibold text-emerald-700">{currentClass.active_count || 0} Active</span>
+                  </div>
+                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
+                  <div>
+                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Fee Plan</span>
+                    <Link
+                      href="/institution/fees"
+                      className="font-semibold text-[#185adb] hover:underline inline-flex items-center gap-1"
+                    >
+                      <span>
+                        {currentClass.fee_structure
+                          ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}`
+                          : 'Unset'}
+                      </span>
+                      <ExternalLink className="w-3 h-3" />
+                    </Link>
+                  </div>
                 </div>
-                <div>
-                  <span className="text-[10px] font-medium text-slate-400 uppercase block">Students</span>
-                  <span className="font-semibold text-emerald-700">{currentClass.active_count || 0} Active</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-medium text-slate-400 uppercase block">Annual Fee</span>
-                  <Link
-                    href="/institution/fees"
-                    className="font-semibold text-[#185adb] hover:underline inline-flex items-center gap-1"
-                  >
-                    <span>
-                      {currentClass.fee_structure
-                        ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}`
-                        : 'Set Fee'}
-                    </span>
-                    <ExternalLink className="w-3 h-3" />
-                  </Link>
-                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(currentClass)}
+                  className="px-3 py-1.5 rounded-xl text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 text-xs font-medium cursor-pointer"
+                >
+                  Delete
+                </button>
               </div>
 
-              {/* Sub Tabs */}
+              {/* 4 Concise Workspace Tabs */}
               <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 overflow-x-auto">
                 {[
-                  { id: 'roster', label: 'Students' },
-                  { id: 'edit', label: 'Edit Class' },
-                  { id: 'batch', label: 'Batch Invite' },
-                  { id: 'invites', label: 'Invitations' },
-                  { id: 'fees', label: 'Fee Structure' },
+                  { id: 'roster', label: 'Roster' },
+                  { id: 'academics', label: 'Academics' },
+                  { id: 'timetable', label: 'Timetable' },
+                  { id: 'promote', label: 'Promote' },
                 ].map((t) => (
                   <button
                     key={t.id}
-                    onClick={() => setSubTab(t.id as any)}
+                    onClick={() => setMainTab(t.id as any)}
                     className={cn(
-                      'px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer',
-                      subTab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
+                      'px-4 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer',
+                      mainTab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
                     )}
                   >
                     {t.label}
@@ -841,365 +1100,897 @@ export default function ClassesDirectoryPage() {
                 ))}
               </div>
 
-              {/* TAB: ROSTER */}
-              {subTab === 'roster' && (
+              {/* TAB 1: ROSTER */}
+              {mainTab === 'roster' && (
                 <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  {classEnrollments.length === 0 ? (
-                    <div className="py-12 text-center text-xs text-slate-500">No Students</div>
-                  ) : (
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
-                        <tr>
-                          <th className="px-4 py-2.5">Roll</th>
-                          <th className="px-4 py-2.5">Student</th>
-                          <th className="px-4 py-2.5">Code</th>
-                          <th className="px-4 py-2.5">Status</th>
-                          <th className="px-4 py-2.5 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {classEnrollments.map((en) => (
-                          <tr key={en.id}>
-                            <td className="px-4 py-2.5 font-mono font-semibold">{en.roll_number || '—'}</td>
-                            <td className="px-4 py-2.5 font-semibold text-slate-900">{en.student_name}</td>
-                            <td className="px-4 py-2.5 font-mono text-slate-500">{en.student_code}</td>
-                            <td className="px-4 py-2.5">
-                              <span
-                                className={cn(
-                                  'px-2 py-0.5 rounded-full text-[10px] font-semibold',
-                                  en.status === 'ACTIVE' && 'bg-emerald-50 text-emerald-700',
-                                  en.status === 'INVITED' && 'bg-amber-50 text-amber-700',
-                                  en.status === 'ARCHIVED' && 'bg-slate-100 text-slate-500'
-                                )}
-                              >
-                                {en.status}
-                              </span>
-                            </td>
-                            <td className="px-4 py-2.5 text-right">
-                              {en.status === 'ACTIVE' && !en._directOnly && (
-                                <button
-                                  onClick={() => handleArchiveEnrollment(en.id)}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
-                                >
-                                  Archive
-                                </button>
-                              )}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              )}
-
-              {/* TAB: EDIT CLASS */}
-              {subTab === 'edit' && (
-                <form onSubmit={handleUpdateClass} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3.5 text-xs">
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Label</label>
-                      <input
-                        type="text"
-                        value={editForm.class_label}
-                        onChange={(e) => setEditForm({ ...editForm, class_label: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Room</label>
-                      <input
-                        type="text"
-                        value={editForm.room_number}
-                        onChange={(e) => setEditForm({ ...editForm, room_number: e.target.value })}
-                        placeholder="e.g. 101"
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Homeroom Faculty</label>
-                      <select
-                        value={editForm.homeroom_teacher_id}
-                        onChange={(e) => setEditForm({ ...editForm, homeroom_teacher_id: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                      >
-                        <option value="">Unassigned</option>
-                        {teachers.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.full_name} ({t.staff_code})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="block font-semibold text-slate-700 mb-1">Academic Year</label>
-                      <input
-                        type="text"
-                        value={editForm.academic_year}
-                        onChange={(e) => setEditForm({ ...editForm, academic_year: e.target.value })}
-                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Subjects (comma-separated)</label>
-                    <input
-                      type="text"
-                      value={editForm.subjectsText}
-                      onChange={(e) => setEditForm({ ...editForm, subjectsText: e.target.value })}
-                      placeholder="Mathematics, Science, English"
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                    />
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
-                    <button
-                      type="button"
-                      onClick={() => setDeleteTarget(currentClass)}
-                      className="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-semibold cursor-pointer"
-                    >
-                      Delete Class
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={busy === 'update'}
-                      className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      {busy === 'update' ? 'Saving...' : 'Save Changes'}
-                    </button>
-                  </div>
-                </form>
-              )}
-
-              {/* TAB: BATCH INVITE / ENROLL */}
-              {subTab === 'batch' && (
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        onClick={() => setStudentFilter('unassigned')}
-                        className={cn(
-                          'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
-                          studentFilter === 'unassigned' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200'
-                        )}
-                      >
-                        Unassigned
-                      </button>
-                      <button
-                        onClick={() => setStudentFilter('all')}
-                        className={cn(
-                          'px-3 py-1 rounded-lg text-xs font-semibold border cursor-pointer',
-                          studentFilter === 'all' ? 'bg-slate-900 text-white border-slate-900' : 'bg-slate-50 text-slate-600 border-slate-200'
-                        )}
-                      >
-                        All Students
-                      </button>
-                      <button
-                        onClick={handleAutoRollNumbers}
-                        disabled={selectedList.length === 0}
-                        className="px-3 py-1 rounded-lg text-xs font-medium border border-slate-200 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                      >
-                        Auto Roll #
-                      </button>
+                  {/* Roster Toolbar */}
+                  <div className="p-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
+                      {[
+                        { id: 'active', label: `Active (${activeRoster.length})` },
+                        { id: 'invited', label: `Invited (${pendingStudentInvites.length})` },
+                        { id: 'archived', label: `Archived (${archivedRoster.length})` },
+                      ].map((sp) => (
+                        <button
+                          key={sp.id}
+                          onClick={() => setRosterSubTab(sp.id as any)}
+                          className={cn(
+                            'px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer',
+                            rosterSubTab === sp.id ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                          )}
+                        >
+                          {sp.label}
+                        </button>
+                      ))}
                     </div>
 
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={handleBatchInvite}
-                        disabled={selectedList.length === 0 || busy === 'invite'}
-                        className="px-3.5 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                      >
-                        {busy === 'invite' ? 'Sending...' : `Invite (${selectedList.length})`}
-                      </button>
-                      <button
-                        onClick={handleBatchEnrollDirect}
-                        disabled={selectedList.length === 0 || busy === 'enroll'}
-                        className="px-3.5 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                      >
-                        {busy === 'enroll' ? 'Enrolling...' : `Enroll Active (${selectedList.length})`}
-                      </button>
-                    </div>
-                  </div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      {rosterSubTab === 'active' && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={activeRoster.length === 0 || busy === 'autoroll'}
+                            onClick={handleAutoRollNumbers}
+                            className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                          >
+                            <Hash className="w-3.5 h-3.5" />
+                            <span>{busy === 'autoroll' ? 'Sorting...' : 'Auto Roll #'}</span>
+                          </button>
 
-                  <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[380px] overflow-y-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase sticky top-0">
-                        <tr>
-                          <th className="px-3 py-2 w-10">
-                            <input
-                              type="checkbox"
-                              checked={candidateStudents.length > 0 && candidateStudents.every((s) => selectedStudentIds[s.id])}
-                              onChange={(e) => {
-                                const next: Record<string, boolean> = {};
-                                if (e.target.checked) candidateStudents.forEach((s) => { next[s.id] = true; });
-                                setSelectedStudentIds(next);
+                          {selectedTransferIds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const alt = classes.find((c) => c.id !== currentClass.id);
+                                setTransferTargetClassId(alt?.id || '');
+                                setIsTransferOpen(true);
                               }}
-                            />
-                          </th>
-                          <th className="px-3 py-2">Student</th>
-                          <th className="px-3 py-2">Code</th>
-                          <th className="px-3 py-2">Current Class</th>
-                          <th className="px-3 py-2 w-24">Roll #</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {candidateStudents.length === 0 ? (
+                              className="px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                            >
+                              <ArrowRightLeft className="w-3.5 h-3.5" />
+                              <span>Transfer ({selectedTransferIds.length})</span>
+                            </button>
+                          )}
+                        </>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAddSearch('');
+                          setSelectedAddIds({});
+                          setIsAddDrawerOpen(true);
+                        }}
+                        className="px-3.5 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>Add Students</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Sub-tab tables */}
+                  {rosterSubTab === 'active' && (
+                    activeRoster.length === 0 ? (
+                      <div className="py-12 text-center text-xs text-slate-500">No Active Students</div>
+                    ) : (
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
                           <tr>
-                            <td colSpan={5} className="py-8 text-center text-slate-400">
-                              No Students
-                            </td>
+                            <th className="px-3.5 py-2.5 w-10">
+                              <input
+                                type="checkbox"
+                                checked={activeRoster.length > 0 && activeRoster.every((r) => selectedRosterIds[r.student_id])}
+                                onChange={(e) => {
+                                  const next: Record<string, boolean> = {};
+                                  if (e.target.checked) activeRoster.forEach((r) => { next[r.student_id] = true; });
+                                  setSelectedRosterIds(next);
+                                }}
+                              />
+                            </th>
+                            <th className="px-3.5 py-2.5">Roll #</th>
+                            <th className="px-3.5 py-2.5">Student</th>
+                            <th className="px-3.5 py-2.5">Code</th>
+                            <th className="px-3.5 py-2.5 text-right">Action</th>
                           </tr>
-                        ) : (
-                          candidateStudents.map((stu) => (
-                            <tr key={stu.id}>
-                              <td className="px-3 py-2">
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {activeRoster.map((en) => (
+                            <tr key={en.id} className="hover:bg-slate-50/50">
+                              <td className="px-3.5 py-2.5">
                                 <input
                                   type="checkbox"
-                                  checked={Boolean(selectedStudentIds[stu.id])}
-                                  onChange={(e) => setSelectedStudentIds({ ...selectedStudentIds, [stu.id]: e.target.checked })}
+                                  checked={Boolean(selectedRosterIds[en.student_id])}
+                                  onChange={(e) => setSelectedRosterIds({ ...selectedRosterIds, [en.student_id]: e.target.checked })}
                                 />
                               </td>
-                              <td className="px-3 py-2 font-semibold text-slate-900">{stu.full_name}</td>
-                              <td className="px-3 py-2 font-mono text-slate-500">{stu.student_code}</td>
-                              <td className="px-3 py-2 text-slate-600">
-                                {stu.class_grade ? `${stu.class_grade}-${stu.section}` : 'Unassigned'}
+                              <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">{en.roll_number || '—'}</td>
+                              <td className="px-3.5 py-2.5 font-semibold text-slate-900">
+                                <Link href={`/institution/students/${en.student_id}`} className="hover:text-[#185adb]">
+                                  {en.student_name}
+                                </Link>
                               </td>
-                              <td className="px-3 py-2">
-                                <input
-                                  type="text"
-                                  value={rollNumbers[stu.id] || ''}
-                                  onChange={(e) => setRollNumbers({ ...rollNumbers, [stu.id]: e.target.value })}
-                                  placeholder="Roll"
-                                  className="w-16 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg font-mono text-xs"
-                                />
+                              <td className="px-3.5 py-2.5 font-mono text-slate-500">{en.student_code}</td>
+                              <td className="px-3.5 py-2.5 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const alt = classes.find((c) => c.id !== currentClass.id);
+                                    setSelectedRosterIds({ [en.student_id]: true });
+                                    setTransferTargetClassId(alt?.id || '');
+                                    setIsTransferOpen(true);
+                                  }}
+                                  className="px-2 py-1 rounded-lg text-[11px] font-medium text-[#185adb] hover:bg-sky-50 cursor-pointer"
+                                >
+                                  Transfer
+                                </button>
                               </td>
                             </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              )}
+                          ))}
+                        </tbody>
+                      </table>
+                    )
+                  )}
 
-              {/* TAB: INVITATIONS */}
-              {subTab === 'invites' && (
-                <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-semibold text-slate-800">Invitations ({classInvitations.length})</span>
-                    <button
-                      onClick={() => {
-                        setTeacherInviteForm({ invitee_id: teachers[0]?.id || '', role: 'HOMEROOM', subjectsText: '' });
-                        setIsInviteTeacherOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#185adb] text-white text-xs font-semibold cursor-pointer"
-                    >
-                      Invite Faculty
-                    </button>
-                  </div>
-
-                  {classInvitations.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">No Invitations</div>
-                  ) : (
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
-                        <tr>
-                          <th className="px-3 py-2">Invitee</th>
-                          <th className="px-3 py-2">Role</th>
-                          <th className="px-3 py-2">Code</th>
-                          <th className="px-3 py-2">Status</th>
-                          <th className="px-3 py-2 text-right">Action</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {classInvitations.map((inv) => (
-                          <tr key={inv.id}>
-                            <td className="px-3 py-2 font-semibold text-slate-900">{inv.invitee_name || inv.invitee_email}</td>
-                            <td className="px-3 py-2 text-slate-600">{inv.invitee_type} • {inv.role}</td>
-                            <td className="px-3 py-2 font-mono font-semibold text-[#185adb]">{inv.invite_code}</td>
-                            <td className="px-3 py-2">
-                              <span
-                                className={cn(
-                                  'px-2 py-0.5 rounded-full text-[10px] font-semibold',
-                                  inv.status === 'PENDING' && 'bg-amber-50 text-amber-700',
-                                  inv.status === 'ACCEPTED' && 'bg-emerald-50 text-emerald-700',
-                                  inv.status === 'CANCELLED' && 'bg-slate-100 text-slate-500'
-                                )}
-                              >
-                                {inv.status}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2 text-right">
-                              {inv.status === 'PENDING' && (
+                  {rosterSubTab === 'invited' && (
+                    pendingStudentInvites.length === 0 ? (
+                      <div className="py-12 text-center text-xs text-slate-500">No Pending Invites</div>
+                    ) : (
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                          <tr>
+                            <th className="px-4 py-2.5">Student</th>
+                            <th className="px-4 py-2.5">Invite Code</th>
+                            <th className="px-4 py-2.5">Status</th>
+                            <th className="px-4 py-2.5 text-right">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {pendingStudentInvites.map((inv) => (
+                            <tr key={inv.id}>
+                              <td className="px-4 py-2.5 font-semibold text-slate-900">{inv.invitee_name || inv.invitee_email}</td>
+                              <td className="px-4 py-2.5">
                                 <button
+                                  type="button"
+                                  onClick={() => handleCopyInviteCode(inv.invite_code)}
+                                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 font-mono font-semibold text-[#185adb] hover:bg-sky-100 cursor-pointer"
+                                >
+                                  <span>{inv.invite_code}</span>
+                                  {copiedCode === inv.invite_code ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                                </button>
+                              </td>
+                              <td className="px-4 py-2.5">
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[10px] font-semibold">
+                                  PENDING
+                                </span>
+                              </td>
+                              <td className="px-4 py-2.5 text-right">
+                                <button
+                                  type="button"
                                   onClick={() => handleCancelInvitation(inv.id)}
                                   className="text-red-500 hover:underline text-[11px] font-medium cursor-pointer"
                                 >
                                   Cancel
                                 </button>
-                              )}
-                            </td>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )
+                  )}
+
+                  {rosterSubTab === 'archived' && (
+                    archivedRoster.length === 0 ? (
+                      <div className="py-12 text-center text-xs text-slate-500">No Archived Students</div>
+                    ) : (
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                          <tr>
+                            <th className="px-4 py-2.5">Student</th>
+                            <th className="px-4 py-2.5">Code</th>
+                            <th className="px-4 py-2.5">Session</th>
+                            <th className="px-4 py-2.5">Status</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {archivedRoster.map((en) => (
+                            <tr key={en.id}>
+                              <td className="px-4 py-2.5 font-semibold text-slate-800">{en.student_name}</td>
+                              <td className="px-4 py-2.5 font-mono text-slate-500">{en.student_code}</td>
+                              <td className="px-4 py-2.5 font-mono text-slate-500">{en.academic_year || '—'}</td>
+                              <td className="px-4 py-2.5">
+                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
+                                  ARCHIVED
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )
                   )}
                 </div>
               )}
 
-              {/* TAB: FEE STRUCTURE */}
-              {subTab === 'fees' && (
-                <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm font-semibold text-slate-900">Fee Structure</span>
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm font-semibold text-emerald-700">
-                        Total: ₹{totalFeePreview.toLocaleString('en-IN')}
-                      </span>
-                      <Link href="/institution/fees" className="text-xs font-medium text-[#185adb] hover:underline">
-                        Open Fees
-                      </Link>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                    {[
-                      { key: 'tuition_fee', label: 'Tuition Fee' },
-                      { key: 'development_fee', label: 'Development Fee' },
-                      { key: 'laboratory_fee', label: 'Lab Fee' },
-                      { key: 'library_fee', label: 'Library Fee' },
-                      { key: 'sports_activity_fee', label: 'Sports Fee' },
-                    ].map((f) => (
-                      <div key={f.key}>
-                        <label className="block font-semibold text-slate-700 mb-1">{f.label}</label>
+              {/* TAB 2: ACADEMICS (Homeroom, Subjects Chips & Class Fee Plan) */}
+              {mainTab === 'academics' && (
+                <div className="space-y-4">
+                  <form onSubmit={handleSaveAcademics} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Label</label>
                         <input
-                          type="number"
-                          min={0}
-                          value={(feeForm as any)[f.key]}
-                          onChange={(e) => setFeeForm({ ...feeForm, [f.key]: Number(e.target.value) })}
+                          type="text"
+                          value={academicsForm.class_label}
+                          onChange={(e) => setAcademicsForm({ ...academicsForm, class_label: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Room</label>
+                        <input
+                          type="text"
+                          value={academicsForm.room_number}
+                          onChange={(e) => setAcademicsForm({ ...academicsForm, room_number: e.target.value })}
+                          placeholder="e.g. 101"
                           className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
                         />
                       </div>
-                    ))}
+                      <div>
+                        <label className="block font-semibold text-slate-700 mb-1">Session</label>
+                        <input
+                          type="text"
+                          value={academicsForm.academic_year}
+                          onChange={(e) => setAcademicsForm({ ...academicsForm, academic_year: e.target.value })}
+                          className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Homeroom Teacher Picker + Direct Invite */}
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Homeroom Teacher</label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <select
+                          value={academicsForm.homeroom_teacher_id}
+                          onChange={(e) => setAcademicsForm({ ...academicsForm, homeroom_teacher_id: e.target.value })}
+                          className="flex-1 min-w-[200px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                        >
+                          <option value="">Unassigned</option>
+                          {teachers.map((t) => {
+                            const occupied = teacherHomeroomMap.get(t.id);
+                            const busyOther = occupied && occupied.id !== currentClass.id;
+                            return (
+                              <option key={t.id} value={t.id}>
+                                {t.full_name} ({t.staff_code}){busyOther ? ` • Assigned: ${occupied.class_label || `${occupied.class_grade}-${occupied.section}`}` : ''}
+                              </option>
+                            );
+                          })}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={!academicsForm.homeroom_teacher_id || busy === 'invite_hr'}
+                          onClick={handleInviteHomeroomTeacher}
+                          className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] font-semibold disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Mail className="w-3.5 h-3.5" />
+                          <span>{busy === 'invite_hr' ? 'Sending...' : 'Send Invite'}</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Subjects Tag Chip Editor */}
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1.5">Subjects</label>
+                      <div className="flex flex-wrap items-center gap-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
+                        {academicsForm.subjects.map((sub) => (
+                          <span
+                            key={sub}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 font-medium"
+                          >
+                            <span>{sub}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAcademicsForm((prev) => ({
+                                  ...prev,
+                                  subjects: prev.subjects.filter((s) => s !== sub),
+                                }))
+                              }
+                              className="text-slate-400 hover:text-red-500 cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </span>
+                        ))}
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={subjectDraft}
+                            onChange={(e) => setSubjectDraft(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                addSubjectChip();
+                              }
+                            }}
+                            placeholder="Add subject..."
+                            className="px-2 py-1 bg-transparent text-xs outline-none min-w-[120px]"
+                          />
+                          {subjectDraft.trim() && (
+                            <button
+                              type="button"
+                              onClick={addSubjectChip}
+                              className="px-2 py-0.5 rounded-md bg-[#185adb] text-white text-[11px] font-semibold cursor-pointer"
+                            >
+                              Add
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex justify-end pt-2 border-t border-slate-100">
+                      <button
+                        type="submit"
+                        disabled={busy === 'academics'}
+                        className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        {busy === 'academics' ? 'Saving...' : 'Save Academics'}
+                      </button>
+                    </div>
+                  </form>
+
+                  {/* Fee Plan linked to class_id */}
+                  <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CreditCard className="w-4 h-4 text-[#185adb]" />
+                        <span className="text-sm font-semibold text-slate-900">Class Fee Plan</span>
+                      </div>
+                      <span className="text-sm font-semibold text-emerald-700">
+                        ₹{totalFeePreview.toLocaleString('en-IN')} / yr
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                      {[
+                        { key: 'tuition_fee', label: 'Tuition' },
+                        { key: 'development_fee', label: 'Development' },
+                        { key: 'laboratory_fee', label: 'Lab' },
+                        { key: 'library_fee', label: 'Library' },
+                        { key: 'sports_activity_fee', label: 'Sports' },
+                      ].map((f) => (
+                        <div key={f.key}>
+                          <label className="block font-medium text-slate-600 mb-1">{f.label}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={(feeForm as any)[f.key]}
+                            onChange={(e) => setFeeForm({ ...feeForm, [f.key]: Number(e.target.value) })}
+                            className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                          />
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={busy === 'fees'}
+                        className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                      >
+                        {busy === 'fees' ? 'Saving...' : 'Save Fee Plan'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              {/* TAB 3: TIMETABLE (Mon-Sat x Bell Slots with Live Clash Filter) */}
+              {mainTab === 'timetable' && (
+                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                  <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <Clock className="w-4 h-4 text-[#185adb]" />
+                      <span className="text-xs font-semibold text-slate-900">Weekly Grid</span>
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-[10px] font-semibold border',
+                          classTimetableStatus === 'published'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        )}
+                      >
+                        {classTimetableStatus === 'published' ? 'Published' : classTimetableStatus === 'draft' ? 'Draft' : 'Empty'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href="/institution/timetable"
+                        className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700"
+                      >
+                        Bell Slots
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={classTimetableSlots.length === 0 || busy === 'pub_tt'}
+                        onClick={handleToggleTimetablePublish}
+                        className={cn(
+                          'px-3.5 py-1.5 rounded-xl text-xs font-semibold flex items-center gap-1.5 disabled:opacity-40 cursor-pointer',
+                          classTimetableStatus === 'published'
+                            ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                            : 'bg-[#185adb] text-white hover:bg-[#1344a8]'
+                        )}
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>{classTimetableStatus === 'published' ? 'Set Draft' : 'Publish'}</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex justify-end">
+                  {periodSlots.length === 0 ? (
+                    <div className="py-12 text-center text-xs text-slate-500 space-y-2">
+                      <div>No Bell Slots Configured</div>
+                      <Link href="/institution/timetable" className="text-[#185adb] font-semibold hover:underline inline-block">
+                        Configure Bell Slots
+                      </Link>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[11px] border-collapse">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                          <tr>
+                            <th className="px-3 py-2.5 w-28">Period</th>
+                            {WEEKDAYS.map((d) => (
+                              <th key={d} className="px-2.5 py-2.5">{d.slice(0, 3)}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {periodSlots.map((p) => {
+                            if (p.is_break) {
+                              return (
+                                <tr key={p.id || p.slot_order} className="bg-amber-50/40">
+                                  <td className="px-3 py-2 font-medium text-amber-800">
+                                    {p.break_name || p.label}
+                                    <span className="block text-[9px] text-amber-600 font-mono">
+                                      {p.start_time} – {p.end_time}
+                                    </span>
+                                  </td>
+                                  <td colSpan={6} className="px-3 py-2 text-center text-[10px] text-amber-700 font-medium">
+                                    Recess
+                                  </td>
+                                </tr>
+                              );
+                            }
+
+                            return (
+                              <tr key={p.id || p.slot_order}>
+                                <td className="px-3 py-2 bg-slate-50/40 border-r border-slate-100">
+                                  <div className="font-semibold text-slate-800">{p.label}</div>
+                                  <div className="text-[9px] text-slate-400 font-mono">
+                                    {p.start_time} – {p.end_time}
+                                  </div>
+                                </td>
+                                {WEEKDAYS.map((day) => {
+                                  const existing = classTimetableSlots.find(
+                                    (s) => s.day_of_week === day && Number(s.period_number) === Number(p.slot_order)
+                                  );
+                                  return (
+                                    <td key={day} className="p-1.5 border-r border-slate-100 align-top min-w-[110px]">
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSlotForm({
+                                            subject: existing?.subject || academicsForm.subjects[0] || '',
+                                            teacher_id: existing?.teacher_id || '',
+                                            room_number: existing?.room_number || currentClass.room_number || '',
+                                            status: existing?.status === 'published' ? 'published' : 'draft',
+                                          });
+                                          setEditingCell({ day, period: p, existing });
+                                        }}
+                                        className={cn(
+                                          'w-full text-left p-2 rounded-lg border transition-all min-h-[52px] cursor-pointer',
+                                          existing
+                                            ? 'bg-sky-50/60 border-sky-200 hover:border-[#185adb]'
+                                            : 'bg-slate-50/50 border-dashed border-slate-200 hover:border-slate-300 text-slate-400 flex items-center justify-center'
+                                        )}
+                                      >
+                                        {existing ? (
+                                          <div className="space-y-0.5">
+                                            <div className="font-semibold text-slate-900 truncate">{existing.subject}</div>
+                                            <div className="text-[10px] text-slate-600 truncate">{existing.teacher_name}</div>
+                                            {existing.room_number && existing.room_number !== 'TBD' && (
+                                              <div className="text-[9px] font-mono text-slate-400">Room {existing.room_number}</div>
+                                            )}
+                                          </div>
+                                        ) : (
+                                          <Plus className="w-3.5 h-3.5" />
+                                        )}
+                                      </button>
+                                    </td>
+                                  );
+                                })}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 4: PROMOTE (Year-End Batch Rollover) */}
+              {mainTab === 'promote' && (
+                <form onSubmit={handlePromoteSelected} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                    <div className="flex items-center gap-2">
+                      <ArrowUpRight className="w-4 h-4 text-emerald-600" />
+                      <span className="text-sm font-semibold text-slate-900">Promote Batch</span>
+                    </div>
+                    <span className="text-xs font-medium text-slate-500">
+                      {activeRoster.filter((r) => promoteCheckedIds[r.student_id]).length} / {activeRoster.length} Selected
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Target Class *</label>
+                      <select
+                        required
+                        value={promoteForm.target_class_id}
+                        onChange={(e) => setPromoteForm({ ...promoteForm, target_class_id: e.target.value })}
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                      >
+                        {classes.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.class_label || `${c.class_grade}-${c.section}`}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">New Session *</label>
+                      <input
+                        type="text"
+                        required
+                        value={promoteForm.target_academic_year}
+                        onChange={(e) => setPromoteForm({ ...promoteForm, target_academic_year: e.target.value })}
+                        placeholder="2027-2028"
+                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[260px] overflow-y-auto">
+                    {activeRoster.length === 0 ? (
+                      <div className="py-8 text-center text-slate-400">No Active Students</div>
+                    ) : (
+                      <table className="w-full text-left text-xs">
+                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2 w-10">
+                              <input
+                                type="checkbox"
+                                checked={activeRoster.length > 0 && activeRoster.every((r) => promoteCheckedIds[r.student_id])}
+                                onChange={(e) => {
+                                  const next: Record<string, boolean> = {};
+                                  if (e.target.checked) activeRoster.forEach((r) => { next[r.student_id] = true; });
+                                  setPromoteCheckedIds(next);
+                                }}
+                              />
+                            </th>
+                            <th className="px-3 py-2">Roll</th>
+                            <th className="px-3 py-2">Student</th>
+                            <th className="px-3 py-2">Code</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {activeRoster.map((en) => (
+                            <tr key={en.id}>
+                              <td className="px-3 py-2">
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(promoteCheckedIds[en.student_id])}
+                                  onChange={(e) =>
+                                    setPromoteCheckedIds({ ...promoteCheckedIds, [en.student_id]: e.target.checked })
+                                  }
+                                />
+                              </td>
+                              <td className="px-3 py-2 font-mono">{en.roll_number || '—'}</td>
+                              <td className="px-3 py-2 font-semibold text-slate-900">{en.student_name}</td>
+                              <td className="px-3 py-2 font-mono text-slate-500">{en.student_code}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100 flex-wrap gap-3">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={promoteForm.reset_fees}
+                        onChange={(e) => setPromoteForm({ ...promoteForm, reset_fees: e.target.checked })}
+                        className="rounded border-slate-300"
+                      />
+                      <span className="font-medium text-slate-700">Apply Target Fees</span>
+                    </label>
+
                     <button
                       type="submit"
-                      disabled={busy === 'fees'}
-                      className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                      disabled={busy === 'promote' || activeRoster.length === 0}
+                      className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-40 cursor-pointer"
                     >
-                      {busy === 'fees' ? 'Saving...' : 'Save Fees'}
+                      {busy === 'promote' ? 'Promoting...' : 'Promote Selected'}
                     </button>
                   </div>
                 </form>
               )}
             </div>
           )}
+        </div>
+      )}
+
+      {/* SLIDE-OVER DRAWER: ADD STUDENTS (Unassigned Students) */}
+      {isAddDrawerOpen && currentClass && (
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs">
+          <div className="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 flex flex-col">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Add Students</h3>
+                <span className="text-[11px] text-slate-500">
+                  {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
+                </span>
+              </div>
+              <button onClick={() => setIsAddDrawerOpen(false)} className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-4 border-b border-slate-100 flex items-center gap-2">
+              <div className="relative flex-1">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={addSearch}
+                  onChange={(e) => setAddSearch(e.target.value)}
+                  placeholder="Search unassigned students..."
+                  className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:border-[#185adb]"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const allChecked = unassignedStudents.length > 0 && unassignedStudents.every((s) => selectedAddIds[s.id]);
+                  const next: Record<string, boolean> = {};
+                  if (!allChecked) unassignedStudents.forEach((s) => { next[s.id] = true; });
+                  setSelectedAddIds(next);
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Select All
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
+              {unassignedStudents.length === 0 ? (
+                <div className="py-16 text-center text-xs text-slate-400">No Unassigned Students</div>
+              ) : (
+                unassignedStudents.map((stu) => (
+                  <label
+                    key={stu.id}
+                    className="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70 cursor-pointer text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(selectedAddIds[stu.id])}
+                        onChange={(e) => setSelectedAddIds({ ...selectedAddIds, [stu.id]: e.target.checked })}
+                      />
+                      <div className="min-w-0">
+                        <div className="font-semibold text-slate-900 truncate">{stu.full_name}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{stu.student_code}</div>
+                      </div>
+                    </div>
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-medium shrink-0">
+                      Unassigned
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-slate-600">{selectedAddList.length} Selected</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={selectedAddList.length === 0 || busy === 'invite'}
+                  onClick={() => handleAddStudentsAction('invite')}
+                  className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  {busy === 'invite' ? 'Sending...' : 'Send Invites'}
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedAddList.length === 0 || busy === 'direct'}
+                  onClick={() => handleAddStudentsAction('direct')}
+                  className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
+                >
+                  {busy === 'direct' ? 'Enrolling...' : 'Direct Enroll'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TIMETABLE SLOT EDITOR (With Live Teacher & Room Availability Filter) */}
+      {editingCell && currentClass && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900">Assign Period</h3>
+                <span className="text-[11px] text-slate-500">
+                  {editingCell.day} • {editingCell.period.label}
+                </span>
+              </div>
+              <button onClick={() => setEditingCell(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveSlot} className="p-5 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Subject *</label>
+                <input
+                  type="text"
+                  required
+                  list="class-subjects-list"
+                  value={slotForm.subject}
+                  onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value })}
+                  placeholder="Mathematics"
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                />
+                <datalist id="class-subjects-list">
+                  {academicsForm.subjects.map((sub) => (
+                    <option key={sub} value={sub} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
+                <select
+                  required
+                  value={slotForm.teacher_id}
+                  onChange={(e) => setSlotForm({ ...slotForm, teacher_id: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                >
+                  <option value="">Select Faculty</option>
+                  {teachers.map((t) => {
+                    const bookedIn = slotOccupancy.busyTeachers.get(t.id);
+                    return (
+                      <option key={t.id} value={t.id} disabled={Boolean(bookedIn)}>
+                        {t.full_name}{bookedIn ? ` (Booked: ${bookedIn})` : ''}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Room</label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="text"
+                    value={slotForm.room_number}
+                    onChange={(e) => setSlotForm({ ...slotForm, room_number: e.target.value })}
+                    placeholder="Room #"
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  />
+                  <select
+                    value={slotForm.room_number}
+                    onChange={(e) => setSlotForm({ ...slotForm, room_number: e.target.value })}
+                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                  >
+                    <option value="">Pick Room</option>
+                    {distinctRooms.map((r) => {
+                      const bookedIn = slotOccupancy.busyRooms.get(r);
+                      return (
+                        <option key={r} value={r} disabled={Boolean(bookedIn)}>
+                          {r}{bookedIn ? ` (Booked: ${bookedIn})` : ''}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+                {editingCell.existing?.id ? (
+                  <button
+                    type="button"
+                    disabled={busy === 'clear_slot'}
+                    onClick={handleClearSlot}
+                    className="px-3 py-2 rounded-xl text-red-600 hover:bg-red-50 font-semibold cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                ) : (
+                  <div />
+                )}
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={() => setEditingCell(null)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy === 'save_slot'}
+                    className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    {busy === 'save_slot' ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: TRANSFER STUDENTS */}
+      {isTransferOpen && currentClass && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Transfer Students</h3>
+              <button onClick={() => setIsTransferOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleTransferStudents} className="p-5 space-y-4 text-xs">
+              <div className="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 font-medium">
+                Moving {selectedTransferIds.length} student(s) from {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Target Class *</label>
+                <select
+                  required
+                  value={transferTargetClassId}
+                  onChange={(e) => setTransferTargetClassId(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                >
+                  <option value="">Select Class</option>
+                  {classes
+                    .filter((c) => c.id !== currentClass.id)
+                    .map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.class_label || `${c.class_grade}-${c.section}`}
+                      </option>
+                    ))}
+                </select>
+              </div>
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button type="button" onClick={() => setIsTransferOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={busy === 'transfer' || !transferTargetClassId}
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-40"
+                >
+                  {busy === 'transfer' ? 'Moving...' : 'Transfer'}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
@@ -1302,131 +2093,6 @@ export default function ClassesDirectoryPage() {
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: INVITE FACULTY */}
-      {isInviteTeacherOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Invite Faculty</h3>
-              <button onClick={() => setIsInviteTeacherOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleInviteTeacher} className="p-5 space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
-                <select
-                  required
-                  value={teacherInviteForm.invitee_id}
-                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, invitee_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                >
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.full_name} ({t.staff_code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Role</label>
-                <select
-                  value={teacherInviteForm.role}
-                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, role: e.target.value as any })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                >
-                  <option value="HOMEROOM">HOMEROOM</option>
-                  <option value="SUBJECT_TEACHER">SUBJECT_TEACHER</option>
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Subjects</label>
-                <input
-                  type="text"
-                  value={teacherInviteForm.subjectsText}
-                  onChange={(e) => setTeacherInviteForm({ ...teacherInviteForm, subjectsText: e.target.value })}
-                  placeholder="Mathematics, Physics"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onClick={() => setIsInviteTeacherOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy === 'invite_teacher'} className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer">
-                  Send Invite
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL: PROMOTE BATCH */}
-      {isPromoteOpen && currentClass && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Promote Batch</h3>
-              <button onClick={() => setIsPromoteOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handlePromoteBatch} className="p-5 space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">From Class</label>
-                <div className="px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl font-semibold text-slate-700">
-                  {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`} ({currentClass.active_count} Active)
-                </div>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Target Class *</label>
-                <select
-                  required
-                  value={promoteForm.target_class_id}
-                  onChange={(e) => setPromoteForm({ ...promoteForm, target_class_id: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                >
-                  {classes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.class_label || `${c.class_grade}-${c.section}`}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">New Session *</label>
-                <input
-                  type="text"
-                  required
-                  value={promoteForm.target_academic_year}
-                  onChange={(e) => setPromoteForm({ ...promoteForm, target_academic_year: e.target.value })}
-                  placeholder="2027-2028"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-              <label className="flex items-center gap-2 pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={promoteForm.reset_fees}
-                  onChange={(e) => setPromoteForm({ ...promoteForm, reset_fees: e.target.checked })}
-                  className="rounded border-slate-300"
-                />
-                <span className="font-medium text-slate-700">Apply Target Fees</span>
-              </label>
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onClick={() => setIsPromoteOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
-                  Cancel
-                </button>
-                <button type="submit" disabled={busy === 'promote'} className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer">
-                  {busy === 'promote' ? 'Promoting...' : 'Promote'}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

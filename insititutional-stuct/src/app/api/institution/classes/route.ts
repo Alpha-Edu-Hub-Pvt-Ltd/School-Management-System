@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures] = await Promise.all([
+    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots] = await Promise.all([
       query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
       query(
         `SELECT c.*,
@@ -78,6 +79,22 @@ export async function GET(request: Request) {
         `SELECT * FROM institutional_fee_structures WHERE institution_id = $1;`,
         [instId]
       ).catch(() => []),
+      query(
+        `SELECT id, slot_order, label, start_time, end_time, is_break, break_name
+         FROM institutional_period_slots
+         WHERE institution_id = $1
+         ORDER BY slot_order ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, class_id, class_name, grade, section, room_number,
+                day_of_week, period_number, start_time, end_time,
+                subject, teacher_id, teacher_name, is_break, status
+         FROM institutional_timetable_master
+         WHERE institution_id = $1
+         ORDER BY day_of_week ASC, period_number ASC;`,
+        [instId]
+      ).catch(() => []),
     ]);
 
     const feeByClassId = new Map<string, any>();
@@ -116,6 +133,8 @@ export async function GET(request: Request) {
       teachers,
       enrollments,
       invitations,
+      periodSlots,
+      timetableSlots,
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);
@@ -280,6 +299,14 @@ export async function POST(request: Request) {
           JSON.stringify(Array.isArray(subjects) ? subjects : []),
         ]
       );
+
+      await logInstitutionAudit({
+        institutionId: instId,
+        action: 'CLASS_CREATED',
+        entity: 'institutional_classes',
+        entityId: inserted[0]?.id,
+        details: `Created ${label}`,
+      });
 
       invalidateCache('api_institution_');
       return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
@@ -600,6 +627,13 @@ export async function POST(request: Request) {
       );
 
       const result = rpcRes[0]?.result || { promoted_count: 0 };
+      await logInstitutionAudit({
+        institutionId: instId,
+        action: 'BATCH_PROMOTED',
+        entity: 'institutional_class_enrollments',
+        entityId: target_class_id,
+        details: `Promoted ${result.promoted_count || 0} students from ${source_class_id} to ${target_class_id} (${target_academic_year})`,
+      });
       invalidateCache('api_institution_');
       invalidateCache(`students:${instId}`);
       invalidateCache('api_teacher_');
@@ -608,6 +642,270 @@ export async function POST(request: Request) {
         success: true,
         result,
         message: `Promoted ${result.promoted_count || 0} student(s) to ${target_academic_year}`,
+      });
+    }
+
+    // 10. AUTO ROLL NUMBERS (Sort ACTIVE students A-Z & assign 1, 2, 3...)
+    if (action === 'auto_roll_numbers') {
+      const { class_id } = body;
+      if (!class_id || !isValidUUID(class_id)) {
+        return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+      }
+
+      const activeRoster = await query(
+        `SELECT e.id AS enrollment_id, s.id AS student_id, s.full_name
+         FROM institutional_students s
+         LEFT JOIN institutional_class_enrollments e
+           ON e.student_id = s.id AND e.class_id = $2 AND e.institution_id = $1 AND e.status = 'ACTIVE'
+         WHERE s.institution_id = $1
+           AND s.status = 'active'
+           AND (s.class_id = $2 OR e.id IS NOT NULL)
+         ORDER BY LOWER(TRIM(s.full_name)) ASC;`,
+        [instId, class_id]
+      );
+
+      let seq = 0;
+      for (const row of activeRoster) {
+        seq++;
+        const roll = String(seq);
+        await query(
+          `UPDATE institutional_students SET roll_number = $1, updated_at = NOW() WHERE id = $2 AND institution_id = $3;`,
+          [roll, row.student_id, instId]
+        );
+        if (row.enrollment_id) {
+          await query(
+            `UPDATE institutional_class_enrollments SET roll_number = $1, updated_at = NOW() WHERE id = $2;`,
+            [roll, row.enrollment_id]
+          );
+        }
+      }
+
+      invalidateCache('api_institution_');
+      invalidateCache(`students:${instId}`);
+      return NextResponse.json({ success: true, count: seq, message: `Assigned roll 1–${seq}` });
+    }
+
+    // 11. TRANSFER STUDENTS BETWEEN SECTIONS
+    if (action === 'transfer_students') {
+      const { source_class_id, target_class_id, student_ids = [] } = body;
+      if (
+        !source_class_id ||
+        !isValidUUID(source_class_id) ||
+        !target_class_id ||
+        !isValidUUID(target_class_id) ||
+        source_class_id === target_class_id ||
+        !Array.isArray(student_ids) ||
+        student_ids.length === 0
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'Valid source class, target class, and student(s) required' },
+          { status: 400 }
+        );
+      }
+
+      const [targetRows, instRows] = await Promise.all([
+        query(`SELECT * FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`, [target_class_id, instId]),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+      ]);
+      if (targetRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Target class not found' }, { status: 404 });
+      }
+      const targetCls = targetRows[0];
+      const sessionYear = instRows[0]?.current_academic_year || targetCls.academic_year || '2026-2027';
+
+      let moved = 0;
+      for (const stuId of student_ids) {
+        if (!isValidUUID(stuId)) continue;
+
+        await query(
+          `UPDATE institutional_class_enrollments
+           SET status = 'ARCHIVED', updated_at = NOW()
+           WHERE institution_id = $1 AND student_id = $2 AND status = 'ACTIVE' AND class_id <> $3;`,
+          [instId, stuId, target_class_id]
+        );
+
+        const stuRows = await query(
+          `SELECT roll_number, fee_amount_paid, fee_amount_due, fee_status FROM institutional_students WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          [stuId, instId]
+        );
+        if (stuRows.length === 0) continue;
+        const st = stuRows[0];
+
+        await query(
+          `INSERT INTO institutional_class_enrollments (
+             institution_id, class_id, student_id, academic_year, roll_number, status,
+             accepted_at, fee_amount_paid, fee_amount_due, fee_status
+           )
+           VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
+           ON CONFLICT (institution_id, class_id, student_id, academic_year)
+           DO UPDATE SET status = 'ACTIVE', accepted_at = NOW(), updated_at = NOW();`,
+          [
+            instId,
+            target_class_id,
+            stuId,
+            sessionYear,
+            st.roll_number || null,
+            Number(st.fee_amount_paid || 0),
+            Number(st.fee_amount_due || 0),
+            st.fee_status || 'due',
+          ]
+        );
+
+        await query(
+          `UPDATE institutional_students
+           SET class_id = $1, class_grade = $2, section = $3, updated_at = NOW()
+           WHERE id = $4 AND institution_id = $5;`,
+          [target_class_id, targetCls.class_grade, targetCls.section, stuId, instId]
+        );
+        moved++;
+      }
+
+      invalidateCache('api_institution_');
+      invalidateCache(`students:${instId}`);
+      invalidateCache('api_teacher_');
+      return NextResponse.json({
+        success: true,
+        moved,
+        message: `Transferred ${moved} student(s) to ${targetCls.class_label || `${targetCls.class_grade}-${targetCls.section}`}`,
+      });
+    }
+
+    // 12. INSIDE-CLASS TIMETABLE SLOT SAVE / DELETE / PUBLISH
+    if (action === 'save_class_slot') {
+      const {
+        class_id,
+        day_of_week,
+        period_number,
+        start_time = '08:30 AM',
+        end_time = '09:15 AM',
+        subject,
+        teacher_id,
+        teacher_name,
+        room_number = 'TBD',
+        status = 'draft',
+      } = body;
+
+      if (!class_id || !isValidUUID(class_id) || !day_of_week || !period_number || !subject || !teacher_id || !isValidUUID(teacher_id)) {
+        return NextResponse.json(
+          { success: false, error: 'Class, day, period, subject, and faculty required' },
+          { status: 400 }
+        );
+      }
+
+      const clsRows = await query(
+        `SELECT id, class_grade, section, class_label, academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [class_id, instId]
+      );
+      if (clsRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
+      }
+      const cls = clsRows[0];
+      const normGrade = String(cls.class_grade).replace(/^Class\s*/i, '').trim();
+      const normClassName = cls.class_label || `Class ${normGrade} - ${cls.section}`;
+      const roomClean = String(room_number || 'TBD').trim();
+
+      const tClash = await query(
+        `SELECT class_name, subject FROM institutional_timetable_master
+         WHERE institution_id = $1 AND teacher_id = $2 AND day_of_week = $3 AND period_number = $4
+           AND is_break = false AND NOT (grade = $5 AND section = $6)
+         LIMIT 1;`,
+        [instId, teacher_id, day_of_week, Number(period_number), normGrade, cls.section]
+      );
+      if (tClash.length > 0) {
+        return NextResponse.json(
+          { success: false, error: `Faculty clash: already booked in ${tClash[0].class_name} (${tClash[0].subject}).` },
+          { status: 409 }
+        );
+      }
+
+      if (roomClean && roomClean !== 'TBD') {
+        const rClash = await query(
+          `SELECT class_name, subject FROM institutional_timetable_master
+           WHERE institution_id = $1 AND room_number = $2 AND day_of_week = $3 AND period_number = $4
+             AND is_break = false AND NOT (grade = $5 AND section = $6)
+           LIMIT 1;`,
+          [instId, roomClean, day_of_week, Number(period_number), normGrade, cls.section]
+        );
+        if (rClash.length > 0) {
+          return NextResponse.json(
+            { success: false, error: `Room clash: ${roomClean} booked by ${rClash[0].class_name}.` },
+            { status: 409 }
+          );
+        }
+      }
+
+      await query(
+        `DELETE FROM institutional_timetable_master
+         WHERE institution_id = $1 AND grade = $2 AND section = $3 AND day_of_week = $4 AND period_number = $5;`,
+        [instId, normGrade, cls.section, day_of_week, Number(period_number)]
+      );
+
+      const timeRange = `${start_time} - ${end_time}`;
+      const ins = await query(
+        `INSERT INTO institutional_timetable_master (
+           institution_id, class_id, academic_year, status, class_name, grade, section,
+           room_number, day_of_week, period_number, time_slot, start_time, end_time,
+           subject, teacher_id, teacher_name, is_break
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, false)
+         RETURNING *;`,
+        [
+          instId,
+          class_id,
+          cls.academic_year || '2026-2027',
+          status,
+          normClassName,
+          normGrade,
+          cls.section,
+          roomClean,
+          day_of_week,
+          Number(period_number),
+          timeRange,
+          start_time,
+          end_time,
+          subject.trim(),
+          teacher_id,
+          teacher_name || 'Faculty',
+        ]
+      );
+
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+      return NextResponse.json({ success: true, slot: ins[0], message: 'Period saved' });
+    }
+
+    if (action === 'delete_class_slot') {
+      const { slot_id } = body;
+      if (!slot_id || !isValidUUID(slot_id)) {
+        return NextResponse.json({ success: false, error: 'Slot ID required' }, { status: 400 });
+      }
+      await query(
+        `DELETE FROM institutional_timetable_master WHERE id = $1 AND institution_id = $2;`,
+        [slot_id, instId]
+      );
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+      return NextResponse.json({ success: true, message: 'Slot cleared' });
+    }
+
+    if (action === 'publish_class_timetable') {
+      const { class_id, status = 'published' } = body;
+      if (!class_id || !isValidUUID(class_id)) {
+        return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
+      }
+      const nextStatus = status === 'draft' ? 'draft' : 'published';
+      await query(
+        `UPDATE institutional_timetable_master
+         SET status = $1, updated_at = NOW()
+         WHERE institution_id = $2 AND class_id = $3;`,
+        [nextStatus, instId, class_id]
+      );
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+      return NextResponse.json({
+        success: true,
+        status: nextStatus,
+        message: nextStatus === 'published' ? 'Timetable published' : 'Reverted to draft',
       });
     }
 
@@ -715,6 +1013,15 @@ export async function DELETE(request: Request) {
     await query(`DELETE FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
     await query(`DELETE FROM institutional_fee_structures WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
     await query(`DELETE FROM institutional_classes WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+
+    await logInstitutionAudit({
+      institutionId: instId,
+      action: 'CLASS_DELETED',
+      entity: 'institutional_classes',
+      entityId: id,
+      details: `Deleted ${cls.class_grade}-${cls.section} and cleared assigned students`,
+      severity: 'warning',
+    });
 
     invalidateCache('api_institution_');
     invalidateCache(`students:${instId}`);

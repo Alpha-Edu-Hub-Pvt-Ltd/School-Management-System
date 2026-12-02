@@ -1,185 +1,95 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import {
-  BarChart2, Download, FileText, CheckCircle2,
-  Calendar, Layers, Check
-} from 'lucide-react';
-import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
+import { Download, Users, CheckCircle2, Award, RefreshCw } from 'lucide-react';
+import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 export default function ReportsModule() {
-  const { institution, stats } = useInstitution();
-  const [downloadingId, setDownloadingId] = useState<string | null>(null);
-  const [staff, setStaff] = useState<any[]>([]);
+  const { institution } = useInstitution();
+  const [loading, setLoading] = useState(true);
+  const [counts, setCounts] = useState({ rosters: 0, attendance: 0, results: 0, receipts: 0 });
 
-  const cacheKey = `staff_${institution?.id || 'default'}`;
+  const fetchSummary = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/institution/reports?type=summary');
+      const data = await res.json();
+      if (data.success && data.counts) setCounts(data.counts);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<any>(cacheKey);
-      if (cached?.staff) {
-        setStaff(cached.staff);
-        return;
-      }
-    }
-    fetch('/api/institution/staff')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.staff) {
-          setStaff(data.staff);
-          setClientNavCache(cacheKey, data);
-        }
-      })
-      .catch((err) => console.error(err));
+    fetchSummary();
   }, [institution?.id]);
 
-  const leadAuthor = staff[0]?.full_name || 'Academic Faculty';
-
-  const reports = [
+  const exportsList = [
     {
-      id: 'rep-01',
-      title: 'Institutional Attendance Audit Register',
-      category: 'Attendance & Biometrics',
-      period: '01 Nov 2026 – 20 Nov 2026',
-      author: leadAuthor,
-      date: 'Today',
-      format: 'JSON / PDF',
+      id: 'rosters',
+      title: 'Class Rosters',
+      count: `${counts.rosters} Students`,
+      icon: Users,
+      href: '/api/institution/reports?type=rosters&format=csv',
     },
     {
-      id: 'rep-02',
-      title: 'Institutional Fee Collection & Dues Ledger',
-      category: 'Financial & Accounts',
-      period: 'Academic Session 2026-27',
-      author: 'Finance Office',
-      date: '18 Nov 2026',
-      format: 'JSON / Excel',
+      id: 'attendance',
+      title: 'Attendance Summary',
+      count: `${counts.attendance} Records`,
+      icon: CheckCircle2,
+      href: '/api/institution/reports?type=attendance&format=csv',
     },
     {
-      id: 'rep-03',
-      title: 'Term 1 Midterms Consolidated Marksheet',
-      category: 'Academic Performance',
-      period: 'Midterms Evaluation',
-      author: 'Examination Cell',
-      date: '15 Nov 2026',
-      format: 'JSON / CSV',
-    },
-    {
-      id: 'rep-04',
-      title: 'Faculty Workload & Timetable Audit',
-      category: 'Faculty & HR',
-      period: 'Weekly Schedule Cycle',
-      author: 'Principal Office',
-      date: '12 Nov 2026',
-      format: 'JSON / PDF',
+      id: 'results',
+      title: 'Exam Results',
+      count: `${counts.results} Marks`,
+      icon: Award,
+      href: '/api/institution/reports?type=results&format=csv',
     },
   ];
 
-  const handleDownload = (rep: any) => {
-    setDownloadingId(rep.id);
-    const data = {
-      institution: institution?.name || 'Institutional Tenant',
-      reportTitle: rep.title,
-      category: rep.category,
-      period: rep.period,
-      generatedAt: new Date().toISOString(),
-      tenancyScope: 'Single-Tenant Test Institution',
-      metrics: {
-        enrolledStudents: stats.studentCount,
-        activeFaculty: stats.staffCount,
-        attendanceRate: stats.todayAttendance,
-        settledDues: stats.feeCollected,
-      },
-    };
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${rep.title.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    setTimeout(() => setDownloadingId(null), 1000);
-  };
-
-  const fileSlug = institution?.name ? institution.name.toLowerCase().replace(/[^a-z0-9]+/g, '_') : 'institutional';
-
   return (
-    <ModulePageSkeleton
-      title="Institutional Analytics & Reports"
-      subtitle="Academic audits, student performance curves, financial cash flows, and government regulatory exports"
-      primaryActionLabel="Export Full Audit Package"
-      onPrimaryAction={() => handleDownload({ id: 'all', title: `${fileSlug}_full_audit_package`, category: 'Comprehensive', period: 'Current Session' })}
-      searchPlaceholder="Search generated reports by type, year, or department..."
-      filterOptions={['All Reports', 'Academic', 'Financial', 'Attendance', 'Faculty HR']}
-      stats={[
-        { label: 'Audit Ready Reports', value: reports.length.toString(), subtext: institution?.name || 'Active Tenant' },
-        { label: 'Available Export Formats', value: 'JSON / CSV', subtext: 'Standardized schemas' },
-        { label: 'Attendance Audit', value: stats.todayAttendance || '100%', subtext: 'Database verified' },
-        { label: 'Fee Collection Audit', value: stats.feeCollected || '₹0', subtext: 'Settled dues' },
-      ]}
-      columns={[
-        { header: 'Report Name & Format', accessor: 'name' },
-        { header: 'Category / Domain', accessor: 'category' },
-        { header: 'Period Range', accessor: 'period' },
-        { header: 'Generated By', accessor: 'author' },
-        { header: 'Generation Date', accessor: 'date' },
-      ]}
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-xs">
-          <thead>
-            <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
-              <th className="py-3 px-4">Report Document</th>
-              <th className="py-3 px-4">Domain Category</th>
-              <th className="py-3 px-4">Audit Period</th>
-              <th className="py-3 px-4">Generated By</th>
-              <th className="py-3 px-4">Date</th>
-              <th className="py-3 px-4 text-right">Download</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {reports.map((rep) => (
-              <tr key={rep.id} className="hover:bg-slate-50/50 transition-colors">
-                <td className="py-3.5 px-4">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center">
-                      <FileText className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <p className="font-semibold text-slate-800 text-sm">{rep.title}</p>
-                      <p className="text-[11px] text-slate-400">Export: {rep.format}</p>
-                    </div>
-                  </div>
-                </td>
-                <td className="py-3.5 px-4">
-                  <span className="px-2.5 py-0.5 text-[11px] font-medium rounded-full bg-slate-100 text-slate-700">
-                    {rep.category}
-                  </span>
-                </td>
-                <td className="py-3.5 px-4 text-slate-600 font-medium">
-                  {rep.period}
-                </td>
-                <td className="py-3.5 px-4 text-slate-500">
-                  {rep.author}
-                </td>
-                <td className="py-3.5 px-4 text-slate-500">
-                  {rep.date}
-                </td>
-                <td className="py-3.5 px-4 text-right">
-                  <button
-                    onClick={() => handleDownload(rep)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 hover:border-sky-300 text-slate-700 hover:text-[#185adb] hover:bg-sky-50/50 transition-all font-semibold flex items-center gap-1.5 ml-auto"
-                  >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Download</span>
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <div className="space-y-5 max-w-5xl mx-auto pb-12">
+      <div className="flex items-center justify-end pb-2 border-b border-slate-200/70">
+        <button
+          onClick={fetchSummary}
+          className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
+          title="Refresh"
+        >
+          <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+        </button>
       </div>
-    </ModulePageSkeleton>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {exportsList.map((rep) => {
+          const Icon = rep.icon;
+          return (
+            <div key={rep.id} className="bg-white rounded-2xl p-5 border border-slate-200 flex flex-col justify-between gap-4">
+              <div className="flex items-center justify-between">
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center">
+                  <Icon className="w-4 h-4" />
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-medium">
+                  {rep.count}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                <span className="text-sm font-semibold text-slate-900">{rep.title}</span>
+                <a
+                  href={rep.href}
+                  download
+                  className="px-3.5 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV</span>
+                </a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
