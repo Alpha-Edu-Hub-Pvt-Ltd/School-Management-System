@@ -3,6 +3,7 @@ import { query } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
+import { ensureCanonicalSubject } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -155,8 +156,8 @@ export async function GET(request: Request) {
       papers: papersByExam[ex.id] || [],
     }));
 
-    // Concurrently fetch duties, available classes, sections, classrooms, faculty, and grading scales
-    const [duties, classRows, secRows, classroomRows, subRows, facultyRows, gradingScales] = await Promise.all([
+    // Concurrently fetch duties, available classes, sections, classrooms, faculty, grading scales, and class curricula
+    const [duties, classRows, secRows, classroomRows, subRows, facultyRows, gradingScales, classSubjectRows, subjectsCatalog] = await Promise.all([
       query(
         `SELECT d.*, e.title as exam_title, e.phase as exam_phase,
                 s.full_name as verified_staff_name, s.staff_code, s.designation
@@ -204,6 +205,22 @@ export async function GET(request: Request) {
          ORDER BY is_default DESC, created_at DESC;`,
         [instId]
       ).catch(() => []),
+      query(
+        `SELECT cs.id, cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks,
+                s.name as subject_name, s.code as subject_code
+         FROM institutional_class_subjects cs
+         JOIN institutional_subjects s ON s.id = cs.subject_id
+         WHERE cs.institution_id = $1
+         ORDER BY s.name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT id, name, code, category, default_max_marks, default_passing_marks
+         FROM institutional_subjects
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(() => []),
     ]);
 
     const classSet = new Set<string>();
@@ -244,6 +261,8 @@ export async function GET(request: Request) {
       totalCount: enrichedExams.length,
       duties: duties || [],
       classConfigs: classroomRows || [],
+      classSubjects: classSubjectRows || [],
+      subjectsCatalog: subjectsCatalog || [],
       availableClasses: dynamicClasses.length > 0 ? dynamicClasses : null,
       availableSections: dynamicSections.length > 0 ? dynamicSections : null,
       availableSubjects: dynamicSubjects.length > 0 ? dynamicSubjects : null,
@@ -289,6 +308,7 @@ export async function POST(request: Request) {
       end_date,
       instructions = '',
       status = 'Scheduled',
+      use_class_curricula = true,
       created_by = 'Institutional Admin',
     } = body;
 
@@ -304,7 +324,40 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'At least one section must be selected' }, { status: 400 });
     }
 
-    const normalizedSubjects = Array.isArray(subjects)
+    // Load canonical classes & their mapped subjects upfront so per-class subjects drive exam papers accurately
+    const instClasses = await query(
+      `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
+      [instId]
+    ).catch(() => []);
+    const classSubjectRowsAll = await query(
+      `SELECT cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks, s.name as subject_name, s.code as subject_code
+       FROM institutional_class_subjects cs
+       JOIN institutional_subjects s ON s.id = cs.subject_id
+       WHERE cs.institution_id = $1
+       ORDER BY s.name ASC;`,
+      [instId]
+    ).catch(() => []);
+
+    const classSubjectsByClassId = new Map<string, any[]>();
+    classSubjectRowsAll.forEach((cs: any) => {
+      if (!classSubjectsByClassId.has(cs.class_id)) classSubjectsByClassId.set(cs.class_id, []);
+      classSubjectsByClassId.get(cs.class_id)!.push(cs);
+    });
+
+    const resolveExamClassObj = (g: string, sec: string): any | null => {
+      const ng = String(g || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+      const ns = String(sec || 'A').trim().toUpperCase();
+      return (
+        instClasses.find(
+          (c: any) =>
+            String(c.class_grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === ng &&
+            String(c.section || 'A').trim().toUpperCase() === ns
+        ) || null
+      );
+    };
+    const resolveExamClassId = (g: string, sec: string): string | null => resolveExamClassObj(g, sec)?.id || null;
+
+    let normalizedSubjects: any[] = Array.isArray(subjects)
       ? subjects
           .map((sub: any) => {
             if (typeof sub === 'string') {
@@ -315,6 +368,7 @@ export async function POST(request: Request) {
             const nm = String(sub?.name || '').trim();
             if (!nm) return null;
             return {
+              subject_id: sub?.subject_id || null,
               name: nm,
               code: String(sub?.code || nm.slice(0, 4).toUpperCase()).trim(),
               max_marks: Number(sub?.max_marks) || 100,
@@ -323,6 +377,54 @@ export async function POST(request: Request) {
           })
           .filter(Boolean)
       : [];
+
+    // Resolve canonical subject_ids for manually supplied subjects
+    for (const ns of normalizedSubjects) {
+      const resolved = await ensureCanonicalSubject(instId, {
+        subject_id: ns.subject_id,
+        name: ns.name,
+        code: ns.code,
+        max_marks: ns.max_marks,
+        passing_marks: ns.passing_marks,
+      });
+      if (resolved) {
+        ns.subject_id = resolved.id;
+        ns.name = resolved.name;
+        ns.code = resolved.code;
+      }
+    }
+
+    // If no flat subjects typed (or using per-class curricula), synthesize per-class mapped subjects
+    const perClassCurriculumMap = new Map<string, any[]>();
+    if (use_class_curricula) {
+      for (const grade of target_grades) {
+        const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
+        for (const sec of gradeSections) {
+          const cObj = resolveExamClassObj(grade, sec);
+          if (!cObj) continue;
+          const mapped = classSubjectsByClassId.get(cObj.id) || [];
+          if (mapped.length > 0) {
+            perClassCurriculumMap.set(`${grade}::${sec}`, mapped.map((m: any) => ({
+              subject_id: m.subject_id,
+              name: m.subject_name,
+              code: m.subject_code,
+              max_marks: Number(m.max_marks) || 100,
+              passing_marks: m.passing_marks !== undefined ? Number(m.passing_marks) : 33,
+            })));
+          }
+        }
+      }
+    }
+
+    if (normalizedSubjects.length === 0 && perClassCurriculumMap.size > 0) {
+      const unionBySubId = new Map<string, any>();
+      perClassCurriculumMap.forEach((arr) => {
+        arr.forEach((item) => {
+          if (!unionBySubId.has(item.name.toLowerCase())) unionBySubId.set(item.name.toLowerCase(), item);
+        });
+      });
+      normalizedSubjects = Array.from(unionBySubId.values());
+    }
 
     if (status !== 'Draft') {
       if (!start_date || !end_date) {
@@ -337,9 +439,9 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      if (normalizedSubjects.length === 0) {
+      if (normalizedSubjects.length === 0 && (!Array.isArray(papers) || papers.length === 0)) {
         return NextResponse.json(
-          { success: false, error: 'Add at least one subject (name, max marks, passing marks) before scheduling.' },
+          { success: false, error: 'Map subjects in Class Academics or add at least one subject before scheduling.' },
           { status: 400 }
         );
       }
@@ -390,22 +492,6 @@ export async function POST(request: Request) {
 
     const exam = insertResult[0];
 
-    // Load canonical classes once to attach class_id cleanly onto scheduled papers
-    const instClasses = await query(
-      `SELECT id, class_grade, section FROM institutional_classes WHERE institution_id = $1;`,
-      [instId]
-    ).catch(() => []);
-    const resolveExamClassId = (g: string, sec: string): string | null => {
-      const ng = String(g || '').replace(/^Class\s*/i, '').trim().toLowerCase();
-      const ns = String(sec || 'A').trim().toUpperCase();
-      const found = instClasses.find(
-        (c: any) =>
-          String(c.class_grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === ng &&
-          String(c.section || 'A').trim().toUpperCase() === ns
-      );
-      return found?.id || null;
-    };
-
     // Insert scheduled subject papers across selected classes and sections
     const createdPapers: any[] = [];
     if (Array.isArray(papers) && papers.length > 0) {
@@ -413,15 +499,17 @@ export async function POST(request: Request) {
         const pGrade = p.class_grade || target_grades[0];
         const pSec = p.section || 'A';
         const pClassId = p.class_id || resolveExamClassId(pGrade, pSec);
+        const resolvedSub = await ensureCanonicalSubject(instId, { subject_id: p.subject_id, name: p.subject });
+        const canonicalSubName = resolvedSub?.name || p.subject || 'General Assessment';
         const paperRes = await query(
           `
           INSERT INTO institutional_exam_papers (
-            institution_id, exam_id, class_id, class_grade, section, subject,
+            institution_id, exam_id, class_id, class_grade, section, subject, subject_id,
             paper_code, exam_date, start_time, end_time, duration_minutes,
             max_marks, passing_marks, exam_mode, room_number,
             invigilator_id, invigilator_name, status
           )
-          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
           RETURNING *;
           `,
           [
@@ -430,8 +518,9 @@ export async function POST(request: Request) {
             pClassId,
             pGrade,
             pSec,
-            p.subject || 'General Assessment',
-            p.paper_code || `${(p.subject || 'SUB').slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
+            canonicalSubName,
+            resolvedSub?.id || null,
+            p.paper_code || `${canonicalSubName.slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
             p.exam_date || start_date || new Date().toISOString().slice(0, 10),
             p.start_time || '09:00 AM',
             p.end_time || '12:00 PM',
@@ -480,31 +569,34 @@ export async function POST(request: Request) {
           }
         }
       }
-    } else if (Array.isArray(subjects) && subjects.length > 0) {
-      // Auto-schedule papers for all selected classes and sections based on subjects list
+    } else if (normalizedSubjects.length > 0 || perClassCurriculumMap.size > 0) {
+      // Auto-schedule per-class papers using each class's mapped curriculum when present, or the exam subjects list
       for (const grade of target_grades) {
         const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
         for (const sec of gradeSections) {
-          for (let i = 0; i < subjects.length; i++) {
-            const sub = subjects[i];
+          const classSubs = perClassCurriculumMap.get(`${grade}::${sec}`) || normalizedSubjects;
+          for (let i = 0; i < classSubs.length; i++) {
+            const sub = classSubs[i];
             const subName = typeof sub === 'string' ? sub : (sub.name || 'Subject');
-            const subCode = typeof sub === 'string' ? `${subName.slice(0, 3).toUpperCase()}-${grade}` : (sub.code || `${subName.slice(0, 3).toUpperCase()}-${grade}`);
-            
-            // Stagger exam dates by 1 day if not specified
+            const subCode = typeof sub === 'string'
+              ? `${subName.slice(0, 3).toUpperCase()}-${grade.replace(/\D/g, '') || grade}`
+              : (sub.code || `${subName.slice(0, 3).toUpperCase()}-${grade.replace(/\D/g, '') || grade}`);
+
             const baseDate = start_date ? new Date(start_date) : new Date();
             const examDate = new Date(baseDate);
             examDate.setDate(baseDate.getDate() + i * 2);
             const dateStr = examDate.toISOString().slice(0, 10);
 
             const pClassId = resolveExamClassId(grade, sec);
+            const resolvedSub = await ensureCanonicalSubject(instId, { subject_id: sub.subject_id, name: subName, code: subCode });
             const paperRes = await query(
               `
               INSERT INTO institutional_exam_papers (
-                institution_id, exam_id, class_id, class_grade, section, subject,
+                institution_id, exam_id, class_id, class_grade, section, subject, subject_id,
                 paper_code, exam_date, start_time, end_time, duration_minutes,
                 max_marks, passing_marks, exam_mode, status
               )
-              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
               RETURNING *;
               `,
               [
@@ -513,14 +605,15 @@ export async function POST(request: Request) {
                 pClassId,
                 grade,
                 sec,
-                subName,
+                resolvedSub?.name || subName,
+                resolvedSub?.id || sub.subject_id || null,
                 subCode,
                 dateStr,
                 '09:00 AM',
                 '12:00 PM',
                 180,
                 Number(sub.max_marks) || 100,
-                Number(sub.passing_marks) || 33,
+                sub.passing_marks !== undefined ? Number(sub.passing_marks) : 33,
                 'Written',
                 status === 'Published' ? 'Published' : 'Scheduled',
               ]

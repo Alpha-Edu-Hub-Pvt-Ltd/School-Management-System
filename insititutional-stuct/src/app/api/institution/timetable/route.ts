@@ -7,6 +7,7 @@ import {
   TIMETABLE_DAYS,
   TimetableSlot,
 } from '@/lib/timetableGenerator';
+import { ensureCanonicalSubject } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,11 +91,11 @@ export async function GET(request: Request) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
 
-    const [slots, classrooms, teachers, customPeriods] = await Promise.all([
+    const [slots, classrooms, teachers, customPeriods, subjectsCatalog, classSubjects] = await Promise.all([
       query(
         `SELECT id, institution_id, academic_year, status, class_name, grade, section,
                 room_number, day_of_week, period_number, time_slot, start_time, end_time,
-                subject, teacher_id, teacher_name, is_break, created_at, updated_at
+                subject, subject_id, teacher_id, teacher_name, is_break, created_at, updated_at
          FROM institutional_timetable_master
          WHERE institution_id = $1
          ORDER BY day_of_week, period_number, class_name;`,
@@ -106,17 +107,6 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND is_active = true
          ORDER BY class_grade DESC, section ASC;`,
         [instId]
-      ).then((rows: any[]) =>
-        rows.map((c: any) => ({
-          id: c.id,
-          room_number: c.room_number || 'TBD',
-          name: c.class_label || `${c.class_grade} - ${c.section}`,
-          assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
-          assigned_section: c.section || 'A',
-          building_block: c.academic_year || 'Campus',
-          standard_capacity: c.max_capacity || 40,
-          subjects: Array.isArray(c.subjects) ? c.subjects : [],
-        }))
       ),
       query(
         `SELECT id, staff_code, full_name, designation, department, email, phone, academic_duties
@@ -132,7 +122,39 @@ export async function GET(request: Request) {
          ORDER BY slot_order ASC;`,
         [instId]
       ).catch(() => []),
+      query(
+        `SELECT id, name, code, category, default_max_marks, default_passing_marks
+         FROM institutional_subjects
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(() => []),
+      query(
+        `SELECT cs.*, s.name as subject_name, s.code as subject_code,
+                st.full_name as resolved_teacher_name
+         FROM institutional_class_subjects cs
+         JOIN institutional_subjects s ON s.id = cs.subject_id
+         LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
+         WHERE cs.institution_id = $1
+         ORDER BY s.name ASC;`,
+        [instId]
+      ).catch(() => []),
     ]);
+
+    const mappedClassrooms = classrooms.map((c: any) => {
+      const mapped = classSubjects.filter((cs: any) => cs.class_id === c.id);
+      return {
+        id: c.id,
+        room_number: c.room_number || 'TBD',
+        name: c.class_label || `${c.class_grade} - ${c.section}`,
+        assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
+        assigned_section: c.section || 'A',
+        building_block: c.academic_year || 'Campus',
+        standard_capacity: c.max_capacity || 40,
+        subjects: mapped.length > 0 ? mapped.map((m: any) => m.subject_name) : (Array.isArray(c.subjects) ? c.subjects : []),
+        classSubjects: mapped,
+      };
+    });
 
     const publishedCount = slots.filter((s: any) => s.status === 'published').length;
     const draftCount = slots.filter((s: any) => s.status !== 'published').length;
@@ -154,7 +176,9 @@ export async function GET(request: Request) {
       isPublished: publishedCount > 0 && draftCount === 0,
       hasDrafts: draftCount > 0,
       slots,
-      classrooms,
+      classrooms: mappedClassrooms,
+      subjectsCatalog,
+      classSubjects,
       teachers: teachers.map((t: any) => {
         const duties = typeof t.academic_duties === 'string'
           ? JSON.parse(t.academic_duties || '{}')
@@ -173,7 +197,7 @@ export async function GET(request: Request) {
         };
       }),
       stats: {
-        totalClasses: classrooms.length,
+        totalClasses: mappedClassrooms.length,
         totalFaculty: teachers.length,
         totalPeriods: slots.length,
         publishedCount,
@@ -215,17 +239,22 @@ export async function POST(request: Request) {
         start_time,
         end_time,
         subject,
+        subject_id = null,
         teacher_id,
         teacher_name,
         status = 'draft',
       } = body;
 
-      if (!grade || !section || !day_of_week || !period_number || !subject || !teacher_id) {
+      if (!grade || !section || !day_of_week || !period_number || (!subject && !subject_id) || !teacher_id) {
         return NextResponse.json(
           { success: false, error: 'Class, section, day, period, subject, and faculty are required.' },
           { status: 400 }
         );
       }
+
+      const resolvedSub = await ensureCanonicalSubject(instId, { subject_id, name: subject });
+      const canonicalSubjectName = resolvedSub?.name || String(subject || '').trim();
+      const canonicalSubjectId = resolvedSub?.id || null;
 
       if (!isValidUUID(teacher_id)) {
         return NextResponse.json({ success: false, error: 'Valid faculty member ID is required.' }, { status: 400 });
@@ -299,9 +328,9 @@ export async function POST(request: Request) {
           `INSERT INTO institutional_timetable_master (
             institution_id, class_id, academic_year, status, class_name, grade, section,
             room_number, day_of_week, period_number, time_slot, start_time, end_time,
-            subject, teacher_id, teacher_name, is_break
+            subject, subject_id, teacher_id, teacher_name, is_break
           )
-          VALUES ($1, $2, '2026 - 27', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, false)
+          VALUES ($1, $2, '2026 - 27', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, false)
           RETURNING *;`,
           [
             instId,
@@ -316,7 +345,8 @@ export async function POST(request: Request) {
             timeRange,
             start_time || '08:30 AM',
             end_time || '09:15 AM',
-            subject.trim(),
+            canonicalSubjectName,
+            canonicalSubjectId,
             teacher_id,
             teacher_name || 'Faculty',
           ]
@@ -381,9 +411,9 @@ export async function POST(request: Request) {
           `INSERT INTO institutional_timetable_master (
             institution_id, class_id, academic_year, status, class_name, grade, section,
             room_number, day_of_week, period_number, time_slot, start_time, end_time,
-            subject, teacher_id, teacher_name, is_break
+            subject, subject_id, teacher_id, teacher_name, is_break
           )
-          VALUES ($1, $2, '2026 - 27', 'draft', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);`,
+          VALUES ($1, $2, '2026 - 27', 'draft', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16);`,
           [
             instId,
             slot.class_id || null,
@@ -397,6 +427,7 @@ export async function POST(request: Request) {
             slot.start_time,
             slot.end_time,
             slot.subject,
+            slot.subject_id || null,
             slot.teacher_id,
             slot.teacher_name,
             Boolean(slot.is_break),

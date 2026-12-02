@@ -30,6 +30,7 @@ export default function MasterTimetableModule() {
   const [slots, setSlots] = useState<any[]>([]);
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
+  const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
   const [periodSlots, setPeriodSlots] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({ totalClasses: 0, totalFaculty: 0, totalPeriods: 0, publishedCount: 0, draftCount: 0 });
   const [isPublished, setIsPublished] = useState(false);
@@ -45,7 +46,7 @@ export default function MasterTimetableModule() {
 
   // Cell assignment modal
   const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
-  const [slotForm, setSlotForm] = useState({ subject: '', teacher_id: '', room_number: '' });
+  const [slotForm, setSlotForm] = useState({ subject: '', subject_id: '', teacher_id: '', room_number: '' });
 
   const cacheKey = `timetable_v2_${institution?.id || 'default'}`;
 
@@ -59,6 +60,7 @@ export default function MasterTimetableModule() {
     setSlots(data.slots || []);
     setClassrooms(data.classrooms || []);
     setTeachers(data.teachers || []);
+    setSubjectsCatalog(data.subjectsCatalog || []);
     setStats(data.stats || {});
     setPeriodSlots(
       (data.timetablePeriods || []).map((p: any, idx: number) => ({
@@ -146,10 +148,13 @@ export default function MasterTimetableModule() {
   // Open cell editor
   const openCellEditor = (day: string, period: any, existing?: any) => {
     if (!currentClassroom) return;
+    const mappedList = Array.isArray(currentClassroom.classSubjects) ? currentClassroom.classSubjects : [];
+    const firstMapped = mappedList[0];
     setEditingCell({ day, period, existing });
     setSlotForm({
-      subject: existing?.subject || '',
-      teacher_id: existing?.teacher_id || teachers[0]?.id || '',
+      subject: existing?.subject || firstMapped?.subject_name || '',
+      subject_id: existing?.subject_id || firstMapped?.subject_id || '',
+      teacher_id: existing?.teacher_id || firstMapped?.teacher_id || teachers[0]?.id || '',
       room_number: existing?.room_number || currentClassroom.room_number || '',
     });
   };
@@ -175,6 +180,7 @@ export default function MasterTimetableModule() {
           start_time: editingCell.period.start_time,
           end_time: editingCell.period.end_time,
           subject: slotForm.subject,
+          subject_id: slotForm.subject_id || null,
           teacher_id: slotForm.teacher_id,
           teacher_name: selectedTeacher?.name || 'Faculty',
           status: isPublished ? 'published' : 'draft',
@@ -780,14 +786,53 @@ export default function MasterTimetableModule() {
             <form onSubmit={handleSaveSlot} className="p-5 space-y-3 text-xs">
               <div>
                 <label className="block font-bold text-slate-700 mb-1">Subject *</label>
-                <input
-                  type="text"
-                  required
-                  value={slotForm.subject}
-                  onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value })}
-                  placeholder="e.g. Mathematics"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                />
+                {Array.isArray(currentClassroom.classSubjects) && currentClassroom.classSubjects.length > 0 ? (
+                  <select
+                    required
+                    value={slotForm.subject_id || slotForm.subject}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      const mapped = currentClassroom.classSubjects.find(
+                        (cs: any) => cs.subject_id === val || cs.subject_name === val
+                      );
+                      if (mapped) {
+                        setSlotForm((prev) => ({
+                          ...prev,
+                          subject_id: mapped.subject_id,
+                          subject: mapped.subject_name,
+                          teacher_id: mapped.teacher_id || prev.teacher_id,
+                        }));
+                      } else {
+                        setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
+                      }
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                  >
+                    <option value="">Select class subject...</option>
+                    {currentClassroom.classSubjects.map((cs: any) => (
+                      <option key={cs.id} value={cs.subject_id}>
+                        {cs.subject_name} ({cs.subject_code})
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <>
+                    <input
+                      type="text"
+                      required
+                      list="tt-subjects-catalog"
+                      value={slotForm.subject}
+                      onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value, subject_id: '' })}
+                      placeholder="e.g. Mathematics"
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                    />
+                    <datalist id="tt-subjects-catalog">
+                      {subjectsCatalog.map((s) => (
+                        <option key={s.id} value={s.name} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
               </div>
 
               <div>
