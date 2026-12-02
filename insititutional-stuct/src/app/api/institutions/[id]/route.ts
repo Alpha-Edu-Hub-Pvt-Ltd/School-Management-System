@@ -34,6 +34,7 @@ export async function PUT(
     const body = await request.json();
     const {
       name,
+      app_display_name,
       location,
       city,
       state,
@@ -87,12 +88,16 @@ export async function PUT(
     };
 
     const finalNotesString = JSON.stringify(mergedNotes);
+    const normalizedAppDisplayName = app_display_name !== undefined
+      ? (String(app_display_name).trim() || null)
+      : undefined;
 
     const res = await query(
       `
       UPDATE institutions
       SET 
         name = COALESCE($1, name),
+        app_display_name = CASE WHEN $19::boolean THEN $20 ELSE app_display_name END,
         location = COALESCE($2, location),
         city = COALESCE($3, city),
         state = COALESCE($4, state),
@@ -132,6 +137,8 @@ export async function PUT(
         billing_cycle ?? null,
         status ?? null,
         id,
+        app_display_name !== undefined,
+        normalizedAppDisplayName ?? null,
       ]
     );
 
