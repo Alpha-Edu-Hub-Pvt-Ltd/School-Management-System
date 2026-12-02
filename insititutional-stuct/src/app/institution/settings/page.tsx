@@ -51,6 +51,7 @@ export default function InstitutionSettingsModule() {
   // Profile Form State
   const [formData, setFormData] = useState({
     name: '',
+    app_display_name: '',
     affiliation: 'CBSE',
     website: '',
     location: '',
@@ -92,6 +93,7 @@ export default function InstitutionSettingsModule() {
 
     setFormData({
       name: targetInst.name || '',
+      app_display_name: targetInst.app_display_name || '',
       affiliation: parsedNotes.affiliation || targetInst.affiliation || 'CBSE',
       website: parsedNotes.website || (targetInst.domain ? `https://${targetInst.domain}` : ''),
       location: targetInst.location || '',
@@ -157,6 +159,7 @@ export default function InstitutionSettingsModule() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: formData.name,
+          app_display_name: formData.app_display_name,
           location: formData.location,
           city: formData.city,
           state: formData.state,
@@ -578,6 +581,22 @@ export default function InstitutionSettingsModule() {
                     placeholder="e.g. Delhi Public School"
                     className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
                   />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Student &amp; Teacher App Name
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.app_display_name}
+                    onChange={(e) => setFormData({ ...formData, app_display_name: e.target.value })}
+                    placeholder={formData.name || 'e.g. Delhi Public Academy'}
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb] transition-all"
+                  />
+                  <p className="text-[11px] text-slate-400 mt-1">
+                    Displayed in the Student and Teacher apps (defaults to legal name if blank).
+                  </p>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
