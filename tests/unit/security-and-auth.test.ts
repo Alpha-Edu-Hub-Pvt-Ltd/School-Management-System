@@ -9,8 +9,8 @@ import {
   isDatabaseConnectionError,
   getHttpErrorStatus,
   fallbackOnOptionalError,
-} from '../../insititutional-stuct/src/lib/db';
-import { getCached, setCached, invalidateCache } from '../../insititutional-stuct/src/lib/cache';
+} from '@/lib/db';
+import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
 import { getRoleDefaultPath, isRouteAllowedForRole } from '@/lib/session';
 import { Role } from '@/types';

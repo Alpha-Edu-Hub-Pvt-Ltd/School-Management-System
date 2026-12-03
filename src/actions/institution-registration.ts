@@ -60,7 +60,7 @@ export async function submitInstitutionRegistrationAction(
   const normalizedAdminEmail = data.administratorEmail.toLowerCase().trim();
 
   try {
-    const { query } = await import('../../insititutional-stuct/src/lib/db');
+    const { query } = await import('@/lib/db');
     const slugCandidate = data.institutionName
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
@@ -211,7 +211,7 @@ export async function bookConsultationMeetingAction(input: {
   timeSlot: string;
 }) {
   try {
-    const { query } = await import('../../insititutional-stuct/src/lib/db');
+    const { query } = await import('@/lib/db');
     const meetLink = `https://meet.google.com/alpha-${Math.random().toString(36).substring(2, 6)}-${Math.random().toString(36).substring(2, 6)}`;
 
     // 1. Direct insert to Supabase onboarding_meetings table
@@ -258,7 +258,7 @@ export async function bookConsultationMeetingAction(input: {
 
 export async function getApplicationStatusAction(applicationId: string) {
   try {
-    const { query } = await import('../../insititutional-stuct/src/lib/db');
+    const { query } = await import('@/lib/db');
     const lookupKey = (applicationId || '').trim();
     const rows = await query<any>(
       `SELECT * FROM institutions 

@@ -3,13 +3,13 @@
 import dynamic from 'next/dynamic';
 import React from 'react';
 import BrandLoader from '@/components/ui/BrandLoader';
-import { ToastProvider } from '../../../insititutional-stuct/src/context/ToastContext';
-import { RoleAuthProvider } from '../../../insititutional-stuct/src/context/RoleAuthContext';
-import { FloatingAiAssistant } from '../../../insititutional-stuct/src/components/FloatingAiAssistant';
+import { ToastProvider } from '@/context/ToastContext';
+import { RoleAuthProvider } from '@/context/RoleAuthContext';
+import { FloatingAiAssistant } from '@/components/FloatingAiAssistant';
 
-// Dynamically load the New Super Admin Operations Console from insititutional-stuct
+// Dynamically load the New Super Admin Operations Console
 const SuperAdminDashboard = dynamic(
-  () => import('../../../insititutional-stuct/src/app/page'),
+  () => import('@/components/views/SuperAdminConsole'),
   {
     ssr: false,
     loading: () => <BrandLoader message="Loading Super Admin Operations Console..." />,

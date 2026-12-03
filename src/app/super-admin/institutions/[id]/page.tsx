@@ -1,17 +1,35 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import React from 'react';
-import BrandLoader from '@/components/ui/BrandLoader';
+import { useParams, useRouter } from 'next/navigation';
+import { InstitutionProfileView } from '@/components/views/InstitutionProfileView';
+import { ToastProvider } from '@/context/ToastContext';
+import { RoleAuthProvider } from '@/context/RoleAuthContext';
 
-const SuperAdminInstitutionProfilePage = dynamic(
-  () => import('../../../../../insititutional-stuct/src/app/super-admin/institutions/[id]/page'),
-  {
-    ssr: false,
-    loading: () => <BrandLoader message="Loading 360° Institution Profile..." />,
-  }
-);
+export default function SuperAdminInstitutionProfilePage() {
+  const params = useParams();
+  const router = useRouter();
+  const id = params?.id as string;
 
-export default function Page() {
-  return <SuperAdminInstitutionProfilePage />;
+  return (
+    <ToastProvider>
+      <RoleAuthProvider>
+        <div className="min-h-screen bg-slate-50/60 p-4 sm:p-6 lg:p-8">
+          <div className="max-w-7xl mx-auto">
+            <InstitutionProfileView
+              institutionId={id}
+              onBack={() => {
+                if (typeof window !== 'undefined' && window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.push('/new-superadmin');
+                }
+              }}
+              onRefreshDirectory={() => router.refresh()}
+            />
+          </div>
+        </div>
+      </RoleAuthProvider>
+    </ToastProvider>
+  );
 }

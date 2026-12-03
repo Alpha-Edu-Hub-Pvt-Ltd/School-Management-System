@@ -159,9 +159,7 @@ export async function GET(request: Request) {
       );
 
       // 3. Issue institutional-stuct session token (for RoleAuthContext in new-superadmin)
-      const { createSessionToken: createAlphaSessionToken } = await import(
-        '../../../../../../insititutional-stuct/src/lib/auth/session'
-      );
+      const { createSessionToken: createAlphaSessionToken } = await import('@/lib/auth/session');
       const alphaToken = await createAlphaSessionToken({
         userId: data.user.id,
         name: fullName,

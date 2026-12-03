@@ -5,15 +5,15 @@ import {
   TIMETABLE_DAYS,
   TIMETABLE_PERIODS,
   DEFAULT_GRADE_CURRICULUM,
-} from '../../insititutional-stuct/src/lib/timetableGenerator';
+} from '@/lib/timetableGenerator';
 import {
   isValidUUID,
   extractCookieValue,
-} from '../../insititutional-stuct/src/lib/tenant';
+} from '@/lib/tenant';
 import {
   getHttpErrorStatus,
   DatabaseUnavailableError,
-} from '../../insititutional-stuct/src/lib/db';
+} from '@/lib/db';
 import {
   CreateFeeTermSchema,
   CollectFeePaymentSchema,
