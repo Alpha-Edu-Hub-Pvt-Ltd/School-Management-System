@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
+import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 import {
@@ -90,10 +91,12 @@ export async function GET(request: Request) {
       ? (students.reduce((acc, s) => acc + parseFloat(s.attendance_percentage || 0), 0) / totalStudents).toFixed(1)
       : '0.0';
 
+    const safeStudents = students.map(sanitizeRecordAccountAccess);
+
     const responsePayload = {
       success: true,
       institution: tenant,
-      students,
+      students: safeStudents,
       stats: {
         totalStudents,
         boysCount,
@@ -178,8 +181,8 @@ export async function POST(request: Request) {
     const account_access: Record<string, any> = {
       login_username,
       password_hash: passwordHash,
-      temporary_password: rawPassword,
       must_change_password: true,
+      credentials_dispatched: false,
       email_dispatched: false,
       email_dispatched_at: null,
       email_status: 'pending',
@@ -242,6 +245,7 @@ export async function POST(request: Request) {
         });
 
         if (emailResult.success) {
+          account_access.credentials_dispatched = true;
           account_access.email_dispatched = true;
           account_access.email_dispatched_at = new Date().toISOString();
           account_access.email_status = 'delivered';
@@ -290,10 +294,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      student: {
+      student: sanitizeRecordAccountAccess({
         ...insertedStudent,
         account_access,
-      },
+      }),
       credentials: {
         username: login_username,
         temporary_password: rawPassword,
@@ -419,8 +423,9 @@ export async function PATCH(request: Request) {
       for (const stu of targets) {
         const destEmail = (stu.student_email || stu.parent_email || '').trim();
         if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
-          const acc = stu.account_access || {};
-          const rawPass = acc.temporary_password || generateRandomPassword(10);
+          const acc = { ...(stu.account_access || {}) };
+          const rawPass = generateRandomPassword(10);
+          const passwordHash = await bcrypt.hash(rawPass, 12);
           const username = acc.login_username || stu.student_code;
           
           try {
@@ -439,11 +444,14 @@ export async function PATCH(request: Request) {
 
             if (emailResult.success) {
               dispatchedCount++;
+              delete acc.temporary_password;
+              acc.password_hash = passwordHash;
+              acc.must_change_password = true;
+              acc.credentials_dispatched = true;
               acc.email_dispatched = true;
               acc.email_dispatched_at = new Date().toISOString();
               acc.email_status = 'delivered';
               acc.login_username = username;
-              acc.temporary_password = rawPass;
               await query(
                 `UPDATE institutional_students SET account_access = $1 WHERE id = $2;`,
                 [JSON.stringify(acc), stu.id]

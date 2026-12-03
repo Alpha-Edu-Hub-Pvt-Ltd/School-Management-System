@@ -80,8 +80,8 @@ export async function POST(request: Request) {
       const account_access: Record<string, any> = {
         login_username: loginUsername,
         password_hash: passwordHash,
-        temporary_password: rawPassword,
         must_change_password: true,
+        credentials_dispatched: false,
         email_dispatched: false,
         email_dispatched_at: null,
         email_status: 'pending',
@@ -132,6 +132,7 @@ export async function POST(request: Request) {
 
             if (emailRes.success) {
               emailsSentCount++;
+              account_access.credentials_dispatched = true;
               account_access.email_dispatched = true;
               account_access.email_dispatched_at = new Date().toISOString();
               account_access.email_status = 'delivered';
