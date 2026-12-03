@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,11 @@ export async function POST(request: Request) {
       amount,
     } = body;
 
-    if (!institution_id) {
+    const auth = await requireInstitutionTenant(request, institution_id);
+    if (!auth.ok) return auth.response;
+    const resolvedInstId = institution_id || auth.instId;
+
+    if (!resolvedInstId) {
       return NextResponse.json(
         { success: false, error: 'Institution ID is required' },
         { status: 400 }
@@ -75,7 +80,7 @@ export async function POST(request: Request) {
         COALESCE(per_student_fee, 0)::numeric as per_student_fee,
         COALESCE(base_fee, 0)::numeric as base_fee
        FROM institutions WHERE id = $1 LIMIT 1;`,
-      [institution_id]
+      [resolvedInstId]
     );
 
     if (!instRows.length) {
@@ -103,7 +108,7 @@ export async function POST(request: Request) {
         updated_at = NOW()
       WHERE id = $2;
     `,
-      [paidAmount, institution_id]
+      [paidAmount, resolvedInstId]
     );
 
     // Record billing transaction
@@ -116,7 +121,7 @@ export async function POST(request: Request) {
       ) VALUES ($1, $2, $3, $4, 'paid', NOW(), CURRENT_DATE + INTERVAL '30 days', NOW(), $5, $6, $7, $8, $9);
     `,
       [
-        institution_id,
+        resolvedInstId,
         invoiceNumber,
         inst.plan_id || 'growth',
         paidAmount,
@@ -139,14 +144,14 @@ export async function POST(request: Request) {
         'Institutional Subscription Paid',
         `${inst.name} successfully paid ₹${paidAmount.toLocaleString('en-IN')} via Razorpay Live Gateway (Ref: ${razorpay_payment_id || invoiceNumber})`,
         'green',
-        institution_id,
+        resolvedInstId,
       ]
     );
 
     // Invalidate caches
     invalidateCache('api_institutions');
     invalidateCache('api_dashboard');
-    invalidateCache(`api_institution_data_${institution_id}`);
+    invalidateCache(`api_institution_data_${resolvedInstId}`);
     invalidateCache('tenant_ctx_');
 
     return NextResponse.json({

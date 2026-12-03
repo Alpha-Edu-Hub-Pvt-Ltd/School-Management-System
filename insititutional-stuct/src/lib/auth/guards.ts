@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
+import { isValidUUID, resolveTenant } from '@/lib/tenant';
+import { query } from '@/lib/db';
+
+type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
 
 export interface VerifiedActor {
   userId: string;
@@ -132,4 +136,255 @@ export async function requireSuperAdminOrInstitutionAdmin(
     ok: false,
     response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
   };
+}
+
+export async function requireAuthenticatedActor(
+  request: Request
+): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
+  const actor = await authenticateRequest(request);
+  if (!actor) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+  return { ok: true, actor };
+}
+
+/**
+ * Enforces Institution Admin or Super Admin access and resolves the active tenant securely.
+ * Rejects anonymous requests (401), non-admin roles (403), and cross-tenant spoofing via
+ * header/query parameters (403) when called by an Institution Admin.
+ */
+export async function requireInstitutionTenant(
+  request: Request,
+  explicitTargetId?: string | null
+): Promise<
+  | { ok: true; actor: VerifiedActor; instId: string; tenant: ResolvedTenantContext }
+  | { ok: false; response: NextResponse }
+> {
+  const actor = await authenticateRequest(request);
+  if (!actor) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  if (actor.isSuperAdmin) {
+    const tenant = await resolveTenant(
+      request,
+      explicitTargetId && isValidUUID(explicitTargetId) ? explicitTargetId : null
+    );
+    return { ok: true, actor, instId: tenant.id, tenant };
+  }
+
+  if (actor.isInstitutionAdmin && actor.tenantId && isValidUUID(actor.tenantId)) {
+    const headerInst = request.headers.get('x-institution-id')?.trim();
+    let queryInst: string | null = null;
+    try {
+      const url = new URL(request.url);
+      queryInst = (url.searchParams.get('institutionId') || url.searchParams.get('institution_id'))?.trim() || null;
+    } catch {}
+
+    const attemptedOverride =
+      (explicitTargetId && explicitTargetId.trim()) || headerInst || queryInst || null;
+
+    if (attemptedOverride && attemptedOverride !== actor.tenantId) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden: Cross-tenant access denied' }, { status: 403 }),
+      };
+    }
+
+    const tenant = await resolveTenant(request, actor.tenantId);
+    return { ok: true, actor, instId: tenant.id || actor.tenantId, tenant };
+  }
+
+  return {
+    ok: false,
+    response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+  };
+}
+
+/**
+ * Enforces Faculty, Institution Admin, or Super Admin access for /api/teacher/* routes
+ * without ever trusting arbitrary cross-tenant or cross-faculty teacher IDs.
+ */
+export async function requireTeacherAccess(
+  request: Request,
+  requestedTeacherId?: string | null
+): Promise<
+  | { ok: true; actor: VerifiedActor; effectiveTeacherId: string | null }
+  | { ok: false; response: NextResponse }
+> {
+  const actor = await authenticateRequest(request);
+  if (!actor) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  if (actor.isSuperAdmin) {
+    return { ok: true, actor, effectiveTeacherId: requestedTeacherId?.trim() || null };
+  }
+
+  if (!actor.tenantId || !isValidUUID(actor.tenantId)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+
+  if (actor.isInstitutionAdmin) {
+    return { ok: true, actor, effectiveTeacherId: requestedTeacherId?.trim() || null };
+  }
+
+  if (actor.role === 'faculty') {
+    if (requestedTeacherId && isValidUUID(requestedTeacherId) && requestedTeacherId.trim() !== actor.userId) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
+    return { ok: true, actor, effectiveTeacherId: actor.userId };
+  }
+
+  return {
+    ok: false,
+    response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+  };
+}
+
+export function isTeacherRecordAuthorized(
+  actor: VerifiedActor,
+  staffRow: { id?: string; institution_id?: string | null }
+): boolean {
+  if (actor.isSuperAdmin) return true;
+  if (!actor.tenantId || staffRow.institution_id !== actor.tenantId) return false;
+  if (actor.isInstitutionAdmin) return true;
+  if (actor.role === 'faculty') return staffRow.id === actor.userId;
+  return false;
+}
+
+export async function requireStudentAccess(
+  request: Request,
+  requestedStudentId?: string | null
+): Promise<
+  | { ok: true; actor: VerifiedActor; effectiveStudentId: string | null; tenant: ResolvedTenantContext }
+  | { ok: false; response: NextResponse }
+> {
+  const actor = await authenticateRequest(request);
+  if (!actor) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
+    };
+  }
+
+  if (actor.isSuperAdmin) {
+    const tenant = await resolveTenant(request);
+    return { ok: true, actor, effectiveStudentId: requestedStudentId?.trim() || null, tenant };
+  }
+
+  if (!actor.tenantId || !isValidUUID(actor.tenantId)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+
+  if (actor.role === 'student' || actor.role === 'parent') {
+    if (requestedStudentId && requestedStudentId.trim() !== actor.userId) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
+    const tenant = await resolveTenant(request, actor.tenantId);
+    return { ok: true, actor, effectiveStudentId: actor.userId, tenant };
+  }
+
+  const tenant = await resolveTenant(request, actor.tenantId);
+  return { ok: true, actor, effectiveStudentId: requestedStudentId?.trim() || null, tenant };
+}
+
+/**
+ * Resolves the authorized institutional_staff record for /api/teacher/* endpoints.
+ * Faculty actors are strictly bound to their own staff ID & tenant; Admins are bound
+ * to their tenant; Super Admins may inspect any staff record.
+ */
+export async function resolveAuthorizedTeacher<T = Record<string, any>>(
+  request: Request,
+  requestedTeacherId?: string | null,
+  selectColumns = '*'
+): Promise<
+  | { ok: true; actor: VerifiedActor; teacher: T | null }
+  | { ok: false; response: NextResponse }
+> {
+  const access = await requireTeacherAccess(request, requestedTeacherId);
+  if (!access.ok) return access;
+
+  const { actor } = access;
+  const target = requestedTeacherId?.trim() || null;
+
+  if (actor.role === 'faculty') {
+    const rows = await query<any>(
+      `SELECT ${selectColumns} FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [actor.userId, actor.tenantId]
+    );
+    const teacher = rows[0] || null;
+    if (
+      teacher &&
+      target &&
+      target !== teacher.id &&
+      target !== teacher.staff_code
+    ) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
+    return { ok: true, actor, teacher };
+  }
+
+  if (actor.isInstitutionAdmin) {
+    if (target) {
+      const rows = await query<any>(
+        `SELECT ${selectColumns} FROM institutional_staff
+         WHERE institution_id = $1 AND (id::text = $2 OR staff_code = $2)
+         LIMIT 1;`,
+        [actor.tenantId, target]
+      );
+      return { ok: true, actor, teacher: rows[0] || null };
+    }
+    const rows = await query<any>(
+      `SELECT ${selectColumns} FROM institutional_staff
+       WHERE institution_id = $1
+       ORDER BY full_name ASC
+       LIMIT 1;`,
+      [actor.tenantId]
+    );
+    return { ok: true, actor, teacher: rows[0] || null };
+  }
+
+  // Super Admin
+  if (target) {
+    const rows = await query<any>(
+      `SELECT ${selectColumns} FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
+      [target]
+    );
+    return { ok: true, actor, teacher: rows[0] || null };
+  }
+
+  const tenant = await resolveTenant(request);
+  const rows = await query<any>(
+    `SELECT ${selectColumns} FROM institutional_staff
+     WHERE ($1::uuid IS NULL OR institution_id = $1)
+     ORDER BY full_name ASC
+     LIMIT 1;`,
+    [tenant.id && isValidUUID(tenant.id) ? tenant.id : null]
+  );
+  return { ok: true, actor, teacher: rows[0] || null };
 }

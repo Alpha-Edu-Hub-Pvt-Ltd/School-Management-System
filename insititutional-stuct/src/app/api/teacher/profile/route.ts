@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,19 +9,9 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const teacherId = searchParams.get('id') || searchParams.get('staff_id');
 
-    let teacher: any = null;
-    if (teacherId) {
-      const res = await query(
-        `SELECT * FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
-        [teacherId]
-      );
-      if (res.length > 0) teacher = res[0];
-    } else {
-      const allTeachers = await query(
-        `SELECT * FROM institutional_staff ORDER BY full_name ASC LIMIT 1;`
-      );
-      if (allTeachers.length > 0) teacher = allTeachers[0];
-    }
+    const auth = await resolveAuthorizedTeacher(request, teacherId);
+    if (!auth.ok) return auth.response;
+    const teacher: any = auth.teacher;
 
     if (!teacher) {
       return NextResponse.json(
@@ -95,25 +86,18 @@ export async function PUT(request: Request) {
     } = body;
 
     const targetId = id || staff_code;
-    if (!targetId) {
-      return NextResponse.json(
-        { success: false, error: 'Staff ID or code is required.' },
-        { status: 400 }
-      );
-    }
+    const auth = await resolveAuthorizedTeacher(request, targetId);
+    if (!auth.ok) return auth.response;
 
-    // Fetch existing teacher
-    const existing = await query(
-      'SELECT * FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;',
-      [targetId]
-    );
-
-    if (!existing.length) {
+    const existingTeacher: any = auth.teacher;
+    if (!existingTeacher) {
       return NextResponse.json(
         { success: false, error: 'Teacher not found.' },
         { status: 404 }
       );
     }
+
+    const existing = [existingTeacher];
 
     let existingPersonal: any = {};
     try {

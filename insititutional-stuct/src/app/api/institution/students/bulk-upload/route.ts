@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
-import { resolveTenant } from '@/lib/tenant';
+import { getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -13,8 +14,9 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { tenant, instId } = auth;
 
     const body = await request.json();
     const { students } = body;
@@ -202,7 +204,7 @@ export async function POST(request: Request) {
     console.error('Error in bulk student upload:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to process bulk student upload' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

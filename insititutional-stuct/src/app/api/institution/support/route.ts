@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +11,13 @@ export async function GET(request: Request) {
     const queryInstId = searchParams.get('institutionId') || searchParams.get('institution_id');
     const all = searchParams.get('all') === 'true';
 
-    let instId = queryInstId;
-    if (!instId && !all) {
-      const tenant = await resolveTenant(request);
-      instId = tenant.id;
+    const auth = await requireInstitutionTenant(request, queryInstId);
+    if (!auth.ok) return auth.response;
+    if (all && !auth.actor.isSuperAdmin) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
+
+    const instId = auth.instId;
 
     let sql = 'SELECT * FROM institution_support_queries';
     const params: any[] = [];
@@ -51,14 +54,11 @@ export async function POST(request: Request) {
       message,
     } = body;
 
-    let targetInstId = institution_id;
-    let targetInstName = institution_name;
+    const auth = await requireInstitutionTenant(request, institution_id);
+    if (!auth.ok) return auth.response;
 
-    if (!targetInstId) {
-      const tenant = await resolveTenant(request);
-      targetInstId = tenant.id;
-      targetInstName = tenant.name || 'Campus Tenant';
-    }
+    const targetInstId = institution_id || auth.instId;
+    const targetInstName = institution_name || auth.tenant.name || 'Campus Workspace';
 
     if (!subject || !message) {
       return NextResponse.json(
@@ -106,25 +106,33 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const { id, status, resolution } = body;
 
-    if (!id) {
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+
+    if (!id || !isValidUUID(id)) {
       return NextResponse.json(
         { success: false, error: 'Ticket ID required' },
         { status: 400 }
       );
     }
 
-    const res = await query(
-      `
-      UPDATE institution_support_queries
-      SET 
-        status = COALESCE($1, status),
-        resolution = COALESCE($2, resolution),
-        updated_at = NOW()
-      WHERE id = $3
-      RETURNING *;
-    `,
-      [status || null, resolution || null, id]
-    );
+    const res = auth.actor.isSuperAdmin
+      ? await query(
+          `UPDATE institution_support_queries
+           SET status = COALESCE($1, status), resolution = COALESCE($2, resolution), updated_at = NOW()
+           WHERE id = $3 RETURNING *;`,
+          [status || null, resolution || null, id]
+        )
+      : await query(
+          `UPDATE institution_support_queries
+           SET status = COALESCE($1, status), resolution = COALESCE($2, resolution), updated_at = NOW()
+           WHERE id = $3 AND institution_id = $4 RETURNING *;`,
+          [status || null, resolution || null, id, auth.instId]
+        );
+
+    if (res.length === 0) {
+      return NextResponse.json({ success: false, error: 'Ticket not found or forbidden' }, { status: 404 });
+    }
 
     return NextResponse.json({ success: true, ticket: res[0] });
   } catch (error: any) {

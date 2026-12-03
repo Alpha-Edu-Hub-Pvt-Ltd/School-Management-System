@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,29 +13,21 @@ export async function GET(request: Request) {
     const section = searchParams.get('section');
     const subject = searchParams.get('subject');
 
-    const tenant = await resolveTenant(request);
-    let instId = tenant.id;
+    const auth = await resolveAuthorizedTeacher(
+      request,
+      staffId,
+      'id, institution_id, full_name, staff_code'
+    );
+    if (!auth.ok) return auth.response;
 
-    // If teacher ID provided, verify teacher and get their institution
-    if (staffId) {
-      const staffRes = await query(
-        `SELECT id, institution_id, full_name FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
-        [staffId]
-      );
-      if (staffRes.length > 0 && !instId) {
-        instId = staffRes[0].institution_id;
-      }
+    let instId = auth.teacher?.institution_id || auth.actor.tenantId || '';
+    if (!instId && auth.actor.isSuperAdmin) {
+      const tenant = await resolveTenant(request);
+      instId = tenant.id;
     }
 
     if (!instId) {
-      // Fallback: get institution from first materials row or default institution
-      const firstMat = await query(`SELECT institution_id FROM institutional_study_materials LIMIT 1;`);
-      if (firstMat.length > 0) {
-        instId = firstMat[0].institution_id;
-      } else {
-        const firstInst = await query(`SELECT id FROM institutions LIMIT 1;`);
-        if (firstInst.length > 0) instId = firstInst[0].id;
-      }
+      return NextResponse.json({ success: true, materials: [] });
     }
 
     const whereClauses: string[] = ['institution_id = $1'];
@@ -148,24 +141,14 @@ export async function POST(request: Request) {
       );
     }
 
-    // Resolve teacher and institution
-    let teacher: any = null;
-    if (targetStaffId) {
-      const res = await query(
-        `SELECT id, institution_id, full_name, email FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
-        [targetStaffId]
-      );
-      if (res.length > 0) teacher = res[0];
-    }
-
-    if (!teacher) {
-      const tenant = await resolveTenant(request);
-      const res = await query(
-        `SELECT id, institution_id, full_name, email FROM institutional_staff WHERE ($1::uuid IS NULL OR institution_id = $1) LIMIT 1;`,
-        [tenant.id || null]
-      );
-      if (res.length > 0) teacher = res[0];
-    }
+    // Resolve teacher and institution from verified session
+    const auth = await resolveAuthorizedTeacher(
+      request,
+      targetStaffId,
+      'id, institution_id, full_name, email, staff_code'
+    );
+    if (!auth.ok) return auth.response;
+    const teacher: any = auth.teacher;
 
     if (!teacher) {
       return NextResponse.json(

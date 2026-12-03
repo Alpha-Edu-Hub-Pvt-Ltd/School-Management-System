@@ -1,18 +1,21 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { requireStudentAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
-
     const { searchParams } = new URL(request.url);
-    const studentId = searchParams.get('student_id');
+    const requestedStudentId = searchParams.get('student_id');
     const classGradeParam = searchParams.get('class_grade') || searchParams.get('grade');
     const sectionParam = searchParams.get('section');
+
+    const auth = await requireStudentAccess(request, requestedStudentId);
+    if (!auth.ok) return auth.response;
+
+    const instId = auth.tenant.id;
+    const studentId = auth.effectiveStudentId;
 
     // 1. Fetch student info
     let student: any = null;
@@ -26,14 +29,14 @@ export async function GET(request: Request) {
       student = studentRes[0] || null;
     }
 
-    if (!student && classGradeParam) {
+    if (!student && classGradeParam && !['student', 'parent'].includes(auth.actor.role)) {
       student = {
         class_grade: classGradeParam,
         section: sectionParam || 'A',
         full_name: 'Student',
         roll_number: '01',
       };
-    } else if (!student) {
+    } else if (!student && !['student', 'parent'].includes(auth.actor.role)) {
       const defaultStudent = await query(
         `SELECT id, full_name, student_code, roll_number, class_grade, section
          FROM institutional_students

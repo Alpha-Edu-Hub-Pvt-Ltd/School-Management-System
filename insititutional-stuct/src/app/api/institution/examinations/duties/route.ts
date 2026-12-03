@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
@@ -9,8 +10,9 @@ const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: true, duties: [], placeholderCount: 0 });
@@ -53,8 +55,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Active institution required' }, { status: 400 });
     }
@@ -170,8 +173,9 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     const body = await request.json();
     const { id, staff_id, role } = body;
 
@@ -224,8 +228,9 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
     const cleanupPlaceholders = searchParams.get('cleanup_placeholders') === 'true';

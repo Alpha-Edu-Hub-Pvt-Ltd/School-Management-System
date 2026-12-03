@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -12,8 +12,9 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { tenant, instId } = auth;
 
     const body = await request.json();
     const { staffMembers } = body;
@@ -191,7 +192,7 @@ export async function POST(request: Request) {
     console.error('Error during bulk staff onboarding:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Bulk onboarding failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

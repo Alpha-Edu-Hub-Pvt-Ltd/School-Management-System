@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,10 @@ const DEFAULT_HEALTH = [
   { id: 5, service_name: 'Audit Log & Event Pipeline', status: 'healthy', latency_ms: 19, uptime_percentage: 99.99, last_checked: new Date().toISOString() },
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   const start = performance.now();
   try {
     const health = await query(`

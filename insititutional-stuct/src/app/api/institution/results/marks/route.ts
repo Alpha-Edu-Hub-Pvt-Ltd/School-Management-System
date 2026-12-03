@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 
@@ -32,8 +32,9 @@ function calculateGrade(percentage: number, passingMarksPercentage = 33, customB
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
 
     const url = new URL(request.url);
     const examId = url.searchParams.get('exam_id');
@@ -200,8 +201,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     const body = await request.json();
 
     const {

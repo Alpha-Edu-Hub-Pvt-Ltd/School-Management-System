@@ -1,14 +1,16 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
-import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({

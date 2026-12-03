@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,14 +9,12 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const staffId = searchParams.get('staff_id') || searchParams.get('teacher_id') || searchParams.get('id');
 
-    // 1. Fetch all teachers from institutional_staff
-    const allTeachers = await query(
-      `SELECT id, staff_code, full_name, email, phone, designation, department, staff_type, monthly_salary, personal_details, academic_duties, attendance_stats, leave_details, institution_id
-       FROM institutional_staff
-       ORDER BY full_name ASC;`
-    );
+    const selectCols = `id, staff_code, full_name, email, phone, designation, department, staff_type, monthly_salary, personal_details, academic_duties, attendance_stats, leave_details, institution_id`;
+    const auth = await resolveAuthorizedTeacher<any>(request, staffId, selectCols);
+    if (!auth.ok) return auth.response;
 
-    if (!allTeachers.length) {
+    const teacher = auth.teacher;
+    if (!teacher) {
       return NextResponse.json({
         success: true,
         teacher: null,
@@ -35,12 +34,16 @@ export async function GET(request: Request) {
       });
     }
 
-    // Pick requested teacher, or fallback to first staff in database
-    const teacher = staffId
-      ? allTeachers.find((t) => t.id === staffId) || allTeachers[0]
-      : allTeachers[0];
-
     const institutionId = teacher.institution_id;
+    const allTeachers = auth.actor.role === 'faculty'
+      ? [teacher]
+      : await query(
+          `SELECT ${selectCols}
+           FROM institutional_staff
+           WHERE institution_id = $1
+           ORDER BY full_name ASC;`,
+          [institutionId]
+        );
 
     // 2. Fetch institution, infrastructure, students, schedules, notices concurrently
     const [instRes, infraRes, studentsRes, schedulesRes, noticesRes] = await Promise.all([
@@ -501,6 +504,9 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { action, staff_id, payload } = body;
+
+    const auth = await requireTeacherAccess(request, staff_id);
+    if (!auth.ok) return auth.response;
 
     if (action === 'save_attendance') {
       const { class_name, date, period, roster } = payload || {};

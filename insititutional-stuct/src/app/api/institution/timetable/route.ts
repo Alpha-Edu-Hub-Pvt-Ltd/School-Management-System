@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant, isValidUUID } from '@/lib/tenant';
-import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import {
   generateMasterTimetable,
   TIMETABLE_DAYS,
@@ -69,8 +70,9 @@ async function syncTeachersAcademicDuties(instId: string) {
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId, tenant } = auth;
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({
@@ -86,7 +88,7 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_timetable_${instId}`;
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
@@ -234,8 +236,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Active institution required' }, { status: 400 });
     }

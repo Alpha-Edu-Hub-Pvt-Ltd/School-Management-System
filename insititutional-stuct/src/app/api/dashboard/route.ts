@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { formatTimeAgo, formatIndianCurrency } from '@/lib/utils';
 import { DashboardPayload } from '@/types';
 import { getCachedAsync, setCached } from '@/lib/cache';
+import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,7 +31,10 @@ const DEFAULT_PLANS = [
   { id: 'enterprise', name: 'Enterprise', monthly_price: 24999, student_limit: 6000, staff_limit: 400, description: 'Custom capacity, priority SLA and dedicated infrastructure', features: [], is_active: true },
 ];
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const cacheKey = 'api_dashboard_payload';
     const cached = await getCachedAsync<any>(cacheKey);
