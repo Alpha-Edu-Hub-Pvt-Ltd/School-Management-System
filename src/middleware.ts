@@ -34,10 +34,16 @@ const isPublicRoute = createRouteMatcher([
   '/api/health(.*)',
 ]);
 
-// New institutional routes — only /new-superadmin and new-teacher/new-student are protected
+// Protected route matchers covering legacy/new Super Admin, Institution Admin, Faculty, and Student portals
 const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)', '/super-admin(.*)']);
-const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)']);
+const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
+const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
 const isNewStudentRoute = createRouteMatcher(['/new-student(.*)']);
+
+function isPublicInstitutionSubpath(pathname: string): boolean {
+  // Payment link redirector used in institution onboarding emails redirects cleanly to /pay
+  return pathname === '/institution/payment';
+}
 
 export async function middleware(request: NextRequest): Promise<NextResponse> {
   try {
@@ -114,7 +120,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isAuthenticated = Boolean(session);
 
     // 3. Route Access Guards
-    const isProtected = isSuperAdminRoute(request) || isNewTeacherRoute(request) || isNewStudentRoute(request);
+    const isProtected =
+      isSuperAdminRoute(request) ||
+      (isInstitutionRoute(request) && !isPublicInstitutionSubpath(pathname)) ||
+      isNewTeacherRoute(request) ||
+      isNewStudentRoute(request);
 
     if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
@@ -129,6 +139,15 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     if (session) {
       if (isSuperAdminRoute(request) && session.role !== 'SUPER_ADMIN') {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Super Admin privileges required.' }, { status: 403 });
+        return NextResponse.redirect(new URL('/unauthorized', request.url));
+      }
+
+      if (
+        isInstitutionRoute(request) &&
+        !isPublicInstitutionSubpath(pathname) &&
+        !['ADMIN', 'SUPER_ADMIN'].includes(session.role)
+      ) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
 
