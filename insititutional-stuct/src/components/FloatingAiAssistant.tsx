@@ -237,18 +237,18 @@ export const FloatingAiAssistant: React.FC = () => {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="group flex items-center gap-2 pl-2 pr-3 py-1.5 alpha-ai-container bg-white/95 text-slate-700 rounded-full shadow-[0_4px_20px_rgba(15,23,42,0.08)] border border-slate-200/80 hover:border-sky-300 transition-all duration-200 backdrop-blur-md cursor-pointer"
+          className="group flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
         >
           <div className="relative flex items-center justify-center">
-            <div className="w-7 h-7 rounded-full bg-gradient-to-b from-[#3b82f6] to-[#2563eb] flex items-center justify-center text-white">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-xs">
               <AlphaCopilotSparkle className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
+            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
           </div>
-          <span className="text-xs font-medium text-slate-800 tracking-tight">
+          <span className="text-xs font-bold text-slate-900 tracking-tight">
             Alpha AI
           </span>
-          <span className="text-[10.5px] font-normal text-[#2563eb] bg-sky-50/90 px-2 py-0.5 rounded-full border border-sky-200/60 hidden sm:inline">
+          <span className="text-[11px] font-semibold text-[#3e83f7] bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100 hidden sm:inline">
             Copilot
           </span>
         </button>
