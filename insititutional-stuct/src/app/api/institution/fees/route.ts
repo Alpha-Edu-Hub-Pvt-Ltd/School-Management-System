@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -37,7 +37,7 @@ export async function GET(request: Request) {
          WHERE fs.institution_id = $1
          ORDER BY fs.class_grade ASC, fs.academic_year DESC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT r.*,
                 s.full_name as student_name,
@@ -50,7 +50,7 @@ export async function GET(request: Request) {
          ORDER BY r.payment_date DESC, r.created_at DESC
          LIMIT 200;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, student_code, full_name, class_id, class_grade, section, roll_number,
                 fee_status, fee_amount_due, fee_amount_paid, status
@@ -58,14 +58,14 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, class_grade, section, class_label, academic_year
          FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true
          ORDER BY class_grade ASC, section ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const totalCollected = (students || []).reduce(
@@ -205,7 +205,7 @@ export async function POST(request: Request) {
       const instRows = await query(
         `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
         [instId]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       const academicYear = String(
         body.academic_year || instRows[0]?.current_academic_year || cls.academic_year || '2026-2027'
       ).trim();

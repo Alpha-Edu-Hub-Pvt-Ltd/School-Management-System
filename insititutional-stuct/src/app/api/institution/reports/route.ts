@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -145,7 +145,7 @@ export async function GET(request: Request) {
          GROUP BY COALESCE(s.id::text, LOWER(TRIM(m.subject))), COALESCE(s.name, m.subject), COALESCE(s.code, '')
          ORDER BY avg_percentage DESC NULLS LAST, subject_name ASC;`,
         [instId]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
 
       return NextResponse.json({
         success: true,
@@ -178,7 +178,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Reports query failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

@@ -213,3 +213,54 @@ test('Static audit: every sensitive API route under insititutional-stuct enforce
 
   assert.deepEqual(missing, [], `Unguarded API routes detected: ${missing.join(', ')}`);
 });
+
+test('Static audit: operational API routes propagate DB outages (503) instead of hardcoded catch 500 or raw empty catch', () => {
+  const roots = [
+    path.resolve(process.cwd(), 'insititutional-stuct/src/app/api'),
+    path.resolve(process.cwd(), 'src/app/api'),
+  ];
+
+  const badCatch500: string[] = [];
+  const badEmptyCatch: string[] = [];
+
+  function walk(dir: string): string[] {
+    let out: string[] = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) out = out.concat(walk(full));
+      else if (entry.name === 'route.ts') out.push(full);
+    }
+    return out;
+  }
+
+  for (const rootDir of roots) {
+    for (const file of walk(rootDir)) {
+      const content = fs.readFileSync(file, 'utf8');
+      const rel = path.relative(process.cwd(), file).replace(/\\/g, '/');
+
+      if (content.includes('.catch(() => [])')) {
+        badEmptyCatch.push(rel);
+      }
+
+      const lines = content.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (!/\bstatus:\s*500\b/.test(lines[i])) continue;
+        // Skip upstream API response checks (e.g., if (!res.ok))
+        let inCatch = false;
+        for (let j = i; j >= Math.max(0, i - 14); j--) {
+          if (/!\w*(Res|Response|ok)\b/i.test(lines[j])) break;
+          if (/\bcatch\s*\(/.test(lines[j])) {
+            inCatch = true;
+            break;
+          }
+        }
+        if (inCatch) {
+          badCatch500.push(`${rel}:${i + 1}`);
+        }
+      }
+    }
+  }
+
+  assert.deepEqual(badEmptyCatch, [], `Raw .catch(() => []) detected: ${badEmptyCatch.join(', ')}`);
+  assert.deepEqual(badCatch500, [], `Hardcoded status: 500 inside catch detected: ${badCatch500.join(', ')}`);
+});

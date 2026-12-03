@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -57,7 +57,7 @@ export async function GET(request: Request) {
     console.error('Error fetching teacher profile:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch teacher profile.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -191,7 +191,7 @@ export async function PUT(request: Request) {
     console.error('Error updating teacher profile:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update teacher profile.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

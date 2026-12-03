@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireSuperAdmin } from '@/lib/auth/guards';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(
   request: Request,
@@ -77,7 +79,7 @@ export async function POST(
     console.error('Error updating capacity:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update capacity' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

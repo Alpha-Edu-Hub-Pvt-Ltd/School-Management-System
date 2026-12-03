@@ -5,7 +5,7 @@ import TestimonialsSection from '@/components/landing/TestimonialsSection';
 import CommunitySection from '@/components/landing/CommunitySection';
 import FinalCtaSection from '@/components/landing/FinalCtaSection';
 import Footer from '@/components/landing/Footer';
-import { prisma } from '@/lib/db';
+import { getPublicStats } from '@/lib/public-data';
 
 export const revalidate = 3600;
 
@@ -27,34 +27,7 @@ export const metadata: Metadata = {
 };
 
 export default async function TestimonialsPage() {
-  let stats = {
-    schools: 24,
-    students: 1250,
-    attendance: 45000,
-    uptime: '99.9%',
-  };
-
-  try {
-    const dbQuery = Promise.all([
-      prisma.tenant.count({ where: { isActive: true } }),
-      prisma.studentProfile.count(),
-      prisma.studentAttendance.count(),
-    ]);
-    const timeout = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Testimonials stats DB query timeout')), 1200)
-    );
-
-    const [schoolsCount, studentsCount, attendanceCount] = await Promise.race([dbQuery, timeout]);
-
-    stats = {
-      schools: schoolsCount,
-      students: studentsCount,
-      attendance: attendanceCount,
-      uptime: '99.9%',
-    };
-  } catch (err) {
-    console.error('Failed to load stats for testimonials page:', err);
-  }
+  const stats = await getPublicStats();
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col font-sans selection:bg-blue-100 selection:text-blue-900">

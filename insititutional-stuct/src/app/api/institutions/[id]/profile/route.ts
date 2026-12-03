@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -312,7 +312,7 @@ export async function GET(
     console.error('Error fetching institution profile:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch institution profile.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

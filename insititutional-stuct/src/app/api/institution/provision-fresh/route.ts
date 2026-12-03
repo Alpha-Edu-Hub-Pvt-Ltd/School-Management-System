@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { TENANT_COOKIE_NAME } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
@@ -66,6 +66,6 @@ export async function POST(request: Request) {
     return res;
   } catch (error: any) {
     console.error('Error provisioning fresh institution:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

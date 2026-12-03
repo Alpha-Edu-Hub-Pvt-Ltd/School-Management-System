@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { formatTimeAgo } from '@/lib/utils';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 
@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch audit logs' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

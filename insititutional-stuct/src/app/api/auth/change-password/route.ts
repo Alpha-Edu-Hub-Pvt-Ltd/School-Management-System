@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import { verifySessionToken, SESSION_COOKIE_NAME } from '@/lib/auth/session';
 
@@ -234,7 +234,7 @@ export async function POST(request: NextRequest) {
     console.error('Error changing password:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update password.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

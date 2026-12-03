@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -28,7 +28,7 @@ export async function GET(request: Request) {
          ORDER BY class_grade ASC, section ASC
          LIMIT 8;`,
         [instId, q, like]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, student_code, full_name, class_grade, section, roll_number
          FROM institutional_students
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
          ORDER BY full_name ASC
          LIMIT 8;`,
         [instId, q, like]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, staff_code, full_name, designation, department
          FROM institutional_staff
@@ -48,7 +48,7 @@ export async function GET(request: Request) {
          ORDER BY full_name ASC
          LIMIT 8;`,
         [instId, q, like]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     return NextResponse.json({
@@ -60,7 +60,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Search failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

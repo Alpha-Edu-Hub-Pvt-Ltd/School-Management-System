@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     const existingPayment = await query(
       `SELECT invoice_number, amount FROM subscriptions_billing WHERE razorpay_payment_id = $1 LIMIT 1;`,
       [razorpay_payment_id]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     if (existingPayment.length > 0) {
       return NextResponse.json({
@@ -166,7 +166,7 @@ export async function POST(request: Request) {
     console.error('Error verifying payment:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Payment verification failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

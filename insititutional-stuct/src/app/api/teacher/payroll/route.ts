@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -116,7 +116,7 @@ export async function GET(request: Request) {
     console.error('Error fetching teacher payroll:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch payroll records.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

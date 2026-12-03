@@ -171,7 +171,7 @@ export async function GET(request: Request) {
     console.error('Error generating report card:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to generate report card' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

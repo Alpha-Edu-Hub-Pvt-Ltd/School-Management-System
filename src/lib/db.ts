@@ -155,6 +155,7 @@ export {
   DatabaseUnavailableError,
   isDatabaseConnectionError,
   getHttpErrorStatus,
+  fallbackOnOptionalError,
   checkDbHealth,
 } from '../../insititutional-stuct/src/lib/db';
 

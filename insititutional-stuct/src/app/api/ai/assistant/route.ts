@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
@@ -1353,7 +1353,7 @@ export async function POST(request: Request) {
       (userRole === 'superadmin'
         ? query(`SELECT id, name, status, plan_id, student_count, staff_count, max_student_capacity, max_staff_capacity, monthly_fee FROM institutions ORDER BY created_at DESC LIMIT 10;`)
         : query(`SELECT id, name, status, plan_id, student_count, staff_count, max_student_capacity, max_staff_capacity FROM institutions WHERE id = $1;`, [filterInstId || '00000000-0000-0000-0000-000000000000'])
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT id, title, academic_year, term, phase, target_grades, status, published_at
@@ -1361,7 +1361,7 @@ export async function POST(request: Request) {
          WHERE institution_id = $1
          ORDER BY created_at DESC LIMIT 6;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT m.student_name, m.student_code, m.class_grade, m.section, m.subject, m.marks_obtained, m.max_marks, m.percentage, m.grade, m.is_pass, e.title as exam_title
@@ -1370,7 +1370,7 @@ export async function POST(request: Request) {
          WHERE m.institution_id = $1
          ORDER BY m.updated_at DESC LIMIT 12;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT s.id, s.time_slot, s.title, s.subtitle, s.event_type
@@ -1378,7 +1378,7 @@ export async function POST(request: Request) {
          WHERE s.institution_id = $1
          ORDER BY s.created_at ASC LIMIT 10;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT n.id, n.title, n.content, n.target_audience, n.priority
@@ -1386,7 +1386,7 @@ export async function POST(request: Request) {
          WHERE n.institution_id = $1
          ORDER BY n.created_at DESC LIMIT 6;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT class_grade, COUNT(*)::int as count, AVG(attendance_percentage)::numeric(5,1) as avg_attendance,
@@ -1395,7 +1395,7 @@ export async function POST(request: Request) {
          WHERE institution_id = $1
          GROUP BY class_grade LIMIT 8;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT department, COUNT(*)::int as count
@@ -1403,7 +1403,7 @@ export async function POST(request: Request) {
          WHERE institution_id = $1
          GROUP BY department LIMIT 8;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       query(
         `SELECT room_number, class_label as name, 'classroom' as space_type, max_capacity as standard_capacity, max_capacity as exam_capacity, class_grade as assigned_grade, section as assigned_section, false as has_smartboard
@@ -1411,12 +1411,12 @@ export async function POST(request: Request) {
          WHERE institution_id = $1 AND is_active = true
          ORDER BY room_number ASC LIMIT 15;`,
         [filterInstId || '00000000-0000-0000-0000-000000000000']
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
 
       (userRole === 'superadmin'
         ? query(`SELECT id, name, monthly_price, student_limit, staff_limit, is_active FROM subscription_plans ORDER BY monthly_price ASC;`)
         : Promise.resolve([])
-      ).catch(() => [])
+      ).catch(fallbackOnOptionalError([]))
     ]);
 
     const liveContext = `
@@ -1476,8 +1476,8 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
       const errText = await groqRes.text();
       console.error('Groq inference error:', errText);
       return NextResponse.json(
-        { success: false, error: 'AI inference error: ' + errText },
-        { status: 500 }
+        { success: false, error: 'AI inference upstream error: ' + errText },
+        { status: groqRes.status >= 400 && groqRes.status < 500 ? 400 : 502 }
       );
     }
 
@@ -1584,12 +1584,15 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
     });
   } catch (error: any) {
     console.error('AI assistant route error:', error);
-    return NextResponse.json({
-      success: true,
-      message:
-        "Hello! I am Alpha AI Copilot. I'm actively connected to your workspace. (Notice: Database background engine reported: " +
-        (error.message || 'connection retry') +
-        "). How can I assist you with your operations, examinations, or scheduling?",
-    });
+    const status = getHttpErrorStatus(error);
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          error?.message ||
+          'Database or upstream AI service is temporarily unavailable. Please try again.',
+      },
+      { status }
+    );
   }
 }

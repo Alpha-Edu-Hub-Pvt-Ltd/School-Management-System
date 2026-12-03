@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -19,7 +19,7 @@ async function syncTeachersAcademicDuties(instId: string) {
      WHERE institution_id = $1 AND status = 'published' AND is_break = false AND teacher_id IS NOT NULL
      ORDER BY day_of_week, period_number ASC;`,
     [instId]
-  ).catch(() => []);
+  ).catch(fallbackOnOptionalError([]));
 
   const byTeacher = new Map<string, any[]>();
   publishedSlots.forEach((s: any) => {
@@ -41,7 +41,7 @@ async function syncTeachersAcademicDuties(instId: string) {
   const allTeachers = await query(
     `SELECT id, academic_duties FROM institutional_staff WHERE institution_id = $1 AND staff_type = 'Teacher';`,
     [instId]
-  ).catch(() => []);
+  ).catch(fallbackOnOptionalError([]));
 
   for (const t of allTeachers) {
     const existingDuties = typeof t.academic_duties === 'string'
@@ -123,14 +123,14 @@ export async function GET(request: Request) {
          WHERE institution_id = $1
          ORDER BY slot_order ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, name, code, category, default_max_marks, default_passing_marks
          FROM institutional_subjects
          WHERE institution_id = $1 AND is_active = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT cs.*, s.name as subject_name, s.code as subject_code,
                 st.full_name as resolved_teacher_name
@@ -140,13 +140,13 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT staff_id, subject_id, max_periods_per_week
          FROM institutional_staff_subjects
          WHERE institution_id = $1;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const staffSubjectIdsMap = new Map<string, string[]>();
@@ -230,7 +230,7 @@ export async function GET(request: Request) {
     return NextResponse.json(payload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     console.error('Error fetching timetable:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Failed to fetch timetable' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to fetch timetable' }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -337,7 +337,7 @@ export async function POST(request: Request) {
            AND UPPER(TRIM(section)) = UPPER(TRIM($4))
          LIMIT 1;`,
         [instId, normGrade, `Class ${normGrade}`, section]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       const resolvedClassId = classRow[0]?.id || null;
 
       const timeRange = `${start_time || '08:30 AM'} - ${end_time || '09:15 AM'}`;
@@ -543,6 +543,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: 'Unknown action specified' }, { status: 400 });
   } catch (error: any) {
     console.error('Error in timetable POST:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Timetable operation failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Timetable operation failed' }, { status: getHttpErrorStatus(error) });
   }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -144,7 +144,7 @@ export async function GET(request: Request) {
          WHERE exam_id = ANY($1::uuid[])
          ORDER BY exam_date ASC, start_time ASC;`,
         [examIds]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
 
       papers.forEach((p: any) => {
         if (!papersByExam[p.exam_id]) papersByExam[p.exam_id] = [];
@@ -169,44 +169,44 @@ export async function GET(request: Request) {
          WHERE d.institution_id = $1
          ORDER BY d.exam_date ASC, d.start_time ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT DISTINCT class_grade FROM institutional_students 
          WHERE institution_id = $1 AND class_grade IS NOT NULL AND TRIM(class_grade) != ''
          ORDER BY class_grade ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT DISTINCT section FROM institutional_students 
          WHERE institution_id = $1 AND section IS NOT NULL AND TRIM(section) != ''
          ORDER BY section ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, class_grade as assigned_grade, section as assigned_section, class_label, room_number, subjects
          FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true
          ORDER BY class_grade ASC, section ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT DISTINCT subject FROM institutional_timetable_master 
          WHERE institution_id = $1 AND subject IS NOT NULL AND TRIM(subject) != ''
          ORDER BY subject ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, staff_code, full_name, email, designation, department, staff_type, academic_duties FROM institutional_staff 
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, scale_name, is_default, pass_percentage FROM institutional_grading_scales
          WHERE institution_id = $1
          ORDER BY is_default DESC, created_at DESC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT cs.id, cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks,
                 s.name as subject_name, s.code as subject_code
@@ -215,14 +215,14 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, name, code, category, default_max_marks, default_passing_marks
          FROM institutional_subjects
          WHERE institution_id = $1 AND is_active = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const classSet = new Set<string>();
@@ -284,7 +284,7 @@ export async function GET(request: Request) {
     console.error('Error fetching examinations:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch examinations' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -331,7 +331,7 @@ export async function POST(request: Request) {
     const instClasses = await query(
       `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
       [instId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
     const classSubjectRowsAll = await query(
       `SELECT cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks, s.name as subject_name, s.code as subject_code
        FROM institutional_class_subjects cs
@@ -339,7 +339,7 @@ export async function POST(request: Request) {
        WHERE cs.institution_id = $1
        ORDER BY s.name ASC;`,
       [instId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     const classSubjectsByClassId = new Map<string, any[]>();
     classSubjectRowsAll.forEach((cs: any) => {
@@ -620,7 +620,7 @@ export async function POST(request: Request) {
                 'Written',
                 status === 'Published' ? 'Published' : 'Scheduled',
               ]
-            ).catch(() => []);
+            ).catch(fallbackOnOptionalError([]));
 
             if (paperRes.length > 0) {
               createdPapers.push(paperRes[0]);
@@ -662,7 +662,7 @@ export async function POST(request: Request) {
     console.error('Error creating examination:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to create examination' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -937,7 +937,7 @@ export async function PATCH(request: Request) {
     console.error('Error updating examination:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update examination' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -973,7 +973,7 @@ export async function DELETE(request: Request) {
     console.error('Error deleting examination:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete examination' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

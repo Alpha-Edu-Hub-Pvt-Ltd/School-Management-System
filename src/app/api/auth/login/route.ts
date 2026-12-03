@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { LoginSchema } from '@/lib/validations/auth';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
@@ -176,7 +177,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { success: false, error: 'An unexpected authentication error occurred. Please try again.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

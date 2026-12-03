@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { ConversationService } from '@/ai/services/conversation.service';
 
@@ -39,7 +40,7 @@ export async function GET() {
     console.error('[CONVERSATIONS_GET_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to fetch conversations.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
     console.error('[CONVERSATIONS_POST_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to create conversation.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

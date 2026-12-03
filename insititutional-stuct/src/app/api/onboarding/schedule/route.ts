@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     console.error('Error scheduling meeting:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to schedule consultation meeting' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

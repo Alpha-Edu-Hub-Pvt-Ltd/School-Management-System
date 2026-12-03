@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -57,7 +57,7 @@ export async function GET(
     return NextResponse.json({ success: true, student: sanitizeRecordAccountAccess(student) });
   } catch (error: any) {
     console.error('Error fetching student by ID:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -242,6 +242,6 @@ export async function PUT(
     return NextResponse.json({ success: true, student: sanitizeRecordAccountAccess(updated[0]) });
   } catch (error: any) {
     console.error('Error updating student by ID:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

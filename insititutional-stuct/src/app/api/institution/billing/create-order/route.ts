@@ -105,11 +105,11 @@ export async function POST(request: Request) {
     });
 
     if (!rzpResponse.ok) {
-      const errData = await rzpResponse.json();
+      const errData = await rzpResponse.json().catch(() => ({}));
       console.error('Razorpay Order creation error:', errData);
       return NextResponse.json(
         { success: false, error: errData.error?.description || 'Razorpay order creation failed' },
-        { status: 500 }
+        { status: rzpResponse.status >= 400 && rzpResponse.status < 500 ? 400 : 502 }
       );
     }
 
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
     console.error('Error in create-order route:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Internal server error' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

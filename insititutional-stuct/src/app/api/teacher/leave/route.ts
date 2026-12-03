@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
     console.error('Error fetching teacher leave details:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch leave details.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -176,7 +176,7 @@ export async function POST(request: Request) {
     console.error('Error submitting leave application:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to submit leave application.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

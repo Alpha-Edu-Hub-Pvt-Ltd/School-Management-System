@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -52,7 +52,7 @@ export async function GET() {
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch onboarding requests' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -195,7 +195,7 @@ export async function POST(request: Request) {
     console.error('Error handling onboarding action:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to process onboarding action' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

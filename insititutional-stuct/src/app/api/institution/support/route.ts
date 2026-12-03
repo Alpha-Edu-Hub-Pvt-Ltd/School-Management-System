@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     console.error('Error fetching support tickets:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch tickets' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -96,7 +96,7 @@ export async function POST(request: Request) {
     console.error('Error creating support ticket:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to raise ticket' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -139,7 +139,7 @@ export async function PATCH(request: Request) {
     console.error('Error updating support ticket:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update ticket' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

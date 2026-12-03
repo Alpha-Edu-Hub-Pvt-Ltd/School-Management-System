@@ -1,14 +1,13 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { prisma } from '@/lib/db';
-import { PaymentMethod, PaymentStatus, InvoiceStatus } from '@prisma/client';
+import { query, getHttpErrorStatus } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * Razorpay Webhook Listener
  * Endpoint: POST /api/webhooks/razorpay
- * Verifies webhook signatures using HMAC-SHA256 and handles asynchronous payment confirmation.
+ * Verifies webhook signatures using HMAC-SHA256 and reconciles captured fee payments against PostgreSQL.
  */
 export async function POST(request: Request) {
   try {
@@ -17,14 +16,16 @@ export async function POST(request: Request) {
 
     const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
     if (!webhookSecret) {
-      throw new Error('RAZORPAY_WEBHOOK_SECRET is not configured');
+      return NextResponse.json(
+        { error: 'Razorpay webhook secret is not configured.' },
+        { status: 503 }
+      );
     }
 
     if (!signature) {
       return NextResponse.json({ error: 'Missing webhook signature' }, { status: 401 });
     }
 
-    // 1. Constant-time Signature Verification
     const expectedSignature = crypto
       .createHmac('sha256', webhookSecret)
       .update(rawBody)
@@ -41,96 +42,55 @@ export async function POST(request: Request) {
     const event = payload.event;
     console.log(`[Razorpay Webhook] Received event: ${event}`);
 
-    // 2. Handle Payment Captured / Order Paid
     if (event === 'payment.captured' || event === 'order.paid') {
       const paymentEntity = payload.payload?.payment?.entity;
       const orderEntity = payload.payload?.order?.entity;
 
       const razorpayPaymentId = paymentEntity?.id;
-      const razorpayOrderId = paymentEntity?.order_id || orderEntity?.id;
       const amountInPaise = paymentEntity?.amount || orderEntity?.amount;
-      const amountInRupees = amountInPaise ? amountInPaise / 100 : 0;
+      const amountInRupees = amountInPaise ? Number(amountInPaise) / 100 : 0;
       const notes = paymentEntity?.notes || orderEntity?.notes || {};
-
-      const tenantId = notes.tenantId;
-      const invoiceId = notes.invoiceId;
-      const studentId = notes.studentId;
 
       if (!razorpayPaymentId) {
         return NextResponse.json({ received: true, note: 'No payment id in payload' });
       }
 
-      // Check if already processed (Idempotency)
-      const existingPayment = await prisma.feePayment.findUnique({
-        where: { razorpayPaymentId },
-      });
-
-      if (existingPayment) {
+      const existingRows = await query<{ id: string }>(
+        `SELECT id FROM public.institutional_fee_receipts WHERE transaction_id = $1 LIMIT 1`,
+        [razorpayPaymentId]
+      );
+      if (existingRows.length > 0) {
         return NextResponse.json({ received: true, note: 'Already recorded' });
       }
 
-      // Resolve invoice
-      let invoice = null;
-      if (invoiceId && invoiceId !== 'pending_fees') {
-        invoice = await prisma.feeInvoice.findUnique({ where: { id: invoiceId } });
-      }
+      const institutionId = notes.institution_id || notes.tenantId || null;
+      const studentId = notes.student_id || notes.studentId || null;
+      const studentCode = String(notes.student_code || notes.studentCode || '').trim();
 
-      if (!invoice && studentId) {
-        invoice = await prisma.feeInvoice.findFirst({
-          where: { studentId, status: { in: [InvoiceStatus.PENDING, InvoiceStatus.PARTIAL] } },
-          orderBy: { dueDate: 'asc' },
-        });
-      }
-
-      if (invoice) {
-        const currentYear = new Date().getFullYear();
-        const count = await prisma.feePayment.count({ where: { tenantId: invoice.tenantId } });
-        const receiptNumber = `REC-${currentYear}-${String(count + 1).padStart(5, '0')}`;
-
-        let method: PaymentMethod = PaymentMethod.RAZORPAY_UPI;
-        if (paymentEntity?.method === 'card') method = PaymentMethod.RAZORPAY_CARD;
-        else if (paymentEntity?.method === 'netbanking') method = PaymentMethod.RAZORPAY_NETBANKING;
-
-        await prisma.$transaction(async (tx) => {
-          await tx.feePayment.create({
-            data: {
-              tenantId: invoice.tenantId,
-              feeInvoiceId: invoice.id,
-              amount: amountInRupees,
-              paymentMethod: method,
-              razorpayPaymentId,
-              razorpayOrderId: razorpayOrderId || null,
-              razorpaySignature: signature || null,
-              receiptNumber,
-              status: PaymentStatus.SUCCESS,
-              remarks: `Webhook auto-settlement: ${notes.payerName || 'Parent'} (${notes.payerPhone || ''})`,
-              transactionDate: new Date(),
-            },
-          });
-
-          const currentBalance = Number(invoice.balanceAmount);
-          const currentPaid = Number(invoice.paidAmount);
-          const newPaidAmount = currentPaid + amountInRupees;
-          const newBalanceAmount = Math.max(0, currentBalance - amountInRupees);
-          const newStatus = newBalanceAmount === 0 ? InvoiceStatus.PAID : InvoiceStatus.PARTIAL;
-
-          await tx.feeInvoice.update({
-            where: { id: invoice.id },
-            data: {
-              paidAmount: newPaidAmount,
-              balanceAmount: newBalanceAmount,
-              status: newStatus,
-            },
-          });
-        });
-
-        console.log(`[Razorpay Webhook] Successfully reconciled receipt ${receiptNumber} for invoice ${invoice.invoiceNumber}`);
+      if (institutionId && (studentId || studentCode)) {
+        await query(
+          `SELECT public.record_fee_payment_atomic($1::uuid, $2::uuid, $3::text, $4::numeric, $5::text, $6::text, $7::text, $8::text, $9::jsonb) AS res;`,
+          [
+            institutionId,
+            studentId,
+            studentCode || null,
+            amountInRupees,
+            `Razorpay ${paymentEntity?.method || 'Gateway'}`,
+            razorpayPaymentId,
+            String(notes.title || 'Webhook Settlement'),
+            '2026-2027',
+            JSON.stringify({ 'Webhook Settlement': amountInRupees }),
+          ]
+        );
       }
     }
 
     return NextResponse.json({ received: true, status: 'processed' });
   } catch (err: any) {
     console.error('[Razorpay Webhook Handler Error]', err);
-    return NextResponse.json({ error: err.message || 'Webhook processing failed' }, { status: 500 });
+    return NextResponse.json(
+      { error: err?.message || 'Webhook processing failed' },
+      { status: getHttpErrorStatus(err) }
+    );
   }
 }

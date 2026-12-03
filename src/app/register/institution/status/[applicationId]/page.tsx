@@ -1,6 +1,6 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
-import { query, prisma } from '@/lib/db';
+import { query } from '@/lib/db';
 import ApplicationStatusClient, { ApplicationRecord } from '@/components/registration/ApplicationStatusClient';
 
 interface StatusPageProps {
@@ -56,20 +56,6 @@ export default async function ApplicationStatusPage({ params }: StatusPageProps)
     }
   } catch (dbErr) {
     console.warn('PostgreSQL institutions query in status page warning:', dbErr);
-  }
-
-  // 2. Fallback to Prisma if not found in institutions table
-  if (!appRecord) {
-    try {
-      const application = await prisma.institutionApplication.findUnique({
-        where: { id: params.applicationId },
-      });
-      if (application) {
-        appRecord = application as any;
-      }
-    } catch (prismaErr) {
-      console.warn('Prisma status lookup fallback warning:', prismaErr);
-    }
   }
 
   if (!appRecord) {

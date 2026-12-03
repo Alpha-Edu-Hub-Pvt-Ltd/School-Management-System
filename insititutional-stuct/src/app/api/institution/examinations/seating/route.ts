@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 
     sql += ` ORDER BY s.room_number ASC, s.desk_number ASC;`;
 
-    const seating = await query(sql, params).catch(() => []);
+    const seating = await query(sql, params).catch(fallbackOnOptionalError([]));
 
     const byRoom: Record<string, any[]> = {};
     seating.forEach((seat: any) => {
@@ -69,7 +69,7 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error('Error fetching examination seating:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -243,7 +243,7 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error('Error generating seating arrangement:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -261,6 +261,6 @@ export async function DELETE(request: Request) {
     invalidateCache('api_institution_exams_');
     return NextResponse.json({ success: true, message: 'Seating plan cleared.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

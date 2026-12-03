@@ -1,5 +1,5 @@
 import LandingPage from '@/components/landing/LandingPage';
-import { prisma } from '@/lib/db';
+import { getPublicStatsAndPlans } from '@/lib/public-data';
 import { unstable_cache } from 'next/cache';
 
 export const revalidate = 3600; // Cache landing page for 1 hour with ISR and SWR
@@ -57,91 +57,13 @@ export const metadata = {
 import type { PricingPlan } from '@/components/landing/PricingSection';
 
 const getCachedLandingData = unstable_cache(
-  async () => {
-    try {
-      const dbQueryPromise = Promise.all([
-        prisma.tenant.count({ where: { isActive: true } }),
-        prisma.studentProfile.count(),
-        prisma.studentAttendance.count(),
-        prisma.subscriptionPlan.findMany({
-          where: { isActive: true },
-          orderBy: { priceMonthly: 'asc' },
-        }),
-      ]);
-
-      const timeoutPromise = new Promise<never>((_, reject) =>
-        setTimeout(() => reject(new Error('Landing stats DB query timed out')), 1200)
-      );
-
-      const [schoolsCount, studentsCount, attendanceCount, dbPlans] = await Promise.race([
-        dbQueryPromise,
-        timeoutPromise,
-      ]);
-
-      const stats = {
-        schools: schoolsCount,
-        students: studentsCount,
-        attendance: attendanceCount,
-        uptime: '99.9%',
-      };
-
-      const customPlans = dbPlans.length > 0 ? dbPlans.map((p) => {
-        const isWhiteLabel = p.name.toLowerCase().includes('white');
-        const isPrime = p.name.toLowerCase().includes('prime');
-        return {
-          id: p.id,
-          name: p.name.toUpperCase(),
-          serverTag: isWhiteLabel ? 'Your Dedicated Server' : 'Alpha Edu Hub Cloud Server',
-          price: 'Coming Soon',
-          billingPeriod: isWhiteLabel ? 'Ask for Quotation' : 'Announcing Soon',
-          description: isPrime
-            ? 'Complete School ERP with web portals, notifications, and advanced automation features.'
-            : isWhiteLabel
-            ? 'ERP deployed under your school’s brand name with complete ownership and customization.'
-            : 'Perfect for schools looking for a reliable and affordable ERP solution.',
-          isPopular: isPrime,
-          features: Object.entries((p.features as Record<string, boolean>) || {})
-            .filter(([_, isEnabled]) => isEnabled)
-            .map(([k]) => {
-              const map: Record<string, string> = {
-                admission: 'Online Admission',
-                attendance: 'Attendance Management',
-                fees: 'Fee Management',
-                exams: 'Examination Management',
-                reports: 'Reports & Analytics',
-                portals: 'Student & Parent Web Portals',
-                notifications: 'Notifications & Alerts',
-                timetable: 'Timetable Scheduling Engine',
-                analytics: 'Advanced Dashboard & Analytics',
-                pwa: 'PWA Mobile Support',
-                customDomain: 'Custom Domain',
-                whiteLabel: 'Your School Branding',
-                prioritySupport: 'Priority Support',
-              };
-              return map[k] || k.replace(/([A-Z])/g, ' $1');
-            }),
-          ctaLabel: isWhiteLabel ? 'Request a Quote' : 'Request Early Access',
-          isCustomQuote: true,
-        };
-      }) : undefined;
-
-      return { stats, customPlans };
-    } catch (error) {
-      console.warn('Failed or timed out live landing stats & plans, using instant fallback stats:', error);
-      return {
-        stats: {
-          schools: 24,
-          students: 1250,
-          attendance: 45000,
-          uptime: '99.9%',
-        },
-        customPlans: undefined,
-      };
-    }
-  },
-  ['landing-stats-and-plans-v1'],
+  async (): Promise<{
+    stats: { schools: number; students: number; attendance: number; uptime: string };
+    customPlans: PricingPlan[] | undefined;
+  }> => getPublicStatsAndPlans(),
+  ['landing-stats-and-plans-v2'],
   {
-    revalidate: 3600, // Cache for 1 hour; background revalidation
+    revalidate: 3600,
     tags: ['landing-stats'],
   }
 );

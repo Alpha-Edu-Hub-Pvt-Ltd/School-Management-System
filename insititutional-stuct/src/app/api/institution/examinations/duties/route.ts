@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
 
     sql += ` ORDER BY d.exam_date ASC, d.start_time ASC, d.room_number ASC;`;
 
-    const duties = await query(sql, params).catch(() => []);
+    const duties = await query(sql, params).catch(fallbackOnOptionalError([]));
     const placeholderCount = duties.filter(
       (d: any) => !d.staff_id || d.staff_id === ZERO_UUID
     ).length;
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       placeholderCount,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -122,7 +122,7 @@ export async function POST(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -167,7 +167,7 @@ export async function POST(request: Request) {
       message: `Assigned ${staff.full_name} to ${room_number} on ${exam_date}.`,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Failed to assign duty' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to assign duty' }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -222,7 +222,7 @@ export async function PATCH(request: Request) {
       message: `Reassigned duty to ${staff.full_name}.`,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -258,6 +258,6 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ success: true, message: 'Invigilation duty removed.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
