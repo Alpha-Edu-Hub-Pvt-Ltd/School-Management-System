@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached } from '@/lib/cache';
@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       query(
         `SELECT DISTINCT class_grade, section FROM institutional_classes WHERE institution_id = $1 AND is_active = true ORDER BY class_grade ASC, section ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const availableClasses = Array.from(new Set((classConfigs as any[]).map((c) => c.class_grade).filter(Boolean)));
@@ -279,7 +279,7 @@ export async function GET(request: Request) {
     console.error('Error fetching academic results:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch academic results' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

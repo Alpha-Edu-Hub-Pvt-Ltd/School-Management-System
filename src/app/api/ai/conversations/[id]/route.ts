@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { ConversationService } from '@/ai/services/conversation.service';
 
@@ -51,7 +52,7 @@ export async function GET(
     console.error('[CONVERSATION_ITEM_GET_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to retrieve conversation.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -106,7 +107,7 @@ export async function PATCH(
     console.error('[CONVERSATION_ITEM_PATCH_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to rename conversation.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -150,7 +151,7 @@ export async function DELETE(
     console.error('[CONVERSATION_ITEM_DELETE_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to delete conversation.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

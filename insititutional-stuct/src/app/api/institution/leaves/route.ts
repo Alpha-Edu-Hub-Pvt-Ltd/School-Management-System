@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -27,21 +27,21 @@ export async function GET(request: Request) {
            CASE WHEN LOWER(COALESCE(l.status, 'pending')) = 'pending' THEN 0 ELSE 1 END,
            l.applied_at DESC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, staff_code, full_name, designation, department
          FROM institutional_staff
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     return NextResponse.json({ success: true, leaves, staff });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to load leaves' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
@@ -118,7 +118,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to submit leave' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
@@ -161,7 +161,7 @@ export async function PATCH(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Update failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

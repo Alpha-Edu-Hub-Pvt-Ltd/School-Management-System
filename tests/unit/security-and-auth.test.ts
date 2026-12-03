@@ -8,6 +8,7 @@ import {
   DatabaseUnavailableError,
   isDatabaseConnectionError,
   getHttpErrorStatus,
+  fallbackOnOptionalError,
 } from '../../insititutional-stuct/src/lib/db';
 import { getCached, setCached, invalidateCache } from '../../insititutional-stuct/src/lib/cache';
 import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
@@ -121,4 +122,17 @@ test('Student and Parent web dashboard access is disabled and routed to the mobi
   assert.equal(isRouteAllowedForRole(Role.PARENT, '/new-student/fees'), false);
   assert.equal(isRouteAllowedForRole(Role.TEACHER, '/teacher'), true);
   assert.equal(isRouteAllowedForRole(Role.ADMIN, '/institution/examinations'), true);
+});
+
+test('fallbackOnOptionalError re-throws DB connection outages while returning fallback on benign missing-table errors', () => {
+  const handler = fallbackOnOptionalError<string[]>([]);
+  assert.deepEqual(handler({ code: '42P01', message: 'relation does not exist' }), []);
+
+  assert.throws(() => handler(new DatabaseUnavailableError('Down')), /Down/);
+  assert.throws(
+    () => handler({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }),
+    (err: unknown) => (err as { code?: string })?.code === 'ECONNREFUSED'
+  );
+  assert.equal(getHttpErrorStatus(new Error('query read timeout')), 503);
+  assert.equal(getHttpErrorStatus(new Error('sorry, too many clients already')), 503);
 });

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { authenticateRequest, getServerGroqCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -155,7 +156,7 @@ Generate exactly 10 educational MCQs now in JSON format.`;
     console.error('[GROQ SERVER ERROR]', err);
     return NextResponse.json(
       { success: false, error: 'Internal server error generating MCQs.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

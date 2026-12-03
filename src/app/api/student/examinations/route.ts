@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireStudentAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +43,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY class_grade ASC, section ASC, roll_number ASC LIMIT 1;`,
         [instId]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       student = defaultStudent[0] || null;
     }
 
@@ -68,7 +68,7 @@ export async function GET(request: Request) {
          AND (e.target_grades::text ILIKE $2 OR e.target_grades::text ILIKE '%All%')
        ORDER BY e.start_date ASC;`,
       [instId, `%"${currentGrade}"%`]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     const examIds = examsRes.map((e: any) => e.id);
 
@@ -86,13 +86,13 @@ export async function GET(request: Request) {
              AND (section = $4 OR section = 'All' OR section = '')
            ORDER BY exam_date ASC, start_time ASC;`,
           [examIds, currentGrade, `%${currentGrade.replace(/\D/g, '')}%`, currentSection]
-        ).catch(() => []),
+        ).catch(fallbackOnOptionalError([])),
         query(
           `SELECT * FROM institutional_exam_seating
            WHERE exam_id = ANY($1::uuid[])
              AND (student_id = $2 OR (class_grade = $3 AND roll_number = $4));`,
           [examIds, student.id || '00000000-0000-0000-0000-000000000000', currentGrade, student.roll_number || '']
-        ).catch(() => []),
+        ).catch(fallbackOnOptionalError([])),
         query(
           `SELECT m.* 
            FROM institutional_exam_marks m
@@ -101,7 +101,7 @@ export async function GET(request: Request) {
              AND (m.student_id = $2 OR (m.class_grade = $3 AND m.section = $4 AND m.student_name ILIKE $5))
              AND (e.status = 'Results Published' OR m.status = 'published');`,
           [examIds, student.id || '00000000-0000-0000-0000-000000000000', currentGrade, currentSection, `%${student.full_name || ''}%`]
-        ).catch(() => []),
+        ).catch(fallbackOnOptionalError([])),
       ]);
 
       papersRes.forEach((p: any) => {
@@ -142,6 +142,9 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error('Error fetching student examinations:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json(
+      { success: false, error: error.message },
+      { status: getHttpErrorStatus(error) }
+    );
   }
 }

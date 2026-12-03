@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1
        ORDER BY is_default DESC, created_at DESC;`,
       [instId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     return NextResponse.json({
       success: true,
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
     console.error('Error fetching grading scales:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch grading scales' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
     console.error('Error saving grading scale:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to save grading scale' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -145,6 +145,6 @@ export async function DELETE(request: Request) {
     invalidateCache('api_institution_results_');
     return NextResponse.json({ success: true, message: 'Grading scale deleted.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

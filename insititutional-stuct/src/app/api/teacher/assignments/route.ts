@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
     const instYearRows = await query(
       `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
       [institutionId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
     const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
 
     let sql = `
@@ -176,7 +176,7 @@ export async function GET(request: Request) {
     console.error('Error fetching teacher assignments:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch assignments' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -238,7 +238,7 @@ export async function POST(request: Request) {
     const instYearRows = await query(
       `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
       [institutionId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
     const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
 
     const insertRes = await query(
@@ -276,7 +276,7 @@ export async function POST(request: Request) {
     console.error('Error creating assignment:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to create assignment' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

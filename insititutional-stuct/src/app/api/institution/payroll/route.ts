@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -23,14 +23,14 @@ export async function GET(request: Request) {
          WHERE p.institution_id = $1
          ORDER BY p.billing_year DESC, p.created_at DESC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, staff_code, full_name, designation, department, monthly_salary
          FROM institutional_staff
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     return NextResponse.json({ success: true, payslips, staff });

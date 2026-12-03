@@ -186,7 +186,7 @@ export async function POST(request: Request) {
     console.error('Error publishing results:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update publication status' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

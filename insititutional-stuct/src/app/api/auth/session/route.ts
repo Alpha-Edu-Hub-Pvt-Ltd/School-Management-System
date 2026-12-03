@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from "@/lib/db";
 import type { NextRequest } from 'next/server';
 import {
   SESSION_COOKIE_NAME,
@@ -37,7 +38,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

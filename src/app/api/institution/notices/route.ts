@@ -1,1 +1,1 @@
-export { GET, POST, PATCH, DELETE } from "../../../../../insititutional-stuct/src/app/api/institution/notices/route";
+export * from "../../../../../insititutional-stuct/src/app/api/institution/notices/route";

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { executeAIAction } from '@/ai/actions';
 import { ActionType } from '@/ai/actions/types';
@@ -84,7 +85,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json(
       { success: false, error: error?.message || 'Action execution failed.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

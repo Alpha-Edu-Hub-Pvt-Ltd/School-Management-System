@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -58,7 +58,7 @@ export async function GET(
     console.error('Error fetching assignment details:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch assignment details' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -145,7 +145,7 @@ export async function PUT(
     console.error('Error updating assignment:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update assignment' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -180,7 +180,7 @@ export async function DELETE(
     console.error('Error deleting assignment:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete assignment' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1 
        ORDER BY room_number ASC;`,
       [instId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     const url = new URL(request.url);
     const shouldSeed = url.searchParams.get('seed') === 'true';
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 
          ORDER BY room_number ASC;`,
         [instId]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
     }
 
     return NextResponse.json({
@@ -59,7 +59,7 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error('Error fetching examination rooms:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -116,7 +116,7 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error('Error creating examination room:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -135,6 +135,6 @@ export async function DELETE(request: Request) {
     await query(`DELETE FROM institutional_exam_rooms WHERE id = $1 AND institution_id = $2;`, [id, instId]);
     return NextResponse.json({ success: true, message: 'Examination room deleted.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

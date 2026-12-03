@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     }
 
     const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots, subjectsCatalog, classSubjects, staffSubjectsRows] = await Promise.all([
-      query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+      query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       query(
         `SELECT c.*,
                 s.full_name as homeroom_teacher_name,
@@ -47,7 +47,7 @@ export async function GET(request: Request) {
          WHERE c.institution_id = $1
          ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, student_code, full_name, student_email, parent_name, parent_phone,
                 class_id, class_grade, section, roll_number, status, fee_status, fee_amount_due, fee_amount_paid
@@ -55,14 +55,14 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, staff_code, full_name, email, phone, designation, department, academic_duties, status
          FROM institutional_staff
          WHERE institution_id = $1 AND staff_type = 'Teacher' AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT e.*, st.full_name as student_name, st.student_code, st.student_email
          FROM institutional_class_enrollments e
@@ -70,25 +70,25 @@ export async function GET(request: Request) {
          WHERE e.institution_id = $1
          ORDER BY e.roll_number ASC NULLS LAST, st.full_name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT inv.*
          FROM institutional_class_invitations inv
          WHERE inv.institution_id = $1
          ORDER BY inv.created_at DESC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT * FROM institutional_fee_structures WHERE institution_id = $1;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, slot_order, label, start_time, end_time, is_break, break_name
          FROM institutional_period_slots
          WHERE institution_id = $1
          ORDER BY slot_order ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, class_id, class_name, grade, section, room_number,
                 day_of_week, period_number, start_time, end_time,
@@ -97,14 +97,14 @@ export async function GET(request: Request) {
          WHERE institution_id = $1
          ORDER BY day_of_week ASC, period_number ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, name, code, category, default_max_marks, default_passing_marks
          FROM institutional_subjects
          WHERE institution_id = $1 AND is_active = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
                 st.full_name as resolved_teacher_name
@@ -114,13 +114,13 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT staff_id, subject_id, max_periods_per_week
          FROM institutional_staff_subjects
          WHERE institution_id = $1;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const staffSubMap = new Map<string, string[]>();
@@ -210,7 +210,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Select at least one grade' }, { status: 400 });
       }
 
-      const instRows = await query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []);
+      const instRows = await query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([]));
       const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
 
       const created: any[] = [];
@@ -259,7 +259,7 @@ export async function POST(request: Request) {
            WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2);`,
           [instId, normGrade]
         ),
-        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       ]);
 
       const used = new Set(existingSections.map((r: any) => String(r.section || '').trim().toUpperCase()));
@@ -483,7 +483,7 @@ export async function POST(request: Request) {
 
       const [clsRows, instRows] = await Promise.all([
         query(`SELECT academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`, [class_id, instId]),
-        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       ]);
       const academicYear = instRows[0]?.current_academic_year || clsRows[0]?.academic_year || '2026-2027';
 
@@ -532,7 +532,7 @@ export async function POST(request: Request) {
       const instRows = await query(
         `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
         [instId]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       const activeSessionYear = instRows[0]?.current_academic_year || cls.academic_year || '2026-2027';
 
       const feeRes = await query(
@@ -755,7 +755,7 @@ export async function POST(request: Request) {
 
       const [targetRows, instRows] = await Promise.all([
         query(`SELECT * FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`, [target_class_id, instId]),
-        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       ]);
       if (targetRows.length === 0) {
         return NextResponse.json({ success: false, error: 'Target class not found' }, { status: 404 });

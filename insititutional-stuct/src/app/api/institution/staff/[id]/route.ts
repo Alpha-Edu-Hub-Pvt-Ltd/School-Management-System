@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -60,7 +60,7 @@ export async function GET(
     console.error('Error fetching staff member profile:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch staff profile' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -234,7 +234,7 @@ export async function PUT(
     console.error('Error updating staff member:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update staff member' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

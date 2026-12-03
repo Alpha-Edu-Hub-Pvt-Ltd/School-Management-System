@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { authenticateRequest } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -26,7 +26,7 @@ export async function POST(request: Request) {
        ORDER BY requested_at DESC
        LIMIT 1;`,
       [rawEmail]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     if (existingPending.length > 0) {
       return NextResponse.json({
@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     console.error('[DELETE ACCOUNT REQUEST ERROR]', err);
     return NextResponse.json(
       { success: false, error: 'Unable to submit account deletion request right now.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

@@ -32,7 +32,7 @@ export async function GET(request: Request) {
     console.error('Error fetching period timings:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch period timings' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     console.error('Error saving period timings:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to save period timings' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -123,7 +123,7 @@ export async function DELETE(request: Request) {
     console.error('Error resetting period timings:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to reset period timings' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

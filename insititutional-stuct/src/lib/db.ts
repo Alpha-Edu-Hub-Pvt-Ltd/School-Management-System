@@ -26,20 +26,15 @@ export function getDbPool(): any {
             rejectUnauthorized: false,
           },
       max: 15,
-      min: 2,
-      idleTimeoutMillis: 120000,
-      connectionTimeoutMillis: 10000,
+      min: 0,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 5000,
+      query_timeout: 8000,
     });
 
     globalThis.__supabaseDbPool.on('error', (err: any) => {
       console.error('Unexpected error on idle PostgreSQL connection pool client:', err);
     });
-
-    // Non-blocking background warm-up & schema initialization
-    try {
-      globalThis.__supabaseDbPool.query('SELECT 1').catch(() => {});
-      ensureCoreSchema().catch(() => {});
-    } catch {}
   }
 
   return globalThis.__supabaseDbPool;
@@ -603,12 +598,29 @@ export function isDatabaseConnectionError(err: unknown): boolean {
     msg.includes('password authentication failed') ||
     msg.includes('connection terminated unexpectedly') ||
     msg.includes('timeout exceeded when trying to connect') ||
+    msg.includes('query read timeout') ||
+    msg.includes('statement timeout') ||
+    msg.includes('connection timeout') ||
+    msg.includes('too many clients') ||
     msg.includes('econnrefused')
   );
 }
 
 export function getHttpErrorStatus(err: unknown, fallback = 500): number {
   return isDatabaseConnectionError(err) ? 503 : fallback;
+}
+
+/**
+ * Use in optional secondary query `.catch(fallbackOnOptionalError([]))` blocks
+ * so real database connection/outage errors propagate as 503 instead of ghosting 200 OK [].
+ */
+export function fallbackOnOptionalError<T>(fallback: T): (err: unknown) => T {
+  return (err: unknown) => {
+    if (isDatabaseConnectionError(err)) {
+      throw err;
+    }
+    return fallback;
+  };
 }
 
 export async function checkDbHealth(): Promise<{ ok: boolean; error?: string }> {

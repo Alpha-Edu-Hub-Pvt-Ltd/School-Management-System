@@ -313,7 +313,7 @@ export async function GET(request: Request) {
     console.error('Error computing academic analytics:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to compute academic analytics' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

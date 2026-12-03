@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { authenticateRequest, getServerRazorpayCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -93,7 +94,7 @@ export async function POST(request: Request) {
     console.error('[RAZORPAY CREATE LINK ERROR]', err);
     return NextResponse.json(
       { success: false, error: 'Failed to create payment link.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

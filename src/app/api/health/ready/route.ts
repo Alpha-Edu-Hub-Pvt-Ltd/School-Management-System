@@ -5,8 +5,8 @@ export const revalidate = 0;
 
 /**
  * Readiness Health Probe.
- * Verifies that critical downstream infrastructure (PostgreSQL database and Redis)
- * is connected and ready to serve user requests safely.
+ * Verifies that critical downstream infrastructure (PostgreSQL pool + core tables and Redis)
+ * is connected and ready to serve requests safely.
  */
 export async function GET() {
   const checks: Record<string, 'ok' | 'error' | 'disabled'> = {
@@ -16,14 +16,13 @@ export async function GET() {
 
   let allHealthy = true;
 
-  // 1. Database Connectivity Check (both Prisma and pg Pool)
   try {
-    const { prisma, checkDbHealth } = await import('@/lib/db');
+    const { checkDbHealth, query } = await import('@/lib/db');
     const [poolCheck] = await Promise.all([
       checkDbHealth(),
-      prisma ? prisma.$queryRaw`SELECT 1` : Promise.resolve(),
+      query(`SELECT 1 FROM institutions LIMIT 1`),
     ]);
-    if (prisma && poolCheck.ok) {
+    if (poolCheck.ok) {
       checks.database = 'ok';
     } else {
       allHealthy = false;
@@ -35,10 +34,12 @@ export async function GET() {
   } catch (err: unknown) {
     allHealthy = false;
     checks.database = 'error';
-    console.warn('[HEALTH-CHECK] Database ping failed:', err instanceof Error ? err.message : String(err));
+    console.warn(
+      '[HEALTH-CHECK] Database ping failed:',
+      err instanceof Error ? err.message : String(err)
+    );
   }
 
-  // 2. Redis Connectivity Check (if configured)
   try {
     const { isRedisAvailable } = await import('@/lib/redis');
     const available = await isRedisAvailable();

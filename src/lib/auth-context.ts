@@ -1,7 +1,7 @@
 import * as React from 'react';
 import { getSessionFromCookies } from '@/lib/session';
 import { getAuthoritativeUserFromClerk } from '@/lib/clerk-auth';
-import { prisma } from '@/lib/db';
+import { query } from '@/lib/db';
 import type { JWTPayload, RoleType } from '@/types';
 
 const serverCache =
@@ -67,7 +67,7 @@ export function invalidateUserCache(userId: string) {
 // ============================================================================
 
 export async function getCachedTenantMeta(tenantId: string) {
-  if (!tenantId) return null;
+  if (!tenantId || tenantId === 'global-platform-superadmin') return null;
   const now = Date.now();
   const cached = tenantMetadataCache.get(tenantId);
   if (cached && cached.expiresAt > now) {
@@ -75,18 +75,31 @@ export async function getCachedTenantMeta(tenantId: string) {
   }
 
   try {
-    const tenant = await prisma.tenant.findUnique({
-      where: { id: tenantId },
-      select: {
-        id: true,
-        name: true,
-        board: true,
-        slug: true,
-        isActive: true,
-      },
-    });
+    const rows = await query<{
+      id: string;
+      name: string;
+      slug: string;
+      status: string;
+      notes: any;
+    }>(
+      `SELECT id, name, slug, status, notes FROM institutions WHERE id::text = $1 LIMIT 1`,
+      [tenantId]
+    );
+    const inst = rows[0];
+    if (inst) {
+      let parsedNotes: Record<string, any> = {};
+      try {
+        parsedNotes =
+          typeof inst.notes === 'string' ? JSON.parse(inst.notes) : inst.notes || {};
+      } catch {}
 
-    if (tenant) {
+      const tenant = {
+        id: inst.id,
+        name: inst.name,
+        board: String(parsedNotes?.board || 'CBSE'),
+        slug: inst.slug,
+        isActive: String(inst.status || '').toLowerCase() === 'active',
+      };
       tenantMetadataCache.set(tenantId, {
         data: tenant,
         expiresAt: now + TENANT_CACHE_TTL_MS,
@@ -106,27 +119,17 @@ export async function getCachedAcademicYear(tenantId: string) {
     return cached.data;
   }
 
-  try {
-    const academicYear = await prisma.academicYear.findFirst({
-      where: { tenantId, isCurrent: true },
-      select: { id: true, name: true, isCurrent: true },
-    });
-
-    if (academicYear) {
-      academicYearCache.set(tenantId, {
-        data: academicYear,
-        expiresAt: now + TENANT_CACHE_TTL_MS,
-      });
-      return academicYear;
-    }
-  } catch {}
-
-  const demoAcademicYear = { id: 'demo-academic-year-001', name: '2026-27', isCurrent: true };
+  const yr = new Date().getFullYear();
+  const currentAcademicYear = {
+    id: `ay-${yr}`,
+    name: `${yr}-${String(yr + 1).slice(-2)}`,
+    isCurrent: true,
+  };
   academicYearCache.set(tenantId, {
-    data: demoAcademicYear,
+    data: currentAcademicYear,
     expiresAt: now + TENANT_CACHE_TTL_MS,
   });
-  return demoAcademicYear;
+  return currentAcademicYear;
 }
 
 export async function getCachedUserProfile(userId: string) {
@@ -138,24 +141,56 @@ export async function getCachedUserProfile(userId: string) {
   }
 
   try {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        role: true,
-        avatarUrl: true,
-        tenantId: true,
-      },
-    });
+    const platformRows = await query<{
+      id: string;
+      full_name: string | null;
+      email: string;
+      role: string;
+      institution_id: string | null;
+    }>(
+      `SELECT id, full_name, email, role, institution_id FROM platform_users WHERE id::text = $1 LIMIT 1`,
+      [userId]
+    );
 
-    if (user) {
-      userProfileCache.set(userId, {
-        data: user as any,
-        expiresAt: now + USER_CACHE_TTL_MS,
-      });
+    if (platformRows[0]) {
+      const p = platformRows[0];
+      const parts = String(p.full_name || p.email || 'User').trim().split(/\s+/);
+      const user = {
+        id: p.id,
+        firstName: parts[0] || 'User',
+        lastName: parts.slice(1).join(' '),
+        email: p.email,
+        role: (String(p.role).toUpperCase() as RoleType) || 'ADMIN',
+        avatarUrl: null,
+        tenantId: p.institution_id,
+      };
+      userProfileCache.set(userId, { data: user, expiresAt: now + USER_CACHE_TTL_MS });
+      return user;
+    }
+
+    const staffRows = await query<{
+      id: string;
+      full_name: string | null;
+      email: string | null;
+      institution_id: string | null;
+    }>(
+      `SELECT id, full_name, email, institution_id FROM institutional_staff WHERE id::text = $1 LIMIT 1`,
+      [userId]
+    );
+
+    if (staffRows[0]) {
+      const s = staffRows[0];
+      const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
+      const user = {
+        id: s.id,
+        firstName: parts[0] || 'Faculty',
+        lastName: parts.slice(1).join(' '),
+        email: s.email || '',
+        role: 'TEACHER' as RoleType,
+        avatarUrl: null,
+        tenantId: s.institution_id,
+      };
+      userProfileCache.set(userId, { data: user, expiresAt: now + USER_CACHE_TTL_MS });
       return user;
     }
   } catch {}

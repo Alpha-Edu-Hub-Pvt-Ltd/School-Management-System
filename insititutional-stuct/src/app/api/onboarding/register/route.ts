@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { sendApplicationReceivedEmail } from '@/lib/emailjs';
 
 export const dynamic = 'force-dynamic';
@@ -131,7 +131,7 @@ export async function POST(request: Request) {
     console.error('Registration error:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to submit registration application.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

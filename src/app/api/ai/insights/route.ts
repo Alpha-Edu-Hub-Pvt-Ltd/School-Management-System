@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { InsightService } from '@/ai/insights/insight.service';
 import { AIUserContext } from '@/ai/core/types';
@@ -39,7 +40,7 @@ export async function GET() {
     console.error('[AI_INSIGHTS_ROUTE_ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to generate proactive insights.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -165,7 +165,7 @@ export async function POST(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -179,7 +179,7 @@ export async function POST(request: Request) {
            AND UPPER(TRIM(section)) = UPPER(TRIM($4))
          LIMIT 1;`,
         [instId, ng, `Class ${ng}`, section]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       if (clsRow.length > 0) resolvedClassId = clsRow[0].id;
     }
 
@@ -215,7 +215,7 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_exams_');
     return NextResponse.json({ success: true, paper: res[0], message: 'Paper added to datesheet.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Failed to add paper' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to add paper' }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -263,7 +263,7 @@ export async function PATCH(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -315,7 +315,7 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_exams_');
     return NextResponse.json({ success: true, paper: updated[0], message: 'Paper updated.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -337,6 +337,6 @@ export async function DELETE(request: Request) {
     invalidateCache('api_institution_exams_');
     return NextResponse.json({ success: true, message: 'Paper removed from datesheet.' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

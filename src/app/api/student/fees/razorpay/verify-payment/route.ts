@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { authenticateRequest, getServerRazorpayCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -78,13 +78,13 @@ export async function POST(request: Request) {
     const existingRows = await query(
       `SELECT * FROM public.institutional_fee_receipts WHERE transaction_id = $1 LIMIT 1;`,
       [paymentId]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     if (existingRows.length > 0) {
       const stuRows = await query(
         `SELECT fee_amount_paid, fee_amount_due, fee_status FROM public.institutional_students WHERE student_code = $1 LIMIT 1;`,
         [studentCode]
-      ).catch(() => []);
+      ).catch(fallbackOnOptionalError([]));
       return NextResponse.json({
         success: true,
         isPaid: true,
@@ -136,7 +136,7 @@ export async function POST(request: Request) {
     console.error('[RAZORPAY VERIFY ERROR]', err);
     return NextResponse.json(
       { success: false, error: 'Unable to verify and record payment.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

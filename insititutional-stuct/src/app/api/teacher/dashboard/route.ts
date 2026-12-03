@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -162,7 +162,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1
        ORDER BY slot_order ASC;`,
       [teacher.institution_id]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     const weeklyByDay: Record<string, any[]> = {
       Monday: [],
@@ -180,7 +180,7 @@ export async function GET(request: Request) {
        WHERE teacher_id = $1 AND status = 'published'
        ORDER BY day_of_week, period_number ASC;`,
       [teacher.id]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
 
     // Index existing timetable slots by `${day}-${period_number}`
     const existingSlotMap = new Map<string, any>();
@@ -377,7 +377,7 @@ export async function GET(request: Request) {
          WHERE d.institution_id = $1 AND (d.staff_id = $2 OR d.staff_name ILIKE $3)
          ORDER BY d.exam_date ASC, d.start_time ASC;`,
         [institutionId, teacher.id, `%${teacher.full_name}%`]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT e.*, 
            COALESCE((SELECT COUNT(*)::int FROM institutional_exam_papers p WHERE p.exam_id = e.id), 0) as total_papers_count
@@ -385,7 +385,7 @@ export async function GET(request: Request) {
          WHERE e.institution_id = $1 AND e.status IN ('Scheduled', 'Published', 'Ongoing', 'Completed', 'Results Published')
          ORDER BY e.start_date ASC;`,
         [institutionId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const examDuties = examDutiesRes;
@@ -456,7 +456,7 @@ export async function GET(request: Request) {
     console.error('Error fetching teacher dashboard payload:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to load teacher dashboard' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -615,6 +615,6 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true });
   } catch (error: any) {
     console.error('Error handling teacher dashboard POST action:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getHttpErrorStatus } from '@/lib/db';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { ChatService } from '@/ai/services/chat.service';
 import { getPermissionsForRole, validateChatMessage } from '@/ai/security/authorization';
@@ -172,7 +173,7 @@ export async function GET(request: Request) {
     console.error('[AI CHAT GET ERROR]:', error);
     return NextResponse.json(
       { success: false, error: 'Failed to retrieve AI copilot state.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -245,7 +246,7 @@ export async function POST(request: Request) {
         success: false,
         error: 'An internal server error occurred while processing your request.',
       },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -42,7 +42,7 @@ export async function GET(request: Request) {
          WHERE s.institution_id = $1 AND s.is_active = true
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
                 c.class_grade, c.section, c.class_label,
@@ -54,7 +54,7 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1 ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
          ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
         classId && isValidUUID(classId) ? [instId, classId] : [instId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     return NextResponse.json({
@@ -132,7 +132,7 @@ export async function POST(request: Request) {
         const tRows = await query(
           `SELECT id, full_name FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
           [teacher_id, instId]
-        ).catch(() => []);
+        ).catch(fallbackOnOptionalError([]));
         if (tRows.length > 0) {
           validTeacherId = tRows[0].id;
           teacherName = tRows[0].full_name;
@@ -327,7 +327,7 @@ export async function PATCH(request: Request) {
     const mappedClasses = await query(
       `SELECT DISTINCT class_id FROM institutional_class_subjects WHERE institution_id = $1 AND subject_id = $2;`,
       [instId, id]
-    ).catch(() => []);
+    ).catch(fallbackOnOptionalError([]));
     for (const c of mappedClasses) {
       await syncClassSubjectsJsonb(instId, c.class_id);
     }

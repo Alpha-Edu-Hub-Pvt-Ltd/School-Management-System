@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: Request,
@@ -24,7 +26,7 @@ export async function GET(
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error fetching institution' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -204,7 +206,7 @@ export async function PUT(
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error updating institution' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -235,7 +237,7 @@ export async function DELETE(
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error deleting institution' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

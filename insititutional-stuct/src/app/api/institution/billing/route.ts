@@ -84,7 +84,7 @@ export async function GET(request: Request) {
     console.error('Error fetching institution platform billing:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch billing history' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

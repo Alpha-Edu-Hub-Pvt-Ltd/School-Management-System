@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import { generateRandomPassword, sendInstitutionApprovedEmail } from '@/lib/emailjs';
 import { requireSuperAdmin } from '@/lib/auth/guards';
@@ -116,7 +116,7 @@ export async function POST(
     console.error('Error rotating credentials:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to rotate credentials.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

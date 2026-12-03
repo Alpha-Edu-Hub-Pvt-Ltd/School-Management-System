@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { Role, type RoleType, type UserSession } from '@/types';
 import {
   createSessionToken,
@@ -11,6 +12,107 @@ import {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+interface ResolvedDbUser {
+  id: string;
+  role: RoleType;
+  tenantId: string | null;
+  firstName: string;
+  lastName: string;
+}
+
+async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null> {
+  if (isAuthorizedSuperAdminEmail(email)) {
+    const rows = await query<{ id: string; full_name: string | null }>(
+      `SELECT id, full_name FROM platform_users WHERE LOWER(email) = $1 LIMIT 1`,
+      [email]
+    ).catch(fallbackOnOptionalError([]));
+    const parts = String(rows[0]?.full_name || 'Super Admin').trim().split(/\s+/);
+    return {
+      id: rows[0]?.id || `usr-sa-${email}`,
+      role: Role.SUPER_ADMIN,
+      tenantId: 'global-platform-superadmin',
+      firstName: parts[0] || 'Super',
+      lastName: parts.slice(1).join(' ') || 'Admin',
+    };
+  }
+
+  const platformRows = await query<{
+    id: string;
+    full_name: string | null;
+    role: string;
+    status: string;
+    institution_id: string | null;
+  }>(
+    `SELECT id, full_name, role, status, institution_id
+     FROM platform_users
+     WHERE LOWER(email) = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
+     LIMIT 1`,
+    [email]
+  );
+
+  if (platformRows[0]) {
+    const row = platformRows[0];
+    const parts = String(row.full_name || 'User').trim().split(/\s+/);
+    const upperRole = String(row.role || '').toUpperCase();
+    const mappedRole: RoleType =
+      upperRole === 'SUPER_ADMIN'
+        ? Role.SUPER_ADMIN
+        : upperRole === 'TEACHER'
+        ? Role.TEACHER
+        : Role.ADMIN;
+    return {
+      id: row.id,
+      role: mappedRole,
+      tenantId: row.institution_id,
+      firstName: parts[0] || 'User',
+      lastName: parts.slice(1).join(' '),
+    };
+  }
+
+  const instRows = await query<{ id: string; name: string; status: string }>(
+    `SELECT id, name, status
+     FROM institutions
+     WHERE LOWER(contact_email) = $1 AND LOWER(status) = 'active'
+     LIMIT 1`,
+    [email]
+  );
+
+  if (instRows[0]) {
+    return {
+      id: instRows[0].id,
+      role: Role.ADMIN,
+      tenantId: instRows[0].id,
+      firstName: instRows[0].name || 'Institution',
+      lastName: 'Admin',
+    };
+  }
+
+  const staffRows = await query<{
+    id: string;
+    full_name: string | null;
+    institution_id: string | null;
+  }>(
+    `SELECT id, full_name, institution_id
+     FROM institutional_staff
+     WHERE LOWER(email) = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
+     LIMIT 1`,
+    [email]
+  );
+
+  if (staffRows[0]) {
+    const parts = String(staffRows[0].full_name || 'Faculty').trim().split(/\s+/);
+    return {
+      id: staffRows[0].id,
+      role: Role.TEACHER,
+      tenantId: staffRows[0].institution_id,
+      firstName: parts[0] || 'Faculty',
+      lastName: parts.slice(1).join(' '),
+    };
+  }
+
+  return null;
+}
+
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
@@ -19,7 +121,6 @@ export async function POST(request: Request) {
     let avatarUrl = body.avatarUrl || null;
     const idToken = body.id_token || body.credential;
 
-    // 1. If a Google ID token is provided, verify it with Google's public token verification service
     if (idToken && typeof idToken === 'string') {
       try {
         const tokenRes = await fetch(
@@ -43,38 +144,23 @@ export async function POST(request: Request) {
         );
       }
     } else {
-      // 2. Unauthenticated mock sign-ins are strictly forbidden
       return NextResponse.json(
         { success: false, error: 'Google credential token is required for sign-in.' },
         { status: 401 }
       );
     }
 
-    let dbUser: any = null;
-    try {
-      dbUser = await prisma.user.findFirst({
-        where: {
-          email: { equals: email, mode: 'insensitive' },
-          isActive: true,
-          deletedAt: null,
-        },
-      });
-    } catch {
-      // Database offline/unreachable fallback
-      dbUser = null;
-    }
+    const dbUser = await resolveUserByEmail(email);
 
-    // 3. Role determination:
-    // PRIVILEGED ROLES (ADMIN, TEACHER, SUPER_ADMIN) MUST BE EXPLICITLY STORED IN DATABASE.
-    // Callers cannot elevate their role via unauthenticated JSON payload.
     let userRole: RoleType = Role.STUDENT;
     if (dbUser?.role && Object.values(Role).includes(dbUser.role)) {
-      userRole = dbUser.role as RoleType;
+      userRole = dbUser.role;
     } else if (process.env.NODE_ENV === 'production' && !dbUser) {
       return NextResponse.json(
         {
           success: false,
-          error: 'No active institutional account found for this Google email. Please contact your school administrator.',
+          error:
+            'No active institutional account found for this Google email. Please contact your school administrator.',
         },
         { status: 403 }
       );
@@ -122,7 +208,7 @@ export async function POST(request: Request) {
       email,
       firstName: userFirstName,
       lastName: userLastName,
-      avatarUrl: dbUser?.avatarUrl || avatarUrl,
+      avatarUrl,
       mustChangePassword: false,
     };
 
@@ -133,7 +219,6 @@ export async function POST(request: Request) {
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, cookieOptions);
-
     return response;
   } catch (err: unknown) {
     const errMsg = (err as any)?.message || String(err) || 'Google authentication failed.';
@@ -143,8 +228,7 @@ export async function POST(request: Request) {
         success: false,
         error: errMsg,
       },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
-

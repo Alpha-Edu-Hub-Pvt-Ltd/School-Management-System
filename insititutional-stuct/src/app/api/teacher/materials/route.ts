@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
@@ -89,7 +89,7 @@ export async function GET(request: Request) {
     console.error('Error fetching study materials:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch courseware materials.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -229,7 +229,7 @@ export async function POST(request: Request) {
     console.error('Error publishing study material:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to publish study material.' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
