@@ -15,19 +15,26 @@ export async function POST(request: Request) {
     const rawBody = await request.text();
     const signature = request.headers.get('x-razorpay-signature');
 
-    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET || 'placeholder_webhook_secret';
+    const webhookSecret = process.env.RAZORPAY_WEBHOOK_SECRET?.trim();
+    if (!webhookSecret) {
+      throw new Error('RAZORPAY_WEBHOOK_SECRET is not configured');
+    }
 
-    // 1. Signature Verification
-    if (signature && !webhookSecret.includes('placeholder')) {
-      const expectedSignature = crypto
-        .createHmac('sha256', webhookSecret)
-        .update(rawBody)
-        .digest('hex');
+    if (!signature) {
+      return NextResponse.json({ error: 'Missing webhook signature' }, { status: 401 });
+    }
 
-      if (expectedSignature !== signature) {
-        console.error('[Razorpay Webhook] Invalid signature mismatch');
-        return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 400 });
-      }
+    // 1. Constant-time Signature Verification
+    const expectedSignature = crypto
+      .createHmac('sha256', webhookSecret)
+      .update(rawBody)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(signature, 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      console.error('[Razorpay Webhook] Invalid signature mismatch');
+      return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 400 });
     }
 
     const payload = JSON.parse(rawBody);

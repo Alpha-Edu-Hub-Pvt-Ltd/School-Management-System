@@ -72,8 +72,15 @@ export async function POST(request: Request) {
       });
     }
 
-    const keyId = process.env.RAZORPAY_KEY_ID || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || 'rzp_live_U3h7UzBtC9UyMY';
-    const keySecret = process.env.RAZORPAY_KEY_SECRET || 'U6IMCNLBvX6Hh9G2PI1IqDkN';
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+
+    if (!keyId) {
+      throw new Error('RAZORPAY_KEY_ID is not configured');
+    }
+    if (!keySecret) {
+      throw new Error('RAZORPAY_KEY_SECRET is not configured');
+    }
 
     const receipt = `ORD-${Date.now().toString().slice(-8)}`;
     const amountInPaise = Math.round(calculatedAmount * 100);
