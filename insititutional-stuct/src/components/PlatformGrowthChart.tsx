@@ -70,25 +70,25 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
   const activeIdx = hoveredIndex !== null ? hoveredIndex : coords.length - 1;
 
   return (
-    <div className="bg-white/95 rounded-2xl p-6 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all duration-200">
+    <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-6 border border-slate-200/70 shadow-2xs hover:shadow-md transition-all duration-200">
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-sky-50/80 text-[#2563eb] flex items-center justify-center border border-sky-200/50 flex-shrink-0">
-            <Building className="w-4 h-4 stroke-[1.75]" />
+          <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shadow-2xs flex-shrink-0">
+            <Building className="w-4.5 h-4.5" />
           </div>
           <div>
-            <h3 className="text-[15px] font-medium text-slate-800 leading-tight">
+            <h3 className="text-sm font-bold text-slate-900 leading-tight">
               Platform Growth
             </h3>
-            <p className="text-xs text-slate-400 font-normal mt-0.5">Total provisioned institutions &amp; tenants over time</p>
+            <p className="text-xs text-slate-500 mt-0.5">Total provisioned institutions & tenants over time</p>
           </div>
         </div>
 
         {/* Range Selector */}
         <div className="flex items-center gap-2">
           <button
-            className="flex items-center gap-1.5 h-8 px-3 text-xs font-medium text-slate-600 bg-slate-50/80 hover:bg-slate-100/80 border border-slate-200/80 rounded-lg transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs transition-colors cursor-pointer"
             onClick={() =>
               setSelectedRange(selectedRange === 'Last 6 Months' ? 'Last 12 Months' : 'Last 6 Months')
             }

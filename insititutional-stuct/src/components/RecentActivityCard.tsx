@@ -40,22 +40,22 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = ({ activiti
   };
 
   return (
-    <div className="bg-white/95 rounded-2xl p-6 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all duration-200">
+    <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-6 border border-slate-200/70 shadow-2xs hover:shadow-md transition-all duration-200">
       {/* Header */}
       <div className="flex items-center gap-3 mb-5">
-        <div className="w-9 h-9 rounded-xl bg-sky-50/80 text-[#2563eb] flex items-center justify-center border border-sky-200/50 flex-shrink-0">
-          <Clock className="w-4 h-4 stroke-[1.75]" />
+        <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center shadow-2xs flex-shrink-0">
+          <Clock className="w-4.5 h-4.5" />
         </div>
         <div>
-          <h3 className="text-[15px] font-medium text-slate-800 leading-tight">
+          <h3 className="text-sm font-bold text-slate-900 leading-tight">
             Recent Activity
           </h3>
-          <p className="text-xs text-slate-400 font-normal mt-0.5">Platform-wide audit updates</p>
+          <p className="text-xs text-slate-500 mt-0.5">Platform-wide audit updates</p>
         </div>
       </div>
 
       {/* Timeline */}
-      <div className="relative pl-6 space-y-4 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-px before:bg-slate-200/80">
+      <div className="relative pl-6 space-y-5 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-[1.5px] before:bg-slate-200/70">
         {items.map((item) => (
           <div key={item.id} className="relative group">
             <span
@@ -66,13 +66,13 @@ export const RecentActivityCard: React.FC<RecentActivityCardProps> = ({ activiti
             />
 
             <div className="space-y-0.5">
-              <p className="text-xs font-medium text-slate-800 leading-snug">
+              <p className="text-xs font-semibold text-slate-800 leading-snug">
                 {item.title}
               </p>
-              <p className="text-[11px] text-slate-500 font-normal leading-normal">
+              <p className="text-[11px] text-slate-500 leading-normal">
                 {item.description}
               </p>
-              <span className="text-[10px] text-slate-400 block pt-0.5 font-normal">
+              <span className="text-[10px] text-slate-400 block pt-0.5 font-mono font-medium">
                 {item.time_ago || 'Recent'}
               </span>
             </div>

@@ -265,7 +265,7 @@ export default function SuperAdminDashboard() {
 
         {/* Dynamic Scrollable Main Body Content */}
         <div className="flex-1 min-h-0 overflow-y-auto">
-          <main className="px-6 py-6 lg:px-8 max-w-7xl w-full mx-auto space-y-5">
+          <main className="p-8 max-w-7xl w-full mx-auto space-y-6">
           {loading ? (
             <DashboardSkeleton />
           ) : isProvisioningScreen ? (
