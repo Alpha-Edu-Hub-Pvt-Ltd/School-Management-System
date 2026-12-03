@@ -91,7 +91,7 @@ export async function GET(request: Request) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
 
-    const [slots, classrooms, teachers, customPeriods, subjectsCatalog, classSubjects] = await Promise.all([
+    const [slots, classrooms, teachers, customPeriods, subjectsCatalog, classSubjects, staffSubjectsRows] = await Promise.all([
       query(
         `SELECT id, institution_id, academic_year, status, class_name, grade, section,
                 room_number, day_of_week, period_number, time_slot, start_time, end_time,
@@ -139,7 +139,21 @@ export async function GET(request: Request) {
          ORDER BY s.name ASC;`,
         [instId]
       ).catch(() => []),
+      query(
+        `SELECT staff_id, subject_id, max_periods_per_week
+         FROM institutional_staff_subjects
+         WHERE institution_id = $1;`,
+        [instId]
+      ).catch(() => []),
     ]);
+
+    const staffSubjectIdsMap = new Map<string, string[]>();
+    const staffMaxPeriodsMap = new Map<string, number>();
+    staffSubjectsRows.forEach((ss: any) => {
+      if (!staffSubjectIdsMap.has(ss.staff_id)) staffSubjectIdsMap.set(ss.staff_id, []);
+      if (ss.subject_id) staffSubjectIdsMap.get(ss.staff_id)!.push(ss.subject_id);
+      if (ss.max_periods_per_week) staffMaxPeriodsMap.set(ss.staff_id, Number(ss.max_periods_per_week));
+    });
 
     const mappedClassrooms = classrooms.map((c: any) => {
       const mapped = classSubjects.filter((cs: any) => cs.class_id === c.id);
@@ -192,6 +206,8 @@ export async function GET(request: Request) {
           email: t.email,
           homeroomClass: duties.homeroomClass || duties.class_teacher_of || null,
           subjects: Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : (Array.isArray(duties.subjects) ? duties.subjects : []),
+          subjectIds: staffSubjectIdsMap.get(t.id) || (Array.isArray(duties.subjectIds) ? duties.subjectIds : []),
+          maxPeriodsPerWeek: staffMaxPeriodsMap.get(t.id) || 30,
           assignedClasses: Array.isArray(duties.classes_taught) ? duties.classes_taught : [],
           periodsPerWeek: slots.filter((s: any) => s.teacher_id === t.id && !s.is_break).length,
         };

@@ -1686,9 +1686,17 @@ export default function ClassesDirectoryPage() {
                           className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                         >
                           <option value="">Any Faculty</option>
-                          {teachers.map((t) => (
-                            <option key={t.id} value={t.id}>{t.full_name}</option>
-                          ))}
+                          {(() => {
+                            const matched = curriculumForm.subject_id
+                              ? teachers.filter((t) => Array.isArray(t.subject_ids) && t.subject_ids.includes(curriculumForm.subject_id))
+                              : [];
+                            const list = matched.length > 0 ? matched : teachers;
+                            return list.map((t) => (
+                              <option key={t.id} value={t.id}>
+                                {t.full_name}{matched.length > 0 ? ' ✓' : ''}
+                              </option>
+                            ));
+                          })()}
                         </select>
                       </div>
                       <div className="sm:col-span-1">
@@ -2154,14 +2162,20 @@ export default function ClassesDirectoryPage() {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 >
                   <option value="">Select Faculty</option>
-                  {teachers.map((t) => {
-                    const bookedIn = slotOccupancy.busyTeachers.get(t.id);
-                    return (
-                      <option key={t.id} value={t.id} disabled={Boolean(bookedIn)}>
-                        {t.full_name}{bookedIn ? ` (Booked: ${bookedIn})` : ''}
-                      </option>
-                    );
-                  })}
+                  {(() => {
+                    const matched = slotForm.subject_id
+                      ? teachers.filter((t) => Array.isArray(t.subject_ids) && t.subject_ids.includes(slotForm.subject_id))
+                      : [];
+                    const list = matched.length > 0 ? matched : teachers;
+                    return list.map((t) => {
+                      const bookedIn = slotOccupancy.busyTeachers.get(t.id);
+                      return (
+                        <option key={t.id} value={t.id} disabled={Boolean(bookedIn)}>
+                          {t.full_name}{matched.length > 0 ? ' ✓' : ''}{bookedIn ? ` (Booked: ${bookedIn})` : ''}
+                        </option>
+                      );
+                    });
+                  })()}
                 </select>
               </div>
 

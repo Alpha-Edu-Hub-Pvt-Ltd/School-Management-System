@@ -158,14 +158,22 @@ export async function generateMasterTimetable(
     mappedSubjects: classSubjectByClassId.get(c.id) || [],
   }));
 
-  // 2. Fetch teaching staff for this specific institution
-  const staff = await query(
-    `SELECT id, staff_code, full_name, designation, department, academic_duties
-     FROM institutional_staff
-     WHERE institution_id = $1 AND staff_type = 'Teacher'
-     ORDER BY full_name ASC;`,
-    [targetInstId]
-  );
+  // 2. Fetch teaching staff & canonical subject qualifications for this institution
+  const [staff, staffSubjectRows] = await Promise.all([
+    query(
+      `SELECT id, staff_code, full_name, designation, department, academic_duties
+       FROM institutional_staff
+       WHERE institution_id = $1 AND staff_type = 'Teacher'
+       ORDER BY full_name ASC;`,
+      [targetInstId]
+    ),
+    query(
+      `SELECT staff_id, subject_id, max_periods_per_week
+       FROM institutional_staff_subjects
+       WHERE institution_id = $1;`,
+      [targetInstId]
+    ).catch(() => []),
+  ]);
 
   // Guard against unconfigured campus state
   if (classrooms.length === 0) {
@@ -217,9 +225,21 @@ export async function generateMasterTimetable(
 
   const curriculumRules = customCurriculumRules || DEFAULT_GRADE_CURRICULUM;
 
+  const staffSubjectIdsMap = new Map<string, Set<string>>();
+  const staffMaxPeriodsMap = new Map<string, number>();
+  staffSubjectRows.forEach((ss: any) => {
+    if (!staffSubjectIdsMap.has(ss.staff_id)) staffSubjectIdsMap.set(ss.staff_id, new Set());
+    if (ss.subject_id) staffSubjectIdsMap.get(ss.staff_id)!.add(ss.subject_id);
+    if (ss.max_periods_per_week) {
+      staffMaxPeriodsMap.set(ss.staff_id, Number(ss.max_periods_per_week));
+    }
+  });
+
   const teachers = staff.map((t) => {
     let subjects: string[] = [];
-    if (t.academic_duties && Array.isArray(t.academic_duties.subjects)) {
+    if (t.academic_duties && Array.isArray(t.academic_duties.subjectsTaught)) {
+      subjects = t.academic_duties.subjectsTaught;
+    } else if (t.academic_duties && Array.isArray(t.academic_duties.subjects)) {
       subjects = t.academic_duties.subjects;
     }
     return {
@@ -227,12 +247,19 @@ export async function generateMasterTimetable(
       name: t.full_name,
       designation: t.designation || 'Teacher',
       department: t.department || 'General',
-      subjects: subjects,
+      subjects,
+      subjectIds: staffSubjectIdsMap.get(t.id) || new Set<string>(),
+      maxPeriods: staffMaxPeriodsMap.get(t.id) || 30,
     };
   });
 
-  // Helper: map eligible teachers for a subject
-  function getEligibleTeachers(subject: string) {
+  // Helper: map eligible teachers strictly by canonical subject_id first, with string/dept fallback
+  function getEligibleTeachers(subject: string, subjectId?: string | null) {
+    if (subjectId) {
+      const byCanonicalId = teachers.filter((t) => t.subjectIds.has(subjectId));
+      if (byCanonicalId.length > 0) return byCanonicalId;
+    }
+
     const sLower = subject.toLowerCase();
     const eligible = teachers.filter((t) => {
       const deptLower = (t.department || '').toLowerCase();
@@ -243,7 +270,7 @@ export async function generateMasterTimetable(
       const matchDept = deptLower.includes(sLower) || sLower.includes(deptLower);
       return matchSubject || matchDept;
     });
-    return eligible.length > 0 ? eligible : [teachers[0]];
+    return eligible.length > 0 ? eligible : teachers;
   }
 
   // Map each class and subject to a designated primary teacher
@@ -277,7 +304,8 @@ export async function generateMasterTimetable(
       if (assignedTeacher) {
         classSubjectTeacherMap[pairKey] = assignedTeacher;
       } else {
-        const eligible = getEligibleTeachers(rule.subject);
+        const subId = subjectIdLookup.get(`${c.id}::${rule.subject.toLowerCase()}`) || null;
+        const eligible = getEligibleTeachers(rule.subject, subId);
         const hash = (classKey + rule.subject).split('').reduce((a, b) => a + b.charCodeAt(0), 0);
         classSubjectTeacherMap[pairKey] = eligible[hash % eligible.length];
       }
@@ -350,25 +378,29 @@ export async function generateMasterTimetable(
           const pairKey = `${classKey}__${candidateSubject}`;
           const designated = classSubjectTeacherMap[pairKey];
 
-          if (designated && !busyTeachers.has(designated.id)) {
+          if (designated && !busyTeachers.has(designated.id) && (teacherPeriodsCount[designated.id] || 0) < (designated.maxPeriods || 30)) {
             chosenSubjectIndex = i;
             chosenTeacher = designated;
             break;
           }
         }
 
-        // If designated teacher is busy at this slot, try other eligible teachers for that subject
+        // If designated teacher is busy or at weekly cap, try other eligible qualified teachers under workload cap
         if (!chosenTeacher) {
           for (let i = 0; i < pool.length; i++) {
             const candidateSubject = pool[i];
-            const eligible = getEligibleTeachers(candidateSubject);
-            const freeEligible = eligible.filter((t) => !busyTeachers.has(t.id));
-            if (freeEligible.length > 0) {
-              freeEligible.sort(
+            const candSubId = subjectIdLookup.get(`${cls.id}::${candidateSubject.toLowerCase()}`) || null;
+            const eligible = getEligibleTeachers(candidateSubject, candSubId);
+            const freeUnderCap = eligible.filter(
+              (t) => !busyTeachers.has(t.id) && (teacherPeriodsCount[t.id] || 0) < (t.maxPeriods || 30)
+            );
+            const poolCandidates = freeUnderCap.length > 0 ? freeUnderCap : eligible.filter((t) => !busyTeachers.has(t.id));
+            if (poolCandidates.length > 0) {
+              poolCandidates.sort(
                 (a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0)
               );
               chosenSubjectIndex = i;
-              chosenTeacher = freeEligible[0];
+              chosenTeacher = poolCandidates[0];
               break;
             }
           }

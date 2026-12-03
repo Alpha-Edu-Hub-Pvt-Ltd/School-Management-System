@@ -47,6 +47,27 @@ export default function MasterTimetableModule() {
   // Cell assignment modal
   const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
   const [slotForm, setSlotForm] = useState({ subject: '', subject_id: '', teacher_id: '', room_number: '' });
+  const [showAllTeachers, setShowAllTeachers] = useState(false);
+
+  const filteredModalTeachers = useMemo(() => {
+    if (showAllTeachers || (!slotForm.subject_id && !slotForm.subject.trim())) {
+      return { list: teachers, filtered: false };
+    }
+    const subLower = slotForm.subject.trim().toLowerCase();
+    const matched = teachers.filter((t) => {
+      if (slotForm.subject_id && Array.isArray(t.subjectIds) && t.subjectIds.includes(slotForm.subject_id)) {
+        return true;
+      }
+      if (subLower && Array.isArray(t.subjects)) {
+        return t.subjects.some((s: string) => s.toLowerCase() === subLower);
+      }
+      return false;
+    });
+    if (matched.length === 0) {
+      return { list: teachers, filtered: false };
+    }
+    return { list: matched, filtered: true };
+  }, [teachers, showAllTeachers, slotForm.subject_id, slotForm.subject]);
 
   const cacheKey = `timetable_v2_${institution?.id || 'default'}`;
 
@@ -151,6 +172,7 @@ export default function MasterTimetableModule() {
     const mappedList = Array.isArray(currentClassroom.classSubjects) ? currentClassroom.classSubjects : [];
     const firstMapped = mappedList[0];
     setEditingCell({ day, period, existing });
+    setShowAllTeachers(false);
     setSlotForm({
       subject: existing?.subject || firstMapped?.subject_name || '',
       subject_id: existing?.subject_id || firstMapped?.subject_id || '',
@@ -836,7 +858,21 @@ export default function MasterTimetableModule() {
               </div>
 
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Faculty Member *</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-700">
+                    Faculty Member *{' '}
+                    <span className="font-normal text-[10px] text-slate-500">
+                      {filteredModalTeachers.filtered ? '(Qualified for subject)' : '(All teachers)'}
+                    </span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllTeachers((prev) => !prev)}
+                    className="text-[11px] font-semibold text-[#185adb] hover:underline"
+                  >
+                    {showAllTeachers ? 'Only Qualified' : 'Show All'}
+                  </button>
+                </div>
                 <select
                   required
                   value={slotForm.teacher_id}
@@ -844,11 +880,16 @@ export default function MasterTimetableModule() {
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
                 >
                   <option value="">Select teacher...</option>
-                  {teachers.map((t) => (
-                    <option key={t.id} value={t.id}>
-                      {t.name} ({t.department || t.designation})
-                    </option>
-                  ))}
+                  {filteredModalTeachers.list.map((t) => {
+                    const maxP = t.maxPeriodsPerWeek || 30;
+                    const load = t.periodsPerWeek || 0;
+                    const overload = load >= maxP ? ' ⚠ Cap' : '';
+                    return (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({load}/{maxP}p{overload})
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

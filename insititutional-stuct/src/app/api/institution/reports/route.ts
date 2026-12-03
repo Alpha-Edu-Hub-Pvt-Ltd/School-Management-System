@@ -127,6 +127,36 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, rows });
     }
 
+    if (type === 'subject_analytics') {
+      const analytics = await query(
+        `SELECT COALESCE(s.id::text, LOWER(TRIM(m.subject))) AS subject_key,
+                COALESCE(s.name, m.subject) AS subject_name,
+                COALESCE(s.code, '') AS subject_code,
+                COUNT(DISTINCT m.class_grade || '-' || m.section)::int AS sections_count,
+                COUNT(m.id)::int AS evaluated_count,
+                COUNT(m.id) FILTER (WHERE m.is_pass = true AND COALESCE(m.is_absent, false) = false)::int AS passed_count,
+                ROUND(AVG(COALESCE(m.percentage, 0)) FILTER (WHERE COALESCE(m.is_absent, false) = false), 1) AS avg_percentage,
+                MAX(COALESCE(m.percentage, 0)) FILTER (WHERE COALESCE(m.is_absent, false) = false) AS highest_percentage
+         FROM institutional_exam_marks m
+         LEFT JOIN institutional_subjects s ON s.id = m.subject_id
+         WHERE m.institution_id = $1 AND m.status = 'published'
+         GROUP BY COALESCE(s.id::text, LOWER(TRIM(m.subject))), COALESCE(s.name, m.subject), COALESCE(s.code, '')
+         ORDER BY avg_percentage DESC NULLS LAST, subject_name ASC;`,
+        [instId]
+      ).catch(() => []);
+
+      return NextResponse.json({
+        success: true,
+        subjects: (analytics || []).map((row: any) => ({
+          ...row,
+          pass_rate:
+            Number(row.evaluated_count) > 0
+              ? Math.round((Number(row.passed_count) / Number(row.evaluated_count)) * 1000) / 10
+              : 0,
+        })),
+      });
+    }
+
     const [rostersCnt, attCnt, resultsCnt, receiptsCnt] = await Promise.all([
       query(`SELECT COUNT(*)::int AS c FROM institutional_students WHERE institution_id = $1 AND status = 'active';`, [instId]).catch(() => [{ c: 0 }]),
       query(`SELECT COUNT(*)::int AS c FROM institutional_attendance_records WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
