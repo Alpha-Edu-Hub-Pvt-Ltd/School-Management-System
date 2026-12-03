@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get('search') || '';
@@ -79,6 +83,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = await request.json();
     const {

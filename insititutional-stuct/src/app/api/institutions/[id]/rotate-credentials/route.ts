@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import { generateRandomPassword, sendInstitutionApprovedEmail } from '@/lib/emailjs';
+import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,6 +10,9 @@ export async function POST(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const { id } = params;
 
@@ -76,7 +80,7 @@ export async function POST(
     `,
       [
         'Super Administrator',
-        'superadmin@alphaeduhub.in',
+        auth.actor.email || 'superadmin@alphaeduhub.in',
         'ADMIN_PASSWORD_ROTATED',
         `Institution: ${inst.name}`,
         id,
