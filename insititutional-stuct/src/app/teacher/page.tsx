@@ -1671,6 +1671,7 @@ export default function TeacherLandingPage() {
               activeNav === 'students') && (
               <TeacherAcademicAndStudentsTabs
                 activeNav={activeNav}
+                teacher={teacher}
                 data={data}
                 classes={classes}
                 allStudents={allStudents}

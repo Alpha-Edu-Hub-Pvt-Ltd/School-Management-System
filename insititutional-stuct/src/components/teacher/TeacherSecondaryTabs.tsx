@@ -176,6 +176,31 @@ export function TeacherLeaveAndPayslipTabs({
   }
 
   if (activeNav === 'payslip') {
+    const grossSalary = Number(teacher?.monthly_salary || 45000);
+    const basicPay = Math.round(grossSalary * 0.55);
+    const hra = Math.round(grossSalary * 0.25);
+    const allowance = Math.max(0, grossSalary - basicPay - hra);
+
+    const handleDownloadSlip = () => {
+      const html = `<!doctype html><html><head><meta charset="utf-8"><title>Payslip - ${teacher?.full_name || 'Faculty'}</title>
+<style>body{font-family:system-ui,sans-serif;max-width:680px;margin:32px auto;color:#0f172a;padding:24px;border:1px solid #cbd5e1;border-radius:12px}h1{font-size:18px;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:8px;border-bottom:1px solid #e2e8f0;text-align:left;font-size:13px}.right{text-align:right;font-family:monospace}</style></head>
+<body><h1>Alpha Edu Hub — Faculty Salary Slip</h1>
+<p style="font-size:12px;color:#475569">Employee: <strong>${teacher?.full_name || 'Faculty'}</strong> (${teacher?.staff_code || 'N/A'}) • ${teacher?.designation || 'Teacher'}</p>
+<table><thead><tr><th>Component</th><th class="right">Amount (INR)</th></tr></thead><tbody>
+<tr><td>Basic Salary</td><td class="right">₹${basicPay.toLocaleString('en-IN')}</td></tr>
+<tr><td>House Rent Allowance (HRA)</td><td class="right">₹${hra.toLocaleString('en-IN')}</td></tr>
+<tr><td>Academic &amp; Transport Allowance</td><td class="right">₹${allowance.toLocaleString('en-IN')}</td></tr>
+<tr><th>Gross Monthly Compensation</th><th class="right">₹${grossSalary.toLocaleString('en-IN')}</th></tr>
+</tbody></table></body></html>`;
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `payslip_${(teacher?.staff_code || 'faculty').toLowerCase()}.html`;
+      a.click();
+      URL.revokeObjectURL(url);
+    };
+
     return (
       <div className="space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
@@ -184,6 +209,7 @@ export function TeacherLeaveAndPayslipTabs({
           </span>
           <button
             type="button"
+            onClick={handleDownloadSlip}
             className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1 cursor-pointer"
           >
             <Download className="w-3 h-3" />

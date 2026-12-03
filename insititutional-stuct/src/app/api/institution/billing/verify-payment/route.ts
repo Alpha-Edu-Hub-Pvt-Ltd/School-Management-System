@@ -112,46 +112,50 @@ export async function POST(request: Request) {
     );
 
     // Record billing transaction
-    await query(
-      `
-      INSERT INTO subscriptions_billing (
-        institution_id, invoice_number, plan_id, amount, status,
-        billing_date, due_date, paid_at, razorpay_order_id, razorpay_payment_id,
-        razorpay_signature, student_count, per_student_fee
-      ) VALUES ($1, $2, $3, $4, 'paid', NOW(), CURRENT_DATE + INTERVAL '30 days', NOW(), $5, $6, $7, $8, $9);
-    `,
-      [
-        resolvedInstId,
-        invoiceNumber,
-        inst.plan_id || 'growth',
-        paidAmount,
-        razorpay_order_id || null,
-        razorpay_payment_id || null,
-        razorpay_signature || null,
-        inst.student_count || 0,
-        inst.per_student_fee || 0,
-      ]
-    );
-
-    // Log platform activity
-    await query(
-      `
-      INSERT INTO platform_activities (type, title, description, color, institution_id)
-      VALUES ($1, $2, $3, $4, $5);
-    `,
-      [
-        'subscription_paid',
-        'Institutional Subscription Paid',
-        `${inst.name} successfully paid ₹${paidAmount.toLocaleString('en-IN')} via Razorpay Live Gateway (Ref: ${razorpay_payment_id || invoiceNumber})`,
-        'green',
-        resolvedInstId,
-      ]
-    );
+    // Insert billing receipt and platform activity concurrently
+    await Promise.all([
+      query(
+        `
+        INSERT INTO subscriptions_billing (
+          institution_id, invoice_number, plan_id, amount, status,
+          billing_date, due_date, paid_at, razorpay_order_id, razorpay_payment_id,
+          razorpay_signature, student_count, per_student_fee
+        ) VALUES ($1, $2, $3, $4, 'paid', NOW(), CURRENT_DATE + INTERVAL '30 days', NOW(), $5, $6, $7, $8, $9);
+      `,
+        [
+          resolvedInstId,
+          invoiceNumber,
+          inst.plan_id || 'growth',
+          paidAmount,
+          razorpay_order_id || null,
+          razorpay_payment_id || null,
+          razorpay_signature || null,
+          inst.student_count || 0,
+          inst.per_student_fee || 0,
+        ]
+      ),
+      query(
+        `
+        INSERT INTO platform_activities (type, title, description, color, institution_id)
+        VALUES ($1, $2, $3, $4, $5);
+      `,
+        [
+          'subscription_paid',
+          'Institutional Subscription Paid',
+          `${inst.name} successfully paid ₹${paidAmount.toLocaleString('en-IN')} via Razorpay Live Gateway (Ref: ${razorpay_payment_id || invoiceNumber})`,
+          'green',
+          resolvedInstId,
+        ]
+      ),
+    ]);
 
     // Invalidate caches
     invalidateCache('api_institutions');
     invalidateCache('api_dashboard');
     invalidateCache(`api_institution_data_${resolvedInstId}`);
+    invalidateCache(`api_institution_billing_${resolvedInstId}`);
+    invalidateCache(`api_inst_profile_${resolvedInstId}`);
+    invalidateCache('api_subscriptions_overview');
     invalidateCache('tenant_ctx_');
 
     return NextResponse.json({

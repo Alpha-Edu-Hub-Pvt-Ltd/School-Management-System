@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { getCachedAsync, setCached } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +14,12 @@ export async function GET(
 
   try {
     const { id } = params;
+
+    const cacheKey = `api_inst_profile_${id}`;
+    const cached = await getCachedAsync<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
+    }
 
     // 1. Fetch institution master record
     const instRes = await query(
@@ -29,7 +36,6 @@ export async function GET(
 
     const institution = instRes[0];
 
-    // Parse notes object
     let parsedNotes: any = {};
     try {
       parsedNotes = typeof institution.notes === 'string'
@@ -37,125 +43,89 @@ export async function GET(
         : (institution.notes || {});
     } catch {}
 
-    // 2. Fetch specific audit logs for this campus
-    const auditRes = await query(
-      `
-      SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
-      FROM audit_logs
-      WHERE entity_id = $1 OR details ILIKE '%' || $2 || '%' OR entity ILIKE '%' || $3 || '%'
-      ORDER BY created_at DESC
-      LIMIT 20;
-    `,
-      [id, id, institution.name]
-    );
-
-    // 3. Fetch billing invoices for this institution
-    const billingRes = await query(
-      `
-      SELECT id, invoice_number, plan_id, amount, status, billing_date, due_date, paid_at, razorpay_payment_id
-      FROM subscriptions_billing
-      WHERE institution_id = $1
-      ORDER BY created_at DESC
-      LIMIT 10;
-    `,
-      [id]
-    );
-
-    // 4. Fetch actual staff count and list
-    let staffCount = 0;
-    let staffList: any[] = [];
-    try {
-      // Direct count of institutional_staff table for real-time synchronization
-      const countRes = await query(
+    // 2. Fetch all secondary datasets concurrently in a single DB round-trip
+    const [
+      auditRes,
+      billingRes,
+      staffCountRes,
+      staffRes,
+      stuCountRes,
+      noticeRes,
+      assignRes,
+    ] = await Promise.all([
+      query(
+        `SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
+         FROM audit_logs
+         WHERE entity_id = $1 OR details ILIKE '%' || $2 || '%' OR entity ILIKE '%' || $3 || '%'
+         ORDER BY created_at DESC
+         LIMIT 20;`,
+        [id, id, institution.name]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, invoice_number, plan_id, amount, status, billing_date, due_date, paid_at, razorpay_payment_id
+         FROM subscriptions_billing
+         WHERE institution_id = $1
+         ORDER BY created_at DESC
+         LIMIT 10;`,
+        [id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
         `SELECT COUNT(*)::int as count FROM institutional_staff WHERE institution_id = $1;`,
         [id]
-      );
-      staffCount = countRes[0]?.count ?? institution.staff_count ?? 0;
-
-      // Keep institutions.staff_count synchronized in database if divergent
-      if (institution.staff_count !== staffCount) {
-        try {
-          await query(
-            `UPDATE institutions SET staff_count = $1 WHERE id = $2;`,
-            [staffCount, id]
-          );
-        } catch {}
-      }
-
-      // Fetch actual staff records with correct column names (full_name, designation, department, staff_code)
-      const staffRes = await query(
+      ).catch(fallbackOnOptionalError([{ count: institution.staff_count ?? 0 }])),
+      query(
         `SELECT id, staff_code, full_name, email, phone, designation, department, status, created_at 
          FROM institutional_staff 
          WHERE institution_id = $1 
          ORDER BY created_at DESC 
          LIMIT 50;`,
         [id]
-      );
-
-      staffList = staffRes.map((s: any) => ({
-        id: s.id,
-        name: s.full_name || 'Faculty Member',
-        full_name: s.full_name || 'Faculty Member',
-        email: s.email || 'Not Provided',
-        phone: s.phone || 'Not Provided',
-        role: s.designation || 'Faculty Member',
-        designation: s.designation || 'Faculty Member',
-        department: s.department || 'General',
-        status: s.status || 'Active',
-        staff_code: s.staff_code || '',
-        created_at: s.created_at,
-      }));
-
-      if (staffList.length > staffCount) {
-        staffCount = staffList.length;
-      }
-    } catch (staffErr) {
-      console.error('Error fetching institutional staff for profile:', staffErr);
-      staffCount = institution.staff_count || 0;
-    }
-
-    // 5. Fetch actual student count
-    let studentCount = 0;
-    try {
-      const stuRes = await query(
+      ).catch(fallbackOnOptionalError([])),
+      query(
         `SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1;`,
         [id]
-      );
-      studentCount = stuRes[0]?.count ?? institution.student_count ?? 0;
-
-      // Keep institutions.student_count synchronized in database if divergent
-      if (institution.student_count !== studentCount) {
-        try {
-          await query(
-            `UPDATE institutions SET student_count = $1 WHERE id = $2;`,
-            [studentCount, id]
-          );
-        } catch {}
-      }
-    } catch (stuErr) {
-      console.error('Error fetching student count for profile:', stuErr);
-      studentCount = institution.student_count || 0;
-    }
-
-    // 6. Real cloud storage estimation based on actual database artifacts
-    let homeworkGb = 0;
-    let photosGb = 0;
-    let circularsGb = 0;
-    let otherGb = 0;
-    try {
-      const noticeRes = await query(
+      ).catch(fallbackOnOptionalError([{ count: institution.student_count ?? 0 }])),
+      query(
         `SELECT COUNT(*) as count FROM institutional_notices WHERE institution_id = $1;`,
         [id]
-      );
-      const assignRes = await query(
+      ).catch(fallbackOnOptionalError([{ count: '0' }])),
+      query(
         `SELECT COUNT(*) as count FROM institutional_assignments WHERE institution_id = $1;`,
         [id]
-      );
-      const noticeCount = parseInt(noticeRes[0]?.count || '0', 10);
-      const assignCount = parseInt(assignRes[0]?.count || '0', 10);
-      homeworkGb = +(assignCount * 0.015).toFixed(2);
-      circularsGb = +(noticeCount * 0.005).toFixed(2);
-    } catch {}
+      ).catch(fallbackOnOptionalError([{ count: '0' }])),
+    ]);
+
+    const staffList = staffRes.map((s: any) => ({
+      id: s.id,
+      name: s.full_name || 'Faculty Member',
+      full_name: s.full_name || 'Faculty Member',
+      email: s.email || 'Not Provided',
+      phone: s.phone || 'Not Provided',
+      role: s.designation || 'Faculty Member',
+      designation: s.designation || 'Faculty Member',
+      department: s.department || 'General',
+      status: s.status || 'Active',
+      staff_code: s.staff_code || '',
+      created_at: s.created_at,
+    }));
+
+    const staffCount = Math.max(staffCountRes[0]?.count ?? institution.staff_count ?? 0, staffList.length);
+    const studentCount = stuCountRes[0]?.count ?? institution.student_count ?? 0;
+
+    // Background-sync materialized counters without blocking response
+    if (institution.staff_count !== staffCount || institution.student_count !== studentCount) {
+      query(
+        `UPDATE institutions SET staff_count = $1, student_count = $2 WHERE id = $3;`,
+        [staffCount, studentCount, id]
+      ).catch(fallbackOnOptionalError([]));
+    }
+
+    const noticeCount = parseInt(noticeRes[0]?.count || '0', 10);
+    const assignCount = parseInt(assignRes[0]?.count || '0', 10);
+    const homeworkGb = +(assignCount * 0.015).toFixed(2);
+    const photosGb = 0;
+    const circularsGb = +(noticeCount * 0.005).toFixed(2);
+    const otherGb = 0;
 
     const totalAllocatedGb = institution.plan_id === 'enterprise' ? 500 : 100;
     const totalUsedGb = +(homeworkGb + photosGb + circularsGb + otherGb).toFixed(2);
@@ -269,7 +239,7 @@ export async function GET(
       });
     }
 
-    return NextResponse.json({
+    const responsePayload = {
       success: true,
       data: {
         institution: {
@@ -307,7 +277,10 @@ export async function GET(
         auditTrail,
         staffList,
       },
-    });
+    };
+    setCached(cacheKey, responsePayload, 30);
+
+    return NextResponse.json(responsePayload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     console.error('Error fetching institution profile:', error);
     return NextResponse.json(

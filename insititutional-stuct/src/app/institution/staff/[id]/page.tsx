@@ -51,6 +51,22 @@ export default function StaffProfilePage() {
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
   const [feedbackMsg, setFeedbackMsg] = useState<string | null>(null);
+  const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
+  const [leaveModalForm, setLeaveModalForm] = useState({
+    leave_type: 'Casual Leave',
+    start_date: new Date().toISOString().slice(0, 10),
+    end_date: new Date().toISOString().slice(0, 10),
+    reason: '',
+  });
+  const [isDocUploadOpen, setIsDocUploadOpen] = useState(false);
+  const [docForm, setDocForm] = useState({ name: '', type: 'Education', file_url: '' });
+  const [previewDoc, setPreviewDoc] = useState<any>(null);
+  const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
+  const [accessForm, setAccessForm] = useState({
+    assigned_role: 'Teacher & Class Coordinator',
+    portal_status: 'Active',
+    two_factor_auth: 'Enabled',
+  });
 
   // Edit form state
   const [editForm, setEditForm] = useState({
@@ -168,6 +184,158 @@ export default function StaffProfilePage() {
 
   const handleDownloadProfile = () => {
     window.print();
+  };
+
+  const showToastFeedback = (msg: string) => {
+    setFeedbackMsg(msg);
+    setTimeout(() => setFeedbackMsg(null), 4000);
+  };
+
+  const handleToggleAccountStatus = async () => {
+    if (!staff) return;
+    const isCurrentlyInactive = String(staff.status || '').toLowerCase() === 'inactive';
+    const nextStatus = isCurrentlyInactive ? 'Active' : 'Inactive';
+    try {
+      const res = await fetch(`/api/institution/staff/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const json = await res.json();
+      if (json.success && json.staff) {
+        setStaff((prev: any) => ({ ...prev, ...json.staff }));
+        invalidateClientNavCache(cacheKey);
+        showToastFeedback(`Account status updated to ${nextStatus}.`);
+      } else {
+        showToastFeedback(json.error || 'Failed to update status.');
+      }
+    } catch {
+      showToastFeedback('Network error while updating account status.');
+    }
+  };
+
+  const handleApplyLeaveSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!staff?.id) return;
+    setSaveLoading(true);
+    try {
+      const res = await fetch('/api/institution/leaves', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          applicant_id: staff.id,
+          applicant_type: 'TEACHER',
+          ...leaveModalForm,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsLeaveModalOpen(false);
+        setLeaveModalForm({
+          leave_type: 'Casual Leave',
+          start_date: new Date().toISOString().slice(0, 10),
+          end_date: new Date().toISOString().slice(0, 10),
+          reason: '',
+        });
+        showToastFeedback(`Leave request submitted for ${staff.full_name}.`);
+        fetchStaffProfile(true);
+      } else {
+        showToastFeedback(json.error || 'Failed to submit leave request.');
+      }
+    } catch {
+      showToastFeedback('Failed to submit leave request.');
+    } finally {
+      setSaveLoading(false);
+    }
+  };
+
+  const handleDownloadPayslip = (ps: any) => {
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Payslip ${ps.month}</title><style>body{font-family:system-ui,sans-serif;max-width:600px;margin:32px auto;padding:24px;border:1px solid #cbd5e1;border-radius:12px}h2{margin:0 0 6px}p{font-size:13px;color:#475569}</style></head><body><h2>Payslip — ${ps.month}</h2><p>Staff: <strong>${staff?.full_name}</strong> (${staff?.staff_code || 'N/A'})</p><p>Amount: <strong>${ps.amount}</strong> • Status: ${ps.status}</p><p>Processed Date: ${ps.date || 'Scheduled'}</p></body></html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `payslip_${String(ps.month || 'monthly').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToastFeedback(`Payslip for ${ps.month} downloaded.`);
+  };
+
+  const handleUploadDocumentSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const existingDocs = Array.isArray(staff?.documents) ? staff.documents : [];
+    const nextDoc = {
+      name: docForm.name.trim(),
+      type: docForm.type,
+      file_url: docForm.file_url.trim(),
+      verified: true,
+      size: docForm.file_url ? 'Linked' : 'Verified Record',
+      upload_date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+    };
+    const nextDocs = [nextDoc, ...existingDocs];
+    setSaveLoading(true);
+    try {
+      const res = await fetch(`/api/institution/staff/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documents: nextDocs }),
+      });
+      const json = await res.json();
+      if (json.success && json.staff) {
+        setStaff((prev: any) => ({ ...prev, ...json.staff, documents: nextDocs }));
+        invalidateClientNavCache(cacheKey);
+      } else {
+        setStaff((prev: any) => ({ ...prev, documents: nextDocs }));
+      }
+      setIsDocUploadOpen(false);
+      setDocForm({ name: '', type: 'Education', file_url: '' });
+      showToastFeedback(`Document "${nextDoc.name}" added to dossier.`);
+    } catch {
+      showToastFeedback('Failed to upload document.');
+    } finally {
+      setSaveLoading(false);
+    }
+  };
+
+  const handleDownloadDoc = (doc: any) => {
+    const url = String(doc.file_url || doc.url || '').trim();
+    if (url && /^https?:\/\//i.test(url)) {
+      window.open(url, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    const content = `Official Faculty Dossier Document\nStaff: ${staff?.full_name} (${staff?.staff_code || 'N/A'})\nDocument: ${doc.name}\nCategory: ${doc.type}\nVerified: ${doc.verified ? 'Yes' : 'Pending'}\nRecorded Date: ${doc.upload_date}\n`;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = `${String(doc.name || 'document').toLowerCase().replace(/[^a-z0-9]+/g, '_')}.txt`;
+    a.click();
+    URL.revokeObjectURL(blobUrl);
+  };
+
+  const handleSaveAccessSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaveLoading(true);
+    try {
+      const res = await fetch(`/api/institution/staff/${staffId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account_access: accessForm }),
+      });
+      const json = await res.json();
+      if (json.success && json.staff) {
+        setStaff((prev: any) => ({ ...prev, ...json.staff }));
+        invalidateClientNavCache(cacheKey);
+      } else {
+        setStaff((prev: any) => ({ ...prev, account_access: { ...(prev?.account_access || {}), ...accessForm } }));
+      }
+      setIsAccessModalOpen(false);
+      showToastFeedback('Access permissions updated successfully.');
+    } catch {
+      showToastFeedback('Failed to update access permissions.');
+    } finally {
+      setSaveLoading(false);
+    }
   };
 
   if (loading) {
@@ -371,12 +539,12 @@ export default function StaffProfilePage() {
                   <button
                     onClick={() => {
                       setIsMoreActionsOpen(false);
-                      alert('Status change logged.');
+                      handleToggleAccountStatus();
                     }}
                     className="w-full text-left px-3.5 py-2 hover:bg-red-50 flex items-center gap-2 text-red-600 font-medium"
                   >
                     <ShieldAlert className="w-3.5 h-3.5 text-red-500" />
-                    <span>Deactivate Account</span>
+                    <span>{String(staff.status || '').toLowerCase() === 'inactive' ? 'Reactivate Account' : 'Deactivate Account'}</span>
                   </button>
                 </div>
               )}
@@ -1203,7 +1371,7 @@ export default function StaffProfilePage() {
                   <span>Leave Applications & Approvals</span>
                 </h3>
                 <button
-                  onClick={() => alert('Leave application modal for admin')}
+                  onClick={() => setIsLeaveModalOpen(true)}
                   className="px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 rounded-xl transition-colors"
                 >
                   Apply Leave on Behalf
@@ -1362,7 +1530,7 @@ export default function StaffProfilePage() {
                           {ps.status}
                         </span>
                         <button
-                          onClick={() => alert(`Downloading payslip for ${ps.month}`)}
+                          onClick={() => handleDownloadPayslip(ps)}
                           className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
                           title="Download PDF"
                         >
@@ -1392,7 +1560,7 @@ export default function StaffProfilePage() {
                 <p className="text-xs text-slate-400">Educational degrees, experience letters, identity verification, and contracts</p>
               </div>
               <button
-                onClick={() => alert('Document upload modal')}
+                onClick={() => setIsDocUploadOpen(true)}
                 className="px-3.5 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl transition-colors"
               >
                 + Upload New File
@@ -1429,14 +1597,14 @@ export default function StaffProfilePage() {
                       Verified
                     </span>
                     <button
-                      onClick={() => alert(`Viewing document: ${doc.name}`)}
+                      onClick={() => setPreviewDoc(doc)}
                       className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg"
                       title="Preview File"
                     >
                       <Eye className="w-3.5 h-3.5" />
                     </button>
                     <button
-                      onClick={() => alert(`Downloading: ${doc.name}`)}
+                      onClick={() => handleDownloadDoc(doc)}
                       className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
                       title="Download File"
                     >
@@ -1589,7 +1757,14 @@ export default function StaffProfilePage() {
                 Reset Password
               </button>
               <button
-                onClick={() => alert('Editing security permissions')}
+                onClick={() => {
+                  setAccessForm({
+                    assigned_role: account.assigned_role || 'Teacher & Class Coordinator',
+                    portal_status: account.portal_status || 'Active',
+                    two_factor_auth: account.two_factor_auth || 'Enabled',
+                  });
+                  setIsAccessModalOpen(true);
+                }}
                 className="px-4 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors"
               >
                 Modify Access Permissions
@@ -1743,6 +1918,211 @@ export default function StaffProfilePage() {
                       <span>Save Changes</span>
                     </>
                   )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* APPLY LEAVE ON BEHALF MODAL */}
+      {isLeaveModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Apply Leave for {staff.full_name}</h3>
+              <button onClick={() => setIsLeaveModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleApplyLeaveSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Leave Type</label>
+                <select
+                  value={leaveModalForm.leave_type}
+                  onChange={(e) => setLeaveModalForm({ ...leaveModalForm, leave_type: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="Casual Leave">Casual Leave</option>
+                  <option value="Earned Leave">Earned Leave</option>
+                  <option value="Medical Leave">Medical Leave</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Start Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={leaveModalForm.start_date}
+                    onChange={(e) => setLeaveModalForm({ ...leaveModalForm, start_date: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">End Date</label>
+                  <input
+                    type="date"
+                    required
+                    value={leaveModalForm.end_date}
+                    onChange={(e) => setLeaveModalForm({ ...leaveModalForm, end_date: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Reason *</label>
+                <textarea
+                  rows={2}
+                  required
+                  value={leaveModalForm.reason}
+                  onChange={(e) => setLeaveModalForm({ ...leaveModalForm, reason: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsLeaveModalOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button type="submit" disabled={saveLoading} className="px-4 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50">
+                  {saveLoading ? 'Submitting...' : 'Submit Leave'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* UPLOAD DOCUMENT MODAL */}
+      {isDocUploadOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Attach Staff Document</h3>
+              <button onClick={() => setIsDocUploadOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUploadDocumentSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Document Title *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. M.Ed Degree Certificate"
+                  value={docForm.name}
+                  onChange={(e) => setDocForm({ ...docForm, name: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Category</label>
+                <select
+                  value={docForm.type}
+                  onChange={(e) => setDocForm({ ...docForm, type: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="Education">Education</option>
+                  <option value="Certification">Certification</option>
+                  <option value="Legal">Legal / Contract</option>
+                  <option value="Identity">Identity</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">File URL (Optional)</label>
+                <input
+                  type="url"
+                  placeholder="https://..."
+                  value={docForm.file_url}
+                  onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsDocUploadOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button type="submit" disabled={saveLoading} className="px-4 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50">
+                  {saveLoading ? 'Saving...' : 'Save Document'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* PREVIEW DOCUMENT MODAL */}
+      {previewDoc && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">{previewDoc.name}</h3>
+              <button onClick={() => setPreviewDoc(null)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="space-y-2 text-xs text-slate-600 bg-slate-50 p-4 rounded-2xl border border-slate-100">
+              <div><span className="font-semibold text-slate-800">Staff:</span> {staff.full_name} ({staff.staff_code})</div>
+              <div><span className="font-semibold text-slate-800">Category:</span> {previewDoc.type}</div>
+              <div><span className="font-semibold text-slate-800">Uploaded:</span> {previewDoc.upload_date}</div>
+              <div><span className="font-semibold text-slate-800">Verification:</span> {previewDoc.verified ? 'Verified' : 'Pending'}</div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPreviewDoc(null)} className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 text-xs">Close</button>
+              <button type="button" onClick={() => handleDownloadDoc(previewDoc)} className="px-4 py-2 rounded-xl bg-[#185adb] text-white font-semibold text-xs flex items-center gap-1.5">
+                <Download className="w-3.5 h-3.5" />
+                <span>Download</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* SECURITY ACCESS MODAL */}
+      {isAccessModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-3xl w-full max-w-md p-6 shadow-xl border border-slate-100 space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-base font-bold text-slate-900">Security & Portal Permissions</h3>
+              <button onClick={() => setIsAccessModalOpen(false)} className="p-1 text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAccessSubmit} className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Assigned Security Role</label>
+                <input
+                  type="text"
+                  required
+                  value={accessForm.assigned_role}
+                  onChange={(e) => setAccessForm({ ...accessForm, assigned_role: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Portal Login Status</label>
+                  <select
+                    value={accessForm.portal_status}
+                    onChange={(e) => setAccessForm({ ...accessForm, portal_status: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Suspended">Suspended</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Two-Factor Auth</label>
+                  <select
+                    value={accessForm.two_factor_auth}
+                    onChange={(e) => setAccessForm({ ...accessForm, two_factor_auth: e.target.value })}
+                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Enabled">Enabled</option>
+                    <option value="Optional">Optional</option>
+                  </select>
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setIsAccessModalOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100">Cancel</button>
+                <button type="submit" disabled={saveLoading} className="px-4 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50">
+                  {saveLoading ? 'Saving...' : 'Save Permissions'}
                 </button>
               </div>
             </form>

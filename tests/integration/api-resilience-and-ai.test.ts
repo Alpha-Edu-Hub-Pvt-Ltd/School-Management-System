@@ -9,6 +9,7 @@ import { GET as getAiChat } from '@/app/api/ai/chat/route';
 import { GET as getAiInsights } from '@/app/api/ai/insights/route';
 import { GET as getAiConversations } from '@/app/api/ai/conversations/route';
 import { POST as postAiExecute } from '@/app/api/ai/actions/execute/route';
+import { POST as postContact } from '@/app/api/contact/route';
 
 test('POST /api/auth/login returns 400 on malformed JSON and 403 for superadmin password login', async () => {
   const malformedReq = new Request('http://localhost/api/auth/login', {
@@ -127,4 +128,39 @@ test('GET /api/health/ready returns explicit ready (200) or degraded (503) JSON 
   assert.ok('database' in body.checks);
   assert.ok('redis' in body.checks);
   assert.ok(typeof body.timestamp === 'string');
+});
+
+test('POST /api/contact validates malformed JSON, missing fields, and invalid email with 400', async () => {
+  const badJsonRes = await postContact(
+    new Request('http://localhost/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{not-valid-json',
+    })
+  );
+  assert.equal(badJsonRes.status, 400);
+
+  const missingRes = await postContact(
+    new Request('http://localhost/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: 'Principal', email: 'principal@school.edu' }),
+    })
+  );
+  assert.equal(missingRes.status, 400);
+
+  const invalidEmailRes = await postContact(
+    new Request('http://localhost/api/contact', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Principal',
+        school: 'Demo Public School',
+        email: 'bad-email',
+        phone: '9876543210',
+        message: 'Demo request',
+      }),
+    })
+  );
+  assert.equal(invalidEmailRes.status, 400);
 });

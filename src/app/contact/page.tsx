@@ -2,7 +2,8 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Navbar from '@/components/landing/Navbar';
 import Footer from '@/components/landing/Footer';
-import { Mail, Phone, MapPin, Clock, Send, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { ContactInquiryForm } from '@/components/landing/ContactInquiryForm';
+import { Mail, Phone, Clock, ShieldCheck } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'Contact Alpha Edu Hub — School ERP Support & Enterprise Inquiries',
@@ -119,84 +120,7 @@ export default function ContactPage() {
                 Fill out the form below and an Alpha Edu Hub representative will assist you.
               </p>
 
-              <form action="mailto:support@alphaeduhub.in" method="GET" className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Your Name *
-                    </label>
-                    <input
-                      type="text"
-                      name="name"
-                      required
-                      placeholder="Principal / Administrator Name"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1d8cfd] focus:ring-2 focus:ring-blue-100 transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      School / Institution Name *
-                    </label>
-                    <input
-                      type="text"
-                      name="school"
-                      required
-                      placeholder="e.g. Green Valley School"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1d8cfd] focus:ring-2 focus:ring-blue-100 transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Official Email Address *
-                    </label>
-                    <input
-                      type="email"
-                      name="email"
-                      required
-                      placeholder="principal@school.edu"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1d8cfd] focus:ring-2 focus:ring-blue-100 transition-all"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      Phone Number *
-                    </label>
-                    <input
-                      type="tel"
-                      name="phone"
-                      required
-                      placeholder="+91 98765 43210"
-                      className="w-full h-11 px-4 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1d8cfd] focus:ring-2 focus:ring-blue-100 transition-all"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    How Can We Help? *
-                  </label>
-                  <textarea
-                    rows={4}
-                    name="message"
-                    required
-                    placeholder="Tell us about your school size, current challenges, migration requirements, or questions..."
-                    className="w-full p-3 rounded-xl border border-slate-200 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#1d8cfd] focus:ring-2 focus:ring-blue-100 transition-all resize-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="w-full py-3.5 px-6 rounded-xl font-bold text-sm text-white bg-[#1d8cfd] hover:bg-blue-600 active:bg-blue-700 shadow-[0_4px_16px_rgba(29,140,253,0.35)] transition-all flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>Send Message</span>
-                </button>
-              </form>
+              <ContactInquiryForm />
             </div>
           </div>
         </div>
