@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { getCached, setCached } from '@/lib/cache';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { getCachedAsync, setCached } from '@/lib/cache';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_data_${instId}`;
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -149,7 +149,7 @@ export async function GET(request: Request) {
     console.error('[INSTITUTION DATA API ERROR]:', error);
     return NextResponse.json(
       { success: false, error: error?.message || String(error) },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

@@ -562,6 +562,67 @@ export async function ensureCoreSchema(): Promise<void> {
   }
 }
 
+export class DatabaseUnavailableError extends Error {
+  statusCode = 503;
+  code = 'DATABASE_UNAVAILABLE';
+
+  constructor(message = 'Database service is unavailable', cause?: unknown) {
+    super(message);
+    this.name = 'DatabaseUnavailableError';
+    if (cause instanceof Error && cause.stack) {
+      this.stack = `${this.name}: ${message}\nCaused by: ${cause.stack}`;
+    }
+  }
+}
+
+const DB_CONNECTION_ERROR_CODES = new Set([
+  '28P01', // invalid_password
+  '28000', // invalid_authorization_specification
+  'ECONNREFUSED',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  '57P03', // cannot_connect_now
+  '53300', // too_many_connections
+  '08001', // sqlclient_unable_to_establish_sqlconnection
+  '08006', // connection_failure
+]);
+
+export function isDatabaseConnectionError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const anyErr = err as { name?: string; code?: string; statusCode?: number; message?: string };
+  if (err instanceof DatabaseUnavailableError || anyErr.name === 'DatabaseUnavailableError' || anyErr.statusCode === 503) {
+    return true;
+  }
+  if (anyErr.code && DB_CONNECTION_ERROR_CODES.has(anyErr.code)) {
+    return true;
+  }
+  const msg = String(anyErr.message || '').toLowerCase();
+  return (
+    msg.includes('database connection string not configured') ||
+    msg.includes('password authentication failed') ||
+    msg.includes('connection terminated unexpectedly') ||
+    msg.includes('timeout exceeded when trying to connect') ||
+    msg.includes('econnrefused')
+  );
+}
+
+export function getHttpErrorStatus(err: unknown, fallback = 500): number {
+  return isDatabaseConnectionError(err) ? 503 : fallback;
+}
+
+export async function checkDbHealth(): Promise<{ ok: boolean; error?: string }> {
+  try {
+    await getDbPool().query('SELECT 1');
+    return { ok: true };
+  } catch (err: unknown) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
 export async function query<T = any>(text: string, params?: any[]): Promise<T[]> {
   const p = getDbPool();
   try {

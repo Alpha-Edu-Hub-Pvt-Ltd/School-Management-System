@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
@@ -41,7 +41,7 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_students_${instId}`;
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -122,7 +122,7 @@ export async function GET(request: Request) {
     console.error('Error fetching students:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch students' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -312,7 +312,7 @@ export async function POST(request: Request) {
     console.error('Error admitting student:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to admit student' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -474,6 +474,6 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: false, error: 'Unknown bulk action' }, { status: 400 });
   } catch (error: any) {
     console.error('Error performing bulk student action:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Bulk operation failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Bulk operation failed' }, { status: getHttpErrorStatus(error) });
   }
 }

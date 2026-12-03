@@ -147,6 +147,14 @@ export function getTenantDb(tenantId: string) {
 
 export type TenantDbClient = ReturnType<typeof getTenantDb>;
 
-// Re-export Supabase PostgreSQL direct pool & query from insititutional-stuct
-export { getDbPool, query } from '../../insititutional-stuct/src/lib/db';
+// Re-export Supabase PostgreSQL direct pool, query, and shared error/health helpers
+export {
+  getDbPool,
+  query,
+  ensureCoreSchema,
+  DatabaseUnavailableError,
+  isDatabaseConnectionError,
+  getHttpErrorStatus,
+  checkDbHealth,
+} from '../../insititutional-stuct/src/lib/db';
 

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
 
@@ -35,7 +35,7 @@ export async function GET(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to load payroll' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
@@ -163,7 +163,7 @@ export async function POST(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Payroll generation failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
@@ -197,7 +197,7 @@ export async function PATCH(request: Request) {
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to update payslip' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

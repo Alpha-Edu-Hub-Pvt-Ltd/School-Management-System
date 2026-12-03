@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { formatTimeAgo, formatIndianCurrency } from '@/lib/utils';
 import { DashboardPayload } from '@/types';
-import { getCached, setCached } from '@/lib/cache';
+import { getCachedAsync, setCached } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,7 +33,7 @@ const DEFAULT_PLANS = [
 export async function GET() {
   try {
     const cacheKey = 'api_dashboard_payload';
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -186,7 +186,7 @@ export async function GET() {
     console.error('Error fetching dashboard payload:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch dashboard data' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
