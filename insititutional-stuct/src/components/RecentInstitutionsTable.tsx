@@ -107,24 +107,24 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
   const displayInstitutions = institutions.slice(0, 3);
 
   return (
-    <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-6 border border-slate-200/70 shadow-2xs hover:shadow-md transition-all duration-200">
+    <div className="bg-white/95 rounded-2xl p-6 border border-slate-200/70 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-all duration-200">
       {/* Header */}
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shadow-2xs flex-shrink-0">
-            <Building2 className="w-4.5 h-4.5" />
+          <div className="w-9 h-9 rounded-xl bg-sky-50/80 text-[#2563eb] flex items-center justify-center border border-sky-200/50 flex-shrink-0">
+            <Building2 className="w-4 h-4 stroke-[1.75]" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-slate-900 leading-tight">
+            <h3 className="text-[15px] font-medium text-slate-800 leading-tight">
               Recent Institutions
             </h3>
-            <p className="text-xs text-slate-500 mt-0.5">Recently added or updated school tenants</p>
+            <p className="text-xs text-slate-400 font-normal mt-0.5">Recently added or updated school tenants</p>
           </div>
         </div>
 
         <button
           onClick={onViewAll}
-          className="text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-sky-50/60 transition-colors cursor-pointer"
+          className="text-xs font-medium text-[#2563eb] hover:text-[#1d4ed8] flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-sky-50/70 transition-colors cursor-pointer"
         >
           <span>View All</span>
           <ArrowRight className="w-3.5 h-3.5" />
@@ -135,13 +135,13 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
       <div className="overflow-x-auto">
         <table className="w-full text-left text-xs">
           <thead>
-            <tr className="text-slate-400 font-mono text-[10px] uppercase tracking-wider border-b border-slate-200/60">
-              <th className="py-2.5 pr-4 font-semibold">Institution</th>
-              <th className="py-2.5 px-3 font-semibold">Location</th>
-              <th className="py-2.5 px-3 font-semibold">Students</th>
-              <th className="py-2.5 px-3 font-semibold">Plan</th>
-              <th className="py-2.5 px-3 font-semibold">Status</th>
-              <th className="py-2.5 pl-3 text-right font-semibold"></th>
+            <tr className="text-slate-400 text-[10.5px] uppercase tracking-wider border-b border-slate-200/60">
+              <th className="py-2.5 pr-4 font-medium">Institution</th>
+              <th className="py-2.5 px-3 font-medium">Location</th>
+              <th className="py-2.5 px-3 font-medium">Students</th>
+              <th className="py-2.5 px-3 font-medium">Plan</th>
+              <th className="py-2.5 px-3 font-medium">Status</th>
+              <th className="py-2.5 pl-3 text-right font-medium"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -159,10 +159,10 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
                   <div className="flex items-center gap-3">
                     {getInstitutionIcon(inst)}
                     <div className="min-w-0">
-                      <p className="font-semibold text-slate-900 text-xs truncate">
+                      <p className="font-medium text-slate-800 text-xs truncate">
                         {inst.name}
                       </p>
-                      <p className="text-[11px] text-slate-400 truncate font-mono">
+                      <p className="text-[11px] text-slate-400 truncate font-normal">
                         {inst.domain || `${inst.slug}.alphaeduhub.com`}
                       </p>
                     </div>

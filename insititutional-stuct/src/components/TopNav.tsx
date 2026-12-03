@@ -133,36 +133,36 @@ export const TopNav: React.FC<TopNavProps> = ({
   };
 
   return (
-    <header className="h-[70px] min-h-[70px] shrink-0 px-8 flex items-center justify-between bg-white/85 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30">
+    <header className="h-16 min-h-[64px] shrink-0 px-6 lg:px-8 flex items-center justify-between bg-white/85 backdrop-blur-md border-b border-slate-200/70 z-30">
       {/* Platform Breadcrumb Navigation */}
-      <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
-        <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#3e83f7] flex items-center justify-center font-bold shadow-2xs">
-          <ShieldCheck className="w-4 h-4 text-[#3e83f7]" />
+      <div className="flex items-center gap-2.5 text-xs">
+        <div className="w-7 h-7 rounded-lg bg-sky-50/80 border border-sky-200/60 text-[#2563eb] flex items-center justify-center">
+          <ShieldCheck className="w-4 h-4 stroke-[1.75]" />
         </div>
-        <span className="font-bold text-slate-900 tracking-tight text-sm">
+        <span className="font-medium text-slate-800 tracking-tight text-sm">
           {getDirectoryTitle(currentTab, isProvisioningScreen)}
         </span>
-        <span className="text-slate-300 font-mono">/</span>
-        <span className="text-[#3e83f7] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
+        <span className="text-slate-300 font-normal">/</span>
+        <span className="text-[11px] text-[#2563eb] font-normal bg-sky-50/80 px-2.5 py-0.5 rounded-full border border-sky-200/60">
           Super Admin Platform
         </span>
       </div>
 
       {/* Right Controls */}
-      <div className="flex items-center gap-2.5">
-        {/* Global Platform Refresh Button (Next to Bell Icon) */}
+      <div className="flex items-center gap-2">
+        {/* Global Platform Refresh Button */}
         <button
           type="button"
           onClick={handleGlobalRefresh}
           disabled={isRefreshing}
           title="Refresh platform data and active directory"
-          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-[#3e83f7] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
+          className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-[#2563eb] hover:border-sky-200 hover:bg-sky-50/50 transition-all cursor-pointer group"
           aria-label="Refresh platform data"
         >
           <RefreshCw
             className={cn(
-              'w-4 h-4 text-slate-500 group-hover:text-[#3e83f7] transition-all',
-              isRefreshing && 'animate-spin text-[#3e83f7]'
+              'w-4 h-4 text-slate-500 group-hover:text-[#2563eb] transition-all stroke-[1.75]',
+              isRefreshing && 'animate-spin text-[#2563eb]'
             )}
           />
         </button>
@@ -171,12 +171,12 @@ export const TopNav: React.FC<TopNavProps> = ({
         <div ref={notificationsRef} className="relative">
           <button
             onClick={() => setShowNotifications(!showNotifications)}
-            className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition-colors shadow-2xs relative"
+            className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors relative cursor-pointer"
             aria-label="Notifications"
           >
-            <Bell className="w-4 h-4" />
+            <Bell className="w-4 h-4 stroke-[1.75]" />
             {unreadCount > 0 && (
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
+              <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-rose-500 ring-2 ring-white" />
             )}
           </button>
 
@@ -224,16 +224,16 @@ export const TopNav: React.FC<TopNavProps> = ({
         <div ref={profileMenuRef} className="relative">
           <button
             onClick={() => setShowProfileMenu(!showProfileMenu)}
-            className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs"
+            className="flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-xl bg-white border border-slate-200/80 hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-xs shadow-xs">
+            <div className="w-6 h-6 rounded-lg bg-[#3b82f6] flex items-center justify-center text-white font-medium text-[11px]">
               {user.name.split(' ').map((n: string) => n[0]).join('')}
             </div>
             <div className="text-left">
-              <div className="text-xs font-semibold text-slate-800 leading-tight">
+              <div className="text-xs font-medium text-slate-800 leading-tight">
                 {user.name}
               </div>
-              <div className="text-[10px] text-[#3e83f7] leading-tight font-mono font-medium uppercase">
+              <div className="text-[9.5px] text-slate-400 leading-tight font-normal uppercase tracking-wide">
                 {user.role.replace('_', ' ')}
               </div>
             </div>
