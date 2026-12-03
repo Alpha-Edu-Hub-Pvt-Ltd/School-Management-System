@@ -99,21 +99,21 @@ export function formatTeacherUsername(registrationNumber: string): string {
 }
 
 /**
- * Verified Official Credentials
- */
-const VERIFIED_OFFICIAL_EMAIL = 'alphaeduhub360@gmail.com';
-const VERIFIED_OFFICIAL_APP_PASS = 'fupbbvscphlufzpm';
-
-/**
- * Returns sanitized, verified SMTP credentials.
- * Automatically discards invalid non-16-char account passwords (such as Crysta@12)
- * in favor of the working Google App Password fupbbvscphlufzpm.
+ * Returns sanitized SMTP credentials exclusively from environment variables.
+ * Throws if GMAIL_USER / GMAIL_APP_PASSWORD (or SMTP_USER / SMTP_PASSWORD) are absent.
  */
 function getVerifiedSmtpCredentials() {
-  const user = (process.env.GMAIL_USER || process.env.SMTP_USER || VERIFIED_OFFICIAL_EMAIL).trim();
-  const rawPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || VERIFIED_OFFICIAL_APP_PASS).replace(/\s+/g, '');
-  const pass = (rawPass.length === 16 && rawPass !== 'Crysta@12') ? rawPass : VERIFIED_OFFICIAL_APP_PASS;
-  return { user: VERIFIED_OFFICIAL_EMAIL, pass };
+  const user = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
+  const pass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+
+  if (!user) {
+    throw new Error('GMAIL_USER is not configured');
+  }
+  if (!pass) {
+    throw new Error('GMAIL_APP_PASSWORD is not configured');
+  }
+
+  return { user, pass };
 }
 
 /**
@@ -137,8 +137,8 @@ function getSmtpTransporter() {
 }
 
 /**
- * Smart SMTP sender that dispatches all platform credentials and notifications
- * exclusively from the official alphaeduhub360@gmail.com account.
+ * Smart SMTP sender that dispatches platform credentials and notifications
+ * using configured environment SMTP credentials.
  * Features dual-relay fallback (SMTPS port 465 -> STARTTLS port 587).
  */
 async function dispatchSmtpEmail({
@@ -154,7 +154,16 @@ async function dispatchSmtpEmail({
   html: string;
   logLabel: string;
 }): Promise<EmailDispatchResult | null> {
-  const { user: officialEmail, pass: officialPass } = getVerifiedSmtpCredentials();
+  let officialEmail: string;
+  let officialPass: string;
+  try {
+    const creds = getVerifiedSmtpCredentials();
+    officialEmail = creds.user;
+    officialPass = creds.pass;
+  } catch (credErr: any) {
+    console.error('[SMTP-CONFIG-ERROR]', credErr?.message);
+    return null;
+  }
   const fromHeader = `Alpha Edu Hub <${officialEmail}>`;
 
   // 1. Primary: Direct Gmail SMTPS (port 465)

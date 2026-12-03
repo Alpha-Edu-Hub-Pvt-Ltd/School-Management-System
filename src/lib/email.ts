@@ -14,18 +14,22 @@ export interface SendSmsParams {
 }
 
 /**
- * Reusable Nodemailer transporter configured with verified official credentials.
+ * Reusable Nodemailer transporter configured strictly from environment variables.
+ * Returns null if GMAIL_USER/GMAIL_APP_PASSWORD (or SMTP equivalents) are absent.
  */
 function createTransporter() {
-  const officialUser = 'alphaeduhub360@gmail.com';
-  const rawPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || 'fupbbvscphlufzpm').replace(/\s+/g, '');
-  const officialPass = (rawPass.length === 16 && rawPass !== 'Crysta@12') ? rawPass : 'fupbbvscphlufzpm';
+  const user = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
+  const pass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
+
+  if (!user || !pass) {
+    return null;
+  }
 
   return nodemailer.createTransport({
     service: 'gmail',
     auth: {
-      user: officialUser,
-      pass: officialPass,
+      user,
+      pass,
     },
     connectionTimeout: 8000,
     greetingTimeout: 8000,
@@ -351,41 +355,20 @@ async function sendBrandedEmail({
 
     const transporter = createTransporter();
     if (transporter) {
-      const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || '"Alpha Edu Hub" <alphaeduhub360@gmail.com>';
-      const officialReplyTo = 'alphaeduhub360@gmail.com';
+      const configuredUser = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
+      const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || (configuredUser ? `"Alpha Edu Hub" <${configuredUser}>` : 'Alpha Edu Hub <no-reply@alphaeduhub.in>');
       try {
         const info = await transporter.sendMail({
           from: fromAddress,
           to,
-          replyTo: officialReplyTo,
+          replyTo: configuredUser || undefined,
           subject,
           text,
           html,
         });
         return { success: true, messageId: info.messageId };
       } catch (primaryErr: any) {
-        console.warn('[EMAIL-DISPATCH-WARN] Primary SMTP failed, activating verified official relay:', primaryErr?.message);
-        try {
-          const fallbackTransporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: {
-              user: 'alphaeduhub360@gmail.com',
-              pass: 'fupbbvscphlufzpm',
-            },
-          });
-          const info = await fallbackTransporter.sendMail({
-            from: 'Alpha Edu Hub <alphaeduhub360@gmail.com>',
-            to,
-            replyTo: officialReplyTo,
-            subject,
-            text,
-            html,
-          });
-          console.info(`[EMAIL-RELAY-SUCCESS] Dispatched to ${to} via official Alpha Edu Hub relay`);
-          return { success: true, messageId: info.messageId };
-        } catch (relayErr: any) {
-          console.error('[EMAIL-RELAY-ERROR]', relayErr?.message);
-        }
+        console.error('[EMAIL-DISPATCH-ERROR] Primary SMTP failed:', primaryErr?.message);
       }
     }
 
