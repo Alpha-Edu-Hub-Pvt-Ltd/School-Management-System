@@ -1,22 +1,11 @@
 import { NextResponse } from 'next/server';
 import { LoginSchema } from '@/lib/validations/auth';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { AuthService } from '@/services/auth.service';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
-
-// Authorised super admin emails — Google OAuth only
-const SUPER_ADMIN_EMAILS = new Set([
-  'vikas@alphaeduhub.com',
-  'anupamyadav6477@gmail.com',
-  'viveksingaraddi@gmail.com',
-  'sandeepsl0603@gmail.com',
-  'saritamalasamudra@gmail.com',
-  'chetankumarsounshi@gmail.com',
-  'bilalhyder889@gmail.com',
-  'alphaeduhub360@gmail.com',
-]);
 
 export async function POST(request: Request) {
   try {
@@ -34,7 +23,7 @@ export async function POST(request: Request) {
     const cleanEmail = email.toLowerCase().trim();
 
     // Enforce Google OAuth only for Super Admin — no password login allowed
-    if (SUPER_ADMIN_EMAILS.has(cleanEmail) || cleanEmail.includes('superadmin')) {
+    if (isAuthorizedSuperAdminEmail(cleanEmail) || cleanEmail.includes('superadmin')) {
       return NextResponse.json(
         {
           success: false,

@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   setSessionCookie,
   clearSessionCookie,
@@ -46,17 +47,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   const cleanEmail = credentials.email.toLowerCase().trim();
 
   // Enforce Google OAuth only for Super Admin — no password login allowed
-  if (
-    cleanEmail.includes('superadmin') ||
-    cleanEmail === 'vikas@alphaeduhub.com' ||
-    cleanEmail === 'anupamyadav6477@gmail.com' ||
-    cleanEmail === 'viveksingaraddi@gmail.com' ||
-    cleanEmail === 'sandeepsl0603@gmail.com' ||
-    cleanEmail === 'saritamalasamudra@gmail.com' ||
-    cleanEmail === 'chetankumarsounshi@gmail.com' ||
-    cleanEmail === 'bilalhyder889@gmail.com' ||
-    cleanEmail === 'alphaeduhub360@gmail.com'
-  ) {
+  if (cleanEmail.includes('superadmin') || isAuthorizedSuperAdminEmail(cleanEmail)) {
     return {
       success: false,
       error: 'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
