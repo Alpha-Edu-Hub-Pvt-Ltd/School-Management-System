@@ -23,29 +23,57 @@ export async function POST(request: Request) {
       );
     }
 
-    const keySecret = process.env.RAZORPAY_KEY_SECRET || 'U6IMCNLBvX6Hh9G2PI1IqDkN';
-
-    // Verify signature if order_id is present
-    if (razorpay_order_id && razorpay_payment_id && razorpay_signature) {
-      const generatedSignature = crypto
-        .createHmac('sha256', keySecret)
-        .update(`${razorpay_order_id}|${razorpay_payment_id}`)
-        .digest('hex');
-
-      if (generatedSignature !== razorpay_signature) {
-        return NextResponse.json(
-          { success: false, error: 'Payment signature verification failed' },
-          { status: 400 }
-        );
-      }
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
+    if (!keySecret) {
+      throw new Error('RAZORPAY_KEY_SECRET is not configured');
     }
 
-    // Get current institution record
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return NextResponse.json(
+        { success: false, error: 'razorpay_order_id, razorpay_payment_id, and razorpay_signature are required' },
+        { status: 400 }
+      );
+    }
+
+    // Constant-time HMAC-SHA256 verification
+    const generatedSignature = crypto
+      .createHmac('sha256', keySecret)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    const sigBuf = Buffer.from(String(razorpay_signature), 'utf8');
+    const genBuf = Buffer.from(generatedSignature, 'utf8');
+    if (sigBuf.length !== genBuf.length || !crypto.timingSafeEqual(sigBuf, genBuf)) {
+      return NextResponse.json(
+        { success: false, error: 'Payment signature verification failed' },
+        { status: 400 }
+      );
+    }
+
+    // Prevent replay of an already verified Razorpay payment ID
+    const existingPayment = await query(
+      `SELECT invoice_number, amount FROM subscriptions_billing WHERE razorpay_payment_id = $1 LIMIT 1;`,
+      [razorpay_payment_id]
+    ).catch(() => []);
+
+    if (existingPayment.length > 0) {
+      return NextResponse.json({
+        success: true,
+        alreadyProcessed: true,
+        message: 'Payment already verified.',
+        invoiceNumber: existingPayment[0].invoice_number,
+        paymentId: razorpay_payment_id,
+        amount: Number(existingPayment[0].amount || 0),
+      });
+    }
+
+    // Get current institution record & compute authoritative server amount
     const instRows = await query(
       `SELECT 
         id, name, plan_id,
         (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
-        COALESCE(per_student_fee, 0)::numeric as per_student_fee
+        COALESCE(per_student_fee, 0)::numeric as per_student_fee,
+        COALESCE(base_fee, 0)::numeric as base_fee
        FROM institutions WHERE id = $1 LIMIT 1;`,
       [institution_id]
     );
@@ -58,7 +86,9 @@ export async function POST(request: Request) {
     }
 
     const inst = instRows[0];
-    const paidAmount = amount !== undefined ? parseFloat(amount.toString()) : 0;
+    const computedAmount =
+      Number(inst.student_count || 0) * Number(inst.per_student_fee || 0) + Number(inst.base_fee || 0);
+    const paidAmount = computedAmount > 0 ? computedAmount : (amount !== undefined ? parseFloat(amount.toString()) : 0);
     const invoiceNumber = `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
 
     // Update institution payment status: 'paid', extend due date by 30 days
