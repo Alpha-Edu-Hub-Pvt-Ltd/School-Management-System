@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   createSessionToken,
   getSessionCookieOptions,
@@ -111,24 +112,8 @@ export async function GET(request: Request) {
       // 1. Authorized Super Admin Security Verification
       let isAuthorizedSuperAdmin = false;
 
-      // Check pre-configured root super admin emails
-      const envSuperAdmins = (process.env.SUPERADMIN_GOOGLE_EMAILS || '')
-        .split(',')
-        .map((e) => e.trim().toLowerCase())
-        .filter(Boolean);
-      const knownSuperAdmins = new Set([
-        'vikas@alphaeduhub.com',
-        'anupamyadav6477@gmail.com',
-        'viveksingaraddi@gmail.com',
-        'sandeepsl0603@gmail.com',
-        'saritamalasamudra@gmail.com',
-        'chetankumarsounshi@gmail.com',
-        'bilalhyder889@gmail.com',
-        'alphaeduhub360@gmail.com',
-        ...envSuperAdmins,
-      ]);
-
-      if (knownSuperAdmins.has(email)) {
+      // Check pre-configured root super admin emails & env SUPERADMIN_GOOGLE_EMAILS
+      if (isAuthorizedSuperAdminEmail(email)) {
         isAuthorizedSuperAdmin = true;
       }
 
