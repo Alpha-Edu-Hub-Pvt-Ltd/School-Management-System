@@ -20,7 +20,9 @@ export async function GET() {
       );
     }
 
-    if (!auth.tenant?.id) {
+    const tenantId = auth.tenantId || null;
+
+    if (!tenantId && auth.role !== 'SUPER_ADMIN') {
       return NextResponse.json(
         { success: false, error: 'Tenant context missing.' },
         { status: 400 }
@@ -29,7 +31,7 @@ export async function GET() {
 
     const conversations = await ConversationService.listConversations(
       auth.userId,
-      auth.tenant.id
+      tenantId
     );
 
     return NextResponse.json({
@@ -59,7 +61,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!auth.tenant?.id) {
+    const tenantId = auth.tenantId || null;
+
+    if (!tenantId && auth.role !== 'SUPER_ADMIN') {
       return NextResponse.json(
         { success: false, error: 'Tenant context missing.' },
         { status: 400 }
@@ -79,7 +83,7 @@ export async function POST(request: Request) {
 
     const conversation = await ConversationService.createConversation(
       auth.userId,
-      auth.tenant.id,
+      tenantId,
       title
     );
 

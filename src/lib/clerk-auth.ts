@@ -1,5 +1,10 @@
-import { cache } from 'react';
+import * as React from 'react';
 import { auth, currentUser } from '@clerk/nextjs/server';
+
+const serverCache =
+  typeof (React as any).cache === 'function'
+    ? (React as any).cache
+    : (<T extends (...args: any[]) => any>(fn: T): T => fn);
 import { prisma } from '@/lib/db';
 import { Role, type RoleType, type UserSession } from '@/types';
 
@@ -60,7 +65,7 @@ export function isSessionExpired(
  * and rigorously validates account status, tenant membership, and role-specific session TTL.
  * Deduplicated per request lifecycle via React cache.
  */
-export const getAuthoritativeUserFromClerk = cache(async function getAuthoritativeUserFromClerk(): Promise<AuthoritativeClerkSession | null> {
+export const getAuthoritativeUserFromClerk = serverCache(async function getAuthoritativeUserFromClerk(): Promise<AuthoritativeClerkSession | null> {
   const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
   const isClerkConfigured = Boolean(
     clerkKey && clerkKey.startsWith('pk_') && !clerkKey.includes('placeholder')

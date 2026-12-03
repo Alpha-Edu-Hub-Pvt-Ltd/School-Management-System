@@ -34,7 +34,7 @@ export async function GET(
     const conversation = await ConversationService.getConversationWithMessages(
       id,
       auth.userId,
-      auth.tenant?.id || null
+      auth.tenantId || null
     );
 
     if (!conversation) {
@@ -88,7 +88,7 @@ export async function PATCH(
     const updated = await ConversationService.renameConversation(
       id,
       auth.userId,
-      auth.tenant?.id || null,
+      auth.tenantId || null,
       newTitle
     );
 
@@ -133,7 +133,7 @@ export async function DELETE(
     const success = await ConversationService.deleteConversation(
       id,
       auth.userId,
-      auth.tenant?.id || null
+      auth.tenantId || null
     );
 
     if (!success) {
