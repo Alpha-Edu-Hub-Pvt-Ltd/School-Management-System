@@ -98,8 +98,8 @@ export async function POST(request: Request) {
       const accountAccess: Record<string, any> = {
         login_username: loginUsername,
         password_hash: passwordHash,
-        temporary_password: rawPassword,
         must_change_password: true,
+        credentials_dispatched: false,
         email_dispatched: false,
         email_dispatched_at: null,
         created_at: new Date().toISOString(),
@@ -148,6 +148,7 @@ export async function POST(request: Request) {
 
         if (emailRes.success) {
           emailsSentCount++;
+          accountAccess.credentials_dispatched = true;
           accountAccess.email_dispatched = true;
           accountAccess.email_dispatched_at = new Date().toISOString();
           await query(

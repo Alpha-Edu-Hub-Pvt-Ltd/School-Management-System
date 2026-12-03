@@ -2,29 +2,13 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
+import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
-
-function stripPasswordHash<T extends Record<string, any>>(record: T): T {
-  if (!record || typeof record !== 'object' || !record.account_access) return record;
-  let parsed = record.account_access;
-  if (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      return record;
-    }
-  }
-  if (parsed && typeof parsed === 'object' && 'password_hash' in parsed) {
-    const { password_hash: _omitted, ...safeAccess } = parsed;
-    return { ...record, account_access: safeAccess };
-  }
-  return record;
-}
 
 export async function GET(
   request: Request,
@@ -70,7 +54,7 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    return NextResponse.json({ success: true, student: stripPasswordHash(student) });
+    return NextResponse.json({ success: true, student: sanitizeRecordAccountAccess(student) });
   } catch (error: any) {
     console.error('Error fetching student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -133,21 +117,23 @@ export async function PUT(
     const grievances = body.grievances !== undefined ? JSON.stringify(body.grievances) : JSON.stringify(current.grievances || []);
     const remarks = body.remarks !== undefined ? JSON.stringify(body.remarks) : JSON.stringify(current.remarks || []);
 
-    let accountAccess = current.account_access || {};
+    let accountAccess = { ...(current.account_access || {}) };
     if (body.account_access) {
       accountAccess = { ...accountAccess, ...body.account_access };
     }
+    delete accountAccess.temporary_password;
 
-    // Optional email credential resend trigger from drawer
+    // Optional email credential resend trigger from drawer: always re-generate & re-hash
     if (body.resend_email) {
       const destEmail = (studentEmail || parentEmail || '').trim();
-      const rawPass = body.new_password || accountAccess.temporary_password || generateRandomPassword(10);
+      const rawPass = body.new_password || generateRandomPassword(10);
       const username = accountAccess.login_username || studentCode;
       const passwordHash = await bcrypt.hash(rawPass, 12);
 
       accountAccess.login_username = username;
-      accountAccess.temporary_password = rawPass;
       accountAccess.password_hash = passwordHash;
+      accountAccess.must_change_password = true;
+      delete accountAccess.temporary_password;
 
       if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
         try {
@@ -165,6 +151,7 @@ export async function PUT(
           });
 
           if (emailRes.success) {
+            accountAccess.credentials_dispatched = true;
             accountAccess.email_dispatched = true;
             accountAccess.email_dispatched_at = new Date().toISOString();
             accountAccess.email_status = 'delivered';
@@ -252,7 +239,7 @@ export async function PUT(
       institutionId: current.institution_id,
     });
 
-    return NextResponse.json({ success: true, student: stripPasswordHash(updated[0]) });
+    return NextResponse.json({ success: true, student: sanitizeRecordAccountAccess(updated[0]) });
   } catch (error: any) {
     console.error('Error updating student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

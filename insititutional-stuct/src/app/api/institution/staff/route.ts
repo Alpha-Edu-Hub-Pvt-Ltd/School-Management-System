@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -70,10 +71,12 @@ export async function GET(request: Request) {
     const adminSupport = staffMembers.filter((s: any) => s.staff_type !== 'Teacher').length;
     const presentToday = staffMembers.filter((s: any) => s.status === 'active').length;
 
+    const safeStaff = staffMembers.map(sanitizeRecordAccountAccess);
+
     const payload = {
       success: true,
       institution: tenant,
-      staff: staffMembers,
+      staff: safeStaff,
       stats: {
         totalFaculty,
         teachingStaff,
@@ -145,8 +148,8 @@ export async function POST(request: Request) {
     const account_access: Record<string, any> = {
       login_username,
       password_hash: passwordHash,
-      temporary_password: rawPassword,
       must_change_password: true,
+      credentials_dispatched: false,
       email_dispatched: false,
       email_dispatched_at: null,
       email_status: 'pending',
@@ -201,6 +204,7 @@ export async function POST(request: Request) {
     });
 
     if (emailResult.success) {
+      account_access.credentials_dispatched = true;
       account_access.email_dispatched = true;
       account_access.email_dispatched_at = new Date().toISOString();
       account_access.email_status = 'delivered';
@@ -222,7 +226,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      staff: insertedStaff,
+      staff: sanitizeRecordAccountAccess({ ...insertedStaff, account_access }),
       credentials: {
         username: login_username,
         temporary_password: rawPassword,

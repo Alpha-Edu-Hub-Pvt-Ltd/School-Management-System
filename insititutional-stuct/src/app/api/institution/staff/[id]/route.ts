@@ -2,25 +2,9 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 
 export const dynamic = 'force-dynamic';
-
-function stripPasswordHash<T extends Record<string, any>>(record: T): T {
-  if (!record || typeof record !== 'object' || !record.account_access) return record;
-  let parsed = record.account_access;
-  if (typeof parsed === 'string') {
-    try {
-      parsed = JSON.parse(parsed);
-    } catch {
-      return record;
-    }
-  }
-  if (parsed && typeof parsed === 'object' && 'password_hash' in parsed) {
-    const { password_hash: _omitted, ...safeAccess } = parsed;
-    return { ...record, account_access: safeAccess };
-  }
-  return record;
-}
 
 export async function GET(
   request: Request,
@@ -70,7 +54,7 @@ export async function GET(
 
     return NextResponse.json({
       success: true,
-      staff: stripPasswordHash(staffMember)
+      staff: sanitizeRecordAccountAccess(staffMember)
     });
   } catch (error: any) {
     console.error('Error fetching staff member profile:', error);
@@ -241,7 +225,7 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-      staff: stripPasswordHash({
+      staff: sanitizeRecordAccountAccess({
         ...updated[0],
         personal_details: mergedPersonal,
       }),
