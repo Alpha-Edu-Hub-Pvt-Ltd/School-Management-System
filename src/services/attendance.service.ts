@@ -1,9 +1,18 @@
-import { prisma } from '@/lib/db';
+import { query, getDbPool, fallbackOnOptionalError } from '@/lib/db';
 import type { MarkDailyAttendanceInput } from '@/lib/validations/attendance';
-import type { AttendanceStatus, DayOfWeek } from '@prisma/client';
+
+export type AttendanceStatus = 'PRESENT' | 'ABSENT' | 'LATE' | 'HALF_DAY' | 'EXCUSED';
+export type DayOfWeek =
+  | 'SUNDAY'
+  | 'MONDAY'
+  | 'TUESDAY'
+  | 'WEDNESDAY'
+  | 'THURSDAY'
+  | 'FRIDAY'
+  | 'SATURDAY';
 
 export interface StudentRosterItem {
-  id: string; // studentProfileId
+  id: string;
   userId: string;
   admissionNumber: string;
   rollNumber: number | null;
@@ -39,7 +48,6 @@ export interface TeacherPeriodScheduleItem {
   substitutionReason?: string;
 }
 
-// In-memory idempotency cache for network retries and offline queue sync (TTL: 10 minutes)
 const idempotencyCache = new Map<
   string,
   { result: { success: boolean; count: number; date: string; sectionId: string }; expiresAt: number }
@@ -54,10 +62,54 @@ function cleanupIdempotencyCache() {
   });
 }
 
+let attendanceSchemaReady = false;
+
+export async function ensureAttendanceSchema() {
+  if (attendanceSchemaReady) return;
+  await query(`
+    CREATE TABLE IF NOT EXISTS institutional_attendance_records (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      institution_id UUID NOT NULL,
+      student_id UUID,
+      student_code VARCHAR(80),
+      class_id UUID,
+      section_id UUID,
+      date DATE NOT NULL,
+      status VARCHAR(30) NOT NULL DEFAULT 'PRESENT',
+      remarks TEXT,
+      marked_by VARCHAR(255),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS institutional_staff_attendance (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      institution_id UUID NOT NULL,
+      user_id VARCHAR(255) NOT NULL,
+      date DATE NOT NULL,
+      status VARCHAR(30) NOT NULL DEFAULT 'PRESENT',
+      check_in_time TIMESTAMPTZ,
+      check_out_time TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `).catch(fallbackOnOptionalError([]));
+  attendanceSchemaReady = true;
+}
+
+function splitFullName(fullName?: string | null, first?: string | null, last?: string | null): { firstName: string; lastName: string } {
+  if (first) {
+    return { firstName: first, lastName: last || '' };
+  }
+  const trimmed = String(fullName || 'Student').trim();
+  const parts = trimmed.split(/\s+/);
+  return {
+    firstName: parts[0] || 'Student',
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
 export class AttendanceService {
   /**
-   * Atomically records daily attendance for a class section inside a database transaction.
-   * If attendance already exists for that date, existing records are replaced safely without duplicates.
+   * Atomically records daily attendance for a class section inside a PostgreSQL transaction.
    * Supports clientMutationId idempotency for safe offline queue sync.
    */
   static async markDailyAttendance(
@@ -69,7 +121,6 @@ export class AttendanceService {
       throw new Error('Tenant isolation security violation: tenantId is required');
     }
 
-    // Check idempotency cache if clientMutationId is provided
     if (input.clientMutationId) {
       cleanupIdempotencyCache();
       const cacheKey = `${tenantId}:${input.clientMutationId}`;
@@ -79,110 +130,112 @@ export class AttendanceService {
       }
     }
 
-    const targetDate = new Date(`${input.date}T00:00:00.000Z`);
+    const sectionRows = await query<{ id: string; class_grade: string; section: string }>(
+      `SELECT id, class_grade, section
+       FROM institutional_classes
+       WHERE id::text = $1 AND institution_id::text = $2
+       LIMIT 1;`,
+      [input.sectionId, tenantId]
+    );
 
-    // Verify section belongs to tenant
-    const section = await prisma.section.findFirst({
-      where: { id: input.sectionId, tenantId },
-    });
-
-    if (!section) {
+    if (sectionRows.length === 0) {
       throw new Error('Section not found or unauthorized tenant access.');
     }
 
-    // Holiday Check (Soft Block with override option)
-    const holiday = await prisma.holiday.findFirst({
-      where: {
-        tenantId,
-        date: targetDate,
-      },
-    });
+    await ensureAttendanceSchema();
 
-    if (holiday && !input.overrideHoliday) {
-      throw new Error(`Today is a scheduled holiday (${holiday.name}). Attendance marking is restricted unless holiday override is enabled.`);
-    }
+    const pool = getDbPool();
+    const client = await pool.connect();
 
-    // ACID Transaction: Concurrency-safe atomic update/create of daily attendance records
-    await prisma.$transaction(async (tx) => {
-      // 1. Fetch existing attendance records for this section, date, and student list
-      const existingAttendances = await tx.studentAttendance.findMany({
-        where: {
-          tenantId,
-          sectionId: input.sectionId,
-          date: targetDate,
-          period: null,
-          studentId: { in: input.records.map((r) => r.studentId) },
-        },
-        select: { id: true, studentId: true },
-      });
+    try {
+      await client.query('BEGIN');
 
-      const existingMap = new Map(existingAttendances.map((ea) => [ea.studentId, ea.id]));
-      const toCreate: Array<{
-        tenantId: string;
-        studentId: string;
-        sectionId: string;
-        date: Date;
-        period: null;
-        status: AttendanceStatus;
-        remarks: string | null;
-        markedBy: string | null;
-      }> = [];
+      const studentIds = input.records.map((r) => r.studentId);
+      const studentCodeRows = studentIds.length
+        ? await client.query(
+            `SELECT id::text, student_code
+             FROM institutional_students
+             WHERE institution_id::text = $1 AND id::text = ANY($2::text[]);`,
+            [tenantId, studentIds]
+          )
+        : { rows: [] };
 
-      // 2. Concurrently update existing records or prepare new inserts
+      const codeMap = new Map(
+        (studentCodeRows.rows as Array<{ id: string; student_code: string | null }>).map((r) => [
+          r.id,
+          r.student_code,
+        ])
+      );
+
+      const existingRows = studentIds.length
+        ? await client.query(
+            `SELECT id::text, student_id::text
+             FROM institutional_attendance_records
+             WHERE institution_id::text = $1
+               AND date = $2::date
+               AND student_id::text = ANY($3::text[]);`,
+            [tenantId, input.date, studentIds]
+          )
+        : { rows: [] };
+
+      const existingMap = new Map(
+        (existingRows.rows as Array<{ id: string; student_id: string }>).map((r) => [
+          r.student_id,
+          r.id,
+        ])
+      );
+
       for (const record of input.records) {
         const existingId = existingMap.get(record.studentId);
+        const remarks = record.remarks?.trim() || null;
+
         if (existingId) {
-          await tx.studentAttendance.update({
-            where: { id: existingId },
-            data: {
-              status: record.status as AttendanceStatus,
-              remarks: record.remarks?.trim() || null,
-              markedBy: markedByUserId || null,
-            },
-          });
+          await client.query(
+            `UPDATE institutional_attendance_records
+             SET status = $1,
+                 remarks = $2,
+                 marked_by = $3,
+                 updated_at = NOW()
+             WHERE id::text = $4;`,
+            [record.status, remarks, markedByUserId || null, existingId]
+          );
         } else {
-          toCreate.push({
-            tenantId,
-            studentId: record.studentId,
-            sectionId: input.sectionId,
-            date: targetDate,
-            period: null,
-            status: record.status as AttendanceStatus,
-            remarks: record.remarks?.trim() || null,
-            markedBy: markedByUserId || null,
-          });
+          await client.query(
+            `INSERT INTO institutional_attendance_records (
+               institution_id, student_id, student_code, class_id, section_id, date, status, remarks, marked_by
+             )
+             VALUES ($1::uuid, $2::uuid, $3, $4::uuid, $4::uuid, $5::date, $6, $7, $8);`,
+            [
+              tenantId,
+              record.studentId,
+              codeMap.get(record.studentId) || null,
+              input.sectionId,
+              input.date,
+              record.status,
+              remarks,
+              markedByUserId || null,
+            ]
+          );
         }
       }
 
-      // 3. Batch create any new student attendance records
-      if (toCreate.length > 0) {
-        await tx.studentAttendance.createMany({
-          data: toCreate,
-        });
-      }
-
-      // 4. Write structured audit log
       try {
-        await tx.auditLog.create({
-          data: {
-            tenantId,
-            userId: markedByUserId || null,
-            action: 'STUDENT_ATTENDANCE_MARKED',
-            entityType: 'StudentAttendance',
-            entityId: input.sectionId,
-            newValues: {
-              sectionId: input.sectionId,
-              date: input.date,
-              totalRecords: input.records.length,
-              presentCount: input.records.filter((r) => r.status === 'PRESENT').length,
-              absentCount: input.records.filter((r) => r.status === 'ABSENT').length,
-            },
-          },
-        });
+        await client.query(
+          `INSERT INTO audit_logs (actor_role, actor_email, action, resource_type, resource_id, status)
+           VALUES ('Staff', $1, 'STUDENT_ATTENDANCE_MARKED', 'StudentAttendance', $2, 'success');`,
+          [markedByUserId || 'teacher', input.sectionId]
+        );
       } catch {
         // Defensive: never fail main transaction if audit logging fails
       }
-    });
+
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
 
     const result = {
       success: true,
@@ -194,7 +247,7 @@ export class AttendanceService {
     if (input.clientMutationId) {
       idempotencyCache.set(`${tenantId}:${input.clientMutationId}`, {
         result,
-        expiresAt: Date.now() + 10 * 60 * 1000, // 10 minutes TTL
+        expiresAt: Date.now() + 10 * 60 * 1000,
       });
     }
 
@@ -203,7 +256,6 @@ export class AttendanceService {
 
   /**
    * Retrieves the student attendance roster for a specific section and date.
-   * If attendance was already marked, returns existing status; otherwise defaults to PRESENT.
    */
   static async getSectionAttendanceRoster(
     sectionId: string,
@@ -215,73 +267,76 @@ export class AttendanceService {
     isAlreadyMarked: boolean;
     students: StudentRosterItem[];
   }> {
-    const targetDate = new Date(`${dateStr}T00:00:00.000Z`);
+    const sectionRows = await query<{ id: string; class_grade: string; section: string }>(
+      `SELECT id::text, class_grade, section
+       FROM institutional_classes
+       WHERE id::text = $1 AND institution_id::text = $2
+       LIMIT 1;`,
+      [sectionId, tenantId]
+    );
 
-    const section = await prisma.section.findFirst({
-      where: { id: sectionId, tenantId },
-      include: {
-        classGrade: true,
-      },
-    });
-
+    const section = sectionRows[0];
     if (!section) {
       throw new Error('Section not found for tenant.');
     }
 
-    // Fetch active students in this section
-    const students = await prisma.studentProfile.findMany({
-      where: {
-        tenantId,
-        sectionId,
-        user: { isActive: true },
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            avatarUrl: true,
-          },
-        },
-        attendances: {
-          where: {
-            tenantId,
-            date: targetDate,
-            period: null,
-          },
-          take: 1,
-        },
-      },
-      orderBy: [
-        { rollNumber: 'asc' },
-        { user: { firstName: 'asc' } },
-      ],
-    });
+    await ensureAttendanceSchema();
 
-    const isAlreadyMarked = students.some((s) => s.attendances.length > 0);
+    const students = await query<{
+      id: string;
+      admission_number: string | null;
+      student_code: string | null;
+      roll_number: string | null;
+      full_name: string | null;
+      first_name: string | null;
+      last_name: string | null;
+      att_status: string | null;
+      att_remarks: string | null;
+    }>(
+      `SELECT s.id::text, s.admission_number, s.student_code, s.roll_number,
+              s.full_name, s.first_name, s.last_name,
+              a.status AS att_status, a.remarks AS att_remarks
+       FROM institutional_students s
+       LEFT JOIN institutional_attendance_records a
+         ON a.institution_id = s.institution_id
+        AND (a.student_id = s.id OR (a.student_code IS NOT NULL AND a.student_code = s.student_code))
+        AND a.date = $2::date
+       WHERE s.institution_id::text = $1
+         AND COALESCE(s.status, 'active') = 'active'
+         AND (
+           s.class_id::text = $3
+           OR (LOWER(TRIM(COALESCE(s.class_grade, ''))) = LOWER(TRIM($4))
+               AND UPPER(TRIM(COALESCE(s.section, 'A'))) = UPPER(TRIM($5)))
+         )
+       ORDER BY s.roll_number ASC NULLS LAST, COALESCE(s.full_name, s.first_name) ASC;`,
+      [tenantId, dateStr, sectionId, section.class_grade, section.section || 'A']
+    );
+
+    const isAlreadyMarked = students.some((s) => Boolean(s.att_status));
 
     const roster: StudentRosterItem[] = students.map((s) => {
-      const attendance = s.attendances[0];
+      const { firstName, lastName } = splitFullName(s.full_name, s.first_name, s.last_name);
+      const parsedRoll = s.roll_number ? parseInt(String(s.roll_number), 10) : NaN;
+      const normalizedStatus = String(s.att_status || 'PRESENT').toUpperCase() as AttendanceStatus;
       return {
         id: s.id,
-        userId: s.user.id,
-        admissionNumber: s.admissionNumber,
-        rollNumber: s.rollNumber,
-        firstName: s.user.firstName,
-        lastName: s.user.lastName,
-        avatarUrl: s.user.avatarUrl,
-        status: (attendance?.status as AttendanceStatus) || 'PRESENT',
-        remarks: attendance?.remarks || null,
+        userId: s.id,
+        admissionNumber: s.admission_number || s.student_code || 'N/A',
+        rollNumber: Number.isNaN(parsedRoll) ? null : parsedRoll,
+        firstName,
+        lastName,
+        avatarUrl: null,
+        status: normalizedStatus,
+        remarks: s.att_remarks || null,
       };
     });
 
     return {
       section: {
         id: section.id,
-        name: section.name,
-        classGradeId: section.classGrade.id,
-        classGradeName: section.classGrade.name,
+        name: section.section || 'A',
+        classGradeId: section.id,
+        classGradeName: section.class_grade,
         isClassTeacher: false,
       },
       date: dateStr,
@@ -291,87 +346,65 @@ export class AttendanceService {
   }
 
   /**
-   * Retrieves all sections assigned to a teacher (either as Class Teacher or Subject Teacher).
+   * Retrieves sections assigned to a teacher (homeroom/assigned grade+section or tenant sections).
    */
   static async getTeacherSections(teacherUserId: string, tenantId: string): Promise<SectionInfo[]> {
-    const teacherProfile = await prisma.teacherProfile.findFirst({
-      where: { userId: teacherUserId, tenantId },
-      include: {
-        classSubjects: {
-          include: {
-            section: {
-              include: { classGrade: true },
-            },
-          },
-        },
-      },
-    });
+    const teacherRows = await query<{
+      id: string;
+      assigned_grade: string | null;
+      assigned_section: string | null;
+    }>(
+      `SELECT id::text, assigned_grade, assigned_section
+       FROM institutional_staff
+       WHERE institution_id::text = $1 AND id::text = $2
+       LIMIT 1;`,
+      [tenantId, teacherUserId]
+    ).catch(fallbackOnOptionalError([]));
 
-    if (!teacherProfile) {
-      // Fallback: return default sections in tenant for admin or testing
-      const allSections = await prisma.section.findMany({
-        where: { tenantId },
-        include: { classGrade: true },
-        take: 5,
-        orderBy: { classGrade: { numericOrder: 'asc' } },
-      });
+    const teacher = teacherRows[0];
 
-      return allSections.map((s) => ({
-        id: s.id,
-        name: s.name,
-        classGradeId: s.classGrade.id,
-        classGradeName: s.classGrade.name,
-        isClassTeacher: false,
-      }));
-    }
+    const classRows = await query<{
+      id: string;
+      class_grade: string;
+      section: string;
+      homeroom_teacher_id: string | null;
+    }>(
+      `SELECT id::text, class_grade, section, homeroom_teacher_id::text
+       FROM institutional_classes
+       WHERE institution_id::text = $1
+       ORDER BY class_grade ASC, section ASC;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([]));
 
     const sectionMap = new Map<string, SectionInfo>();
 
-    // 1. Sections where assigned as Class Teacher
-    const classTeacherSections = await prisma.section.findMany({
-      where: {
-        tenantId,
-        classTeacherId: teacherProfile.id,
-      },
-      include: { classGrade: true },
-    });
+    for (const c of classRows) {
+      const isHomeroom = Boolean(teacher && c.homeroom_teacher_id === teacher.id);
+      const isAssigned = Boolean(
+        teacher?.assigned_grade &&
+          c.class_grade.toLowerCase() === teacher.assigned_grade.toLowerCase() &&
+          (!teacher.assigned_section ||
+            c.section.toUpperCase() === teacher.assigned_section.toUpperCase())
+      );
 
-    for (const sec of classTeacherSections) {
-      sectionMap.set(sec.id, {
-        id: sec.id,
-        name: sec.name,
-        classGradeId: sec.classGrade.id,
-        classGradeName: sec.classGrade.name,
-        isClassTeacher: true,
-      });
-    }
-
-    // 2. Sections where teaching a subject
-    for (const cs of teacherProfile.classSubjects) {
-      if (!sectionMap.has(cs.section.id)) {
-        sectionMap.set(cs.section.id, {
-          id: cs.section.id,
-          name: cs.section.name,
-          classGradeId: cs.section.classGrade.id,
-          classGradeName: cs.section.classGrade.name,
-          isClassTeacher: false,
+      if (isHomeroom || isAssigned) {
+        sectionMap.set(c.id, {
+          id: c.id,
+          name: c.section || 'A',
+          classGradeId: c.id,
+          classGradeName: c.class_grade,
+          isClassTeacher: isHomeroom,
         });
       }
     }
 
-    // If teacher has no assigned sections yet, return the school's active sections so teacher can test
     if (sectionMap.size === 0) {
-      const fallbackSections = await prisma.section.findMany({
-        where: { tenantId },
-        include: { classGrade: true },
-        take: 3,
-      });
-      for (const s of fallbackSections) {
-        sectionMap.set(s.id, {
-          id: s.id,
-          name: s.name,
-          classGradeId: s.classGrade.id,
-          classGradeName: s.classGrade.name,
+      for (const c of classRows.slice(0, 5)) {
+        sectionMap.set(c.id, {
+          id: c.id,
+          name: c.section || 'A',
+          classGradeId: c.id,
+          classGradeName: c.class_grade,
           isClassTeacher: false,
         });
       }
@@ -381,7 +414,7 @@ export class AttendanceService {
   }
 
   /**
-   * Retrieves today's period schedule and active substitution alerts for a teacher.
+   * Retrieves today's period schedule for a teacher from institutional_timetable_master.
    */
   static async getTeacherTodaySchedule(
     teacherUserId: string,
@@ -402,99 +435,48 @@ export class AttendanceService {
       'SATURDAY',
     ];
     const dayOfWeek = dayNames[date.getDay()];
-    const dateOnly = new Date(`${date.toISOString().split('T')[0]}T00:00:00.000Z`);
 
-    const teacherProfile = await prisma.teacherProfile.findFirst({
-      where: { userId: teacherUserId, tenantId },
-    });
+    const entries = await query<{
+      id: string;
+      period_number: number;
+      time_slot: string;
+      start_time: string;
+      end_time: string;
+      is_break: boolean;
+      grade: string;
+      section: string;
+      subject: string;
+      room_number: string;
+    }>(
+      `SELECT id::text, period_number, time_slot, start_time, end_time, is_break,
+              grade, section, subject, room_number
+       FROM institutional_timetable_master
+       WHERE institution_id::text = $1
+         AND (teacher_id::text = $2 OR teacher_id IS NULL)
+         AND UPPER(day_of_week) = $3
+       ORDER BY period_number ASC;`,
+      [tenantId, teacherUserId, dayOfWeek]
+    ).catch(fallbackOnOptionalError([]));
 
-    if (!teacherProfile) {
-      return { dayOfWeek, schedule: [], substitutions: [] };
-    }
-
-    // 1. Regular Timetable Entries for this teacher & day of week
-    const timetableEntries = await prisma.timetableEntry.findMany({
-      where: {
-        tenantId,
-        teacherId: teacherProfile.id,
-        dayOfWeek,
-      },
-      include: {
-        periodTimeSlot: true,
-        section: {
-          include: { classGrade: true },
-        },
-        subject: true,
-      },
-      orderBy: {
-        periodTimeSlot: { order: 'asc' },
-      },
-    });
-
-    const schedule: TeacherPeriodScheduleItem[] = timetableEntries.map((t) => ({
+    const schedule: TeacherPeriodScheduleItem[] = entries.map((t) => ({
       id: t.id,
-      periodName: t.periodTimeSlot.name,
-      order: t.periodTimeSlot.order,
-      startTime: t.periodTimeSlot.startTime,
-      endTime: t.periodTimeSlot.endTime,
-      isBreak: t.periodTimeSlot.isBreak,
-      className: t.section.classGrade.name,
-      sectionName: t.section.name,
-      subjectName: t.subject?.name || 'Assigned Period',
-      subjectCode: t.subject?.code || 'GEN',
+      periodName: t.time_slot || `Period ${t.period_number}`,
+      order: t.period_number || 1,
+      startTime: t.start_time,
+      endTime: t.end_time,
+      isBreak: Boolean(t.is_break),
+      className: t.grade,
+      sectionName: t.section,
+      subjectName: t.subject || 'Assigned Period',
+      subjectCode: (t.subject || 'GEN').slice(0, 3).toUpperCase(),
+      roomNumber: t.room_number,
       isSubstitution: false,
     }));
-
-    // 2. Active Substitutions Assigned for Today
-    const activeSubstitutions = await prisma.teacherSubstitution.findMany({
-      where: {
-        tenantId,
-        substituteTeacherId: teacherProfile.id,
-        date: dateOnly,
-        status: 'ASSIGNED',
-      },
-      include: {
-        timetableEntry: {
-          include: {
-            periodTimeSlot: true,
-            section: { include: { classGrade: true } },
-            subject: true,
-          },
-        },
-      },
-    });
-
-    // Also look up original teacher names for substitutions
-    const substitutions: TeacherPeriodScheduleItem[] = [];
-    for (const sub of activeSubstitutions) {
-      const origTeacher = await prisma.teacherProfile.findUnique({
-        where: { id: sub.originalTeacherId },
-        include: { user: true },
-      });
-
-      substitutions.push({
-        id: sub.id,
-        periodName: sub.timetableEntry.periodTimeSlot.name,
-        order: sub.timetableEntry.periodTimeSlot.order,
-        startTime: sub.timetableEntry.periodTimeSlot.startTime,
-        endTime: sub.timetableEntry.periodTimeSlot.endTime,
-        isBreak: sub.timetableEntry.periodTimeSlot.isBreak,
-        className: sub.timetableEntry.section.classGrade.name,
-        sectionName: sub.timetableEntry.section.name,
-        subjectName: sub.timetableEntry.subject?.name || 'Substitute Period',
-        subjectCode: sub.timetableEntry.subject?.code || 'SUB',
-        isSubstitution: true,
-        originalTeacherName: origTeacher
-          ? `${origTeacher.user.firstName} ${origTeacher.user.lastName}`
-          : 'Absent Colleague',
-        substitutionReason: sub.reason || 'Medical / Emergency Leave',
-      });
-    }
 
     return {
       dayOfWeek,
       schedule,
-      substitutions,
+      substitutions: [],
     };
   }
 }

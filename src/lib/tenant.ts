@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import { redis } from '@/lib/redis';
 import type { TenantContext } from '@/types';
 
@@ -58,38 +58,6 @@ export async function resolveTenantByHostname(hostname: string): Promise<TenantC
   }
 
   try {
-    // 2. Check Database by verified custom domain
-    const tenantByDomain = await prisma.tenantDomain.findFirst({
-      where: {
-        domain: cleanHost,
-        isVerified: true,
-        tenant: { isActive: true },
-      },
-      include: {
-        tenant: {
-          include: { branding: true },
-        },
-      },
-    });
-
-    if (tenantByDomain) {
-      const context: TenantContext = {
-        tenantId: tenantByDomain.tenant.id,
-        slug: tenantByDomain.tenant.slug,
-        name: tenantByDomain.tenant.name,
-        customDomain: tenantByDomain.domain,
-        branding: tenantByDomain.tenant.branding,
-      };
-
-      if (redis) {
-        try {
-          await redis.set(cacheKey, JSON.stringify(context), 'EX', 86400); // 24 hours
-        } catch {}
-      }
-      return context;
-    }
-
-    // 3. Check Subdomain: e.g. "greenvalley.schoolerp.in" -> slug "greenvalley"
     const rawAppDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'schoolerp.in';
     const appDomain = rawAppDomain.split(':')[0].toLowerCase();
 
@@ -98,29 +66,34 @@ export async function resolveTenantByHostname(hostname: string): Promise<TenantC
       slug = cleanHost.replace(`.${appDomain}`, '');
     } else if (cleanHost.endsWith('.schoolerp.in')) {
       slug = cleanHost.replace('.schoolerp.in', '');
+    } else if (cleanHost.endsWith('.alphaeduhub.in')) {
+      slug = cleanHost.replace('.alphaeduhub.in', '');
     }
 
-    if (slug) {
-      const tenantBySlug = await prisma.tenant.findUnique({
-        where: { slug, isActive: true },
-        include: { branding: true },
-      });
+    const rows = await query<{ id: string; slug: string; name: string; domain: string | null }>(
+      `SELECT id, slug, name, domain
+       FROM institutions
+       WHERE LOWER(status) = 'active'
+         AND (LOWER(COALESCE(domain, '')) = $1 OR ($2 <> '' AND LOWER(slug) = $2))
+       LIMIT 1;`,
+      [cleanHost, slug || '']
+    ).catch(fallbackOnOptionalError([]));
 
-      if (tenantBySlug) {
-        const context: TenantContext = {
-          tenantId: tenantBySlug.id,
-          slug: tenantBySlug.slug,
-          name: tenantBySlug.name,
-          branding: tenantBySlug.branding,
-        };
+    const inst = rows[0];
+    if (inst) {
+      const context: TenantContext = {
+        tenantId: inst.id,
+        slug: inst.slug,
+        name: inst.name,
+        customDomain: inst.domain || undefined,
+      };
 
-        if (redis) {
-          try {
-            await redis.set(cacheKey, JSON.stringify(context), 'EX', 86400);
-          } catch {}
-        }
-        return context;
+      if (redis) {
+        try {
+          await redis.set(cacheKey, JSON.stringify(context), 'EX', 86400);
+        } catch {}
       }
+      return context;
     }
   } catch (err) {
     // Database offline or query failure - fail open/cleanly without crashing the request

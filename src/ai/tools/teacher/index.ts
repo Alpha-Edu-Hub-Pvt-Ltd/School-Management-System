@@ -1,84 +1,91 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import type { AITool, ToolExecutionResult } from '../types';
 import type { AIUserContext } from '../../core/types';
-import type { DayOfWeek } from '@prisma/client';
 
-/**
- * Retrieves the teacher profile for the authenticated session.
- */
 async function getAuthenticatedTeacherProfile(context: AIUserContext) {
   if (context.role !== 'TEACHER' && context.role !== 'ADMIN' && context.role !== 'SUPER_ADMIN') {
     throw new Error('Unauthorized: Teacher tools require an authenticated faculty session.');
   }
 
-  const profile = await prisma.teacherProfile.findFirst({
-    where: { userId: context.userId, tenantId: context.tenantId! },
-    include: {
-      user: { select: { firstName: true, lastName: true, email: true } },
-      classSubjects: {
-        include: {
-          section: { include: { classGrade: true } },
-          subject: true,
-        },
-      },
-      classTeacherSections: {
-        include: { classGrade: true },
-      },
-    },
-  });
+  const rows = await query<{
+    id: string;
+    institution_id: string;
+    staff_code: string | null;
+    full_name: string;
+    email: string | null;
+    department: string | null;
+    designation: string | null;
+    academic_duties: any;
+  }>(
+    `SELECT id, institution_id, staff_code, full_name, email, department, designation, academic_duties
+     FROM institutional_staff
+     WHERE institution_id::text = $1
+       AND (id::text = $2 OR LOWER(COALESCE(email, '')) = LOWER($3))
+     LIMIT 1;`,
+    [context.tenantId!, context.userId, context.email || '']
+  );
 
+  const profile = rows[0];
   if (!profile) {
     throw new Error('Teacher faculty record not found in this institution.');
   }
-
   return profile;
 }
 
-/**
- * Verifies that the teacher is authorized to view the requested section.
- */
-async function verifyTeacherSectionAccess(teacherId: string, sectionId: string, tenantId: string) {
-  const isAssigned = await prisma.classSubjectTeacher.findFirst({
-    where: { teacherId, sectionId, tenantId },
-  });
-
-  const isClassTeacher = await prisma.section.findFirst({
-    where: { id: sectionId, classTeacherId: teacherId, tenantId },
-  });
-
-  if (!isAssigned && !isClassTeacher) {
-    throw new Error('Access Denied: You are not authorized or assigned to instruct or manage this section.');
-  }
-}
-
-function getTodayDayOfWeek(): DayOfWeek {
-  const days: DayOfWeek[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-  return days[new Date().getDay()] || 'MONDAY';
+function getTodayWeekdayName(): string {
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[new Date().getDay()] || 'Monday';
 }
 
 export const teacherTools: AITool[] = [
-  // 1. getMyClasses
   {
     name: 'getMyClasses',
-    description: 'Retrieves all classes, sections, and subjects assigned to the authenticated teacher.',
+    description: 'Retrieves classes, sections, and subjects assigned to the authenticated teacher.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['TEACHER'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         const teacher = await getAuthenticatedTeacherProfile(context);
-        const assigned = teacher.classSubjects.map((cs) => ({
-          sectionId: cs.section.id,
-          className: cs.section.classGrade.name,
-          sectionName: cs.section.name,
-          subject: cs.subject.name,
-          isClassTeacher: teacher.classTeacherSections.some((s) => s.id === cs.section.id),
-        }));
+        const timetableRows = await query<{
+          class_id: string | null;
+          class_name: string;
+          grade: string | null;
+          section: string | null;
+          subject: string;
+        }>(
+          `SELECT DISTINCT class_id, class_name, grade, section, subject
+           FROM institutional_timetable_master
+           WHERE institution_id::text = $1 AND teacher_id::text = $2
+           LIMIT 12;`,
+          [context.tenantId!, teacher.id]
+        ).catch(fallbackOnOptionalError([]));
+
+        const duties = typeof teacher.academic_duties === 'string'
+          ? JSON.parse(teacher.academic_duties || '{}')
+          : (teacher.academic_duties || {});
+        const classesTaught: string[] = Array.isArray(duties.classes_taught) ? duties.classes_taught : [];
+
+        const assigned = timetableRows.length > 0
+          ? timetableRows.map((cs) => ({
+              sectionId: cs.class_id || cs.class_name,
+              className: cs.grade || cs.class_name,
+              sectionName: cs.section || '',
+              subject: cs.subject,
+              isClassTeacher: duties.homeroomClass === cs.class_name,
+            }))
+          : classesTaught.map((c) => ({
+              sectionId: c,
+              className: c,
+              sectionName: '',
+              subject: teacher.department || 'General',
+              isClassTeacher: duties.homeroomClass === c,
+            }));
 
         return {
           success: true,
           data: {
-            employeeId: teacher.employeeId,
-            department: teacher.department,
+            employeeId: teacher.staff_code || 'N/A',
+            department: teacher.department || 'General',
             totalAssignedClasses: assigned.length,
             classes: assigned,
           },
@@ -87,7 +94,7 @@ export const teacherTools: AITool[] = [
             title: 'My Assigned Classes',
             badge: `${assigned.length} Classes`,
             metrics: assigned.slice(0, 4).map((c) => ({
-              label: `${c.className}-${c.sectionName}`,
+              label: c.sectionName ? `${c.className}-${c.sectionName}` : c.className,
               value: c.subject,
             })),
           },
@@ -99,44 +106,54 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 2. getClassStudents
   {
     name: 'getClassStudents',
-    description: 'Lists all enrolled students in a specific section assigned to the teacher.',
+    description: 'Lists enrolled students in the school or filtered by class grade.',
     parameters: {
       type: 'object',
       properties: {
-        sectionId: { type: 'string', description: 'ID of the class section to query' },
+        sectionId: { type: 'string', description: 'Optional class grade or section label to filter' },
       },
-      required: ['sectionId'],
     },
     allowedRoles: ['TEACHER'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
-        const teacher = await getAuthenticatedTeacherProfile(context);
-        const sectionId = args.sectionId as string;
-        await verifyTeacherSectionAccess(teacher.id, sectionId, context.tenantId!);
-
-        const students = await prisma.studentProfile.findMany({
-          where: { tenantId: context.tenantId!, sectionId },
-          include: {
-            user: { select: { firstName: true, lastName: true } },
-          },
-          orderBy: { rollNumber: 'asc' },
-        });
-
-        const studentList = students.map((s) => ({
-          id: s.id,
-          name: `${s.user.firstName} ${s.user.lastName}`,
-          admissionNumber: s.admissionNumber,
-          rollNumber: s.rollNumber,
-        }));
+        await getAuthenticatedTeacherProfile(context);
+        const filterStr = String(args.sectionId || '').trim();
+        const students = await query<{
+          id: string;
+          full_name: string;
+          student_code: string | null;
+          roll_number: string | null;
+          class_grade: string | null;
+          section: string | null;
+        }>(
+          filterStr
+            ? `SELECT id, full_name, student_code, roll_number, class_grade, section
+               FROM institutional_students
+               WHERE institution_id::text = $1
+                 AND (CONCAT(class_grade, '-', section) ILIKE $2 OR class_grade ILIKE $2)
+               ORDER BY roll_number ASC NULLS LAST, full_name ASC
+               LIMIT 40;`
+            : `SELECT id, full_name, student_code, roll_number, class_grade, section
+               FROM institutional_students
+               WHERE institution_id::text = $1
+               ORDER BY class_grade ASC, roll_number ASC NULLS LAST
+               LIMIT 40;`,
+          filterStr ? [context.tenantId!, `%${filterStr}%`] : [context.tenantId!]
+        );
 
         return {
           success: true,
           data: {
-            totalEnrolled: studentList.length,
-            students: studentList,
+            totalEnrolled: students.length,
+            students: students.map((s) => ({
+              id: s.id,
+              name: s.full_name,
+              admissionNumber: s.student_code,
+              rollNumber: s.roll_number,
+              className: `${s.class_grade || ''}-${s.section || ''}`,
+            })),
           },
           uiActions: [{ label: 'Class List', path: '/teacher' }],
         };
@@ -146,59 +163,49 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 3. getClassAttendance
   {
     name: 'getClassAttendance',
-    description: 'Retrieves attendance logs for a class section for today or a specific date.',
+    description: 'Retrieves attendance logs for today or a specific date.',
     parameters: {
       type: 'object',
       properties: {
-        sectionId: { type: 'string', description: 'Section ID' },
+        sectionId: { type: 'string', description: 'Optional class/section filter' },
         date: { type: 'string', description: 'Date in YYYY-MM-DD format (defaults to today)' },
       },
-      required: ['sectionId'],
     },
     allowedRoles: ['TEACHER'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
-        const teacher = await getAuthenticatedTeacherProfile(context);
-        const sectionId = args.sectionId as string;
-        await verifyTeacherSectionAccess(teacher.id, sectionId, context.tenantId!);
+        await getAuthenticatedTeacherProfile(context);
+        const dateStr =
+          typeof args.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.date)
+            ? args.date
+            : new Date().toISOString().split('T')[0];
 
-        const targetDate = args.date ? new Date(args.date as string) : new Date();
-        targetDate.setHours(0, 0, 0, 0);
-
-        const logs = await prisma.studentAttendance.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            sectionId,
-            date: targetDate,
-          },
-          include: {
-            student: {
-              include: {
-                user: { select: { firstName: true, lastName: true } },
-              },
-            },
-          },
-        });
+        const logs = await query<{ status: string; full_name: string }>(
+          `SELECT a.status, s.full_name
+           FROM institutional_attendance_records a
+           JOIN institutional_students s ON s.id = a.student_id
+           WHERE a.institution_id::text = $1 AND a.date = $2::date;`,
+          [context.tenantId!, dateStr]
+        ).catch(fallbackOnOptionalError([]));
 
         const total = logs.length;
-        const present = logs.filter((l) => l.status === 'PRESENT' || l.status === 'HALF_DAY').length;
-        const absent = logs.filter((l) => l.status === 'ABSENT').length;
+        const present = logs.filter((l) => ['present', 'half_day', 'late'].includes(String(l.status).toLowerCase())).length;
+        const absent = logs.filter((l) => String(l.status).toLowerCase() === 'absent').length;
         const rate = total > 0 ? Math.round((present / total) * 100) : 0;
 
         return {
           success: true,
           data: {
-            date: targetDate.toISOString().split('T')[0],
+            date: dateStr,
             totalMarked: total,
             presentCount: present,
             absentCount: absent,
             attendanceRate: `${rate}%`,
             absentStudents: logs
-              .filter((l) => l.status === 'ABSENT')
-              .map((l) => `${l.student.user.firstName} ${l.student.user.lastName}`),
+              .filter((l) => String(l.status).toLowerCase() === 'absent')
+              .map((l) => l.full_name),
           },
           uiCard: {
             type: 'attendance',
@@ -218,61 +225,51 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 4. getStudentPerformance
   {
     name: 'getStudentPerformance',
-    description: 'Retrieves exam results and grades for a specific student taught by the teacher.',
+    description: 'Retrieves exam marks and grades for a specific student by ID or admission code.',
     parameters: {
       type: 'object',
       properties: {
-        studentId: { type: 'string', description: 'ID or admission number of the student' },
+        studentId: { type: 'string', description: 'ID or student code of the student' },
       },
       required: ['studentId'],
     },
     allowedRoles: ['TEACHER'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
-        const teacher = await getAuthenticatedTeacherProfile(context);
-        const student = await prisma.studentProfile.findFirst({
-          where: {
-            tenantId: context.tenantId!,
-            OR: [{ id: args.studentId as string }, { admissionNumber: args.studentId as string }],
-          },
-          include: {
-            user: { select: { firstName: true, lastName: true } },
-            section: { include: { classGrade: true } },
-          },
-        });
+        await getAuthenticatedTeacherProfile(context);
+        const stuRows = await query<{ id: string; full_name: string; class_grade: string | null; section: string | null }>(
+          `SELECT id, full_name, class_grade, section
+           FROM institutional_students
+           WHERE institution_id::text = $1
+             AND (id::text = $2 OR student_code = $2)
+           LIMIT 1;`,
+          [context.tenantId!, String(args.studentId)]
+        );
+        const student = stuRows[0];
+        if (!student) throw new Error('Student not found.');
 
-        if (!student) {
-          throw new Error('Student not found.');
-        }
-
-        await verifyTeacherSectionAccess(teacher.id, student.sectionId, context.tenantId!);
-
-        const results = await prisma.examResult.findMany({
-          where: { studentId: student.id },
-          include: {
-            examSchedule: {
-              include: { subject: true, examTerm: true },
-            },
-          },
-        });
-
-        const marks = results.map((r) => ({
-          subject: r.examSchedule.subject.name,
-          term: r.examSchedule.examTerm.name,
-          marksObtained: Number(r.marksObtained),
-          maxMarks: Number(r.examSchedule.maxMarks),
-          grade: r.grade,
-        }));
+        const marks = await query<{ subject: string; marks_obtained: number; max_marks: number; grade: string | null }>(
+          `SELECT subject, marks_obtained, max_marks, grade
+           FROM institutional_exam_marks
+           WHERE institution_id::text = $1 AND student_id::text = $2
+           ORDER BY created_at DESC
+           LIMIT 20;`,
+          [context.tenantId!, student.id]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: {
-            studentName: `${student.user.firstName} ${student.user.lastName}`,
-            classGrade: `${student.section.classGrade.name}-${student.section.name}`,
-            marks,
+            studentName: student.full_name,
+            classGrade: `${student.class_grade || ''}-${student.section || ''}`,
+            marks: marks.map((m) => ({
+              subject: m.subject,
+              marksObtained: Number(m.marks_obtained || 0),
+              maxMarks: Number(m.max_marks || 100),
+              grade: m.grade || 'N/A',
+            })),
           },
         };
       } catch (err: any) {
@@ -281,53 +278,41 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 5. getClassPerformance
   {
     name: 'getClassPerformance',
-    description: 'Calculates the aggregate performance metrics and average scores across a class section.',
+    description: 'Calculates aggregate exam average scores across students in the school/class.',
     parameters: {
       type: 'object',
       properties: {
-        sectionId: { type: 'string', description: 'Section ID' },
+        sectionId: { type: 'string', description: 'Optional class grade filter' },
       },
-      required: ['sectionId'],
     },
     allowedRoles: ['TEACHER'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
-        const teacher = await getAuthenticatedTeacherProfile(context);
-        const sectionId = args.sectionId as string;
-        await verifyTeacherSectionAccess(teacher.id, sectionId, context.tenantId!);
+        await getAuthenticatedTeacherProfile(context);
+        const rows = await query<{ marks_obtained: number; max_marks: number }>(
+          `SELECT marks_obtained, max_marks
+           FROM institutional_exam_marks
+           WHERE institution_id::text = $1
+             ${args.sectionId ? 'AND class_grade ILIKE $2' : ''}
+           LIMIT 200;`,
+          args.sectionId ? [context.tenantId!, `%${String(args.sectionId)}%`] : [context.tenantId!]
+        ).catch(fallbackOnOptionalError([]));
 
-        const students = await prisma.studentProfile.findMany({
-          where: { tenantId: context.tenantId!, sectionId },
-          select: { id: true },
-        });
-
-        const studentIds = students.map((s) => s.id);
-        const results = await prisma.examResult.findMany({
-          where: { studentId: { in: studentIds } },
-          include: { examSchedule: { include: { subject: true } } },
-        });
-
-        if (results.length === 0) {
-          return { success: true, data: { message: 'No graded exam entries found for this section yet.' } };
+        if (rows.length === 0) {
+          return { success: true, data: { message: 'No graded exam entries found yet.' } };
         }
-
-        const sum = results.reduce(
-          (acc, curr) =>
-            acc +
-            (Number(curr.examSchedule.maxMarks) > 0
-              ? (Number(curr.marksObtained) / Number(curr.examSchedule.maxMarks)) * 100
-              : 0),
+        const sum = rows.reduce(
+          (acc, c) => acc + (Number(c.max_marks) > 0 ? (Number(c.marks_obtained || 0) / Number(c.max_marks)) * 100 : 0),
           0
         );
-        const avg = Math.round(sum / results.length);
+        const avg = Math.round(sum / rows.length);
 
         return {
           success: true,
           data: {
-            totalEvaluations: results.length,
+            totalEvaluations: rows.length,
             classAverageScore: `${avg}%`,
             status: avg >= 75 ? 'Strong class performance' : 'Moderate class performance',
           },
@@ -337,7 +322,7 @@ export const teacherTools: AITool[] = [
             badge: `${avg}% Avg`,
             metrics: [
               { label: 'Class Average', value: `${avg}%` },
-              { label: 'Exams Evaluated', value: results.length },
+              { label: 'Evaluations', value: rows.length },
             ],
           },
         };
@@ -347,55 +332,77 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 6. getPendingAssignments
   {
     name: 'getPendingAssignments',
-    description: 'Retrieves assignments awaiting teacher review or student submissions.',
-    parameters: { type: 'object', properties: {} },
-    allowedRoles: ['TEACHER'],
-    execute: async (_args, _context): Promise<ToolExecutionResult> => {
-      return {
-        success: true,
-        data: {
-          pendingSubmissions: 0,
-          pendingReviews: 0,
-          message: 'No pending assignment submissions require teacher review at this time.',
-        },
-      };
-    },
-  },
-
-  // 7. getTodaySchedule
-  {
-    name: 'getTodaySchedule',
-    description: 'Retrieves today class timetable periods and schedule for the teacher.',
+    description: 'Retrieves active homework assignments awaiting evaluation.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['TEACHER'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         const teacher = await getAuthenticatedTeacherProfile(context);
-        const todayDay = getTodayDayOfWeek();
+        const rows = await query<{
+          id: string;
+          title: string;
+          total_students: number;
+          total_submissions: number;
+          evaluated_count: number;
+        }>(
+          `SELECT id, title, total_students, total_submissions, evaluated_count
+           FROM institutional_assignments
+           WHERE institution_id::text = $1 AND teacher_id::text = $2 AND LOWER(status) = 'active'
+           ORDER BY due_date ASC
+           LIMIT 10;`,
+          [context.tenantId!, teacher.id]
+        ).catch(fallbackOnOptionalError([]));
 
-        const periods = await prisma.timetableEntry.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            teacherId: teacher.id,
-            dayOfWeek: todayDay,
+        const pendingReviews = rows.reduce(
+          (sum, r) => sum + Math.max(0, Number(r.total_submissions || 0) - Number(r.evaluated_count || 0)),
+          0
+        );
+        return {
+          success: true,
+          data: {
+            activeAssignments: rows.length,
+            pendingReviews,
+            assignments: rows,
           },
-          include: {
-            section: { include: { classGrade: true } },
-            subject: true,
-            periodTimeSlot: true,
-          },
-          orderBy: { periodTimeSlot: { order: 'asc' } },
-        });
+        };
+      } catch (err: any) {
+        return { success: false, data: null, error: err.message };
+      }
+    },
+  },
+
+  {
+    name: 'getTodaySchedule',
+    description: 'Retrieves today timetable periods for the teacher.',
+    parameters: { type: 'object', properties: {} },
+    allowedRoles: ['TEACHER'],
+    execute: async (_args, context): Promise<ToolExecutionResult> => {
+      try {
+        const teacher = await getAuthenticatedTeacherProfile(context);
+        const todayDay = getTodayWeekdayName();
+
+        const periods = await query<{
+          period_number: number;
+          time_slot: string;
+          class_name: string;
+          subject: string;
+          room_number: string | null;
+        }>(
+          `SELECT period_number, time_slot, class_name, subject, room_number
+           FROM institutional_timetable_master
+           WHERE institution_id::text = $1 AND teacher_id::text = $2 AND LOWER(day_of_week) = LOWER($3)
+           ORDER BY period_number ASC;`,
+          [context.tenantId!, teacher.id, todayDay]
+        ).catch(fallbackOnOptionalError([]));
 
         const list = periods.map((p) => ({
-          period: p.periodTimeSlot.order,
-          time: `${p.periodTimeSlot.startTime} - ${p.periodTimeSlot.endTime}`,
-          className: `${p.section.classGrade.name}-${p.section.name}`,
-          subject: p.subject?.name || 'Class',
-          room: p.roomNumber || 'Assigned Room',
+          period: p.period_number,
+          time: p.time_slot,
+          className: p.class_name,
+          subject: p.subject,
+          room: p.room_number || 'Assigned Room',
         }));
 
         return {
@@ -423,32 +430,34 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 8. getUpcomingClasses
   {
     name: 'getUpcomingClasses',
-    description: 'Retrieves upcoming scheduled timetable periods for the teacher.',
+    description: 'Retrieves weekly scheduled timetable periods for the teacher.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['TEACHER'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         const teacher = await getAuthenticatedTeacherProfile(context);
-        const entries = await prisma.timetableEntry.findMany({
-          where: { tenantId: context.tenantId!, teacherId: teacher.id },
-          include: {
-            section: { include: { classGrade: true } },
-            subject: true,
-            periodTimeSlot: true,
-          },
-          take: 6,
-        });
+        const entries = await query<{
+          day_of_week: string;
+          period_number: number;
+          class_name: string;
+          subject: string;
+        }>(
+          `SELECT day_of_week, period_number, class_name, subject
+           FROM institutional_timetable_master
+           WHERE institution_id::text = $1 AND teacher_id::text = $2
+           LIMIT 6;`,
+          [context.tenantId!, teacher.id]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: entries.map((e) => ({
-            day: e.dayOfWeek,
-            period: e.periodTimeSlot.order,
-            className: `${e.section.classGrade.name}-${e.section.name}`,
-            subject: e.subject?.name,
+            day: e.day_of_week,
+            period: e.period_number,
+            className: e.class_name,
+            subject: e.subject,
           })),
         };
       } catch (err: any) {
@@ -457,30 +466,29 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 9. getClassAnnouncements
   {
     name: 'getClassAnnouncements',
-    description: 'Retrieves recent school announcements and circulars relevant to teachers.',
+    description: 'Retrieves recent school announcements relevant to teachers.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['TEACHER'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
-        const notices = await prisma.notice.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            targetAudience: { in: ['ALL', 'TEACHERS'] },
-          },
-          orderBy: { publishedAt: 'desc' },
-          take: 5,
-          select: { title: true, priority: true, publishedAt: true },
-        });
+        const notices = await query<{ title: string; priority: string; created_at: Date }>(
+          `SELECT title, priority, created_at
+           FROM institutional_notices
+           WHERE institution_id::text = $1
+             AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'teachers', 'staff', 'faculty')
+           ORDER BY created_at DESC
+           LIMIT 5;`,
+          [context.tenantId!]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: notices.map((n) => ({
             title: n.title,
-            priority: n.priority,
-            date: n.publishedAt.toISOString().split('T')[0],
+            priority: n.priority || 'normal',
+            date: new Date(n.created_at).toISOString().split('T')[0],
           })),
         };
       } catch (err: any) {
@@ -489,73 +497,56 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 10. getStudentsWithLowAttendance
   {
     name: 'getStudentsWithLowAttendance',
-    description: 'Identifies students in the teacher assigned classes with attendance below a specified threshold (e.g. 75%).',
+    description: 'Identifies students with attendance below a threshold (default 75%).',
     parameters: {
       type: 'object',
       properties: {
-        sectionId: { type: 'string', description: 'Optional specific section ID' },
         thresholdPercentage: { type: 'number', description: 'Attendance threshold % (default 75)' },
       },
     },
     allowedRoles: ['TEACHER'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
-        const teacher = await getAuthenticatedTeacherProfile(context);
+        await getAuthenticatedTeacherProfile(context);
         const threshold = typeof args.thresholdPercentage === 'number' ? args.thresholdPercentage : 75;
 
-        // If specific sectionId requested, verify access; otherwise query all teacher's sections
-        let targetSectionIds: string[] = [];
-        if (args.sectionId) {
-          await verifyTeacherSectionAccess(teacher.id, args.sectionId as string, context.tenantId!);
-          targetSectionIds = [args.sectionId as string];
-        } else {
-          targetSectionIds = teacher.classSubjects.map((cs) => cs.section.id);
-        }
+        const students = await query<{
+          id: string;
+          full_name: string;
+          class_grade: string | null;
+          section: string | null;
+          attendance_percentage: number;
+        }>(
+          `SELECT id, full_name, class_grade, section, COALESCE(attendance_percentage, 100)::numeric AS attendance_percentage
+           FROM institutional_students
+           WHERE institution_id::text = $1
+             AND COALESCE(attendance_percentage, 100) < $2
+           ORDER BY attendance_percentage ASC
+           LIMIT 25;`,
+          [context.tenantId!, threshold]
+        ).catch(fallbackOnOptionalError([]));
 
-        if (targetSectionIds.length === 0) {
-          return { success: true, data: { lowAttendanceStudents: [], count: 0 } };
-        }
-
-        const students = await prisma.studentProfile.findMany({
-          where: { tenantId: context.tenantId!, sectionId: { in: targetSectionIds } },
-          include: {
-            user: { select: { firstName: true, lastName: true } },
-            section: { include: { classGrade: true } },
-            attendances: { select: { status: true } },
-          },
-        });
-
-        const lowAttendanceStudents = students
-          .map((s) => {
-            const total = s.attendances.length;
-            const present = s.attendances.filter((a) => a.status === 'PRESENT' || a.status === 'HALF_DAY').length;
-            const pct = total > 0 ? Math.round((present / total) * 100) : 100;
-            return {
-              id: s.id,
-              name: `${s.user.firstName} ${s.user.lastName}`,
-              className: `${s.section.classGrade.name}-${s.section.name}`,
-              attendancePercentage: pct,
-              presentDays: present,
-              totalDays: total,
-            };
-          })
-          .filter((s) => s.attendancePercentage < threshold);
+        const list = students.map((s) => ({
+          id: s.id,
+          name: s.full_name,
+          className: `${s.class_grade || ''}-${s.section || ''}`,
+          attendancePercentage: Math.round(Number(s.attendance_percentage)),
+        }));
 
         return {
           success: true,
           data: {
             threshold: `${threshold}%`,
-            count: lowAttendanceStudents.length,
-            students: lowAttendanceStudents,
+            count: list.length,
+            students: list,
           },
           uiCard: {
             type: 'attendance',
             title: 'Low Attendance Alert',
-            badge: `${lowAttendanceStudents.length} Students`,
-            metrics: lowAttendanceStudents.slice(0, 4).map((s) => ({
+            badge: `${list.length} Students`,
+            metrics: list.slice(0, 4).map((s) => ({
               label: s.name,
               value: `${s.attendancePercentage}% (${s.className})`,
               highlight: true,
@@ -568,21 +559,37 @@ export const teacherTools: AITool[] = [
     },
   },
 
-  // 11. getStudentsWithMissingAssignments
   {
     name: 'getStudentsWithMissingAssignments',
-    description: 'Lists students who have missing or overdue homework assignments.',
+    description: 'Lists active assignments with unsubmitted work.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['TEACHER'],
-    execute: async (_args, _context): Promise<ToolExecutionResult> => {
-      return {
-        success: true,
-        data: {
-          missingCount: 0,
-          students: [],
-          message: 'All students are currently marked up to date on required coursework.',
-        },
-      };
+    execute: async (_args, context): Promise<ToolExecutionResult> => {
+      try {
+        const teacher = await getAuthenticatedTeacherProfile(context);
+        const rows = await query<{ title: string; total_students: number; total_submissions: number }>(
+          `SELECT title, total_students, total_submissions
+           FROM institutional_assignments
+           WHERE institution_id::text = $1 AND teacher_id::text = $2
+             AND COALESCE(total_students, 0) > COALESCE(total_submissions, 0)
+           LIMIT 10;`,
+          [context.tenantId!, teacher.id]
+        ).catch(fallbackOnOptionalError([]));
+
+        return {
+          success: true,
+          data: {
+            missingCount: rows.length,
+            assignments: rows,
+            message:
+              rows.length === 0
+                ? 'All students are currently marked up to date on required coursework.'
+                : `${rows.length} assignment(s) still have pending student submissions.`,
+          },
+        };
+      } catch (err: any) {
+        return { success: false, data: null, error: err.message };
+      }
     },
   },
 ];

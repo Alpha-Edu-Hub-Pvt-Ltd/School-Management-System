@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { prisma } from '@/lib/db';
+import { query as queryPg, fallbackOnOptionalError } from '@/lib/db';
 import { redis } from '@/lib/redis';
 import { createSessionToken } from '@/lib/jwt';
 import { rateLimit } from '@/lib/rate-limit';
@@ -21,30 +21,296 @@ export interface AuthenticationResult {
   maxAgeSeconds?: number;
 }
 
-const BCRYPT_SALT_ROUNDS = 12;       // Used for NEW password hashing (OWASP ASVS compliant)
-const BCRYPT_VERIFY_ROUNDS = 10;     // Login verification rounds — 10 is OWASP-compliant and ~4x faster than 12
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_DURATION_MS = 15 * 60 * 1000; // 15 minutes
-const OTP_TTL_SECONDS = 600; // 10 minutes
-const MAX_OTP_ATTEMPTS = 5; // Max 5 verification guesses per OTP
-const OTP_RESEND_COOLDOWN_SECONDS = 60; // 60 seconds cooldown between resend requests
+const BCRYPT_SALT_ROUNDS = 12;
+const OTP_TTL_SECONDS = 600;
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
 
-// Fallback in-memory store for OTPs and login challenges if Redis is unavailable
-const memoryOtpStore = new Map<string, { hash: string; expiresAt: number; attempts: number; data?: Record<string, unknown> }>();
+const memoryOtpStore = new Map<
+  string,
+  { hash: string; expiresAt: number; attempts: number; data?: Record<string, unknown> }
+>();
 const memoryCooldownStore = new Map<string, number>();
-// No hardcoded demo credentials — all authentication is live DB-backed
+
+interface ResolvedAuthAccount {
+  kind: 'staff' | 'institution_admin' | 'student';
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  email: string;
+  phone: string | null;
+  firstName: string;
+  lastName: string;
+  role: RoleType;
+  status: string;
+  passwordHash: string | null;
+  temporaryPassword: string | null;
+  mustChangePassword: boolean;
+  rawJsonMeta: Record<string, any>;
+}
+
+function parseJsonMeta(raw: any): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? raw : {};
+}
+
+async function resolvePgAuthAccount(
+  identifier: string,
+  tenantId?: string | null
+): Promise<ResolvedAuthAccount | null> {
+  const clean = identifier.toLowerCase().trim();
+  const raw = identifier.trim();
+
+  // 1. Institutional Staff (Faculty)
+  const staffRows = await queryPg<any>(
+    `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
+            s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name
+     FROM institutional_staff s
+     LEFT JOIN institutions i ON i.id = s.institution_id
+     WHERE ($3::text IS NULL OR s.institution_id::text = $3)
+       AND (
+         LOWER(COALESCE(s.email, '')) = LOWER($1)
+         OR LOWER(COALESCE(s.account_access->>'login_username', '')) = LOWER($1)
+         OR LOWER(COALESCE(s.staff_code, '')) = LOWER($2)
+         OR LOWER(CONCAT(COALESCE(s.staff_code, ''), '@alphaeduhub.in')) = LOWER($1)
+       )
+     LIMIT 1;`,
+    [clean, raw, tenantId || null]
+  );
+
+  if (staffRows[0]) {
+    const s = staffRows[0];
+    const acc = parseJsonMeta(s.account_access);
+    const parts = String(s.full_name || 'Faculty Member').trim().split(/\s+/);
+    return {
+      kind: 'staff',
+      id: s.id,
+      tenantId: s.institution_id || '',
+      tenantName: s.inst_name || 'Alpha Edu Hub',
+      email: acc.login_username || s.email || clean,
+      phone: s.phone || null,
+      firstName: parts[0] || 'Faculty',
+      lastName: parts.slice(1).join(' ') || 'Member',
+      role: 'TEACHER' as RoleType,
+      status: String(s.status || 'active'),
+      passwordHash: acc.password_hash || null,
+      temporaryPassword: acc.temporary_password || null,
+      mustChangePassword: Boolean(acc.must_change_password),
+      rawJsonMeta: acc,
+    };
+  }
+
+  // 2. Institution Admin
+  const instRows = await queryPg<any>(
+    `SELECT id, name, domain, contact_email, contact_phone, notes, status
+     FROM institutions
+     WHERE ($2::text IS NULL OR id::text = $2)
+       AND LOWER(COALESCE(contact_email, '')) = LOWER($1)
+     LIMIT 1;`,
+    [clean, tenantId || null]
+  );
+
+  if (instRows[0]) {
+    const inst = instRows[0];
+    const notesObj = parseJsonMeta(inst.notes);
+    return {
+      kind: 'institution_admin',
+      id: inst.id,
+      tenantId: inst.id,
+      tenantName: inst.name || 'Alpha Edu Hub',
+      email: inst.contact_email || clean,
+      phone: inst.contact_phone || null,
+      firstName: inst.name || 'Institution',
+      lastName: 'Administrator',
+      role: 'ADMIN' as RoleType,
+      status: String(inst.status || 'active'),
+      passwordHash: notesObj.password_hash || null,
+      temporaryPassword: notesObj.temporary_password || null,
+      mustChangePassword: Boolean(notesObj.must_change_password),
+      rawJsonMeta: notesObj,
+    };
+  }
+
+  // 3. Institutional Student
+  const stuRows = await queryPg<any>(
+    `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
+            s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name
+     FROM institutional_students s
+     LEFT JOIN institutions i ON i.id = s.institution_id
+     WHERE ($2::text IS NULL OR s.institution_id::text = $2)
+       AND (
+         LOWER(COALESCE(s.student_email, '')) = LOWER($1)
+         OR LOWER(COALESCE(s.account_access->>'login_username', '')) = LOWER($1)
+         OR LOWER(COALESCE(s.student_code, '')) = LOWER($1)
+         OR LOWER(CONCAT(COALESCE(s.student_code, ''), '@alphaeduhub.in')) = LOWER($1)
+         OR LOWER(REPLACE(COALESCE(s.account_access->>'login_username', ''), '@alphaeduhub.in', '')) = LOWER($1)
+       )
+     LIMIT 1;`,
+    [clean, tenantId || null]
+  );
+
+  if (stuRows[0]) {
+    const stu = stuRows[0];
+    const acc = parseJsonMeta(stu.account_access);
+    const parts = String(stu.full_name || 'Student').trim().split(/\s+/);
+    return {
+      kind: 'student',
+      id: stu.id,
+      tenantId: stu.institution_id || '',
+      tenantName: stu.inst_name || 'Alpha Edu Hub',
+      email: acc.login_username || stu.student_email || stu.parent_email || clean,
+      phone: stu.parent_phone || null,
+      firstName: parts[0] || 'Student',
+      lastName: parts.slice(1).join(' '),
+      role: 'STUDENT' as RoleType,
+      status: String(stu.status || 'active'),
+      passwordHash: acc.password_hash || null,
+      temporaryPassword: acc.temporary_password || null,
+      mustChangePassword: Boolean(acc.must_change_password),
+      rawJsonMeta: acc,
+    };
+  }
+
+  return null;
+}
+
+async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAccount | null> {
+  if (!userId) return null;
+
+  const staffRows = await queryPg<any>(
+    `SELECT s.id, s.full_name, s.email, s.phone, s.status, s.institution_id, s.account_access,
+            COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
+     FROM institutional_staff s
+     LEFT JOIN institutions i ON i.id = s.institution_id
+     WHERE s.id::text = $1 OR LOWER(COALESCE(s.email, '')) = LOWER($1)
+     LIMIT 1;`,
+    [userId]
+  );
+
+  if (staffRows[0]) {
+    const s = staffRows[0];
+    const acc = parseJsonMeta(s.account_access);
+    const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
+    return {
+      kind: 'staff',
+      id: s.id,
+      tenantId: s.institution_id || '',
+      tenantName: s.inst_name,
+      email: acc.login_username || s.email || '',
+      phone: s.phone || null,
+      firstName: parts[0] || 'Faculty',
+      lastName: parts.slice(1).join(' '),
+      role: 'TEACHER' as RoleType,
+      status: String(s.status || 'active'),
+      passwordHash: acc.password_hash || null,
+      temporaryPassword: acc.temporary_password || null,
+      mustChangePassword: Boolean(acc.must_change_password),
+      rawJsonMeta: acc,
+    };
+  }
+
+  const instRows = await queryPg<any>(
+    `SELECT id, name, contact_email, contact_phone, notes, status
+     FROM institutions
+     WHERE id::text = $1 OR LOWER(COALESCE(contact_email, '')) = LOWER($1)
+     LIMIT 1;`,
+    [userId]
+  );
+
+  if (instRows[0]) {
+    const inst = instRows[0];
+    const notesObj = parseJsonMeta(inst.notes);
+    return {
+      kind: 'institution_admin',
+      id: inst.id,
+      tenantId: inst.id,
+      tenantName: inst.name || 'Alpha Edu Hub',
+      email: inst.contact_email || '',
+      phone: inst.contact_phone || null,
+      firstName: inst.name || 'Institution',
+      lastName: 'Administrator',
+      role: 'ADMIN' as RoleType,
+      status: String(inst.status || 'active'),
+      passwordHash: notesObj.password_hash || null,
+      temporaryPassword: notesObj.temporary_password || null,
+      mustChangePassword: Boolean(notesObj.must_change_password),
+      rawJsonMeta: notesObj,
+    };
+  }
+
+  const stuRows = await queryPg<any>(
+    `SELECT s.id, s.full_name, s.student_email, s.parent_email, s.parent_phone, s.status,
+            s.institution_id, s.account_access, COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
+     FROM institutional_students s
+     LEFT JOIN institutions i ON i.id = s.institution_id
+     WHERE s.id::text = $1 OR LOWER(COALESCE(s.student_email, '')) = LOWER($1)
+     LIMIT 1;`,
+    [userId]
+  );
+
+  if (stuRows[0]) {
+    const stu = stuRows[0];
+    const acc = parseJsonMeta(stu.account_access);
+    const parts = String(stu.full_name || 'Student').trim().split(/\s+/);
+    return {
+      kind: 'student',
+      id: stu.id,
+      tenantId: stu.institution_id || '',
+      tenantName: stu.inst_name,
+      email: acc.login_username || stu.student_email || stu.parent_email || '',
+      phone: stu.parent_phone || null,
+      firstName: parts[0] || 'Student',
+      lastName: parts.slice(1).join(' '),
+      role: 'STUDENT' as RoleType,
+      status: String(stu.status || 'active'),
+      passwordHash: acc.password_hash || null,
+      temporaryPassword: acc.temporary_password || null,
+      mustChangePassword: Boolean(acc.must_change_password),
+      rawJsonMeta: acc,
+    };
+  }
+
+  return null;
+}
+
+async function writeAuthAuditLog(params: {
+  actorName: string;
+  actorEmail: string;
+  action: string;
+  entity: string;
+  entityId: string;
+  details: string;
+  ipAddress?: string;
+  severity?: string;
+}): Promise<void> {
+  await queryPg(
+    `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, ip_address, severity, created_at)
+     VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, NOW());`,
+    [
+      params.actorName,
+      params.actorEmail,
+      params.action,
+      params.entity,
+      params.entityId,
+      params.details,
+      params.ipAddress || 'unknown',
+      params.severity || 'info',
+    ]
+  ).catch(fallbackOnOptionalError([]));
+}
 
 export class AuthService {
-  /**
-   * Hashes a plaintext password using bcrypt with 12 salt rounds (OWASP ASVS compliant).
-   */
   static async hashPassword(password: string): Promise<string> {
     return bcrypt.hash(password, BCRYPT_SALT_ROUNDS);
   }
 
-  /**
-   * Compares a plaintext password against a bcrypt hash with resilient whitespace tolerance.
-   */
   static async verifyPassword(password: string, hash: string): Promise<boolean> {
     if (!password || !hash) return false;
     try {
@@ -60,18 +326,10 @@ export class AuthService {
     }
   }
 
-  /**
-   * Generates default temporary password for user onboarding.
-   * Default password across system: 'alphaeduhub@12'
-   */
   static generateSecureTemporaryPassword(): string {
     return 'alphaeduhub@12';
   }
 
-  /**
-   * Authenticates a user against tenant-scoped credentials with brute-force lockout protection
-   * and IP/account-level rate limiting.
-   */
   static async login(
     input: LoginInput,
     tenantId: string | null,
@@ -81,12 +339,11 @@ export class AuthService {
     const rawPassword = input.password;
     const ip = metadata?.ipAddress || 'unknown';
 
-    // 1. IP + Email composite rate limiting (Prevent online brute-force attacks)
     const rateLimitCheck = await rateLimit({
       prefix: 'rl:login',
       key: `${ip}:${email}`,
       maxRequests: 10,
-      windowSeconds: 15 * 60, // 10 requests per 15 minutes
+      windowSeconds: 15 * 60,
       failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
     });
 
@@ -99,377 +356,10 @@ export class AuthService {
       };
     }
 
-    // 2. Resolve candidate users by Email, Mobile Number, Admission Number, Roll Number, or Employee ID
-    const rawIdentifier = input.email.trim();
+    const account = await resolvePgAuthAccount(input.email, tenantId);
 
-    // 2.1 Dynamic PostgreSQL Institutional Staff check (supports new onboarded faculty credentials)
-    try {
-      const { query: queryPg } = await import('../../insititutional-stuct/src/lib/db');
-      const staffRows = await queryPg<any>(
-        `SELECT id, staff_code, full_name, email, phone, designation, status, institution_id, account_access 
-         FROM institutional_staff 
-         WHERE lower(email) = lower($1)
-            OR lower(account_access->>'login_username') = lower($1)
-            OR lower(staff_code) = lower($2)
-            OR lower(concat(staff_code, '@alphaeduhub.in')) = lower($1)
-         LIMIT 1;`,
-        [email, rawIdentifier]
-      );
-
-      if (staffRows && staffRows.length > 0) {
-        const staff = staffRows[0];
-        const accountAccess = staff.account_access || {};
-        const tempPass = accountAccess.temporary_password;
-        const passHash = accountAccess.password_hash;
-
-        let passwordMatches = false;
-        if (tempPass && (rawPassword === tempPass || rawPassword.trim() === tempPass.trim())) {
-          passwordMatches = true;
-        } else if (passHash) {
-          passwordMatches = await bcrypt.compare(rawPassword, passHash);
-          if (!passwordMatches && rawPassword.trim() !== rawPassword) {
-            passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
-          }
-        }
-
-        if (passwordMatches) {
-          const names = (staff.full_name || '').split(' ');
-          const firstName = names[0] || 'Faculty';
-          const lastName = names.slice(1).join(' ') || 'Member';
-          const loginEmail = accountAccess.login_username || staff.email;
-
-          const token = await createSessionToken(
-            {
-              sub: staff.id,
-              tenantId: staff.institution_id || '',
-              role: 'TEACHER' as RoleType,
-              email: loginEmail,
-              firstName,
-              lastName,
-              mustChangePassword: !!accountAccess.must_change_password,
-            },
-            '7d'
-          );
-
-          const sessionUser: UserSession = {
-            userId: staff.id,
-            tenantId: staff.institution_id || '',
-            role: 'TEACHER' as RoleType,
-            email: loginEmail,
-            firstName,
-            lastName,
-            avatarUrl: null,
-            mustChangePassword: !!accountAccess.must_change_password,
-          };
-
-          return {
-            success: true,
-            requiresOtp: false,
-            user: sessionUser,
-            token,
-            mustChangePassword: !!accountAccess.must_change_password,
-            maxAgeSeconds: 7 * 24 * 60 * 60,
-          };
-        } else {
-          return {
-            success: false,
-            error: 'Invalid password. Please verify the credentials emailed to your Gmail address.',
-          };
-        }
-      }
-
-      // 2.2 Dynamic PostgreSQL Institutional Admin check (supports approved institution admin credentials)
-      const instRows = await queryPg<any>(
-        `SELECT id, name, domain, contact_email, notes, status 
-         FROM institutions 
-         WHERE lower(contact_email) = lower($1)
-         LIMIT 1;`,
-        [email]
-      );
-
-      if (instRows && instRows.length > 0) {
-        const inst = instRows[0];
-        let notesObj: any = {};
-        try {
-          notesObj = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
-        } catch {}
-        const tempPass = notesObj.temporary_password;
-        const passHash = notesObj.password_hash;
-
-        let passwordMatches = false;
-        if (tempPass && (rawPassword === tempPass || rawPassword.trim() === tempPass.trim())) {
-          passwordMatches = true;
-        } else if (passHash) {
-          passwordMatches = await bcrypt.compare(rawPassword, passHash);
-          if (!passwordMatches && rawPassword.trim() !== rawPassword) {
-            passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
-          }
-        }
-
-        if (passwordMatches) {
-          if (inst.status !== 'active') {
-            return {
-              success: false,
-              error: `Institution account is currently ${inst.status}. Please contact the Super Admin for activation.`,
-            };
-          }
-
-          const token = await createSessionToken(
-            {
-              sub: inst.id,
-              tenantId: inst.id,
-              role: 'ADMIN' as RoleType,
-              email: inst.contact_email,
-              firstName: inst.name,
-              lastName: 'Administrator',
-              mustChangePassword: false,
-            },
-            '7d'
-          );
-
-          const sessionUser: UserSession = {
-            userId: inst.id,
-            tenantId: inst.id,
-            role: 'ADMIN' as RoleType,
-            email: inst.contact_email,
-            firstName: inst.name,
-            lastName: 'Administrator',
-            avatarUrl: null,
-            mustChangePassword: false,
-          };
-
-          return {
-            success: true,
-            requiresOtp: false,
-            user: sessionUser,
-            token,
-            mustChangePassword: false,
-            maxAgeSeconds: 7 * 24 * 60 * 60,
-          };
-        } else {
-          return {
-            success: false,
-            error: 'Invalid password. Please verify the credentials emailed to your administrator address.',
-          };
-        }
-      }
-
-      // 2.3 Dynamic PostgreSQL Institutional Student check
-      const studentRows = await queryPg<any>(
-        `SELECT id, student_code, full_name, student_email, class_grade, section, roll_number,
-                institution_id, account_access, status
-         FROM institutional_students
-         WHERE lower(student_email) = lower($1)
-            OR lower(account_access->>'login_username') = lower($1)
-            OR lower(student_code) = lower($1)
-            OR lower(concat(student_code, '@alphaeduhub.in')) = lower($1)
-            OR lower(replace(account_access->>'login_username', '@alphaeduhub.in', '')) = lower($1)
-         LIMIT 1;`,
-        [email]
-      );
-
-      if (studentRows && studentRows.length > 0) {
-        const student = studentRows[0];
-        const accountAccess = typeof student.account_access === 'string'
-          ? JSON.parse(student.account_access)
-          : (student.account_access || {});
-        const tempPass = accountAccess.temporary_password;
-        const passHash = accountAccess.password_hash;
-
-        let passwordMatches = false;
-        if (tempPass && (rawPassword === tempPass || rawPassword.trim() === tempPass.trim())) {
-          passwordMatches = true;
-        } else if (passHash) {
-          passwordMatches = await bcrypt.compare(rawPassword, passHash);
-          if (!passwordMatches && rawPassword.trim() !== rawPassword) {
-            passwordMatches = await bcrypt.compare(rawPassword.trim(), passHash);
-          }
-        }
-
-        if (passwordMatches) {
-          const names = (student.full_name || '').split(' ');
-          const firstName = names[0] || 'Student';
-          const lastName = names.slice(1).join(' ') || '';
-          const loginEmail = accountAccess.login_username || student.student_email;
-
-          const token = await createSessionToken(
-            {
-              sub: student.id,
-              tenantId: student.institution_id || '',
-              role: 'STUDENT' as RoleType,
-              email: loginEmail,
-              firstName,
-              lastName,
-              mustChangePassword: !!accountAccess.must_change_password,
-            },
-            '7d'
-          );
-
-          const sessionUser: UserSession = {
-            userId: student.id,
-            tenantId: student.institution_id || '',
-            role: 'STUDENT' as RoleType,
-            email: loginEmail,
-            firstName,
-            lastName,
-            avatarUrl: null,
-            mustChangePassword: !!accountAccess.must_change_password,
-          };
-
-          return {
-            success: true,
-            requiresOtp: false,
-            user: sessionUser,
-            token,
-            mustChangePassword: !!accountAccess.must_change_password,
-            maxAgeSeconds: 7 * 24 * 60 * 60,
-          };
-        } else {
-          return {
-            success: false,
-            error: 'Invalid password. Please verify the credentials emailed to your Gmail address.',
-          };
-        }
-      }
-    } catch (staffErr) {
-      console.warn('[Staff/Student Auth Lookup]:', staffErr);
-    }
-    const digitsOnly = rawIdentifier.replace(/\D/g, '');
-    const isNumeric = /^\d+$/.test(rawIdentifier);
-    const phoneVariants = Array.from(
-      new Set(
-        [
-          rawIdentifier,
-          digitsOnly.length >= 10 ? digitsOnly : null,
-          digitsOnly.length >= 10 ? digitsOnly.slice(-10) : null,
-          digitsOnly.length >= 10 ? `+91${digitsOnly.slice(-10)}` : null,
-          digitsOnly.length >= 10 ? `+91 ${digitsOnly.slice(-10)}` : null,
-          digitsOnly.length >= 10 ? `0${digitsOnly.slice(-10)}` : null,
-        ].filter(Boolean) as string[]
-      )
-    );
-
-    const candidateUsers: any[] = [];
-    const seenUserIds = new Set<string>();
-
-    const addCandidates = (users: any[]) => {
-      for (const u of users) {
-        if (u && !seenUserIds.has(u.id)) {
-          seenUserIds.add(u.id);
-          candidateUsers.push(u);
-        }
-      }
-    };
-
-    const isEmail = rawIdentifier.includes('@');
-    const rollCandidate = !isEmail && /^\d{1,6}$/.test(rawIdentifier) ? parseInt(rawIdentifier, 10) : null;
-
-    if (tenantId) {
-      if (isEmail) {
-        // Fast-path: Email lookup is direct on User table (skips unnecessary profile queries)
-        const directUsers = await prisma.user.findMany({
-          where: {
-            tenantId,
-            email: { equals: email, mode: 'insensitive' },
-          },
-          take: 5,
-        });
-        addCandidates(directUsers);
-      } else {
-        // Parallel lookup across direct users, students, and teachers
-        const [directUsers, students, teachers] = await Promise.all([
-          prisma.user.findMany({
-            where: {
-              tenantId,
-              OR: [
-                { email: { equals: email, mode: 'insensitive' } },
-                ...(phoneVariants.length > 0 ? [{ phone: { in: phoneVariants } }] : []),
-              ],
-            },
-            take: 5,
-          }),
-          prisma.studentProfile.findMany({
-            where: {
-              tenantId,
-              OR: [
-                { admissionNumber: { equals: rawIdentifier, mode: 'insensitive' } },
-                ...(rollCandidate !== null ? [{ rollNumber: rollCandidate }] : []),
-                ...(phoneVariants.length > 0 ? [{ emergencyContact: { in: phoneVariants } }] : []),
-              ],
-            },
-            include: { user: true },
-            take: 5,
-          }),
-          prisma.teacherProfile.findMany({
-            where: {
-              tenantId,
-              OR: [
-                { employeeId: { equals: rawIdentifier, mode: 'insensitive' } },
-                ...(phoneVariants.length > 0 ? [{ alternatePhone: { in: phoneVariants } }] : []),
-              ],
-            },
-            include: { user: true },
-            take: 5,
-          }),
-        ]);
-        addCandidates(directUsers);
-        addCandidates(students.map((s) => s.user));
-        addCandidates(teachers.map((t) => t.user));
-      }
-    } else {
-      if (isEmail) {
-        // Fast-path for central / demo / unscoped email login: direct User table query using indexed IN clause
-        const directUsers = await prisma.user.findMany({
-          where: {
-            email: { in: [email, email.toLowerCase(), email.toUpperCase()] },
-            isActive: true,
-          },
-          take: 5,
-        });
-        addCandidates(directUsers);
-      } else {
-        // Parallel lookup across direct users, students, and teachers
-        const [directUsers, students, teachers] = await Promise.all([
-          prisma.user.findMany({
-            where: {
-              OR: [
-                { email: { equals: email, mode: 'insensitive' } },
-                ...(phoneVariants.length > 0 ? [{ phone: { in: phoneVariants } }] : []),
-              ],
-              isActive: true,
-            },
-            take: 10,
-          }),
-          prisma.studentProfile.findMany({
-            where: {
-              OR: [
-                { admissionNumber: { equals: rawIdentifier, mode: 'insensitive' } },
-                ...(rollCandidate !== null ? [{ rollNumber: rollCandidate }] : []),
-                ...(phoneVariants.length > 0 ? [{ emergencyContact: { in: phoneVariants } }] : []),
-              ],
-            },
-            include: { user: true },
-            take: 5,
-          }),
-          prisma.teacherProfile.findMany({
-            where: {
-              OR: [
-                { employeeId: { equals: rawIdentifier, mode: 'insensitive' } },
-                ...(phoneVariants.length > 0 ? [{ alternatePhone: { in: phoneVariants } }] : []),
-              ],
-            },
-            include: { user: true },
-            take: 5,
-          }),
-        ]);
-        addCandidates(directUsers);
-        addCandidates(students.map((s) => s.user));
-        addCandidates(teachers.map((t) => t.user));
-      }
-    }
-
-    // 3. Constant-time dummy comparison if no candidate user exists (Prevent timing enumeration)
-    if (candidateUsers.length === 0) {
+    if (!account) {
+      // Constant-time dummy comparison to avoid username enumeration timing side-channel
       await bcrypt.compare(rawPassword, '$2a$10$e80y6jF3Q8ZpXqFmNfAweOXV4O1t9/4B4/K3/l4l6Wn/z1z1z1z1z');
       return {
         success: false,
@@ -477,165 +367,96 @@ export class AuthService {
       };
     }
 
-    // 4. Resolve matching candidate user:
-    // If multiple accounts share the identifier (e.g. parent & student sharing a phone number),
-    // verify the password against candidate users to pick the intended account.
-    let user: any = null;
-    let isPasswordValid = false;
-
-    for (const cand of candidateUsers) {
-      if (!cand.isActive || cand.deletedAt !== null) continue;
-      // Skip locked candidates during multi-candidate matching if other candidates exist
-      if (candidateUsers.length > 1 && cand.lockedUntil && cand.lockedUntil > new Date()) continue;
-
-      const isValid = await this.verifyPassword(rawPassword, cand.passwordHash);
-      if (isValid) {
-        user = cand;
-        isPasswordValid = true;
-        break;
-      }
+    let passwordMatches = false;
+    if (
+      account.temporaryPassword &&
+      (rawPassword === account.temporaryPassword || rawPassword.trim() === account.temporaryPassword.trim())
+    ) {
+      passwordMatches = true;
+    } else if (account.passwordHash) {
+      passwordMatches = await this.verifyPassword(rawPassword, account.passwordHash);
     }
 
-    // If no candidate password matched, fall back to the first active candidate for standard lockout / error handling
-    if (!user) {
-      user = candidateUsers.find((c) => c.isActive && c.deletedAt === null) || candidateUsers[0];
+    if (!passwordMatches) {
+      void writeAuthAuditLog({
+        actorName: `${account.firstName} ${account.lastName}`.trim(),
+        actorEmail: account.email,
+        action: 'FAILED_LOGIN_ATTEMPT',
+        entity: account.kind,
+        entityId: account.id,
+        details: `Failed password verification for ${account.email}`,
+        ipAddress: ip,
+        severity: 'warning',
+      });
+
+      const errMsg =
+        account.kind === 'institution_admin'
+          ? 'Invalid password. Please verify the credentials emailed to your administrator address.'
+          : 'Invalid password. Please verify the credentials emailed to your Gmail address.';
+
+      return { success: false, error: errMsg };
     }
 
-    // 5. Deactivated check
-    if (!user.isActive || user.deletedAt !== null) {
+    if (account.kind === 'institution_admin' && account.status.toLowerCase() !== 'active') {
+      return {
+        success: false,
+        error: `Institution account is currently ${account.status}. Please contact the Super Admin for activation.`,
+      };
+    }
+
+    if (account.status.toLowerCase() === 'inactive' || account.status.toLowerCase() === 'suspended') {
       return {
         success: false,
         error: 'This account has been deactivated. Please contact your school administrator.',
       };
     }
 
-    // 6. Account lockout check
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
-      const remainingMinutes = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
-      return {
-        success: false,
-        error: `Account is temporarily locked due to multiple failed login attempts. Please try again in ${remainingMinutes} minute(s).`,
-      };
-    }
-
-    // 7. Handle password failure
-    if (!isPasswordValid) {
-      const failedAttempts = user.failedLoginAttempts + 1;
-      const isNowLocked = failedAttempts >= MAX_FAILED_ATTEMPTS;
-      const lockedUntil = isNowLocked ? new Date(Date.now() + LOCKOUT_DURATION_MS) : null;
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: failedAttempts,
-          lockedUntil,
-        },
-      });
-
-      try {
-        await prisma.auditLog.create({
-          data: {
-            tenantId: user.tenantId,
-            userId: user.id,
-            action: 'FAILED_LOGIN_ATTEMPT',
-            entityType: 'User',
-            entityId: user.id,
-            ipAddress: metadata?.ipAddress,
-            userAgent: metadata?.userAgent,
-            newValues: { failedAttempts, isNowLocked },
-          },
-        });
-      } catch (logErr) {
-        console.error('[AUDIT-LOG-WARN] Failed to record login failure audit log:', logErr instanceof Error ? logErr.message : String(logErr));
-      }
-
-      if (isNowLocked) {
-        return {
-          success: false,
-          error: 'Account locked for 15 minutes due to 5 consecutive failed login attempts.',
-        };
-      }
-
-      return {
-        success: false,
-        error: 'Invalid email or password.',
-      };
-    }
-
-    // 7. Reset login counters and update timestamp asynchronously (non-blocking fire-and-forget)
-    prisma.user
-      .update({
-        where: { id: user.id },
-        data: {
-          failedLoginAttempts: 0,
-          lockedUntil: null,
-          lastLoginAt: new Date(),
-        },
-      })
-      .catch((updateErr) => {
-        console.warn('[AUTH] Non-blocking user login timestamp update failed:', updateErr?.message || updateErr);
-      });
-
-    // 8. Generate JWT session token instantly (pure crypto, ~1ms)
+    const maxAgeSeconds = 7 * 24 * 60 * 60;
     const token = await createSessionToken(
       {
-        sub: user.id,
-        tenantId: user.tenantId,
-        role: user.role as RoleType,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        mustChangePassword: user.mustChangePassword,
+        sub: account.id,
+        tenantId: account.tenantId,
+        role: account.role,
+        email: account.email,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        mustChangePassword: account.mustChangePassword,
       },
       '7d'
     );
 
-    // 8. Record audit log fully async (fire-and-forget — never blocks login response)
-    prisma.auditLog
-      .create({
-        data: {
-          tenantId: user.tenantId,
-          userId: user.id,
-          action: 'USER_LOGIN',
-          entityType: 'User',
-          entityId: user.id,
-          ipAddress: metadata?.ipAddress,
-          userAgent: metadata?.userAgent,
-        },
-      })
-      .catch((logErr) => {
-        console.error('[AUDIT-LOG-WARN] Failed to record login success audit log:', logErr instanceof Error ? logErr.message : String(logErr));
-      });
+    void writeAuthAuditLog({
+      actorName: `${account.firstName} ${account.lastName}`.trim(),
+      actorEmail: account.email,
+      action: 'USER_LOGIN',
+      entity: account.kind,
+      entityId: account.id,
+      details: `Authenticated ${account.role} session [${account.tenantId}]`,
+      ipAddress: ip,
+      severity: 'info',
+    });
 
     const sessionUser: UserSession = {
-      userId: user.id,
-      tenantId: user.tenantId,
-      role: user.role as RoleType,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      avatarUrl: user.avatarUrl,
-      mustChangePassword: user.mustChangePassword,
+      userId: account.id,
+      tenantId: account.tenantId,
+      role: account.role,
+      email: account.email,
+      firstName: account.firstName,
+      lastName: account.lastName,
+      avatarUrl: null,
+      mustChangePassword: account.mustChangePassword,
     };
-
-    const maxAgeSeconds = 7 * 24 * 60 * 60; // 7 days
 
     return {
       success: true,
       requiresOtp: false,
       user: sessionUser,
       token,
-      mustChangePassword: user.mustChangePassword,
+      mustChangePassword: account.mustChangePassword,
       maxAgeSeconds,
     };
   }
 
-  /**
-   * Verifies 2FA login OTP for Teachers, Admins, and SuperAdmins.
-   * Issues role-tailored session tokens:
-   * - Teacher: 24-hour session
-   * - Admin / SuperAdmin: 4-hour session
-   */
   static async verifyLogin2FA(
     challengeId: string,
     otpInput: string,
@@ -704,71 +525,42 @@ export class AuthService {
       };
     }
 
-    // OTP Verified - Invalidate Challenge
     if (redis) {
       try { await redis.del(challengeKey); } catch {}
     }
     memoryOtpStore.delete(challengeKey);
 
-    // Fetch fresh user record
-    const user = await prisma.user.findUnique({
-      where: { id: challenge.userId },
-    });
-
-    if (!user || !user.isActive || user.deletedAt !== null) {
+    const account = await resolvePgAuthAccountById(challenge.userId);
+    if (!account || account.status.toLowerCase() === 'inactive') {
       return {
         success: false,
         error: 'User account is inactive or not found.',
       };
     }
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date() },
+    void writeAuthAuditLog({
+      actorName: `${account.firstName} ${account.lastName}`.trim(),
+      actorEmail: account.email,
+      action: 'USER_LOGIN_2FA_SUCCESS',
+      entity: account.kind,
+      entityId: account.id,
+      details: `2FA verification succeeded [${account.tenantId}]`,
+      ipAddress: metadata?.ipAddress,
     });
 
-    try {
-      await prisma.auditLog.create({
-        data: {
-          tenantId: user.tenantId,
-          userId: user.id,
-          action: 'USER_LOGIN_2FA_SUCCESS',
-          entityType: 'User',
-          entityId: user.id,
-          ipAddress: metadata?.ipAddress,
-          userAgent: metadata?.userAgent,
-        },
-      });
-    } catch (logErr) {
-      console.error('[AUDIT-LOG-WARN] Failed to record 2FA login success audit log:', logErr);
-    }
-
-    const sessionUser: UserSession = {
-      userId: user.id,
-      tenantId: user.tenantId,
-      role: user.role as RoleType,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      avatarUrl: user.avatarUrl,
-      mustChangePassword: user.mustChangePassword,
-    };
-
-    // Calculate role-tailored session duration
-    // Teacher: 24 hours (86,400s) | Admin / Super Admin: 4 hours (14,400s)
-    const isTeacher = user.role === 'TEACHER';
+    const isTeacher = account.role === 'TEACHER';
     const jwtExpiry = isTeacher ? '24h' : '4h';
     const maxAgeSeconds = isTeacher ? 24 * 60 * 60 : 4 * 60 * 60;
 
     const token = await createSessionToken(
       {
-        sub: user.id,
-        tenantId: user.tenantId,
-        role: user.role as RoleType,
-        email: user.email,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        mustChangePassword: user.mustChangePassword,
+        sub: account.id,
+        tenantId: account.tenantId,
+        role: account.role,
+        email: account.email,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        mustChangePassword: account.mustChangePassword,
       },
       jwtExpiry
     );
@@ -776,27 +568,29 @@ export class AuthService {
     return {
       success: true,
       requiresOtp: false,
-      user: sessionUser,
+      user: {
+        userId: account.id,
+        tenantId: account.tenantId,
+        role: account.role,
+        email: account.email,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        avatarUrl: null,
+        mustChangePassword: account.mustChangePassword,
+      },
       token,
-      mustChangePassword: user.mustChangePassword,
+      mustChangePassword: account.mustChangePassword,
       maxAgeSeconds,
     };
   }
 
-  /**
-   * Generates a cryptographically secure 6-digit OTP using CSPRNG.
-   * Dispatches via Resend Email OTP.
-   * Stores hashed OTP with 10-min TTL and enforces 60s resend cooldown.
-   * NEVER logs the OTP in production logs.
-   */
   static async requestPasswordResetOtp(
     email: string,
     tenantId?: string | null
   ): Promise<{ success: boolean; message: string; cooldownSeconds?: number; error?: string }> {
     const normalizedEmail = email.toLowerCase().trim();
-
-    // 0. Cooldown check: 60-second cooldown per email
     const cooldownKey = `otp_cooldown:${normalizedEmail}`;
+
     if (redis) {
       try {
         const remainingTtl = await redis.ttl(cooldownKey);
@@ -807,9 +601,7 @@ export class AuthService {
             cooldownSeconds: remainingTtl,
           };
         }
-      } catch {
-        // Fall back to memory cooldown
-      }
+      } catch {}
     }
     const memCooldownExpires = memoryCooldownStore.get(cooldownKey);
     if (memCooldownExpires && memCooldownExpires > Date.now()) {
@@ -821,7 +613,6 @@ export class AuthService {
       };
     }
 
-    // 1. Rate limiting on OTP requests (Max 3 per 15 minutes per email)
     const rateLimitCheck = await rateLimit({
       prefix: 'rl:otp-req',
       key: normalizedEmail,
@@ -837,21 +628,8 @@ export class AuthService {
       };
     }
 
-    // 2. Verify user exists and is active across all roles (Student, Teacher, Admin, SuperAdmin)
-    let user;
-    if (tenantId) {
-      user = await prisma.user.findFirst({
-        where: { tenantId, email: normalizedEmail, deletedAt: null, isActive: true },
-      });
-    }
-    if (!user) {
-      user = await prisma.user.findFirst({
-        where: { email: normalizedEmail, deletedAt: null, isActive: true },
-      });
-    }
-
-    // Always return generic success message to prevent user enumeration
-    if (!user) {
+    const account = await resolvePgAuthAccount(normalizedEmail, tenantId);
+    if (!account || account.status.toLowerCase() === 'inactive') {
       return {
         success: true,
         message: 'If an active account exists with this email, a verification code has been dispatched.',
@@ -859,11 +637,9 @@ export class AuthService {
       };
     }
 
-    // 3. Cryptographically Secure 6-digit OTP generation (CSPRNG via crypto.randomInt)
-    const otpInt = crypto.randomInt(100000, 1000000);
-    const otp = otpInt.toString();
+    const otp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = await bcrypt.hash(otp, 10);
-    const storageKey = `otp:${user.tenantId || 'global'}:${normalizedEmail}`;
+    const storageKey = `otp:${account.tenantId || 'global'}:${normalizedEmail}`;
     const attemptsKey = `otp_attempts:${storageKey}`;
 
     let storedInRedis = false;
@@ -874,7 +650,7 @@ export class AuthService {
         await redis.set(cooldownKey, '1', 'EX', OTP_RESEND_COOLDOWN_SECONDS);
         storedInRedis = true;
       } catch (redisErr) {
-        console.warn('[REDIS-WARN] Failed to write OTP to Redis, using in-memory store:', redisErr instanceof Error ? redisErr.message : String(redisErr));
+        console.warn('[REDIS-WARN] Failed to write OTP to Redis:', redisErr instanceof Error ? redisErr.message : String(redisErr));
       }
     }
 
@@ -887,37 +663,19 @@ export class AuthService {
     }
     memoryCooldownStore.set(cooldownKey, Date.now() + OTP_RESEND_COOLDOWN_SECONDS * 1000);
 
-    // 4. Secure Delivery: Dispatch via Resend Email OTP
-    let tenantName = 'Alpha Edu Hub';
-    if (user.tenantId) {
-      const tenant = await prisma.tenant.findUnique({
-        where: { id: user.tenantId },
-        select: { name: true },
-      });
-      if (tenant?.name) {
-        tenantName = tenant.name;
-      }
-    }
-
-    // Fire Resend email dispatch
     await sendPasswordResetOtpEmail({
       to: normalizedEmail,
       otp,
-      tenantName,
-      recipientName: `${user.firstName} ${user.lastName}`.trim() || 'User',
+      tenantName: account.tenantName || 'Alpha Edu Hub',
+      recipientName: `${account.firstName} ${account.lastName}`.trim() || 'User',
     });
 
-    // Fire SMS dispatch if phone number is present on profile
-    if (user.phone) {
+    if (account.phone) {
       await sendSmsOtp({
-        phone: user.phone,
+        phone: account.phone,
         otp,
-        tenantName,
+        tenantName: account.tenantName || 'Alpha Edu Hub',
       });
-    }
-
-    if (process.env.NODE_ENV === 'development') {
-      console.log(`[DEV-ONLY-AUTH] Password reset OTP generated for: ${normalizedEmail} (Code: ${otp})`);
     }
 
     return {
@@ -927,10 +685,6 @@ export class AuthService {
     };
   }
 
-  /**
-   * Verifies the 6-digit OTP, enforces attempt limits (max 5 guesses), and resets the user's password.
-   * Single-use destruction prevents OTP replay/reuse.
-   */
   static async verifyOtpAndResetPassword(
     email: string,
     otp: string,
@@ -938,25 +692,13 @@ export class AuthService {
     tenantId?: string | null
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     const normalizedEmail = email.toLowerCase().trim();
+    const account = await resolvePgAuthAccount(normalizedEmail, tenantId);
 
-    // 1. Find user across all roles
-    let user;
-    if (tenantId) {
-      user = await prisma.user.findFirst({
-        where: { tenantId, email: normalizedEmail, deletedAt: null, isActive: true },
-      });
-    }
-    if (!user) {
-      user = await prisma.user.findFirst({
-        where: { email: normalizedEmail, deletedAt: null, isActive: true },
-      });
-    }
-
-    if (!user) {
+    if (!account || account.status.toLowerCase() === 'inactive') {
       return { success: false, error: 'Invalid or expired verification request.' };
     }
 
-    const storageKey = `otp:${user.tenantId || 'global'}:${normalizedEmail}`;
+    const storageKey = `otp:${account.tenantId || 'global'}:${normalizedEmail}`;
     const attemptsKey = `otp_attempts:${storageKey}`;
     let storedHash: string | null = null;
     let currentAttempts = 0;
@@ -966,9 +708,7 @@ export class AuthService {
         storedHash = await redis.get(storageKey);
         const attemptsStr = await redis.get(attemptsKey);
         currentAttempts = attemptsStr ? parseInt(attemptsStr, 10) : 0;
-      } catch (redisErr) {
-        console.warn('[REDIS-WARN] Failed to read OTP from Redis, checking in-memory store:', redisErr instanceof Error ? redisErr.message : String(redisErr));
-      }
+      } catch {}
     }
 
     if (!storedHash) {
@@ -983,9 +723,7 @@ export class AuthService {
       return { success: false, error: 'Verification code has expired or is invalid. Please request a new code.' };
     }
 
-    // 2. Enforce brute-force attempt limits on OTP guesses
     if (currentAttempts >= MAX_OTP_ATTEMPTS) {
-      // Invalidate the OTP immediately
       if (redis) {
         try {
           await redis.del(storageKey);
@@ -993,28 +731,20 @@ export class AuthService {
         } catch {}
       }
       memoryOtpStore.delete(storageKey);
-
       return {
         success: false,
         error: 'Too many incorrect attempts. This verification code has been invalidated for security. Please request a new code.',
       };
     }
 
-    // 3. Verify OTP
     const isOtpValid = await bcrypt.compare(otp.trim(), storedHash);
     if (!isOtpValid) {
-      // Increment attempt counter
       const newAttempts = currentAttempts + 1;
       if (redis) {
-        try {
-          await redis.incr(attemptsKey);
-        } catch {}
+        try { await redis.incr(attemptsKey); } catch {}
       }
       const mem = memoryOtpStore.get(storageKey);
-      if (mem) {
-        mem.attempts = newAttempts;
-      }
-
+      if (mem) mem.attempts = newAttempts;
       const remainingAttempts = Math.max(0, MAX_OTP_ATTEMPTS - newAttempts);
       return {
         success: false,
@@ -1022,44 +752,48 @@ export class AuthService {
       };
     }
 
-    // 4. Hash new password with standard 12 salt rounds and update user
     const newPasswordHash = await this.hashPassword(newPassword);
+    const updatedMeta = {
+      ...account.rawJsonMeta,
+      password_hash: newPasswordHash,
+      temporary_password: null,
+      must_change_password: false,
+      password_updated_at: new Date().toISOString(),
+    };
 
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: newPasswordHash,
-        mustChangePassword: false,
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-      },
-    });
+    if (account.kind === 'staff') {
+      await queryPg(
+        `UPDATE institutional_staff SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
+        [JSON.stringify(updatedMeta), account.id]
+      );
+    } else if (account.kind === 'institution_admin') {
+      await queryPg(
+        `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
+        [JSON.stringify(updatedMeta), account.id]
+      );
+    } else {
+      await queryPg(
+        `UPDATE institutional_students SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
+        [JSON.stringify(updatedMeta), account.id]
+      );
+    }
 
-    // 5. Invalidate OTP (single-use destruction)
     if (redis) {
       try {
         await redis.del(storageKey);
         await redis.del(attemptsKey);
-      } catch (delErr) {
-        console.warn('[REDIS-WARN] Failed to delete OTP key:', delErr instanceof Error ? delErr.message : String(delErr));
-      }
+      } catch {}
     }
     memoryOtpStore.delete(storageKey);
 
-    // 6. Audit log
-    try {
-      await prisma.auditLog.create({
-        data: {
-          tenantId: user.tenantId,
-          userId: user.id,
-          action: 'PASSWORD_RESET_SUCCESS',
-          entityType: 'User',
-          entityId: user.id,
-        },
-      });
-    } catch (logErr) {
-      console.error('[AUDIT-LOG-WARN] Failed to write password reset audit log:', logErr instanceof Error ? logErr.message : String(logErr));
-    }
+    void writeAuthAuditLog({
+      actorName: `${account.firstName} ${account.lastName}`.trim(),
+      actorEmail: account.email,
+      action: 'PASSWORD_RESET_SUCCESS',
+      entity: account.kind,
+      entityId: account.id,
+      details: `Password reset via verified OTP [${account.tenantId}]`,
+    });
 
     return {
       success: true,
@@ -1067,146 +801,70 @@ export class AuthService {
     };
   }
 
-  /**
-   * Allows an authenticated user to change their password by validating their current password.
-   */
   static async changePassword(
     userId: string,
     currentPassword: string,
     newPassword: string
   ): Promise<{ success: boolean; message?: string; error?: string }> {
-    const user = await prisma.user.findUnique({
-      where: { id: userId },
-    });
+    try {
+      const account = await resolvePgAuthAccountById(userId);
+      if (!account) {
+        return { success: false, error: 'User account not found or deactivated.' };
+      }
 
-    if (user && user.isActive && !user.deletedAt) {
-      const isCurrentValid = await this.verifyPassword(currentPassword, user.passwordHash);
-      if (!isCurrentValid) {
+      let matches = false;
+      if (
+        account.temporaryPassword &&
+        (currentPassword === account.temporaryPassword || currentPassword.trim() === account.temporaryPassword.trim())
+      ) {
+        matches = true;
+      } else if (account.passwordHash) {
+        matches = await this.verifyPassword(currentPassword, account.passwordHash);
+      }
+
+      if (!matches) {
         return { success: false, error: 'Current password is incorrect.' };
       }
 
       const newHash = await this.hashPassword(newPassword);
-
-      await prisma.user.update({
-        where: { id: user.id },
-        data: {
-          passwordHash: newHash,
-          mustChangePassword: false,
-        },
-      });
-
-      try {
-        await prisma.auditLog.create({
-          data: {
-            tenantId: user.tenantId,
-            userId: user.id,
-            action: 'PASSWORD_CHANGE_SUCCESS',
-            entityType: 'User',
-            entityId: user.id,
-          },
-        });
-      } catch (logErr) {
-        console.error('[AUDIT-LOG-WARN] Failed to write password change audit log:', logErr instanceof Error ? logErr.message : String(logErr));
-      }
-
-      return {
-        success: true,
-        message: 'Password changed successfully.',
+      const updatedMeta = {
+        ...account.rawJsonMeta,
+        password_hash: newHash,
+        temporary_password: null,
+        must_change_password: false,
+        password_updated_at: new Date().toISOString(),
       };
-    }
 
-    // Dynamic PostgreSQL Institutional Staff check (Faculty)
-    try {
-      const { query: queryPg } = await import('../../insititutional-stuct/src/lib/db');
-      const staffRows = await queryPg<any>(
-        `SELECT id, staff_code, full_name, email, institution_id, account_access 
-         FROM institutional_staff 
-         WHERE id::text = $1 OR lower(email) = lower($1)
-         LIMIT 1;`,
-        [userId]
-      );
-
-      if (staffRows && staffRows.length > 0) {
-        const staff = staffRows[0];
-        const acc = staff.account_access || {};
-        const tempPass = acc.temporary_password;
-        const passHash = acc.password_hash;
-
-        let matches = false;
-        if (tempPass && (currentPassword === tempPass || currentPassword.trim() === tempPass.trim())) {
-          matches = true;
-        } else if (passHash) {
-          matches = await bcrypt.compare(currentPassword, passHash);
-        }
-
-        if (!matches) {
-          return { success: false, error: 'Current password is incorrect.' };
-        }
-
-        const newHash = await bcrypt.hash(newPassword, 12);
-        const updatedAcc = {
-          ...acc,
-          password_hash: newHash,
-          temporary_password: null,
-          must_change_password: false,
-          password_updated_at: new Date().toISOString(),
-        };
-
+      if (account.kind === 'staff') {
         await queryPg(
-          `UPDATE institutional_staff SET account_access = $1, updated_at = NOW() WHERE id = $2;`,
-          [JSON.stringify(updatedAcc), staff.id]
+          `UPDATE institutional_staff SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
+          [JSON.stringify(updatedMeta), account.id]
         );
-
-        return { success: true, message: 'Faculty password updated successfully.' };
-      }
-
-      // Dynamic PostgreSQL Institutional Admin check
-      const instRows = await queryPg<any>(
-        `SELECT id, name, domain, contact_email, notes FROM institutions WHERE id::text = $1 OR lower(contact_email) = lower($1) LIMIT 1;`,
-        [userId]
-      );
-
-      if (instRows && instRows.length > 0) {
-        const inst = instRows[0];
-        let notesObj: any = {};
-        try {
-          notesObj = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
-        } catch {}
-
-        const tempPass = notesObj.temporary_password;
-        const passHash = notesObj.password_hash;
-
-        let matches = false;
-        if (tempPass && (currentPassword === tempPass || currentPassword.trim() === tempPass.trim())) {
-          matches = true;
-        } else if (passHash) {
-          matches = await bcrypt.compare(currentPassword, passHash);
-        }
-
-        if (!matches) {
-          return { success: false, error: 'Current password is incorrect.' };
-        }
-
-        const newHash = await bcrypt.hash(newPassword, 12);
-        const updatedNotes = {
-          ...notesObj,
-          password_hash: newHash,
-          temporary_password: null,
-          must_change_password: false,
-          password_updated_at: new Date().toISOString(),
-        };
-
+      } else if (account.kind === 'institution_admin') {
         await queryPg(
           `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
-          [JSON.stringify(updatedNotes), inst.id]
+          [JSON.stringify(updatedMeta), account.id]
         );
-
-        return { success: true, message: 'Institutional administrator password updated successfully.' };
+      } else {
+        await queryPg(
+          `UPDATE institutional_students SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
+          [JSON.stringify(updatedMeta), account.id]
+        );
       }
+
+      void writeAuthAuditLog({
+        actorName: `${account.firstName} ${account.lastName}`.trim(),
+        actorEmail: account.email,
+        action: 'PASSWORD_CHANGE_SUCCESS',
+        entity: account.kind,
+        entityId: account.id,
+        details: `Password updated for ${account.email}`,
+      });
+
+      return { success: true, message: 'Password updated successfully.' };
     } catch (pgErr) {
       console.error('[AUTH-SERVICE-PASSWORD-CHANGE-ERROR]', pgErr);
+      return { success: false, error: 'Failed to update password. Please try again.' };
     }
-
-    return { success: false, error: 'User account not found or deactivated.' };
   }
 }

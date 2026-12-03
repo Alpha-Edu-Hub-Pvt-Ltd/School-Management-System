@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 
 interface CacheEntry<T> {
   data: T;
@@ -8,15 +8,11 @@ interface CacheEntry<T> {
 }
 
 const store = new Map<string, CacheEntry<unknown>>();
-const DEFAULT_TTL_MS = 60 * 1000; // 60 seconds fresh TTL
-const DEFAULT_STALE_TTL_MS = 5 * 60 * 1000; // 5 minutes stale TTL for background SWR
+const DEFAULT_TTL_MS = 60 * 1000;
+const DEFAULT_STALE_TTL_MS = 5 * 60 * 1000;
 
 /**
  * High-performance Tenant-isolated Cache with Stale-While-Revalidate (SWR).
- * - Fresh Cache Hit: returns in < 0.1ms directly from in-memory store.
- * - Stale Hit (SWR): returns cached data instantly while silently revalidating in background.
- * - Cache Miss: queries database, stores entry, and returns fresh data.
- * - Guarantees zero cross-tenant contamination: keys are strictly prefixed with tenantId.
  */
 export async function getOrSetTenantCache<T>(
   tenantId: string,
@@ -33,12 +29,10 @@ export async function getOrSetTenantCache<T>(
   const now = Date.now();
   const cached = store.get(cacheKey) as CacheEntry<T> | undefined;
 
-  // 1. Fresh Cache Hit (< 0.1ms)
   if (cached && cached.expiresAt > now) {
     return cached.data;
   }
 
-  // 2. Stale-While-Revalidate Hit: return immediately, revalidate asynchronously
   if (cached && cached.staleUntil > now) {
     if (!cached.isRevalidating) {
       cached.isRevalidating = true;
@@ -53,13 +47,15 @@ export async function getOrSetTenantCache<T>(
         })
         .catch((err) => {
           if (cached) cached.isRevalidating = false;
-          console.warn(`[CACHE-REVALIDATE-WARN] Background revalidation failed for ${cacheKey}:`, err?.message || err);
+          console.warn(
+            `[CACHE-REVALIDATE-WARN] Background revalidation failed for ${cacheKey}:`,
+            err?.message || err
+          );
         });
     }
     return cached.data;
   }
 
-  // 3. Cache Miss: Fetch fresh data and cache it
   const freshData = await fetcher();
   store.set(cacheKey, {
     data: freshData,
@@ -74,10 +70,7 @@ export async function getOrSetTenantCache<T>(
 /**
  * Invalidate cache for a specific tenant and category, or globally across categories.
  */
-export function invalidateTenantCache(
-  tenantId?: string,
-  category?: string
-) {
+export function invalidateTenantCache(tenantId?: string, category?: string) {
   if (!tenantId) {
     if (!category || category === 'all') {
       store.clear();
@@ -108,699 +101,352 @@ export function invalidateTenantCache(
   }
 }
 
-// ============================================================================
-// ADMIN DASHBOARD & DIRECTORY CACHES (Instant Reads)
-// ============================================================================
-
-/**
- * Cached Admin Dashboard Metrics & Aggregates.
- * Bundles 10 heavy queries into a single cached payload (60s fresh, 5m stale).
- */
 export async function getCachedAdminDashboardData(tenantId: string) {
-  return getOrSetTenantCache(
-    tenantId,
-    'dashboard',
-    async () => {
-      try {
-        const now = new Date();
-        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-        const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+  return getOrSetTenantCache(tenantId, 'dashboard', async () => {
+    const todayStr = new Date().toISOString().split('T')[0];
 
-        return await Promise.all([
-          prisma.studentProfile.count({ where: { tenantId } }),
-          prisma.teacherProfile.count({ where: { tenantId } }),
-          // Today's attendance records (for attendance rate)
-          prisma.studentAttendance.findMany({
-            where: { tenantId, date: { gte: todayStart, lte: todayEnd } },
-            select: { status: true, sectionId: true },
-          }),
-          // Fee aggregates
-          prisma.feeInvoice.aggregate({
-            where: { tenantId },
-            _sum: { netAmount: true, paidAmount: true, balanceAmount: true },
-          }),
-          prisma.feeInvoice.aggregate({
-            where: { tenantId, balanceAmount: { gt: 0 }, dueDate: { lt: todayStart } },
-            _sum: { balanceAmount: true },
-            _count: { _all: true },
-          }),
-          prisma.teacherSubstitution.count({
-            where: { tenantId, status: 'ASSIGNED', date: { gte: todayStart, lte: todayEnd } },
-          }),
-          prisma.notice.findMany({
-            where: { tenantId },
-            orderBy: { publishedAt: 'desc' },
-            take: 6,
-            select: { id: true, title: true, content: true, publishedAt: true, priority: true, targetAudience: true },
-          }),
-          // Filter out USER_LOGIN spam at DB level
-          prisma.auditLog.findMany({
-            where: { tenantId, action: { not: 'USER_LOGIN' } },
-            orderBy: { createdAt: 'desc' },
-            take: 8,
-            include: { user: { select: { firstName: true, lastName: true } } },
-          }),
-          // Use _count for fast section student aggregates
-          prisma.section.findMany({
-            where: { tenantId },
-            include: {
-              classGrade: { select: { id: true, name: true } },
-              classTeacher: { include: { user: { select: { firstName: true, lastName: true } } } },
-              _count: { select: { students: true } },
-            },
-          }),
-          prisma.admissionApplication.count({
-            where: { tenantId, status: 'SUBMITTED' },
-          }),
-        ]);
-      } catch (err) {
-        return [
-          1250,
-          85,
-          [],
-          { _sum: { netAmount: 1500000, paidAmount: 1200000, balanceAmount: 300000 } },
-          { _sum: { balanceAmount: 50000 }, _count: { _all: 12 } },
-          0,
-          [],
-          [],
-          [],
-          5,
-        ];
-      }
-    },
-    60 * 1000,
-    5 * 60 * 1000
-  );
+    const [students, staff, attendance, fees, notices, audits, classes] = await Promise.all([
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+      query<{ status: string }>(
+        `SELECT status FROM institutional_attendance_records WHERE institution_id::text = $1 AND date = $2::date;`,
+        [tenantId, todayStr]
+      ).catch(fallbackOnOptionalError([])),
+      query<{ paid: string; due: string }>(
+        `SELECT COALESCE(SUM(fee_amount_paid), 0)::text AS paid,
+                COALESCE(SUM(fee_amount_due), 0)::text AS due
+         FROM institutional_students
+         WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ paid: '0', due: '0' }])),
+      query(
+        `SELECT id::text, title, content, priority, audience AS "targetAudience", created_at AS "publishedAt"
+         FROM institutional_notices
+         WHERE institution_id::text = $1
+         ORDER BY created_at DESC
+         LIMIT 6;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, action, resource_type AS "entityType", resource_id AS "entityId",
+                actor_email AS "actorEmail", created_at AS "createdAt"
+         FROM audit_logs
+         ORDER BY created_at DESC
+         LIMIT 8;`
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, class_grade AS "classGradeName", section AS name
+         FROM institutional_classes
+         WHERE institution_id::text = $1
+         ORDER BY class_grade ASC, section ASC;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
+
+    const paidAmount = parseFloat(fees[0]?.paid || '0');
+    const balanceAmount = parseFloat(fees[0]?.due || '0');
+
+    return {
+      studentCount: Number(students[0]?.cnt || 0),
+      staffCount: Number(staff[0]?.cnt || 0),
+      todayAttendance: attendance,
+      feeSummary: {
+        netAmount: paidAmount + balanceAmount,
+        paidAmount,
+        balanceAmount,
+      },
+      notices,
+      audits,
+      classes,
+    };
+  });
 }
 
-/**
- * Cached Admin Students Directory.
- */
-export async function getCachedAdminStudents(tenantId: string, page: number = 1, pageSize: number = 50) {
-  const skip = (page - 1) * pageSize;
-  return getOrSetTenantCache(
-    tenantId,
-    `students:${page}:${pageSize}`,
-    async () => {
-      return Promise.all([
-        prisma.studentProfile.count({ where: { tenantId } }),
-        prisma.studentProfile.findMany({
-          where: { tenantId },
-          include: {
-            user: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                phone: true,
-                avatarUrl: true,
-                isActive: true,
-                deletedAt: true,
-              },
-            },
-            section: {
-              include: {
-                classGrade: { select: { id: true, name: true } },
-              },
-            },
-            parents: {
-              include: {
-                parent: {
-                  include: {
-                    user: {
-                      select: {
-                        firstName: true,
-                        lastName: true,
-                        email: true,
-                        phone: true,
-                      },
-                    },
-                  },
-                },
-              },
-              orderBy: { isPrimary: 'desc' },
-              take: 1,
-            },
-            attendances: {
-              select: { status: true },
-              take: 30,
-              orderBy: { date: 'desc' },
-            },
-            feeInvoices: {
-              select: {
-                netAmount: true,
-                paidAmount: true,
-                balanceAmount: true,
-                status: true,
-              },
-              take: 10,
-            },
-          },
-          orderBy: { rollNumber: 'asc' },
-          take: pageSize,
-          skip,
-        }),
-        prisma.section.findMany({
-          where: { tenantId },
-          include: { classGrade: { select: { id: true, name: true } } },
-        }),
-      ]);
-    },
-    60 * 1000,
-    5 * 60 * 1000
-  );
+export async function getCachedAdminStudents(
+  tenantId: string,
+  page: number = 1,
+  pageSize: number = 50
+) {
+  return getOrSetTenantCache(tenantId, `students:p${page}:${pageSize}`, async () => {
+    const safePage = Math.max(1, page);
+    const safeSize = Math.min(200, Math.max(1, pageSize));
+    const offset = (safePage - 1) * safeSize;
+
+    const [rows, countRows] = await Promise.all([
+      query(
+        `SELECT id::text, student_code AS "admissionNumber",
+                COALESCE(full_name, CONCAT_WS(' ', first_name, last_name)) AS "fullName",
+                student_email AS email, class_grade AS "classGrade", section,
+                roll_number AS "rollNumber", fee_status AS "feeStatus",
+                attendance_percentage AS "attendancePercentage", status
+         FROM institutional_students
+         WHERE institution_id::text = $1
+         ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC NULLS LAST
+         LIMIT $2 OFFSET $3;`,
+        [tenantId, safeSize, offset]
+      ),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+        [tenantId]
+      ),
+    ]);
+
+    return {
+      students: rows,
+      total: Number(countRows[0]?.cnt || 0),
+      page: safePage,
+      pageSize: safeSize,
+    };
+  });
 }
 
-/**
- * Cached Admin Teachers Directory.
- */
 export async function getCachedAdminTeachers(tenantId: string) {
-  return getOrSetTenantCache(
-    tenantId,
-    'teachers',
-    async () => {
-      const today = new Date();
-      const todayDateOnly = new Date(`${today.toISOString().split('T')[0]}T00:00:00.000Z`);
-
-      return Promise.all([
-        prisma.teacherProfile.findMany({
-          where: { tenantId },
-          include: {
-            user: {
-              select: {
-                id: true,
-                firstName: true,
-                lastName: true,
-                email: true,
-                phone: true,
-                avatarUrl: true,
-                isActive: true,
-                deletedAt: true,
-              },
-            },
-            assignedSubstitutions: {
-              where: {
-                status: 'ASSIGNED',
-                date: todayDateOnly,
-              },
-              include: {
-                originalTeacher: {
-                  include: {
-                    user: { select: { firstName: true, lastName: true } },
-                  },
-                },
-              },
-            },
-          },
-          orderBy: { employeeId: 'asc' },
-        }),
-        prisma.section.findMany({
-          where: { tenantId },
-          include: { classGrade: { select: { id: true, name: true } } },
-        }),
-      ]);
-    },
-    60 * 1000,
-    5 * 60 * 1000
-  );
+  return getOrSetTenantCache(tenantId, 'teachers', async () => {
+    return query(
+      `SELECT id::text, COALESCE(staff_code, employee_id) AS "employeeCode",
+              COALESCE(full_name, CONCAT_WS(' ', first_name, last_name)) AS "fullName",
+              email, phone, role, department, designation,
+              assigned_grade AS "assignedGrade", assigned_section AS "assignedSection",
+              assigned_subject AS "assignedSubject", status
+       FROM institutional_staff
+       WHERE institution_id::text = $1
+       ORDER BY COALESCE(full_name, first_name) ASC;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([]));
+  });
 }
 
-/**
- * Cached Admin Fees Counter & Invoices.
- */
 export async function getCachedAdminFees(tenantId: string) {
-  return getOrSetTenantCache(
-    tenantId,
-    'fees',
-    async () => {
-      return Promise.all([
-        prisma.feeInvoice.findMany({
-          where: { tenantId },
-          include: {
-            student: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    firstName: true,
-                    lastName: true,
-                    email: true,
-                    phone: true,
-                  },
-                },
-                section: {
-                  include: { classGrade: { select: { id: true, name: true } } },
-                },
-              },
-            },
-            feeTerm: {
-              select: { id: true, name: true },
-            },
-            items: {
-              include: { feeCategory: { select: { id: true, name: true } } },
-            },
-          },
-          orderBy: { generatedAt: 'desc' },
-          take: 50,
-        }),
-        prisma.feePayment.findMany({
-          where: { tenantId },
-          include: {
-            collector: {
-              select: { firstName: true, lastName: true },
-            },
-            feeInvoice: {
-              include: {
-                student: {
-                  include: {
-                    user: {
-                      select: {
-                        id: true,
-                        firstName: true,
-                        lastName: true,
-                      },
-                    },
-                    section: {
-                      include: { classGrade: { select: { id: true, name: true } } },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          orderBy: { createdAt: 'desc' },
-          take: 50,
-        }),
-        prisma.studentProfile.findMany({
-          where: { tenantId, user: { isActive: true } },
-          select: {
-            id: true,
-            admissionNumber: true,
-            user: {
-              select: {
-                firstName: true,
-                lastName: true,
-              },
-            },
-            section: {
-              select: {
-                name: true,
-                classGrade: { select: { name: true } },
-              },
-            },
-            parents: {
-              take: 1,
-              orderBy: { isPrimary: 'desc' },
-              select: {
-                parent: {
-                  select: {
-                    user: {
-                      select: {
-                        firstName: true,
-                        lastName: true,
-                        phone: true,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-          orderBy: { admissionNumber: 'asc' },
-          take: 100,
-        }),
-        prisma.academicYear.findMany({
-          where: { tenantId },
-          select: { id: true, name: true },
-          orderBy: { startDate: 'desc' },
-        }),
-        prisma.classGrade.findMany({
-          where: { tenantId },
-          select: { id: true, name: true },
-          orderBy: { numericOrder: 'asc' },
-        }),
-        prisma.feeTerm.findMany({
-          where: { tenantId },
-          select: { id: true, name: true, termNumber: true, academicYearId: true },
-          orderBy: { termNumber: 'asc' },
-        }),
-      ]);
-    },
-    45 * 1000,
-    5 * 60 * 1000
-  );
+  return getOrSetTenantCache(tenantId, 'fees', async () => {
+    const [summaryRows, receipts] = await Promise.all([
+      query<{ total_paid: string; total_due: string }>(
+        `SELECT COALESCE(SUM(fee_amount_paid), 0)::text AS total_paid,
+                COALESCE(SUM(fee_amount_due), 0)::text AS total_due
+         FROM institutional_students
+         WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ total_paid: '0', total_due: '0' }])),
+      query(
+        `SELECT id::text, receipt_number AS "receiptNumber", student_name AS "studentName",
+                amount_paid AS "amountPaid", payment_mode AS "paymentMode",
+                payment_date AS "paymentDate", status
+         FROM institutional_fee_receipts
+         WHERE institution_id::text = $1
+         ORDER BY payment_date DESC NULLS LAST, created_at DESC
+         LIMIT 50;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
+
+    return {
+      totalCollected: parseFloat(summaryRows[0]?.total_paid || '0'),
+      totalPending: parseFloat(summaryRows[0]?.total_due || '0'),
+      receipts,
+    };
+  });
 }
 
-/**
- * Cached Admin Academics & Timetable Schedule.
- */
 export async function getCachedAdminAcademics(tenantId: string) {
-  return getOrSetTenantCache(
-    tenantId,
-    'academics',
-    async () => {
-      const today = new Date();
-      const todayDateOnly = new Date(`${today.toISOString().split('T')[0]}T00:00:00.000Z`);
+  return getOrSetTenantCache(tenantId, 'academics', async () => {
+    const [classes, exams, timetable] = await Promise.all([
+      query(
+        `SELECT id::text, class_grade AS "classGrade", section, class_label AS "classLabel", academic_year AS "academicYear"
+         FROM institutional_classes
+         WHERE institution_id::text = $1
+         ORDER BY class_grade ASC, section ASC;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, title, exam_type AS "examType", status, start_date AS "startDate", end_date AS "endDate"
+         FROM institutional_examinations
+         WHERE institution_id::text = $1
+         ORDER BY created_at DESC
+         LIMIT 15;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, grade, section, day_of_week AS "dayOfWeek", period_number AS "periodNumber", subject, teacher_name AS "teacherName"
+         FROM institutional_timetable_master
+         WHERE institution_id::text = $1
+         ORDER BY grade ASC, section ASC, period_number ASC
+         LIMIT 100;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
 
-      return Promise.all([
-        prisma.timetableEntry.findMany({
-          where: { tenantId },
-          include: {
-            section: {
-              include: {
-                classGrade: true,
-              },
-            },
-            periodTimeSlot: true,
-            subject: true,
-            teacher: {
-              include: {
-                user: { select: { firstName: true, lastName: true } },
-              },
-            },
-            substitutions: {
-              where: {
-                status: 'ASSIGNED',
-                date: {
-                  gte: todayDateOnly,
-                },
-              },
-              include: {
-                substituteTeacher: {
-                  include: {
-                    user: { select: { firstName: true, lastName: true } },
-                  },
-                },
-              },
-              take: 1,
-            },
-          },
-          orderBy: [
-            { sectionId: 'asc' },
-            { periodTimeSlot: { order: 'asc' } },
-          ],
-        }),
-        prisma.teacherProfile.findMany({
-          where: { tenantId },
-          include: {
-            user: { select: { firstName: true, lastName: true } },
-          },
-          orderBy: {
-            user: {
-              firstName: 'asc',
-            },
-          },
-        }),
-        prisma.section.findMany({
-          where: { tenantId },
-          include: { classGrade: true },
-          orderBy: [
-            { classGrade: { numericOrder: 'asc' } },
-            { name: 'asc' },
-          ],
-        }),
-        prisma.teacherSubstitution.findMany({
-          where: { tenantId },
-          include: {
-            timetableEntry: {
-              include: {
-                section: {
-                  include: {
-                    classGrade: true,
-                  },
-                },
-                periodTimeSlot: true,
-                subject: true,
-              },
-            },
-            substituteTeacher: {
-              include: {
-                user: { select: { firstName: true, lastName: true } },
-              },
-            },
-          },
-          orderBy: { date: 'desc' },
-          take: 50,
-        }),
-        prisma.classGrade.findMany({
-          where: { tenantId },
-          include: {
-            sections: {
-              include: {
-                classTeacher: {
-                  include: {
-                    user: { select: { firstName: true, lastName: true } },
-                  },
-                },
-                _count: {
-                  select: { students: true },
-                },
-              },
-              orderBy: { name: 'asc' },
-            },
-            _count: {
-              select: { sections: true },
-            },
-          },
-          orderBy: { numericOrder: 'asc' },
-        }),
-      ]);
-    },
-    60 * 1000,
-    5 * 60 * 1000
-  );
+    return { classes, exams, timetable };
+  });
 }
 
-// ============================================================================
-// FACULTY & STUDENT PORTAL CACHES
-// ============================================================================
-
-/**
- * Cached Teacher Dashboard (Attendance status + feedback rating).
- */
 export async function getCachedTeacherDashboard(tenantId: string, userId: string) {
-  return getOrSetTenantCache(
-    tenantId,
-    `teacherDashboard:${userId}`,
-    async () => {
-      const today = new Date();
-      const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return getOrSetTenantCache(tenantId, `teacher:${userId}:dash`, async () => {
+    const [staffRows, scheduleRows, notices] = await Promise.all([
+      query(
+        `SELECT id::text, COALESCE(full_name, CONCAT_WS(' ', first_name, last_name)) AS "fullName",
+                assigned_grade AS "assignedGrade", assigned_section AS "assignedSection",
+                assigned_subject AS "assignedSubject"
+         FROM institutional_staff
+         WHERE institution_id::text = $1 AND id::text = $2
+         LIMIT 1;`,
+        [tenantId, userId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, grade, section, day_of_week AS "dayOfWeek", period_number AS "periodNumber",
+                start_time AS "startTime", end_time AS "endTime", subject
+         FROM institutional_timetable_master
+         WHERE institution_id::text = $1 AND teacher_id::text = $2
+         ORDER BY period_number ASC;`,
+        [tenantId, userId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id::text, title, content, priority, created_at AS "publishedAt"
+         FROM institutional_notices
+         WHERE institution_id::text = $1
+         ORDER BY created_at DESC
+         LIMIT 5;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
 
-      let todayAttendance = null;
-      let feedbackSummary: { responseCount: number; overallRating: number; cycleTitle?: string } | null = null;
-
-      todayAttendance = await prisma.staffAttendance.findFirst({
-        where: {
-          tenantId,
-          userId,
-          date: todayStart,
-        },
-      });
-
-      const teacherProfile = await prisma.teacherProfile.findFirst({
-        where: { tenantId, userId },
-        select: { id: true },
-      });
-
-      if (teacherProfile) {
-        const activeCycle = await prisma.feedbackCycle.findFirst({
-          where: { tenantId, status: 'ACTIVE' },
-          select: { id: true, title: true },
-        });
-
-        if (activeCycle) {
-          const agg = await prisma.feedbackSubmission.aggregate({
-            where: {
-              tenantId,
-              teacherId: teacherProfile.id,
-              feedbackCycleId: activeCycle.id,
-              overallRating: { not: null },
-            },
-            _count: { overallRating: true },
-            _avg: { overallRating: true },
-          });
-
-          if (agg._count.overallRating > 0) {
-            feedbackSummary = {
-              responseCount: agg._count.overallRating,
-              overallRating: Number((agg._avg.overallRating || 0).toFixed(1)),
-              cycleTitle: activeCycle.title,
-            };
-          }
-        }
-      }
-
-      return {
-        todayAttendance,
-        feedbackSummary,
-      };
-    },
-    30 * 1000,
-    3 * 60 * 1000
-  );
+    return {
+      profile: staffRows[0] || null,
+      schedule: scheduleRows,
+      notices,
+    };
+  });
 }
 
-/**
- * Cached User Profile with Student and Parent relations.
- */
 export async function getCachedUserProfileWithProfiles(userId: string) {
   return getOrSetTenantCache(
-    'user',
-    `profiles:${userId}`,
+    'global',
+    `user:${userId}:profile`,
     async () => {
-      try {
-        const user = await prisma.user.findUnique({
-          where: { id: userId },
-          include: {
-            studentProfile: {
-              include: {
-                user: true,
-                section: {
-                  include: {
-                    classGrade: true,
-                  },
-                },
-              },
-            },
-            parentProfile: {
-              include: {
-                students: {
-                  include: {
-                    student: {
-                      include: {
-                        user: true,
-                        section: {
-                          include: {
-                            classGrade: true,
-                          },
-                        },
-                      },
-                    },
-                  },
-                  orderBy: { isPrimary: 'desc' },
-                },
-              },
-            },
-          },
-        });
-        if (user) return user;
-      } catch {}
+      const [platformRows, staffRows] = await Promise.all([
+        query(
+          `SELECT id::text, full_name AS "fullName", email, role, status
+           FROM platform_users
+           WHERE id::text = $1
+           LIMIT 1;`,
+          [userId]
+        ).catch(fallbackOnOptionalError([])),
+        query(
+          `SELECT id::text, institution_id::text AS "institutionId",
+                  COALESCE(full_name, CONCAT_WS(' ', first_name, last_name)) AS "fullName",
+                  email, role, status
+           FROM institutional_staff
+           WHERE id::text = $1
+           LIMIT 1;`,
+          [userId]
+        ).catch(fallbackOnOptionalError([])),
+      ]);
 
-      return null;
-
-      return null;
+      return {
+        user: platformRows[0] || staffRows[0] || null,
+        staffProfile: staffRows[0] || null,
+      };
     },
-    60 * 1000,
-    10 * 60 * 1000
+    2 * 60 * 1000
   );
 }
 
-// ============================================================================
-// TENANT METADATA CACHES
-// ============================================================================
-
-/**
- * Cached Subjects for a tenant.
- */
 export async function getCachedTenantSubjects(tenantId: string) {
   return getOrSetTenantCache(
     tenantId,
     'subjects',
     async () => {
-      return prisma.subject.findMany({
-        where: { tenantId },
-        orderBy: { code: 'asc' },
-      });
+      return query(
+        `SELECT DISTINCT subject AS name
+         FROM institutional_timetable_master
+         WHERE institution_id::text = $1 AND is_break = false AND subject IS NOT NULL
+         ORDER BY subject ASC;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([]));
     },
     10 * 60 * 1000
   );
 }
 
-/**
- * Cached Notices for a tenant.
- */
 export async function getCachedTenantNotices(tenantId: string, take?: number) {
   return getOrSetTenantCache(
     tenantId,
     `notices:${take ?? 'all'}`,
     async () => {
-      return prisma.notice.findMany({
-        where: { tenantId },
-        include: {
-          author: {
-            select: {
-              firstName: true,
-              lastName: true,
-            },
-          },
-        },
-        orderBy: { publishedAt: 'desc' },
-        ...(take ? { take } : {}),
-      });
+      const limitClause = take ? `LIMIT ${Math.max(1, Math.min(100, Math.floor(take)))}` : '';
+      return query(
+        `SELECT id::text, title, content, priority, audience, author_name AS "authorName", created_at AS "publishedAt"
+         FROM institutional_notices
+         WHERE institution_id::text = $1
+         ORDER BY created_at DESC
+         ${limitClause};`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([]));
     },
     3 * 60 * 1000,
     15 * 60 * 1000
   );
 }
 
-/**
- * Cached Holidays for a tenant.
- */
 export async function getCachedTenantHolidays(tenantId: string, take: number = 6) {
   return getOrSetTenantCache(
     tenantId,
     `holidays:${take}`,
     async () => {
-      return prisma.holiday.findMany({
-        where: { tenantId },
-        orderBy: { date: 'asc' },
-        take,
-      });
+      const safeTake = Math.max(1, Math.min(50, Math.floor(take)));
+      return query(
+        `SELECT id::text, title, description, event_date AS date, category
+         FROM institutional_schedules
+         WHERE institution_id::text = $1 AND LOWER(COALESCE(category, '')) = 'holiday'
+         ORDER BY event_date ASC
+         LIMIT $2;`,
+        [tenantId, safeTake]
+      ).catch(fallbackOnOptionalError([]));
     },
     10 * 60 * 1000,
     60 * 60 * 1000
   );
 }
 
-/**
- * Cached Published Events for a tenant.
- */
 export async function getCachedTenantEvents(tenantId: string, take: number = 6) {
   return getOrSetTenantCache(
     tenantId,
     `events:${take}`,
     async () => {
-      return prisma.event.findMany({
-        where: { tenantId, isPublished: true },
-        orderBy: { eventDate: 'asc' },
-        take,
-      });
+      const safeTake = Math.max(1, Math.min(50, Math.floor(take)));
+      return query(
+        `SELECT id::text, title, description, event_date AS "eventDate", category
+         FROM institutional_schedules
+         WHERE institution_id::text = $1
+         ORDER BY event_date ASC
+         LIMIT $2;`,
+        [tenantId, safeTake]
+      ).catch(fallbackOnOptionalError([]));
     },
     10 * 60 * 1000,
     60 * 60 * 1000
   );
 }
 
-/**
- * Cached Emergency Contacts for a tenant.
- */
 export async function getCachedTenantEmergencyContacts(tenantId: string, take: number = 8) {
   return getOrSetTenantCache(
     tenantId,
     `contacts:${take}`,
     async () => {
-      try {
-        return prisma.emergencyContact
-          ? await prisma.emergencyContact.findMany({
-              where: { tenantId },
-              orderBy: [{ displayOrder: 'asc' }, { createdAt: 'asc' }],
-              take,
-            })
-          : [];
-      } catch {
-        return [];
-      }
+      const safeTake = Math.max(1, Math.min(50, Math.floor(take)));
+      return query(
+        `SELECT id::text, COALESCE(full_name, CONCAT_WS(' ', first_name, last_name)) AS name,
+                designation AS role, phone, email
+         FROM institutional_staff
+         WHERE institution_id::text = $1 AND phone IS NOT NULL AND status = 'active'
+         ORDER BY created_at ASC
+         LIMIT $2;`,
+        [tenantId, safeTake]
+      ).catch(fallbackOnOptionalError([]));
     },
     10 * 60 * 1000,
     60 * 60 * 1000

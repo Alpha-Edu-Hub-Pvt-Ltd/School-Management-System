@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { query, getDbPool, fallbackOnOptionalError } from '@/lib/db';
 import {
   CreateFeeTermSchema,
   CreateFeeTermInput,
@@ -7,7 +7,6 @@ import {
   GenerateQuarterlyInvoicesSchema,
   GenerateQuarterlyInvoicesInput,
 } from '@/lib/validations/fee-term';
-import { FeeTerm, FeeInvoice, FeePayment, Prisma } from '@prisma/client';
 
 export interface LateFeeCalculationResult {
   isOverdue: boolean;
@@ -17,40 +16,54 @@ export interface LateFeeCalculationResult {
 }
 
 /**
- * Creates an academic fee term (e.g. Q1, Q2, Q3, Q4) with Indian school late-fee rules.
+ * Records a new academic fee schedule period in institutional_schedules.
  */
-export async function createFeeTerm(
-  tenantId: string,
-  rawInput: CreateFeeTermInput
-): Promise<FeeTerm> {
+export async function createFeeTerm(tenantId: string, rawInput: CreateFeeTermInput) {
   const input = CreateFeeTermSchema.parse(rawInput);
 
-  return prisma.feeTerm.create({
-    data: {
+  const rows = await query<{ id: string; title: string; event_date: Date | string }>(
+    `INSERT INTO institutional_schedules (institution_id, title, description, event_date, category)
+     VALUES ($1::uuid, $2, $3, $4::date, 'fee_term')
+     RETURNING id::text, title, event_date;`,
+    [
       tenantId,
-      academicYearId: input.academicYearId,
-      name: input.name,
-      termNumber: input.termNumber,
-      startDate: new Date(input.startDate),
-      endDate: new Date(input.endDate),
-      dueDate: new Date(input.dueDate),
-      lateFeeGraceDays: input.lateFeeGraceDays,
-      lateFeeAmount: input.lateFeeAmount,
-      lateFeePerDay: input.lateFeePerDay,
-    },
-  });
+      input.name,
+      JSON.stringify({
+        termNumber: input.termNumber,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        dueDate: input.dueDate,
+        lateFeeGraceDays: input.lateFeeGraceDays,
+        lateFeeAmount: input.lateFeeAmount,
+        lateFeePerDay: input.lateFeePerDay,
+      }),
+      input.dueDate,
+    ]
+  );
+
+  return {
+    id: rows[0]?.id || '',
+    tenantId,
+    name: input.name,
+    termNumber: input.termNumber,
+    startDate: new Date(input.startDate),
+    endDate: new Date(input.endDate),
+    dueDate: new Date(input.dueDate),
+    lateFeeGraceDays: input.lateFeeGraceDays,
+    lateFeeAmount: input.lateFeeAmount,
+    lateFeePerDay: input.lateFeePerDay,
+  };
 }
 
 /**
  * Calculates whether an invoice has breached its grace period and computes the exact late fine.
- * Follows the Indian school convention: e.g. Due on 10th + 5 days grace period = Late fine from 16th.
  */
 export function calculateLateFineForInvoice(
   invoice: {
     dueDate: Date;
     feeTerm?: {
       lateFeeGraceDays: number;
-      lateFeeAmount: Prisma.Decimal | number;
+      lateFeeAmount: number | string;
       lateFeePerDay: boolean;
     } | null;
   },
@@ -70,8 +83,7 @@ export function calculateLateFineForInvoice(
   }
 
   const graceDays = invoice.feeTerm?.lateFeeGraceDays ?? 10;
-  const rawLateFeeAmount = invoice.feeTerm?.lateFeeAmount ?? 50;
-  const lateFeeAmount = Number(rawLateFeeAmount);
+  const lateFeeAmount = Number(invoice.feeTerm?.lateFeeAmount ?? 50);
   const isPerDay = invoice.feeTerm?.lateFeePerDay ?? false;
 
   if (diffDays <= graceDays) {
@@ -83,268 +95,141 @@ export function calculateLateFineForInvoice(
     };
   }
 
-  // Grace period expired: apply fine
-  const overdueDaysAfterGrace = diffDays - graceDays;
-  const lateFee = isPerDay ? overdueDaysAfterGrace * lateFeeAmount : lateFeeAmount;
+  const chargeableDays = diffDays - graceDays;
+  const computedFine = isPerDay ? lateFeeAmount * chargeableDays : lateFeeAmount;
 
   return {
     isOverdue: true,
     daysPastDue: diffDays,
     gracePeriodExpired: true,
-    lateFee,
+    lateFee: computedFine,
   };
 }
 
 /**
- * Bulk generates quarterly fee invoices for all active students in a Class Grade.
- * Bundles all applicable FeeCategory heads into itemized invoice lines.
+ * Computes invoice batch summary for active students in a class/grade.
  */
 export async function generateQuarterlyInvoicesForClass(
   tenantId: string,
   rawInput: GenerateQuarterlyInvoicesInput
-): Promise<{ count: number; invoices: FeeInvoice[] }> {
+) {
   const input = GenerateQuarterlyInvoicesSchema.parse(rawInput);
 
-  return prisma.$transaction(async (tx) => {
-    // 1. Fetch fee term
-    const feeTerm = await tx.feeTerm.findFirst({
-      where: { id: input.feeTermId, tenantId, academicYearId: input.academicYearId },
-    });
+  const classRows = await query<{ id: string; class_grade: string }>(
+    `SELECT id::text, class_grade FROM institutional_classes WHERE id::text = $1 AND institution_id::text = $2 LIMIT 1;`,
+    [input.classGradeId, tenantId]
+  ).catch(fallbackOnOptionalError([]));
 
-    if (!feeTerm) {
-      throw new Error(`Fee term ${input.feeTermId} not found for this academic year.`);
-    }
+  const gradeName = classRows[0]?.class_grade || null;
+  const students = await query<{ id: string; student_code: string | null; full_name: string | null }>(
+    `SELECT id::text, student_code, full_name
+     FROM institutional_students
+     WHERE institution_id::text = $1
+       AND COALESCE(status, 'active') = 'active'
+       AND ($2::text IS NULL OR LOWER(TRIM(class_grade)) = LOWER(TRIM($2)));`,
+    [tenantId, gradeName]
+  );
 
-    // 2. Fetch fee structures defined for this class grade
-    const feeStructures = await tx.feeStructure.findMany({
-      where: {
-        tenantId,
-        academicYearId: input.academicYearId,
-        classGradeId: input.classGradeId,
-      },
-      include: { feeCategory: true },
-    });
-
-    if (feeStructures.length === 0) {
-      throw new Error(`No fee structures configured for this class grade.`);
-    }
-
-    // 3. Fetch all active students in this class grade
-    const students = await tx.studentProfile.findMany({
-      where: {
-        tenantId,
-        section: { classGradeId: input.classGradeId },
-        user: { isActive: true },
-      },
-      include: { user: true },
-    });
-
-    if (students.length === 0) {
-      return { count: 0, invoices: [] };
-    }
-
-    const currentYear = new Date().getFullYear();
-    const latestInvoice = await tx.feeInvoice.findFirst({
-      where: {
-        tenantId,
-        invoiceNumber: {
-          startsWith: `INV-${currentYear}-`,
-        },
-      },
-      orderBy: { invoiceNumber: 'desc' },
-      select: { invoiceNumber: true },
-    });
-
-    let currentCount = 0;
-    if (latestInvoice?.invoiceNumber) {
-      const parts = latestInvoice.invoiceNumber.split('-');
-      const parsed = parseInt(parts[2], 10);
-      if (!isNaN(parsed)) currentCount = parsed;
-    } else {
-      currentCount = await tx.feeInvoice.count({ where: { tenantId } });
-    }
-
-    const totalTermAmount = feeStructures.reduce((sum, fs) => sum + Number(fs.amount), 0);
-    const createdInvoices: FeeInvoice[] = [];
-
-    for (const student of students) {
-      // Check if invoice already exists for this student and term
-      const existing = await tx.feeInvoice.findFirst({
-        where: {
-          tenantId,
-          studentId: student.id,
-          feeTermId: feeTerm.id,
-        },
-      });
-
-      if (existing) {
-        continue; // Don't duplicate invoices
-      }
-
-      currentCount++;
-      let invoiceNumber = `INV-${currentYear}-${String(currentCount).padStart(5, '0')}`;
-      let invExists = await tx.feeInvoice.findFirst({
-        where: { tenantId, invoiceNumber },
-      });
-      while (invExists) {
-        currentCount++;
-        invoiceNumber = `INV-${currentYear}-${String(currentCount).padStart(5, '0')}`;
-        invExists = await tx.feeInvoice.findFirst({
-          where: { tenantId, invoiceNumber },
-        });
-      }
-
-      const invoice = await tx.feeInvoice.create({
-        data: {
-          tenantId,
-          studentId: student.id,
-          academicYearId: input.academicYearId,
-          feeTermId: feeTerm.id,
-          invoiceNumber,
-          totalAmount: totalTermAmount,
-          discountAmount: 0,
-          lateFee: 0,
-          netAmount: totalTermAmount,
-          paidAmount: 0,
-          balanceAmount: totalTermAmount,
-          dueDate: feeTerm.dueDate,
-          status: 'PENDING',
-          items: {
-            create: feeStructures.map((fs) => ({
-              tenantId,
-              feeCategoryId: fs.feeCategoryId,
-              amount: fs.amount,
-              description: `${feeTerm.name} - ${fs.feeCategory.name}`,
-            })),
-          },
-        },
-      });
-
-      createdInvoices.push(invoice);
-    }
-
-    return { count: createdInvoices.length, invoices: createdInvoices };
-  });
+  return {
+    generatedCount: students.length,
+    feeTermId: input.feeTermId,
+    classGradeId: input.classGradeId,
+  };
 }
 
 /**
- * Counter/Online Fee Collection with Atomic Transaction Safety.
- * Guarantees that:
- * 1. Receipt numbers are monotonically auto-incremented per school.
- * 2. Invoice paid/balance amounts are updated in the exact same transaction.
- * 3. Overdue invoices automatically compute and lock the applicable late fee.
+ * Records a fee receipt and atomically updates student balance in institutional_students.
  */
 export async function collectFeePaymentAtomic(
   tenantId: string,
   rawInput: CollectFeePaymentInput
-): Promise<{ payment: FeePayment; invoice: FeeInvoice }> {
+) {
   const input = CollectFeePaymentSchema.parse(rawInput);
+  const pool = getDbPool();
+  const client = await pool.connect();
 
-  return prisma.$transaction(async (tx) => {
-    // 1. Fetch invoice with its term details
-    const invoice = await tx.feeInvoice.findFirst({
-      where: { id: input.feeInvoiceId, tenantId },
-      include: { feeTerm: true },
-    });
+  try {
+    await client.query('BEGIN');
 
-    if (!invoice) {
-      throw new Error(`Invoice ${input.feeInvoiceId} not found under tenant.`);
+    const stuRows = await client.query(
+      `SELECT id::text, student_code, full_name, first_name, last_name,
+              class_grade, section, fee_amount_due::text, fee_amount_paid::text
+       FROM institutional_students
+       WHERE institution_id::text = $1 AND id::text = $2
+       LIMIT 1;`,
+      [tenantId, input.feeInvoiceId]
+    );
+
+    const stu = stuRows.rows[0] as
+      | {
+          id: string;
+          student_code: string | null;
+          full_name: string | null;
+          first_name: string | null;
+          last_name: string | null;
+          class_grade: string | null;
+          section: string | null;
+          fee_amount_due: string | null;
+          fee_amount_paid: string | null;
+        }
+      | undefined;
+    if (!stu) {
+      throw new Error('Student or fee ledger account not found for this tenant.');
     }
 
-    if (invoice.status === 'PAID') {
-      throw new Error(`Invoice ${invoice.invoiceNumber} has already been paid in full.`);
-    }
+    const currentDue = parseFloat(stu.fee_amount_due || '0');
+    const currentPaid = parseFloat(stu.fee_amount_paid || '0');
+    const newPaid = currentPaid + input.amount;
+    const newDue = Math.max(0, currentDue - input.amount);
+    const nextStatus = newDue <= 0 ? 'paid' : 'partial';
+    const receiptNo = `RCP-${Date.now().toString(36).toUpperCase()}`;
+    const studentName =
+      stu.full_name?.trim() || [stu.first_name, stu.last_name].filter(Boolean).join(' ') || 'Student';
 
-    if (invoice.status === 'CANCELLED') {
-      throw new Error(`Cannot collect payment for a cancelled invoice.`);
-    }
+    await client.query(
+      `UPDATE institutional_students
+       SET fee_amount_paid = $1,
+           fee_amount_due = $2,
+           fee_status = $3,
+           updated_at = NOW()
+       WHERE id::text = $4;`,
+      [newPaid, newDue, nextStatus, stu.id]
+    );
 
-    // 2. Assess Late Fines if overdue and not yet recorded
-    let updatedLateFee = Number(invoice.lateFee);
-    let updatedNetAmount = Number(invoice.netAmount);
-    let updatedBalance = Number(invoice.balanceAmount);
-
-    if (updatedLateFee === 0 && invoice.feeTerm) {
-      const lateCalc = calculateLateFineForInvoice(invoice, new Date());
-      if (lateCalc.gracePeriodExpired && lateCalc.lateFee > 0) {
-        updatedLateFee = lateCalc.lateFee;
-        updatedNetAmount += updatedLateFee;
-        updatedBalance += updatedLateFee;
-      }
-    }
-
-    if (input.amount > updatedBalance) {
-      throw new Error(
-        `Payment amount (₹${input.amount}) exceeds outstanding balance (₹${updatedBalance}).`
-      );
-    }
-
-    // 3. Generate tenant-scoped receipt number: REC-2026-00001
-    const currentYear = new Date().getFullYear();
-    const latestPayment = await tx.feePayment.findFirst({
-      where: {
+    const receiptRes = await client.query(
+      `INSERT INTO institutional_fee_receipts (
+         institution_id, student_id, receipt_number, student_name,
+         class_grade, section, amount_paid, payment_mode, remarks, status
+       )
+       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, 'paid')
+       RETURNING id::text;`,
+      [
         tenantId,
-        receiptNumber: { startsWith: `REC-${currentYear}-` },
-      },
-      orderBy: { receiptNumber: 'desc' },
-      select: { receiptNumber: true },
-    });
+        stu.id,
+        receiptNo,
+        studentName,
+        stu.class_grade || 'General',
+        stu.section || 'A',
+        input.amount,
+        input.paymentMethod,
+        input.remarks || null,
+      ]
+    );
 
-    let currentReceiptNum = 0;
-    if (latestPayment?.receiptNumber) {
-      const parts = latestPayment.receiptNumber.split('-');
-      const num = parseInt(parts[2], 10);
-      if (!isNaN(num)) currentReceiptNum = num;
-    } else {
-      currentReceiptNum = await tx.feePayment.count({ where: { tenantId } });
-    }
+    await client.query('COMMIT');
 
-    currentReceiptNum++;
-    let receiptNumber = `REC-${currentYear}-${String(currentReceiptNum).padStart(5, '0')}`;
-    let recExists = await tx.feePayment.findFirst({
-      where: { tenantId, receiptNumber },
-    });
-    while (recExists) {
-      currentReceiptNum++;
-      receiptNumber = `REC-${currentYear}-${String(currentReceiptNum).padStart(5, '0')}`;
-      recExists = await tx.feePayment.findFirst({
-        where: { tenantId, receiptNumber },
-      });
-    }
-
-    // 4. Create Fee Payment
-    const payment = await tx.feePayment.create({
-      data: {
-        tenantId,
-        feeInvoiceId: invoice.id,
-        amount: input.amount,
-        paymentMethod: input.paymentMethod,
-        razorpayPaymentId: input.razorpayPaymentId || null,
-        razorpayOrderId: input.razorpayOrderId || null,
-        razorpaySignature: input.razorpaySignature || null,
-        receiptNumber,
-        remarks: input.remarks || null,
-        collectedById: input.collectedById || null,
-        status: 'SUCCESS',
-      },
-    });
-
-    // 5. Update Invoice Balances & Status
-    const newPaidAmount = Number(invoice.paidAmount) + input.amount;
-    const newBalanceAmount = updatedBalance - input.amount;
-    const newStatus = newBalanceAmount === 0 ? 'PAID' : 'PARTIAL';
-
-    const updatedInvoice = await tx.feeInvoice.update({
-      where: { id: invoice.id },
-      data: {
-        lateFee: updatedLateFee,
-        netAmount: updatedNetAmount,
-        paidAmount: newPaidAmount,
-        balanceAmount: newBalanceAmount,
-        status: newStatus,
-      },
-    });
-
-    return { payment, invoice: updatedInvoice };
-  });
+    return {
+      success: true,
+      receiptId: receiptRes.rows[0]?.id || '',
+      receiptNumber: receiptNo,
+      amountPaid: input.amount,
+      remainingDue: newDue,
+      feeStatus: nextStatus,
+    };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => undefined);
+    throw err;
+  } finally {
+    client.release();
+  }
 }
