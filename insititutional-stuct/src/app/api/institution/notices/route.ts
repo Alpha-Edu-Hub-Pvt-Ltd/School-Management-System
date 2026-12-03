@@ -94,7 +94,11 @@ export async function POST(request: Request) {
       body: content.trim(),
       category: 'circular',
       targetRoles,
-      route: '/notices',
+      route: targetRoles.length === 1 && targetRoles[0] === 'TEACHER'
+        ? '/(teacher)/notices'
+        : targetRoles.length === 1 && targetRoles[0] === 'STUDENT'
+          ? '/(student)/notices'
+          : '/notices',
       data: { noticeId: result[0]?.id },
     });
 
