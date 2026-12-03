@@ -38,7 +38,7 @@ const isPublicRoute = createRouteMatcher([
 const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)', '/super-admin(.*)']);
 const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
-const isNewStudentRoute = createRouteMatcher(['/new-student(.*)']);
+const isRetiredStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
 function isPublicInstitutionSubpath(pathname: string): boolean {
   // Payment link redirector used in institution onboarding emails redirects cleanly to /pay
@@ -119,12 +119,22 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isApiRoute = pathname.startsWith('/api/');
     const isAuthenticated = Boolean(session);
 
+    // Redirect retired web student dashboard routes straight to login mobile-app notice
+    if (isRetiredStudentRoute(request)) {
+      if (isApiRoute) {
+        return NextResponse.json(
+          { success: false, code: 'STUDENT_APP_ONLY', error: 'Please use the mobile app to access the student dashboard.' },
+          { status: 403 }
+        );
+      }
+      return NextResponse.redirect(new URL('/login?studentApp=1', request.url));
+    }
+
     // 3. Route Access Guards
     const isProtected =
       isSuperAdminRoute(request) ||
       (isInstitutionRoute(request) && !isPublicInstitutionSubpath(pathname)) ||
-      isNewTeacherRoute(request) ||
-      isNewStudentRoute(request);
+      isNewTeacherRoute(request);
 
     if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
@@ -153,11 +163,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
       if (isNewTeacherRoute(request) && !['TEACHER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Teacher privileges required.' }, { status: 403 });
-        return NextResponse.redirect(new URL('/unauthorized', request.url));
-      }
-
-      if (isNewStudentRoute(request) && !['STUDENT', 'PARENT', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
-        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Student privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
     }

@@ -109,7 +109,7 @@ export const parentTools: AITool[] = [
               value: `Class ${c.className}-${c.sectionName}`,
             })),
           },
-          uiActions: [{ label: 'Parent Portal', path: '/new-student' }],
+          uiActions: [{ label: 'Parent Portal', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -164,7 +164,7 @@ export const parentTools: AITool[] = [
               { label: 'Class & Section', value: `${child.section.classGrade.name}-${child.section.name}` },
             ],
           },
-          uiActions: [{ label: 'View Attendance Records', path: '/new-student' }],
+          uiActions: [{ label: 'View Attendance Records', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -223,7 +223,7 @@ export const parentTools: AITool[] = [
               value: `${m.marks} (${m.grade})`,
             })),
           } : undefined,
-          uiActions: [{ label: 'Full Report Card', path: '/new-student' }],
+          uiActions: [{ label: 'Full Report Card', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -316,7 +316,7 @@ export const parentTools: AITool[] = [
               value: `${e.date} (${e.time})`,
             })),
           } : undefined,
-          uiActions: [{ label: 'Exam Timetable', path: '/new-student' }],
+          uiActions: [{ label: 'Exam Timetable', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -368,7 +368,7 @@ export const parentTools: AITool[] = [
             day: targetDay,
             periods: schedule,
           },
-          uiActions: [{ label: 'View Full Timetable', path: '/new-student' }],
+          uiActions: [{ label: 'View Full Timetable', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -407,7 +407,7 @@ export const parentTools: AITool[] = [
             date: n.publishedAt.toISOString().split('T')[0],
             snippet: n.content.slice(0, 150) + (n.content.length > 150 ? '...' : ''),
           })),
-          uiActions: [{ label: 'Circulars & Notices', path: '/new-student' }],
+          uiActions: [{ label: 'Circulars & Notices', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -477,8 +477,8 @@ export const parentTools: AITool[] = [
             ],
           },
           uiActions: [
-            { label: 'View Fee Invoices', path: '/new-student' },
-            { label: 'View Report Cards', path: '/new-student' },
+            { label: 'View Fee Invoices', path: '/login?studentApp=1' },
+            { label: 'View Report Cards', path: '/login?studentApp=1' },
           ],
         };
       } catch (err: any) {

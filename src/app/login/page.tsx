@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   ShieldCheck,
   ArrowRight,
+  Smartphone,
 } from 'lucide-react';
 
 const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
@@ -36,14 +37,17 @@ export default function LoginPage() {
   // Search Param Handlers (Read client-side without Next.js Suspense de-optimization)
   const [redirectParam, setRedirectParam] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isStudentAppOnly, setIsStudentAppOnly] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const redirect = params.get('redirect');
       const error = params.get('error');
+      const studentApp = params.get('studentApp');
       if (redirect) setRedirectParam(redirect);
       if (error) setErrorMessage(decodeURIComponent(error));
+      if (studentApp === '1') setIsStudentAppOnly(true);
     }
   }, []);
 
@@ -98,6 +102,7 @@ export default function LoginPage() {
 
   const executeLogin = (emailToUse: string, passwordToUse: string) => {
     setErrorMessage(null);
+    setIsStudentAppOnly(false);
     setUserId(emailToUse);
     setPassword(passwordToUse);
 
@@ -121,6 +126,9 @@ export default function LoginPage() {
           setEmailHint(result.emailHint || null);
           setUserRole(result.role || null);
           setIs2FaStep(true);
+        } else if (result.code === 'STUDENT_APP_ONLY') {
+          setIsStudentAppOnly(true);
+          setErrorMessage(null);
         } else {
           setErrorMessage(result.error || 'Authentication failed. Please check your credentials.');
         }
@@ -253,6 +261,24 @@ export default function LoginPage() {
                   Welcome back! Please enter your institutional credentials to access your dashboard.
                 </p>
               </div>
+
+              {/* Student App-Only Prompt */}
+              {isStudentAppOnly && (
+                <div
+                  role="status"
+                  className="mb-5 p-4 rounded-2xl bg-sky-50 border border-sky-200 flex items-start gap-3 text-sky-950"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0">
+                    <Smartphone className="w-4 h-4" />
+                  </div>
+                  <div className="space-y-1 text-xs sm:text-[13px]">
+                    <p className="font-bold text-slate-900">Use the Mobile App for Student Dashboard</p>
+                    <p className="text-slate-700 leading-relaxed">
+                      Student login is exclusively available on the <strong>Alpha Edu Hub (stu-Teach)</strong> mobile app. Please open the mobile app and sign in with your student credentials to access your timetable, homework, attendance, and results.
+                    </p>
+                  </div>
+                </div>
+              )}
 
               {/* Error Alert Box */}
               {errorMessage && (

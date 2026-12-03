@@ -99,28 +99,35 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     };
   }
 
-  // 6. Direct routine login for Students / Parents (7-day session)
+  const isInstitutionalStudent =
+    result.user.role === 'STUDENT' || result.user.role === 'PARENT';
+  if (isInstitutionalStudent) {
+    return {
+      success: false,
+      code: 'STUDENT_APP_ONLY',
+      error:
+        'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
+    };
+  }
+
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
   const isInstitutionalAdmin = result.user.role === 'ADMIN';
   const isInstitutionalTeacher =
     result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
-  const isInstitutionalStudent = result.user.role === 'STUDENT';
 
   let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
   if (isInstitutionalAdmin) {
     redirectUrl = '/institution';
   } else if (isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
-  } else if (isInstitutionalStudent) {
-    redirectUrl = '/new-student';
   }
 
   try {
     const { cookies: getCookies } = await import('next/headers');
     const cookieStore = getCookies();
 
-    if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
+    if (isInstitutionalAdmin || isInstitutionalTeacher) {
       const activeInstId = result.user.tenantId || '';
       if (activeInstId) {
         cookieStore.set('alpha_active_institution_id', activeInstId, {
@@ -149,11 +156,6 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
           ...sessionPayload,
           name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
           role: 'faculty',
-        };
-      } else if (isInstitutionalStudent) {
-        sessionPayload = {
-          ...sessionPayload,
-          role: 'student',
         };
       }
       const instToken = await createInstitutionalToken(sessionPayload);

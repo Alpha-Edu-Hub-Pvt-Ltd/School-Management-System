@@ -74,7 +74,7 @@ export const studentTools: AITool[] = [
               { label: 'Class', value: `${student.section.classGrade.name} - ${student.section.name}` },
             ],
           },
-          uiActions: [{ label: 'View Full Profile', path: '/new-student' }],
+          uiActions: [{ label: 'View Full Profile', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -121,7 +121,7 @@ export const studentTools: AITool[] = [
               { label: 'Latest Status', value: attendances[0]?.status || 'PRESENT' },
             ],
           },
-          uiActions: [{ label: 'Attendance Calendar', path: '/new-student' }],
+          uiActions: [{ label: 'Attendance Calendar', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -168,7 +168,7 @@ export const studentTools: AITool[] = [
               { label: 'Total Recorded', value: total },
             ],
           },
-          uiActions: [{ label: 'Open Attendance Sheet', path: '/new-student' }],
+          uiActions: [{ label: 'Open Attendance Sheet', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -227,7 +227,7 @@ export const studentTools: AITool[] = [
               value: `${m.marksObtained}/${m.maxMarks} (${m.grade})`,
             })),
           } : undefined,
-          uiActions: [{ label: 'View Report Cards', path: '/new-student' }],
+          uiActions: [{ label: 'View Report Cards', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -298,7 +298,7 @@ export const studentTools: AITool[] = [
               { label: 'Needs Focus', value: `${lowest.subject} (${lowest.percentage}%)`, highlight: lowest.percentage < 60 },
             ],
           },
-          uiActions: [{ label: 'Detailed Results', path: '/new-student' }],
+          uiActions: [{ label: 'Detailed Results', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -331,7 +331,7 @@ export const studentTools: AITool[] = [
             { label: 'Status', value: 'Clear' },
           ],
         },
-        uiActions: [{ label: 'Syllabus & Curriculum', path: '/new-student' }],
+        uiActions: [{ label: 'Syllabus & Curriculum', path: '/login?studentApp=1' }],
       };
     },
   },
@@ -400,7 +400,7 @@ export const studentTools: AITool[] = [
               value: `${e.date} (${e.time})`,
             })),
           } : undefined,
-          uiActions: [{ label: 'Exam Date Sheet', path: '/new-student' }],
+          uiActions: [{ label: 'Exam Date Sheet', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -470,7 +470,7 @@ export const studentTools: AITool[] = [
               value: s.time,
             })),
           },
-          uiActions: [{ label: 'Weekly Timetable', path: '/new-student' }],
+          uiActions: [{ label: 'Weekly Timetable', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -516,7 +516,7 @@ export const studentTools: AITool[] = [
             date: n.publishedAt.toISOString().split('T')[0],
             snippet: n.content.slice(0, 160) + (n.content.length > 160 ? '...' : ''),
           })),
-          uiActions: [{ label: 'View All Circulars', path: '/new-student' }],
+          uiActions: [{ label: 'View All Circulars', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -591,7 +591,7 @@ export const studentTools: AITool[] = [
               { label: 'Upcoming Exams', value: upcomingExamsCount },
             ],
           },
-          uiActions: [{ label: 'Student Portal', path: '/new-student' }],
+          uiActions: [{ label: 'Student Portal', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };

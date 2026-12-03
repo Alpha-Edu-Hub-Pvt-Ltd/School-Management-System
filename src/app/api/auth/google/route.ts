@@ -80,6 +80,18 @@ export async function POST(request: Request) {
       );
     }
 
+    if (userRole === Role.STUDENT || userRole === Role.PARENT) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'STUDENT_APP_ONLY',
+          error:
+            'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
+        },
+        { status: 403 }
+      );
+    }
+
     const userId = dbUser?.id || `usr-google-${Date.now()}`;
     const tenantId = dbUser?.tenantId || null;
 

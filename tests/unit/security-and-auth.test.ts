@@ -11,6 +11,7 @@ import {
 } from '../../insititutional-stuct/src/lib/db';
 import { getCached, setCached, invalidateCache } from '../../insititutional-stuct/src/lib/cache';
 import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
+import { getRoleDefaultPath, isRouteAllowedForRole } from '@/lib/session';
 import { Role } from '@/types';
 
 test('JWT session token roundtrip and tamper rejection', async () => {
@@ -111,4 +112,13 @@ test('In-memory rate limiter blocks excess requests within window', async () => 
   assert.equal(r2.allowed, true);
   assert.equal(r3.allowed, false);
   assert.ok(r3.retryAfterSeconds > 0);
+});
+
+test('Student and Parent web dashboard access is disabled and routed to the mobile-app prompt', () => {
+  assert.equal(getRoleDefaultPath(Role.STUDENT), '/login?studentApp=1');
+  assert.equal(getRoleDefaultPath(Role.PARENT), '/login?studentApp=1');
+  assert.equal(isRouteAllowedForRole(Role.STUDENT, '/new-student'), false);
+  assert.equal(isRouteAllowedForRole(Role.PARENT, '/new-student/fees'), false);
+  assert.equal(isRouteAllowedForRole(Role.TEACHER, '/teacher'), true);
+  assert.equal(isRouteAllowedForRole(Role.ADMIN, '/institution/examinations'), true);
 });

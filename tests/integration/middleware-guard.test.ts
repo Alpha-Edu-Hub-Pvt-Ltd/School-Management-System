@@ -15,7 +15,6 @@ test('Edge middleware redirects unauthenticated protected portal requests to /lo
     '/new-superadmin',
     '/super-admin/institutions/11111111-1111-4111-8111-111111111111',
     '/new-teacher',
-    '/new-student',
   ];
 
   for (const p of protectedPaths) {
@@ -100,4 +99,29 @@ test('Edge middleware blocks cross-role access and passes valid authenticated ro
   });
   const superRes = await middleware(superReq);
   assert.equal(superRes.status, 200);
+});
+
+test('Retired /new-student dashboard routes redirect to /login?studentApp=1 even with a valid student session', async () => {
+  const unauthStudentReq = new NextRequest('http://localhost:3000/new-student');
+  const unauthRes = await middleware(unauthStudentReq);
+  assert.equal(unauthRes.status, 307);
+  assert.ok((unauthRes.headers.get('location') || '').endsWith('/login?studentApp=1'));
+
+  const studentToken = await createSessionToken(
+    {
+      sub: 'student-1',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      role: Role.STUDENT,
+      email: 'student@school.edu',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+
+  const authedStudentReq = new NextRequest('http://localhost:3000/new-student/exams', {
+    headers: { cookie: `session_token=${studentToken}` },
+  });
+  const authedRes = await middleware(authedStudentReq);
+  assert.equal(authedRes.status, 307);
+  assert.ok((authedRes.headers.get('location') || '').endsWith('/login?studentApp=1'));
 });
