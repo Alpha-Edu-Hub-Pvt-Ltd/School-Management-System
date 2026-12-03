@@ -1,17 +1,41 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
+import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
+
+function stripPasswordHash<T extends Record<string, any>>(record: T): T {
+  if (!record || typeof record !== 'object' || !record.account_access) return record;
+  let parsed = record.account_access;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return record;
+    }
+  }
+  if (parsed && typeof parsed === 'object' && 'password_hash' in parsed) {
+    const { password_hash: _omitted, ...safeAccess } = parsed;
+    return { ...record, account_access: safeAccess };
+  }
+  return record;
+}
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
-    const { id } = params;
+    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    if (!auth.ok) return auth.response;
 
-    // Check by staff_code or UUID
+    const { id } = params;
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Staff ID is required' }, { status: 400 });
+    }
+
+    // Check by staff_code or UUID, prioritizing the caller's institution
     const staffMembers = await query(
       `
       SELECT 
@@ -26,9 +50,10 @@ export async function GET(
         created_at, updated_at
       FROM institutional_staff
       WHERE staff_code = $1 OR id::text = $1
+      ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
       LIMIT 1;
       `,
-      [id]
+      [id, auth.actor.tenantId || null]
     );
 
     if (!staffMembers || staffMembers.length === 0) {
@@ -38,9 +63,14 @@ export async function GET(
       );
     }
 
+    const staffMember = staffMembers[0];
+    if (!auth.actor.isSuperAdmin && staffMember.institution_id !== auth.actor.tenantId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
     return NextResponse.json({
       success: true,
-      staff: staffMembers[0]
+      staff: stripPasswordHash(staffMember)
     });
   } catch (error: any) {
     console.error('Error fetching staff member profile:', error);
@@ -56,7 +86,14 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = params;
+    if (!id) {
+      return NextResponse.json({ success: false, error: 'Staff ID is required' }, { status: 400 });
+    }
+
     const body = await request.json();
     const {
       full_name,
@@ -76,12 +113,19 @@ export async function PUT(
     let existingPersonal: any = {};
     let existingDuties: any = {};
     const existing = await query(
-      'SELECT * FROM institutional_staff WHERE staff_code = $1 OR id::text = $1 LIMIT 1;',
-      [id]
+      `SELECT * FROM institutional_staff
+       WHERE staff_code = $1 OR id::text = $1
+       ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
+       LIMIT 1;`,
+      [id, auth.actor.tenantId || null]
     );
 
     if (existing.length === 0) {
       return NextResponse.json({ success: false, error: 'Staff record not found' }, { status: 404 });
+    }
+
+    if (!auth.actor.isSuperAdmin && existing[0].institution_id !== auth.actor.tenantId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
     const targetName = existing[0].full_name || full_name || name;
@@ -149,7 +193,7 @@ export async function PUT(
         personal_details = $9,
         academic_duties = $10::jsonb,
         updated_at = NOW()
-      WHERE staff_code = $11 OR id::text = $11
+      WHERE id = $11 AND institution_id = $12
       RETURNING *;
       `,
       [
@@ -163,7 +207,8 @@ export async function PUT(
         status ?? null,
         finalPersonalString,
         finalDutiesString,
-        id,
+        existing[0].id,
+        existing[0].institution_id,
       ]
     );
 
@@ -185,8 +230,8 @@ export async function PUT(
         `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
          VALUES (gen_random_uuid(), $1, $2, 'FACULTY_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
         [
-          updated[0].full_name,
-          updated[0].email,
+          auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',
+          auth.actor.email,
           `Faculty: ${updated[0].full_name}`,
           updated[0].id,
           `Faculty dossier updated for ${updated[0].full_name} (${updated[0].staff_code || 'Staff'})`,
@@ -196,10 +241,10 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-      staff: {
+      staff: stripPasswordHash({
         ...updated[0],
         personal_details: mergedPersonal,
-      },
+      }),
     });
   } catch (error: any) {
     console.error('Error updating staff member:', error);
