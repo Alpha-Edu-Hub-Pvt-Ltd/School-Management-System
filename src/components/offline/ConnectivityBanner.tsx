@@ -43,11 +43,10 @@ export default function ConnectivityBanner() {
   const hasPendingOrFailed = pendingCount > 0 || failedCount > 0;
   const isSyncing = syncStatus === 'syncing' || isManualSyncing;
 
-  // Only display offline/sync banner within authenticated app routes (/institution, /new-teacher, /new-student, /new-superadmin)
+  // Only display offline/sync banner within authenticated app routes (/institution, /new-teacher, /new-superadmin)
   const isAppRoute =
     pathname?.startsWith('/institution') ||
     pathname?.startsWith('/new-teacher') ||
-    pathname?.startsWith('/new-student') ||
     pathname?.startsWith('/new-superadmin');
 
   if (!isAppRoute) {

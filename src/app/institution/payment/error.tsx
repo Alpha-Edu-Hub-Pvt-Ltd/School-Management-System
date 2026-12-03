@@ -2,12 +2,12 @@
 
 import { PortalRouteError } from '@/components/ui/PortalBoundary';
 
-export default function NewStudentError({
+export default function PaymentError({
   error,
   reset,
 }: {
   error: Error & { digest?: string };
   reset: () => void;
 }) {
-  return <PortalRouteError error={error} reset={reset} portalLabel="the Student Portal" />;
+  return <PortalRouteError error={error} reset={reset} portalLabel="the Payment module" />;
 }

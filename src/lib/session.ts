@@ -143,7 +143,7 @@ export function getRoleDefaultPath(role: RoleType): string {
       return '/new-teacher';
     case Role.STUDENT:
     case Role.PARENT:
-      return '/new-student';
+      return '/login?studentApp=1';
     default:
       return '/login';
   }
@@ -169,7 +169,7 @@ export function isRouteAllowedForRole(role: RoleType, pathname: string): boolean
   }
 
   if (pathname.startsWith('/new-student')) {
-    return role === Role.STUDENT || role === Role.PARENT || role === Role.ADMIN;
+    return false;
   }
 
   return true;

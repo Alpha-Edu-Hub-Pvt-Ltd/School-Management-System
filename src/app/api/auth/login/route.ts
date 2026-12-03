@@ -75,17 +75,28 @@ export async function POST(request: Request) {
 
     // Determine redirect based on role (all institutional flows)
     const isInstitutionalAdmin = result.user.role === 'ADMIN';
-    const isInstitutionalStudent = result.user.role === 'STUDENT';
-    // Teacher: role is TEACHER OR email ends with @alphaeduhub.in (but not a student)
+    const isInstitutionalStudent =
+      result.user.role === 'STUDENT' || result.user.role === 'PARENT';
+
+    if (isInstitutionalStudent) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'STUDENT_APP_ONLY',
+          error:
+            'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
+        },
+        { status: 403 }
+      );
+    }
+
+    // Teacher: role is TEACHER OR email ends with @alphaeduhub.in
     const isInstitutionalTeacher =
-      result.user.role === 'TEACHER' ||
-      (cleanEmail.endsWith('@alphaeduhub.in') && !isInstitutionalStudent);
+      result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
 
     let redirectUrl = result.mustChangePassword ? '/change-password' : '/login';
     if (isInstitutionalAdmin) {
       redirectUrl = '/institution';
-    } else if (isInstitutionalStudent) {
-      redirectUrl = '/new-student';
     } else if (isInstitutionalTeacher) {
       redirectUrl = '/new-teacher';
     }
@@ -101,8 +112,8 @@ export async function POST(request: Request) {
 
     response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
 
-    // Issue institutional session cookies for all institutional users
-    if (isInstitutionalAdmin || isInstitutionalTeacher || isInstitutionalStudent) {
+    // Issue institutional session cookies for Admin / Faculty flows
+    if (isInstitutionalAdmin || isInstitutionalTeacher) {
       const activeInstId = result.user.tenantId || '';
       if (activeInstId) {
         response.cookies.set('alpha_active_institution_id', activeInstId, {
@@ -143,11 +154,6 @@ export async function POST(request: Request) {
             ...sessionPayload,
             name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
             role: 'faculty',
-          };
-        } else if (isInstitutionalStudent) {
-          sessionPayload = {
-            ...sessionPayload,
-            role: 'student',
           };
         }
 
