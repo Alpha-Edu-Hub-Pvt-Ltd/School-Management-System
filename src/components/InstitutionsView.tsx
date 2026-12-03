@@ -34,7 +34,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { Institution, SubscriptionPlan } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { SetBillingModal } from './SetBillingModal';
 import { InstitutionProfileView } from './views/InstitutionProfileView';
@@ -171,12 +171,14 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
   const filtered = useMemo(() => {
     const list = institutions.filter((inst) => {
       const q = search.toLowerCase().trim();
+      const credEmail = getInstitutionCredentialEmail(inst);
       const matchesSearch =
         q === '' ||
         inst.name.toLowerCase().includes(q) ||
         inst.location.toLowerCase().includes(q) ||
         (inst.city && inst.city.toLowerCase().includes(q)) ||
         (inst.state && inst.state.toLowerCase().includes(q)) ||
+        credEmail.toLowerCase().includes(q) ||
         (inst.contact_email && inst.contact_email.toLowerCase().includes(q)) ||
         (inst.domain && inst.domain.toLowerCase().includes(q));
 
@@ -451,7 +453,7 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
             const staffLoad = inst.max_staff_capacity > 0
               ? Math.min(Math.round(((inst.staff_count || 0) / inst.max_staff_capacity) * 100), 100)
               : 0;
-            const domainName = inst.domain || `${inst.slug || 'campus'}.alphaeduhub.in`;
+            const credentialEmail = getInstitutionCredentialEmail(inst);
 
             return (
               <div
@@ -481,19 +483,19 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
                           </span>
                         </div>
 
-                        {/* Domain with quick copy */}
+                        {/* Registration / Credentials Email with quick copy */}
                         <div className="flex items-center gap-2 mt-1">
                           <button
                             type="button"
-                            onClick={() => handleCopy(domainName, 'domain')}
-                            className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/70 transition-colors cursor-pointer"
-                            title="Click to copy domain"
+                            onClick={() => handleCopy(credentialEmail, 'domain')}
+                            className="inline-flex items-center gap-1 text-[11px] font-mono text-slate-500 hover:text-slate-800 bg-slate-50 hover:bg-slate-100 px-2 py-0.5 rounded-md border border-slate-200/70 transition-colors cursor-pointer max-w-[230px] sm:max-w-[270px]"
+                            title="Click to copy registration & credential email"
                           >
-                            <span>{domainName}</span>
-                            {copiedDomain === domainName ? (
-                              <Check className="w-3 h-3 text-emerald-600" />
+                            <span className="truncate">{credentialEmail}</span>
+                            {copiedDomain === credentialEmail ? (
+                              <Check className="w-3 h-3 text-emerald-600 shrink-0" />
                             ) : (
-                              <Copy className="w-3 h-3 text-slate-400" />
+                              <Copy className="w-3 h-3 text-slate-400 shrink-0" />
                             )}
                           </button>
                         </div>
@@ -727,9 +729,9 @@ export const InstitutionsView: React.FC<InstitutionsViewProps> = ({
             <div className="p-6 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
-                  <span className="text-[10px] font-bold text-slate-400 uppercase">Dedicated Domain</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase">Credentials Email</span>
                   <p className="font-mono text-slate-800 font-semibold mt-0.5 truncate">
-                    {selectedInstForDetails.domain || `${selectedInstForDetails.slug}.alphaeduhub.in`}
+                    {getInstitutionCredentialEmail(selectedInstForDetails)}
                   </p>
                 </div>
 

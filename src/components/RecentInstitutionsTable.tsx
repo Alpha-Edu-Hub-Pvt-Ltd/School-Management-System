@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { Institution } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 
 interface RecentInstitutionsTableProps {
   institutions: Institution[];
@@ -163,7 +163,7 @@ export const RecentInstitutionsTable: React.FC<RecentInstitutionsTableProps> = (
                         {inst.name}
                       </p>
                       <p className="text-[11px] text-slate-400 truncate font-mono">
-                        {inst.domain || `${inst.slug}.alphaeduhub.com`}
+                        {getInstitutionCredentialEmail(inst)}
                       </p>
                     </div>
                   </div>

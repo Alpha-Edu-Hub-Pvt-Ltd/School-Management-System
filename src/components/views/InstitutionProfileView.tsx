@@ -39,7 +39,7 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { Institution } from '@/types';
-import { cn } from '@/lib/utils';
+import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
 interface InstitutionProfileViewProps {
@@ -284,14 +284,14 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
                   {/* Secondary Details Row */}
                   <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-xs text-slate-500 mt-2">
-                    {/* Domain + Copy */}
+                    {/* Registration / Credential Email + Copy */}
                     <div className="inline-flex items-center gap-1.5 font-mono text-slate-700 bg-slate-50 px-2 py-0.5 rounded-md border border-slate-200/60">
-                      <span>{inst?.domain || `${inst?.slug || 'campus'}.alphaeduhub.in`}</span>
+                      <span>{getInstitutionCredentialEmail(inst)}</span>
                       <button
                         type="button"
-                        onClick={() => copyToClipboard(inst?.domain || `${inst?.slug || 'campus'}.alphaeduhub.in`, 'domain')}
+                        onClick={() => copyToClipboard(getInstitutionCredentialEmail(inst), 'domain')}
                         className="hover:text-[#3e83f7] cursor-pointer transition-colors"
-                        title="Copy domain"
+                        title="Copy registration & credential email"
                       >
                         {copiedField === 'domain' ? (
                           <Check className="w-3 h-3 text-emerald-600" />

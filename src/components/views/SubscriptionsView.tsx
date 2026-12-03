@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { SubscriptionPlan, Institution } from '@/types';
 import { useToast } from '@/context/ToastContext';
+import { getInstitutionCredentialEmail } from '@/lib/utils';
 import { SetBillingModal, ADDON_MODULES } from '../SetBillingModal';
 
 interface SubscriptionsViewProps {
@@ -91,6 +92,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
     return institutions.filter(
       (i) =>
         i.name.toLowerCase().includes(q) ||
+        getInstitutionCredentialEmail(i).toLowerCase().includes(q) ||
         (i.slug && i.slug.toLowerCase().includes(q)) ||
         (i.domain && i.domain.toLowerCase().includes(q))
     );
@@ -250,7 +252,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
                               <CheckCircle2 className="w-3.5 h-3.5 text-[#3b82f6]" />
                             </div>
                             <span className="text-[11px] text-slate-400 block mt-0.5">
-                              {inst.domain || `${inst.slug}.alphaeduhub.in`}
+                              {getInstitutionCredentialEmail(inst)}
                             </span>
                           </div>
                         </div>

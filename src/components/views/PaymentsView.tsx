@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { Institution } from '@/types';
 import { useToast } from '@/context/ToastContext';
+import { getInstitutionCredentialEmail } from '@/lib/utils';
 import { TaxInvoiceModal, TaxInvoiceData } from '../TaxInvoiceModal';
 import { SetBillingModal, ADDON_MODULES } from '../SetBillingModal';
 
@@ -117,7 +118,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
         institutionName: inst.name,
         institutionDomain: inst.domain || `${inst.slug}.alphaeduhub.in`,
         institutionLocation: inst.location || (inst.city ? `${inst.city}, ${inst.state}` : 'Institutional Hub'),
-        institutionEmail: inst.contact_email || 'admin@alphaeduhub.in',
+        institutionEmail: getInstitutionCredentialEmail(inst),
         studentCount,
         perStudentFee: perStudent,
         baseFee,
@@ -439,7 +440,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                           <span className="font-medium text-slate-800">{inv.institutionName}</span>
                           <CheckCircle2 className="w-3.5 h-3.5 text-[#3b82f6] shrink-0" />
                         </div>
-                        <span className="text-[11px] text-slate-400 block mt-0.5">{inv.institutionDomain}</span>
+                        <span className="text-[11px] text-slate-400 block mt-0.5">{inv.institutionEmail}</span>
                       </td>
 
                       {/* Usage Breakdown */}
