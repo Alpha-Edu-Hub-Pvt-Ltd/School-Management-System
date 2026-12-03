@@ -2,10 +2,14 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { TENANT_COOKIE_NAME } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
+import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     let name = 'New Institution';
     let city = 'Campus';

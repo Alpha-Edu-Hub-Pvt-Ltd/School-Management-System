@@ -1,17 +1,30 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { TENANT_COOKIE_NAME } from '@/lib/tenant';
+import { TENANT_COOKIE_NAME, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
+import { authenticateRequest } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const { institutionId } = body;
+    const actor = await authenticateRequest(request);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
 
-    if (!institutionId) {
-      return NextResponse.json({ success: false, error: 'institutionId is required' }, { status: 400 });
+    const body = await request.json();
+    const institutionId = String(body?.institutionId || '').trim();
+
+    if (!institutionId || !isValidUUID(institutionId)) {
+      return NextResponse.json({ success: false, error: 'Valid institutionId is required' }, { status: 400 });
+    }
+
+    if (!actor.isSuperAdmin && (!actor.tenantId || actor.tenantId !== institutionId)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: You may only switch into your assigned institution.' },
+        { status: 403 }
+      );
     }
 
     const rows = await query(
