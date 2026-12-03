@@ -2,21 +2,59 @@
 
 import crypto from 'crypto';
 import { safeRevalidatePath as revalidatePath } from '@/lib/revalidate';
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 import { requireAuthGuard } from '@/lib/auth-guard';
 import { Role } from '@/types';
 import { AuthService } from '@/services/auth.service';
 import { sendApplicationApprovedEmail, sendApplicationRejectedEmail } from '@/lib/email';
 
-function slugify(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      .trim()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 45) || 'school'
-  );
+function parseInstNotes(raw: any): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? raw : {};
+}
+
+function mapInstitutionToApplication(inst: any) {
+  const notes = parseInstNotes(inst.notes);
+  return {
+    id: inst.id,
+    applicationNumber: notes.application_number || `APP-${String(inst.id).slice(0, 8).toUpperCase()}`,
+    institutionName: inst.name,
+    institutionType: notes.institution_type || 'K-12 School',
+    officialEmail: inst.contact_email,
+    officialPhone: inst.contact_phone,
+    administratorName: notes.admin_name || `${inst.name} Administrator`,
+    administratorEmail: notes.admin_email || inst.contact_email,
+    administratorPhone: notes.admin_phone || inst.contact_phone,
+    city: inst.city || '',
+    state: inst.state || '',
+    status: String(inst.status || 'pending').toUpperCase(),
+    rejectionReason: notes.rejection_reason || null,
+    activationToken: notes.activation_token || null,
+    activationExpiresAt: notes.activation_expires_at || null,
+    activatedAt: notes.activated_at || null,
+    createdAt: inst.created_at,
+    tenant: {
+      id: inst.id,
+      name: inst.name,
+      slug: inst.slug,
+      createdAt: inst.created_at,
+    },
+    adminUser: {
+      id: inst.id,
+      firstName: notes.admin_name || inst.name,
+      lastName: '',
+      email: notes.admin_email || inst.contact_email,
+      isActive: String(inst.status || '').toLowerCase() === 'active',
+    },
+  };
 }
 
 /**
@@ -39,46 +77,44 @@ export async function getInstitutionApplicationsAction({
   }
 
   try {
-    const where: any = {};
+    const whereClauses: string[] = ['1=1'];
+    const params: any[] = [];
 
     if (status && status !== 'ALL') {
-      where.status = status;
+      params.push(status.toLowerCase());
+      whereClauses.push(`LOWER(status) = $${params.length}`);
     }
 
     if (search && search.trim()) {
-      const q = search.trim();
-      where.OR = [
-        { institutionName: { contains: q, mode: 'insensitive' } },
-        { applicationNumber: { contains: q, mode: 'insensitive' } },
-        { administratorEmail: { contains: q, mode: 'insensitive' } },
-        { officialEmail: { contains: q, mode: 'insensitive' } },
-        { city: { contains: q, mode: 'insensitive' } },
-      ];
+      const q = `%${search.trim()}%`;
+      params.push(q);
+      whereClauses.push(
+        `(name ILIKE $${params.length} OR contact_email ILIKE $${params.length} OR COALESCE(city, '') ILIKE $${params.length} OR COALESCE(notes, '') ILIKE $${params.length})`
+      );
     }
 
-    const skip = (page - 1) * limit;
+    const offset = Math.max(0, (page - 1) * limit);
+    const limitIdx = params.length + 1;
+    const offsetIdx = params.length + 2;
 
-    const [applications, total] = await Promise.all([
-      prisma.institutionApplication.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-        include: {
-          reviewedBy: {
-            select: { firstName: true, lastName: true, email: true },
-          },
-          tenant: {
-            select: { id: true, name: true, slug: true },
-          },
-        },
-      }),
-      prisma.institutionApplication.count({ where }),
+    const [rows, countRows] = await Promise.all([
+      query(
+        `SELECT * FROM institutions
+         WHERE ${whereClauses.join(' AND ')}
+         ORDER BY created_at DESC
+         LIMIT $${limitIdx} OFFSET $${offsetIdx};`,
+        [...params, limit, offset]
+      ),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutions WHERE ${whereClauses.join(' AND ')};`,
+        params
+      ),
     ]);
 
+    const total = Number(countRows[0]?.cnt || 0);
     return {
       success: true,
-      applications,
+      applications: rows.map(mapInstitutionToApplication),
       total,
       page,
       totalPages: Math.ceil(total / limit),
@@ -99,26 +135,11 @@ export async function getInstitutionApplicationByIdAction(applicationId: string)
   }
 
   try {
-    const application = await prisma.institutionApplication.findUnique({
-      where: { id: applicationId },
-      include: {
-        reviewedBy: {
-          select: { firstName: true, lastName: true, email: true },
-        },
-        tenant: {
-          select: { id: true, name: true, slug: true, createdAt: true },
-        },
-        adminUser: {
-          select: { id: true, firstName: true, lastName: true, email: true, isActive: true },
-        },
-      },
-    });
-
-    if (!application) {
+    const rows = await query(`SELECT * FROM institutions WHERE id::text = $1 LIMIT 1;`, [applicationId]);
+    if (!rows[0]) {
       return { success: false, error: 'Application not found' };
     }
-
-    return { success: true, application };
+    return { success: true, application: mapInstitutionToApplication(rows[0]) };
   } catch (err: unknown) {
     console.error('[GET-APPLICATION-BY-ID-ERROR]', err);
     return { success: false, error: 'Failed to load application details' };
@@ -135,25 +156,21 @@ export async function markApplicationUnderReviewAction(applicationId: string) {
   }
 
   try {
-    const app = await prisma.institutionApplication.findUnique({
-      where: { id: applicationId },
-      select: { id: true, status: true },
-    });
-
-    if (!app) return { success: false, error: 'Application not found' };
-    if (app.status !== 'PENDING') {
-      return { success: true, message: `Application is already ${app.status}` };
+    const rows = await query<{ id: string; status: string }>(
+      `SELECT id, status FROM institutions WHERE id::text = $1 LIMIT 1;`,
+      [applicationId]
+    );
+    if (!rows[0]) return { success: false, error: 'Application not found' };
+    if (String(rows[0].status).toLowerCase() !== 'pending') {
+      return { success: true, message: `Application is already ${rows[0].status}` };
     }
 
-    await prisma.institutionApplication.update({
-      where: { id: applicationId },
-      data: {
-        status: 'UNDER_REVIEW',
-        reviewedById: guard.context.userId,
-      },
-    });
-
-    revalidatePath('/superadmin/institution-requests');
+    await query(
+      `UPDATE institutions SET status = 'under_review', updated_at = NOW() WHERE id::text = $1;`,
+      [applicationId]
+    );
+    invalidateCache('api_institutions');
+    revalidatePath('/new-superadmin');
     return { success: true };
   } catch (err: unknown) {
     console.error('[MARK-UNDER-REVIEW-ERROR]', err);
@@ -162,9 +179,7 @@ export async function markApplicationUnderReviewAction(applicationId: string) {
 }
 
 /**
- * Super Admin: Approve institution application transactionally.
- * Provisions Tenant, Branding, Subdomain, Academic Year, starter Class/Section, and Inactive Admin User.
- * Dispatches expiring activation link via email.
+ * Super Admin: Approve institution application & issue 7-day activation link
  */
 export async function approveInstitutionApplicationAction(applicationId: string) {
   const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
@@ -172,236 +187,89 @@ export async function approveInstitutionApplicationAction(applicationId: string)
     return { success: false, error: guard.error };
   }
 
-  const reviewerUserId = guard.context.userId;
-
   try {
-    const application = await prisma.institutionApplication.findUnique({
-      where: { id: applicationId },
-    });
-
-    if (!application) {
+    const rows = await query<any>(`SELECT * FROM institutions WHERE id::text = $1 LIMIT 1;`, [applicationId]);
+    const inst = rows[0];
+    if (!inst) {
       return { success: false, error: 'Application not found' };
     }
 
-    // Idempotency: If already approved, do not re-provision
-    if (application.status === 'APPROVED' && application.tenantId && application.activationToken) {
-      const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'alphaeduhub.in';
-      const protocol = appDomain.includes('localhost') ? 'http' : 'https';
-      const activationLink = `${protocol}://${appDomain}/register/activate?token=${application.activationToken}`;
+    const notes = parseInstNotes(inst.notes);
+    const statusLower = String(inst.status || '').toLowerCase();
+    const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'alphaeduhub.in';
+    const protocol = appDomain.includes('localhost') || appDomain.includes('127.0.0.1') ? 'http' : 'https';
 
+    if (statusLower === 'active' && notes.activation_token) {
+      const activationLink = `${protocol}://${appDomain}/register/activate?token=${notes.activation_token}`;
       return {
         success: true,
         message: 'Institution was already approved.',
-        tenantId: application.tenantId,
+        tenantId: inst.id,
         activationLink,
       };
     }
 
-    if (application.status === 'REJECTED') {
+    if (statusLower === 'rejected') {
       return {
         success: false,
-        error: 'Cannot approve an application that was marked as REJECTED. Create a new request if needed.',
+        error: 'Cannot approve an application that was marked as REJECTED.',
       };
     }
 
-    // 1. Determine unique slug
-    let baseSlug = slugify(application.institutionName);
-    let candidateSlug = baseSlug;
-    let counter = 1;
-
-    while (true) {
-      const existing = await prisma.tenant.findUnique({
-        where: { slug: candidateSlug },
-        select: { id: true },
-      });
-      if (!existing) break;
-      candidateSlug = `${baseSlug}-${counter}`;
-      counter++;
-    }
-
-    // 2. Select default subscription plan
-    const defaultPlan = await prisma.subscriptionPlan.findFirst({
-      where: { isActive: true },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    if (!defaultPlan) {
-      return {
-        success: false,
-        error: 'No active Subscription Plan found in database to assign to this institution.',
-      };
-    }
-
-    // 3. Generate activation token & temporary cryptographic hash for user
     const activationToken = crypto.randomBytes(32).toString('hex');
-    const activationExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days
-    const tempPasswordHash = await AuthService.hashPassword(crypto.randomUUID());
+    const activationExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+    const updatedNotes = {
+      ...notes,
+      activation_token: activationToken,
+      activation_expires_at: activationExpiresAt,
+      approved_at: new Date().toISOString(),
+      reviewed_by_id: guard.context.userId,
+    };
 
-    // Split admin name
-    const nameParts = application.administratorName.trim().split(/\s+/);
-    const firstName = nameParts[0] || 'Administrator';
-    const lastName = nameParts.slice(1).join(' ') || '';
+    await query(
+      `UPDATE institutions
+       SET status = 'active',
+           notes = $1,
+           updated_at = NOW()
+       WHERE id::text = $2;`,
+      [JSON.stringify(updatedNotes), inst.id]
+    );
 
-    // 4. Atomic Execution across all tenant components
-    const transactionResult = await prisma.$transaction(async (tx) => {
-      // 4a. Create Tenant
-      const newTenant = await tx.tenant.create({
-        data: {
-          name: application.institutionName.trim(),
-          slug: candidateSlug,
-          email: application.officialEmail.toLowerCase().trim(),
-          phone: application.officialPhone.trim(),
-          address: application.address.trim(),
-          city: application.city.trim(),
-          state: application.state.trim(),
-          pincode: application.postalCode.trim(),
-          board: application.institutionType === 'College' ? 'STATE_BOARD' : 'CBSE',
-          subscriptionPlanId: defaultPlan.id,
-          subscriptionStatus: 'ACTIVE',
-          isActive: true,
-        },
-      });
+    const adminEmail = notes.admin_email || inst.contact_email;
+    const adminName = notes.admin_name || `${inst.name} Administrator`;
+    const activationLink = `${protocol}://${appDomain}/register/activate?token=${activationToken}`;
 
-      // 4b. Create Tenant Branding
-      await tx.tenantBranding.create({
-        data: {
-          tenantId: newTenant.id,
-          primaryColor: '#008CFF',
-          secondaryColor: '#F4F6F9',
-          accentColor: '#10B981',
-          tagline: 'Empowering Brighter Tomorrows',
-        },
-      });
-
-      // 4c. Create Subdomain
-      const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'alphaeduhub.in';
-      const defaultSubdomain = `${candidateSlug}.${appDomain}`;
-
-      await tx.tenantDomain.create({
-        data: {
-          tenantId: newTenant.id,
-          domain: defaultSubdomain,
-          isPrimary: true,
-          isVerified: true,
-          verifiedAt: new Date(),
-        },
-      });
-
-      // 4d. Create Initial Academic Year
-      const currentYear = new Date().getFullYear();
-      const academicYear = await tx.academicYear.create({
-        data: {
-          tenantId: newTenant.id,
-          name: `${currentYear}-${(currentYear + 1).toString().slice(-2)}`,
-          startDate: new Date(`${currentYear}-04-01T00:00:00Z`),
-          endDate: new Date(`${currentYear + 1}-03-31T23:59:59Z`),
-          isCurrent: true,
-        },
-      });
-
-      // 4e. Create Starter Class & Section
-      const starterClass = await tx.classGrade.create({
-        data: {
-          tenantId: newTenant.id,
-          academicYearId: academicYear.id,
-          name: application.institutionType === 'College' ? 'Year 1' : 'Class 1',
-          numericOrder: 1,
-        },
-      });
-
-      await tx.section.create({
-        data: {
-          tenantId: newTenant.id,
-          classGradeId: starterClass.id,
-          name: 'A',
-        },
-      });
-
-      // 4f. Create Administrator User (inactive until activation)
-      const adminUser = await tx.user.create({
-        data: {
-          tenantId: newTenant.id,
-          email: application.administratorEmail.toLowerCase().trim(),
-          phone: application.administratorPhone.trim(),
-          passwordHash: tempPasswordHash,
-          firstName,
-          lastName,
-          role: 'ADMIN',
-          isActive: false, // Activated via secure activation link
-          mustChangePassword: true,
-        },
-      });
-
-      // 4g. Update InstitutionApplication
-      const updatedApp = await tx.institutionApplication.update({
-        where: { id: applicationId },
-        data: {
-          status: 'APPROVED',
-          tenantId: newTenant.id,
-          adminUserId: adminUser.id,
-          activationToken,
-          activationExpiresAt,
-          reviewedById: reviewerUserId,
-          reviewedAt: new Date(),
-        },
-      });
-
-      // 4h. Audit Trail Record
-      await tx.auditLog.create({
-        data: {
-          tenantId: newTenant.id,
-          userId: reviewerUserId,
-          action: 'INSTITUTION_APPLICATION_APPROVED',
-          entityType: 'InstitutionApplication',
-          entityId: applicationId,
-          newValues: {
-            applicationNumber: application.applicationNumber,
-            institutionName: newTenant.name,
-            slug: newTenant.slug,
-            adminEmail: adminUser.email,
-          },
-        },
-      });
-
-      return {
-        tenantId: newTenant.id,
-        tenantName: newTenant.name,
-        adminEmail: adminUser.email,
-        activationToken,
-      };
-    });
-
-    // 5. Construct secure activation link and dispatch notification
-    const appDomain = process.env.NEXT_PUBLIC_APP_DOMAIN || 'localhost:3000';
-    const protocol = appDomain.includes('localhost') || appDomain.includes('127.0.0.1') ? 'http' : 'https';
-    const activationLink = `${protocol}://${appDomain}/register/activate?token=${transactionResult.activationToken}`;
-
-    try {
-      await sendApplicationApprovedEmail({
-        to: transactionResult.adminEmail,
-        recipientName: application.administratorName,
-        institutionName: transactionResult.tenantName,
+    await Promise.all([
+      query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), 'Super Administrator', $1, 'INSTITUTION_APPLICATION_APPROVED', 'Institution', $2, $3, 'info', NOW());`,
+        [guard.context.session.email || 'superadmin@alphaeduhub.in', inst.id, `Approved onboarding application for ${inst.name}`]
+      ).catch(fallbackOnOptionalError([])),
+      sendApplicationApprovedEmail({
+        to: adminEmail,
+        recipientName: adminName,
+        institutionName: inst.name,
         activationLink,
-      });
-    } catch (emailErr) {
-      console.error('[ACTIVATION-EMAIL-DISPATCH-ERROR]', emailErr);
-    }
+      }).catch((err) => {
+        console.error('[ACTIVATION-EMAIL-DISPATCH-ERROR]', err);
+      }),
+    ]);
 
-    revalidatePath('/superadmin');
-    revalidatePath('/superadmin/tenants');
-    revalidatePath('/superadmin/institution-requests');
+    invalidateCache('api_institutions');
+    invalidateCache('api_dashboard');
+    revalidatePath('/new-superadmin');
 
     return {
       success: true,
-      tenantId: transactionResult.tenantId,
-      adminEmail: transactionResult.adminEmail,
+      tenantId: inst.id,
+      adminEmail,
       activationLink,
     };
   } catch (err: unknown) {
     console.error('[APPROVE-APPLICATION-ERROR]', err);
     return {
       success: false,
-      error: 'An unexpected database error occurred during approval. The transaction was safely rolled back.',
+      error: 'An unexpected database error occurred during approval.',
     };
   }
 }
@@ -425,64 +293,57 @@ export async function rejectInstitutionApplicationAction({
     return { success: false, error: 'A clear rejection reason (minimum 5 characters) is required.' };
   }
 
-  const reviewerUserId = guard.context.userId;
-
   try {
-    const application = await prisma.institutionApplication.findUnique({
-      where: { id: applicationId },
-    });
+    const rows = await query<any>(`SELECT * FROM institutions WHERE id::text = $1 LIMIT 1;`, [applicationId]);
+    const inst = rows[0];
+    if (!inst) return { success: false, error: 'Application not found' };
 
-    if (!application) return { success: false, error: 'Application not found' };
-
-    if (application.status === 'APPROVED') {
+    const statusLower = String(inst.status || '').toLowerCase();
+    if (statusLower === 'active') {
       return {
         success: false,
         error: 'Cannot reject an application that has already been approved and provisioned.',
       };
     }
 
-    if (application.status === 'REJECTED') {
+    if (statusLower === 'rejected') {
       return { success: true, message: 'Application was already rejected' };
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.institutionApplication.update({
-        where: { id: applicationId },
-        data: {
-          status: 'REJECTED',
-          rejectionReason: reason.trim(),
-          reviewedById: reviewerUserId,
-          reviewedAt: new Date(),
-        },
-      });
+    const notes = parseInstNotes(inst.notes);
+    const updatedNotes = {
+      ...notes,
+      rejection_reason: reason.trim(),
+      rejected_at: new Date().toISOString(),
+      reviewed_by_id: guard.context.userId,
+    };
 
-      await tx.auditLog.create({
-        data: {
-          userId: reviewerUserId,
-          action: 'INSTITUTION_APPLICATION_REJECTED',
-          entityType: 'InstitutionApplication',
-          entityId: applicationId,
-          newValues: {
-            applicationNumber: application.applicationNumber,
-            institutionName: application.institutionName,
-            reason: reason.trim(),
-          },
-        },
-      });
-    });
+    await query(
+      `UPDATE institutions SET status = 'rejected', notes = $1, updated_at = NOW() WHERE id::text = $2;`,
+      [JSON.stringify(updatedNotes), inst.id]
+    );
 
-    try {
-      await sendApplicationRejectedEmail({
-        to: application.administratorEmail,
-        recipientName: application.administratorName,
-        institutionName: application.institutionName,
+    const adminEmail = notes.admin_email || inst.contact_email;
+    const adminName = notes.admin_name || `${inst.name} Administrator`;
+
+    await Promise.all([
+      query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), 'Super Administrator', $1, 'INSTITUTION_APPLICATION_REJECTED', 'Institution', $2, $3, 'warning', NOW());`,
+        [guard.context.session.email || 'superadmin@alphaeduhub.in', inst.id, `Rejected application for ${inst.name}: ${reason.trim()}`]
+      ).catch(fallbackOnOptionalError([])),
+      sendApplicationRejectedEmail({
+        to: adminEmail,
+        recipientName: adminName,
+        institutionName: inst.name,
         reason: reason.trim(),
-      });
-    } catch (emailErr) {
-      console.error('[REJECTION-EMAIL-DISPATCH-ERROR]', emailErr);
-    }
+      }).catch((err) => {
+        console.error('[REJECTION-EMAIL-DISPATCH-ERROR]', err);
+      }),
+    ]);
 
-    revalidatePath('/superadmin/institution-requests');
+    invalidateCache('api_institutions');
+    revalidatePath('/new-superadmin');
     return { success: true };
   } catch (err: unknown) {
     console.error('[REJECT-APPLICATION-ERROR]', err);
@@ -499,19 +360,18 @@ export async function verifyActivationTokenAction(token: string) {
   }
 
   try {
-    const application = await prisma.institutionApplication.findUnique({
-      where: { activationToken: token.trim() },
-      include: {
-        tenant: { select: { name: true, slug: true } },
-        adminUser: { select: { id: true, email: true, firstName: true, lastName: true, isActive: true } },
-      },
-    });
+    const rows = await query<any>(
+      `SELECT * FROM institutions WHERE notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%' LIMIT 5;`,
+      [token.trim()]
+    );
 
-    if (!application) {
+    const inst = rows.find((r) => parseInstNotes(r.notes).activation_token === token.trim());
+    if (!inst) {
       return { success: false, error: 'Activation token is invalid or does not exist.' };
     }
 
-    if (application.activatedAt) {
+    const notes = parseInstNotes(inst.notes);
+    if (notes.activated_at) {
       return {
         success: false,
         error: 'This administrator account has already been activated. You can sign in using your credentials.',
@@ -519,7 +379,7 @@ export async function verifyActivationTokenAction(token: string) {
       };
     }
 
-    if (application.activationExpiresAt && application.activationExpiresAt < new Date()) {
+    if (notes.activation_expires_at && new Date(notes.activation_expires_at) < new Date()) {
       return {
         success: false,
         error: 'This activation invitation has expired (validity: 7 days). Please contact platform support for a new invitation link.',
@@ -527,15 +387,11 @@ export async function verifyActivationTokenAction(token: string) {
       };
     }
 
-    if (!application.adminUser) {
-      return { success: false, error: 'No administrator profile associated with this activation request.' };
-    }
-
     return {
       success: true,
-      institutionName: application.tenant?.name || application.institutionName,
-      adminEmail: application.adminUser.email,
-      adminName: `${application.adminUser.firstName} ${application.adminUser.lastName}`.trim(),
+      institutionName: inst.name,
+      adminEmail: notes.admin_email || inst.contact_email,
+      adminName: notes.admin_name || `${inst.name} Administrator`,
     };
   } catch (err: unknown) {
     console.error('[VERIFY-ACTIVATION-TOKEN-ERROR]', err);
@@ -562,70 +418,53 @@ export async function activateAdminAccountAction({
   }
 
   try {
-    const application = await prisma.institutionApplication.findUnique({
-      where: { activationToken: token.trim() },
-      include: {
-        adminUser: true,
-        tenant: true,
-      },
-    });
+    const rows = await query<any>(
+      `SELECT * FROM institutions WHERE notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%' LIMIT 5;`,
+      [token.trim()]
+    );
 
-    if (!application || !application.adminUser) {
+    const inst = rows.find((r) => parseInstNotes(r.notes).activation_token === token.trim());
+    if (!inst) {
       return { success: false, error: 'Invalid or unrecognized activation token.' };
     }
 
-    if (application.activatedAt) {
+    const notes = parseInstNotes(inst.notes);
+    if (notes.activated_at) {
       return { success: false, error: 'This administrator account has already been activated.' };
     }
 
-    if (application.activationExpiresAt && application.activationExpiresAt < new Date()) {
+    if (notes.activation_expires_at && new Date(notes.activation_expires_at) < new Date()) {
       return { success: false, error: 'Activation token has expired.' };
     }
 
-    // 1. Hash new password securely
     const newPasswordHash = await AuthService.hashPassword(password);
+    const adminEmail = notes.admin_email || inst.contact_email;
+    const updatedNotes = {
+      ...notes,
+      password_hash: newPasswordHash,
+      temporary_password: null,
+      must_change_password: false,
+      activated_at: new Date().toISOString(),
+      activation_token: null,
+    };
 
-    // 2. Transactionally activate user and update application
-    await prisma.$transaction(async (tx) => {
-      // Activate user account
-      await tx.user.update({
-        where: { id: application.adminUserId! },
-        data: {
-          passwordHash: newPasswordHash,
-          isActive: true,
-          mustChangePassword: false,
-        },
-      });
+    await Promise.all([
+      query(
+        `UPDATE institutions SET status = 'active', notes = $1, updated_at = NOW() WHERE id::text = $2;`,
+        [JSON.stringify(updatedNotes), inst.id]
+      ),
+      query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'ADMIN_ACCOUNT_ACTIVATED', 'Institution', $3, $4, 'info', NOW());`,
+        [notes.admin_name || inst.name, adminEmail, inst.id, `Administrator account activated for ${inst.name}`]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
 
-      // Clear token and mark activated
-      await tx.institutionApplication.update({
-        where: { id: application.id },
-        data: {
-          activatedAt: new Date(),
-          activationToken: null, // Single-use consumption
-        },
-      });
-
-      // Log activation in audit trail
-      await tx.auditLog.create({
-        data: {
-          tenantId: application.tenantId,
-          userId: application.adminUserId,
-          action: 'ADMIN_ACCOUNT_ACTIVATED',
-          entityType: 'User',
-          entityId: application.adminUserId,
-          newValues: {
-            email: application.adminUser?.email,
-            institutionName: application.institutionName,
-          },
-        },
-      });
-    });
-
+    invalidateCache('api_institutions');
     return {
       success: true,
       message: 'Account successfully activated!',
-      email: application.adminUser.email,
+      email: adminEmail,
     };
   } catch (err: unknown) {
     console.error('[ACTIVATE-ADMIN-ACCOUNT-ERROR]', err);

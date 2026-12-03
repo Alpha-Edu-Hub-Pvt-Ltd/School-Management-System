@@ -1,6 +1,5 @@
 'use server';
 
-import { prisma } from '@/lib/db';
 import { sendRegistrationReceivedEmail } from '@/lib/email';
 import { rateLimit } from '@/lib/rate-limit';
 import {
@@ -186,38 +185,6 @@ export async function submitInstitutionRegistrationAction(
       console.warn('[REGISTRATION-EMAIL-ERROR]', emailErr);
     }
 
-    // 8. Non-blocking Prisma sync for backward-compatible schemas
-    try {
-      await prisma.institutionApplication.create({
-        data: {
-          id: createdId,
-          applicationNumber,
-          institutionName: data.institutionName.trim(),
-          institutionType: data.institutionType,
-          officialEmail: normalizedOfficialEmail,
-          officialPhone: data.officialPhone.trim(),
-          website: data.website?.trim() || null,
-          address: data.address.trim(),
-          city: data.city.trim(),
-          state: data.state.trim(),
-          country: data.country.trim() || 'India',
-          postalCode: data.postalCode.trim(),
-          studentCount: data.studentCount || null,
-          teacherCount: data.teacherCount || null,
-          staffCount: data.staffCount || null,
-          campusCount: data.campusCount || 1,
-          academicLevels: data.academicLevels,
-          administratorName: data.administratorName.trim(),
-          administratorDesignation: data.administratorDesignation,
-          administratorEmail: normalizedAdminEmail,
-          administratorPhone: data.administratorPhone.trim(),
-          status: 'PENDING',
-        },
-      });
-    } catch (prismaErr) {
-      // Offline local Prisma is safely caught; direct Supabase PostgreSQL already holds the record
-    }
-
     return {
       success: true,
       applicationId: createdId,
@@ -282,30 +249,6 @@ export async function bookConsultationMeetingAction(input: {
       );
     } catch {}
 
-    // 3. Optional fail-safe Prisma sync
-    try {
-      const appNumber = `CNS-${Date.now().toString().slice(-6)}`;
-      await prisma.institutionApplication.create({
-        data: {
-          applicationNumber: appNumber,
-          institutionName: input.institutionName,
-          institutionType: 'Consultation Inquiry',
-          officialEmail: input.email.toLowerCase().trim(),
-          officialPhone: input.phone?.trim() || 'Pending Consultation',
-          address: 'Online Consultation',
-          city: 'Online',
-          state: 'Online',
-          postalCode: '000000',
-          administratorName: input.name,
-          administratorEmail: input.email.toLowerCase().trim(),
-          administratorPhone: input.phone?.trim() || 'Pending Consultation',
-          administratorDesignation: 'Prospective Campus Leader',
-          academicLevels: [`Consultation: ${input.dateStr} at ${input.timeSlot}`],
-          status: 'PENDING',
-        },
-      });
-    } catch {}
-
     return { success: true, applicationId: meetingId, meetingLink: meetLink };
   } catch (err: unknown) {
     console.error('[BOOK-CONSULTATION-ERROR]', err);
@@ -346,28 +289,6 @@ export async function getApplicationStatusAction(applicationId: string) {
         },
       };
     }
-
-    // Fallback to Prisma if needed
-    try {
-      const application = await prisma.institutionApplication.findUnique({
-        where: { id: applicationId },
-        select: {
-          id: true,
-          applicationNumber: true,
-          institutionName: true,
-          institutionType: true,
-          administratorName: true,
-          administratorEmail: true,
-          status: true,
-          createdAt: true,
-          rejectionReason: true,
-        },
-      });
-
-      if (application) {
-        return { success: true, application };
-      }
-    } catch {}
 
     return { success: false, error: 'Application not found' };
   } catch (err: unknown) {

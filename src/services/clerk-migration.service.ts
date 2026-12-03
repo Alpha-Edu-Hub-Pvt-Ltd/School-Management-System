@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import { Role, type RoleType } from '@/types';
 
 export interface MigrationUserResult {
@@ -11,10 +11,18 @@ export interface MigrationUserResult {
   error?: string;
 }
 
+let clerkColumnReady = false;
+async function ensureClerkLinkColumn() {
+  if (clerkColumnReady) return;
+  await query(
+    `ALTER TABLE platform_users ADD COLUMN IF NOT EXISTS clerk_user_id VARCHAR(255);`
+  ).catch(fallbackOnOptionalError([]));
+  clerkColumnReady = true;
+}
+
 export class ClerkMigrationService {
   /**
-   * Safely links an existing database user with their Clerk User ID.
-   * Enforces verified identity and checks for duplicate conflicts.
+   * Safely links an existing PostgreSQL platform user with their Clerk User ID.
    */
   static async linkUserAccount(
     appUserId: string,
@@ -22,11 +30,22 @@ export class ClerkMigrationService {
     verifiedEmail: string,
     options?: { initiatedByAdminId?: string; overwrite?: boolean }
   ): Promise<MigrationUserResult> {
-    const user = await prisma.user.findUnique({
-      where: { id: appUserId },
-      include: { tenant: true },
-    });
+    await ensureClerkLinkColumn();
 
+    const users = await query<{
+      id: string;
+      email: string;
+      role: string;
+      clerk_user_id: string | null;
+    }>(
+      `SELECT id::text, email, role, clerk_user_id
+       FROM platform_users
+       WHERE id::text = $1
+       LIMIT 1;`,
+      [appUserId]
+    );
+
+    const user = users[0];
     if (!user) {
       return {
         appUserId,
@@ -38,109 +57,83 @@ export class ClerkMigrationService {
       };
     }
 
-    // Guard: Prevent account takeover by verifying email match
     if (user.email.toLowerCase().trim() !== verifiedEmail.toLowerCase().trim()) {
       return {
         appUserId,
         email: user.email,
-        role: user.role as RoleType,
-        tenantId: user.tenantId,
+        role: (user.role as RoleType) || Role.SUPER_ADMIN,
+        tenantId: null,
         status: 'FAILED',
         error: `Security mismatch: Clerk verified email "${verifiedEmail}" does not match database email "${user.email}".`,
       };
     }
 
-    // Check if clerkUserId is already assigned to a different user
-    const conflictingUser = await prisma.user.findUnique({
-      where: { clerkUserId },
-    });
+    const conflicts = await query<{ id: string; email: string }>(
+      `SELECT id::text, email FROM platform_users WHERE clerk_user_id = $1 AND id::text != $2 LIMIT 1;`,
+      [clerkUserId, user.id]
+    ).catch(fallbackOnOptionalError([]));
 
-    if (conflictingUser && conflictingUser.id !== user.id) {
+    if (conflicts[0]) {
       return {
         appUserId,
         email: user.email,
-        role: user.role as RoleType,
-        tenantId: user.tenantId,
+        role: (user.role as RoleType) || Role.SUPER_ADMIN,
+        tenantId: null,
         status: 'FAILED',
-        error: `Clerk ID ${clerkUserId} is already mapped to user ${conflictingUser.id} (${conflictingUser.email}).`,
+        error: `Clerk ID ${clerkUserId} is already mapped to user ${conflicts[0].id} (${conflicts[0].email}).`,
       };
     }
 
-    if (user.clerkUserId === clerkUserId) {
+    if (user.clerk_user_id === clerkUserId) {
       return {
         appUserId,
         email: user.email,
-        role: user.role as RoleType,
-        tenantId: user.tenantId,
+        role: (user.role as RoleType) || Role.SUPER_ADMIN,
+        tenantId: null,
         status: 'ALREADY_LINKED',
         clerkUserId,
       };
     }
 
-    // Perform atomic linking
-    await prisma.user.update({
-      where: { id: user.id },
-      data: { clerkUserId },
-    });
+    await query(
+      `UPDATE platform_users SET clerk_user_id = $1, updated_at = NOW() WHERE id::text = $2;`,
+      [clerkUserId, user.id]
+    );
 
-    // Record audit trail
-    if (user.tenantId) {
-      await prisma.auditLog.create({
-        data: {
-          tenantId: user.tenantId,
-          userId: options?.initiatedByAdminId || user.id,
-          action: 'CLERK_ACCOUNT_LINKED',
-          entityType: 'User',
-          entityId: user.id,
-          newValues: {
-            clerkUserId,
-            email: user.email,
-            role: user.role,
-          },
-        },
-      });
-    }
+    await query(
+      `INSERT INTO audit_logs (actor_role, actor_email, action, resource_type, resource_id, status)
+       VALUES ($1, $2, 'CLERK_ACCOUNT_LINKED', 'User', $3, 'success');`,
+      [options?.initiatedByAdminId ? 'Admin' : 'System', user.email, user.id]
+    ).catch(fallbackOnOptionalError([]));
 
     return {
       appUserId: user.id,
       email: user.email,
-      role: user.role as RoleType,
-      tenantId: user.tenantId,
+      role: (user.role as RoleType) || Role.SUPER_ADMIN,
+      tenantId: null,
       status: 'LINKED',
       clerkUserId,
     };
   }
 
   /**
-   * Generates a pre-migration audit summary of all unlinked accounts across schools.
+   * Generates a pre-migration audit summary of unlinked platform accounts.
    */
-  static async getUnlinkedAccountsAudit(tenantId?: string) {
-    const whereClause: Record<string, unknown> = {
-      clerkUserId: null,
-      isActive: true,
-      deletedAt: null,
-    };
+  static async getUnlinkedAccountsAudit() {
+    await ensureClerkLinkColumn();
 
-    if (tenantId) {
-      whereClause.tenantId = tenantId;
-    }
-
-    const unlinkedUsers = await prisma.user.findMany({
-      where: whereClause,
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        lastName: true,
-        role: true,
-        tenantId: true,
-        createdAt: true,
-        tenant: {
-          select: { name: true, slug: true },
-        },
-      },
-      orderBy: { createdAt: 'desc' },
-    });
+    const unlinkedUsers = await query<{
+      id: string;
+      email: string;
+      full_name: string | null;
+      role: string;
+      created_at: Date | string;
+    }>(
+      `SELECT id::text, email, full_name, role, created_at
+       FROM platform_users
+       WHERE clerk_user_id IS NULL AND COALESCE(status, 'active') = 'active'
+       ORDER BY created_at DESC;`
+    ).catch(fallbackOnOptionalError([]));
 
     const byRole = unlinkedUsers.reduce((acc, u) => {
       acc[u.role] = (acc[u.role] || 0) + 1;
@@ -155,35 +148,32 @@ export class ClerkMigrationService {
   }
 
   /**
-   * Rollback utility: unlinks a specific Clerk user ID in case of recovery.
+   * Rollback utility: unlinks a specific Clerk user ID.
    */
   static async rollbackAccountLink(appUserId: string, adminUserId?: string) {
-    const user = await prisma.user.findUnique({
-      where: { id: appUserId },
-    });
+    await ensureClerkLinkColumn();
 
-    if (!user || !user.clerkUserId) {
+    const rows = await query<{ id: string; email: string; clerk_user_id: string | null }>(
+      `SELECT id::text, email, clerk_user_id FROM platform_users WHERE id::text = $1 LIMIT 1;`,
+      [appUserId]
+    );
+
+    const user = rows[0];
+    if (!user || !user.clerk_user_id) {
       return { success: false, error: 'User not found or not linked to Clerk.' };
     }
 
-    const previousClerkId = user.clerkUserId;
-    await prisma.user.update({
-      where: { id: appUserId },
-      data: { clerkUserId: null },
-    });
+    const previousClerkId = user.clerk_user_id;
+    await query(
+      `UPDATE platform_users SET clerk_user_id = NULL, updated_at = NOW() WHERE id::text = $1;`,
+      [appUserId]
+    );
 
-    if (user.tenantId) {
-      await prisma.auditLog.create({
-        data: {
-          tenantId: user.tenantId,
-          userId: adminUserId || user.id,
-          action: 'CLERK_ACCOUNT_UNLINKED',
-          entityType: 'User',
-          entityId: appUserId,
-          newValues: { previousClerkId },
-        },
-      });
-    }
+    await query(
+      `INSERT INTO audit_logs (actor_role, actor_email, action, resource_type, resource_id, status)
+       VALUES ('Admin', $1, 'CLERK_ACCOUNT_UNLINKED', 'User', $2, 'success');`,
+      [adminUserId || user.email, appUserId]
+    ).catch(fallbackOnOptionalError([]));
 
     return { success: true, unlinkedClerkId: previousClerkId };
   }

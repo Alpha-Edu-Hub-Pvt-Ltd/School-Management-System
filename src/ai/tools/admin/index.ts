@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import type { AITool, ToolExecutionResult } from '../types';
 import type { AIUserContext } from '../../core/types';
 
@@ -12,7 +12,6 @@ function verifyAdminSession(context: AIUserContext) {
 }
 
 export const adminTools: AITool[] = [
-  // 1. getSchoolOverview
   {
     name: 'getSchoolOverview',
     description: 'Retrieves an executive summary of the school, current enrollment, teaching staff, and active academic year.',
@@ -23,23 +22,32 @@ export const adminTools: AITool[] = [
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
 
-        const tenant = await prisma.tenant.findUnique({
-          where: { id: tenantId },
-          select: { name: true, board: true, email: true, phone: true },
-        });
-        const academicYear = await prisma.academicYear.findFirst({
-          where: { tenantId, isCurrent: true },
-          select: { name: true, startDate: true, endDate: true },
-        });
-        const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
-        const teacherCount = await prisma.teacherProfile.count({ where: { tenantId } });
+        const [instRows, stuRows, staffRows] = await Promise.all([
+          query<{ name: string; current_academic_year: string | null }>(
+            `SELECT name, current_academic_year FROM institutions WHERE id::text = $1 LIMIT 1;`,
+            [tenantId]
+          ),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+        ]);
+
+        const tenant = instRows[0];
+        const studentCount = Number(stuRows[0]?.cnt || 0);
+        const teacherCount = Number(staffRows[0]?.cnt || 0);
+        const academicYear = tenant?.current_academic_year || '2026-2027';
 
         return {
           success: true,
           data: {
             schoolName: tenant?.name || 'School',
-            board: tenant?.board || 'CBSE',
-            academicYear: academicYear?.name || 'Current Year',
+            board: 'CBSE',
+            academicYear,
             totalStudents: studentCount,
             totalTeachers: teacherCount,
             activeStudents: studentCount,
@@ -48,16 +56,16 @@ export const adminTools: AITool[] = [
           uiCard: {
             type: 'generic',
             title: tenant?.name || 'Institution Overview',
-            badge: `${tenant?.board || 'CBSE'} Board`,
+            badge: 'Live Campus',
             metrics: [
               { label: 'Students', value: studentCount },
               { label: 'Teachers', value: teacherCount },
-              { label: 'Academic Year', value: academicYear?.name || '2026-27' },
+              { label: 'Academic Year', value: academicYear },
             ],
           },
           uiActions: [
-            { label: 'Students Directory', path: '/admin/students' },
-            { label: 'Teachers Directory', path: '/admin/teachers' },
+            { label: 'Students Directory', path: '/institution/students' },
+            { label: 'Teachers Directory', path: '/institution/staff' },
           ],
         };
       } catch (err: any) {
@@ -66,7 +74,6 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 2. getStudentStatistics
   {
     name: 'getStudentStatistics',
     description: 'Retrieves enrollment statistics broken down by class grades and sections.',
@@ -77,37 +84,39 @@ export const adminTools: AITool[] = [
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
 
-        const classGrades = await prisma.classGrade.findMany({
-          where: { tenantId },
-          include: {
-            sections: {
-              include: {
-                _count: { select: { students: true } },
-              },
-            },
-          },
-          orderBy: { numericOrder: 'asc' },
-        });
+        const rows = await query<{ class_grade: string; section: string; cnt: number }>(
+          `SELECT class_grade, section, COUNT(*)::int AS cnt
+           FROM institutional_students
+           WHERE institution_id::text = $1
+           GROUP BY class_grade, section
+           ORDER BY class_grade ASC, section ASC;`,
+          [tenantId]
+        ).catch(fallbackOnOptionalError([]));
 
-        const breakdown = classGrades.map((cg) => {
-          const totalInGrade = cg.sections.reduce((acc, s) => acc + s._count.students, 0);
-          return {
-            grade: cg.name,
-            totalStudents: totalInGrade,
-            sections: cg.sections.map((s) => ({ section: s.name, count: s._count.students })),
-          };
-        });
+        const grouped = new Map<string, Array<{ section: string; count: number }>>();
+        let grandTotal = 0;
+        for (const r of rows) {
+          const g = r.class_grade || 'Unassigned';
+          const cnt = Number(r.cnt || 0);
+          grandTotal += cnt;
+          if (!grouped.has(g)) grouped.set(g, []);
+          grouped.get(g)!.push({ section: r.section || 'A', count: cnt });
+        }
 
-        const grandTotal = breakdown.reduce((acc, g) => acc + g.totalStudents, 0);
+        const gradeBreakdown = Array.from(grouped.entries()).map(([grade, sections]) => ({
+          grade,
+          totalStudents: sections.reduce((s, x) => s + x.count, 0),
+          sections,
+        }));
 
         return {
           success: true,
           data: {
             totalStudents: grandTotal,
-            classesCount: breakdown.length,
-            gradeBreakdown: breakdown,
+            classesCount: gradeBreakdown.length,
+            gradeBreakdown,
           },
-          uiActions: [{ label: 'Student Directory', path: '/admin/students' }],
+          uiActions: [{ label: 'Student Directory', path: '/institution/students' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -115,10 +124,9 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 3. getTeacherStatistics
   {
     name: 'getTeacherStatistics',
-    description: 'Retrieves faculty statistics, department distributions, and designations.',
+    description: 'Retrieves faculty statistics, department distributions, and active counts.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
@@ -126,25 +134,29 @@ export const adminTools: AITool[] = [
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
 
-        const teachers = await prisma.teacherProfile.findMany({
-          where: { tenantId },
-          select: { department: true, designation: true, status: true },
-        });
+        const teachers = await query<{ department: string | null; designation: string | null; status: string | null }>(
+          `SELECT department, designation, status
+           FROM institutional_staff
+           WHERE institution_id::text = $1;`,
+          [tenantId]
+        ).catch(fallbackOnOptionalError([]));
 
         const departmentCounts: Record<string, number> = {};
+        let activeCount = 0;
         for (const t of teachers) {
           const dept = t.department || 'General';
           departmentCounts[dept] = (departmentCounts[dept] || 0) + 1;
+          if (!t.status || String(t.status).toLowerCase() === 'active') activeCount += 1;
         }
 
         return {
           success: true,
           data: {
             totalFaculty: teachers.length,
-            activeCount: teachers.filter((t) => t.status === 'ACTIVE').length,
+            activeCount,
             departments: departmentCounts,
           },
-          uiActions: [{ label: 'Staff Directory', path: '/admin/teachers' }],
+          uiActions: [{ label: 'Staff Directory', path: '/institution/staff' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -152,7 +164,6 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 4. getAttendanceOverview
   {
     name: 'getAttendanceOverview',
     description: 'Retrieves institution-wide student and staff attendance rates for today or a specific date.',
@@ -167,57 +178,67 @@ export const adminTools: AITool[] = [
       try {
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
+        const targetDateStr =
+          typeof args.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args.date)
+            ? args.date
+            : new Date().toISOString().split('T')[0];
 
-        const targetDate = args.date ? new Date(args.date as string) : new Date();
-        targetDate.setHours(0, 0, 0, 0);
+        const [attRows, stuRows, staffRows] = await Promise.all([
+          query<{ present: number; total_marked: number }>(
+            `SELECT
+               COUNT(*)::int AS total_marked,
+               COUNT(*) FILTER (WHERE LOWER(status) IN ('present', 'half_day', 'late'))::int AS present
+             FROM institutional_attendance_records
+             WHERE institution_id::text = $1 AND date = $2::date;`,
+            [tenantId, targetDateStr]
+          ).catch(fallbackOnOptionalError([{ present: 0, total_marked: 0 }])),
+          query<{ cnt: number; avg_att: number }>(
+            `SELECT COUNT(*)::int AS cnt, COALESCE(ROUND(AVG(attendance_percentage)), 0)::int AS avg_att
+             FROM institutional_students WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0, avg_att: 0 }])),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1 AND LOWER(COALESCE(status, 'active')) = 'active';`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+        ]);
 
-        const studentRecords = await prisma.studentAttendance.findMany({
-          where: { tenantId, date: targetDate },
-          select: { status: true },
-        });
-        const staffRecords = await prisma.staffAttendance.findMany({
-          where: { tenantId, date: targetDate },
-          select: { status: true },
-        });
-        const totalStudents = await prisma.studentProfile.count({ where: { tenantId } });
-        const totalStaff = await prisma.teacherProfile.count({ where: { tenantId } });
-
-        const studentPresent = studentRecords.filter((r) => r.status === 'PRESENT' || r.status === 'HALF_DAY').length;
-        const studentRate = studentRecords.length > 0 ? Math.round((studentPresent / studentRecords.length) * 100) : 0;
-
-        const staffPresent = staffRecords.filter((r) => r.status === 'PRESENT' || r.status === 'HALF_DAY').length;
-        const staffRate = staffRecords.length > 0 ? Math.round((staffPresent / staffRecords.length) * 100) : 0;
+        const totalStudents = Number(stuRows[0]?.cnt || 0);
+        const totalMarked = Number(attRows[0]?.total_marked || 0);
+        const present = Number(attRows[0]?.present || 0);
+        const studentRate = totalMarked > 0 ? Math.round((present / totalMarked) * 100) : Number(stuRows[0]?.avg_att || 0);
+        const totalStaff = Number(staffRows[0]?.cnt || 0);
 
         return {
           success: true,
           data: {
-            date: targetDate.toISOString().split('T')[0],
-            totalRecordsToday: studentRecords.length,
+            date: targetDateStr,
+            totalRecordsToday: totalMarked,
             studentAttendance: {
               totalEnrolled: totalStudents,
-              totalMarkedToday: studentRecords.length,
-              present: studentPresent,
-              absent: studentRecords.length - studentPresent,
+              totalMarkedToday: totalMarked,
+              present,
+              absent: Math.max(0, totalMarked - present),
               attendanceRate: `${studentRate}%`,
-              completed: studentRecords.length >= totalStudents && totalStudents > 0,
+              completed: totalMarked >= totalStudents && totalStudents > 0,
             },
             staffAttendance: {
               totalStaff,
-              present: staffPresent,
-              rate: `${staffRate}%`,
+              present: totalStaff,
+              rate: totalStaff > 0 ? '100%' : '0%',
             },
           },
           uiCard: {
             type: 'attendance',
-            title: "Today's School Attendance",
+            title: "School Attendance Summary",
             badge: `${studentRate}% Rate`,
             metrics: [
-              { label: 'Students Present', value: `${studentPresent}/${studentRecords.length}` },
+              { label: 'Students Present', value: `${present}/${totalMarked || totalStudents}` },
               { label: 'Student Rate', value: `${studentRate}%` },
-              { label: 'Staff Present', value: `${staffPresent}/${totalStaff}` },
+              { label: 'Active Staff', value: totalStaff },
             ],
           },
-          uiActions: [{ label: 'Attendance Dashboard', path: '/admin/attendance' }],
+          uiActions: [{ label: 'Attendance Dashboard', path: '/institution/attendance' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -225,10 +246,9 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 5. getFeeOverview
   {
     name: 'getFeeOverview',
-    description: 'Retrieves financial fee collections, pending invoices, and overdue amounts across the school.',
+    description: 'Retrieves financial fee collections, paid totals, and pending dues across the school.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
@@ -236,21 +256,26 @@ export const adminTools: AITool[] = [
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
 
-        const invoices = await prisma.feeInvoice.findMany({
-          where: { tenantId },
-          select: { totalAmount: true, paidAmount: true, balanceAmount: true, status: true },
-        });
-        const payments = await prisma.feePayment.findMany({
-          where: { tenantId },
-          select: { amount: true },
-        });
+        const [stuRows, receiptRows] = await Promise.all([
+          query<{ paid: number; due: number; paid_cnt: number; pending_cnt: number }>(
+            `SELECT
+               COALESCE(SUM(fee_amount_paid), 0)::numeric AS paid,
+               COALESCE(SUM(fee_amount_due), 0)::numeric AS due,
+               COUNT(*) FILTER (WHERE LOWER(COALESCE(fee_status, '')) = 'paid')::int AS paid_cnt,
+               COUNT(*) FILTER (WHERE COALESCE(fee_amount_due, 0) > 0)::int AS pending_cnt
+             FROM institutional_students
+             WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ paid: 0, due: 0, paid_cnt: 0, pending_cnt: 0 }])),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_fee_receipts WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+        ]);
 
-        const totalInvoiced = invoices.reduce((acc, i) => acc + Number(i.totalAmount), 0);
-        const totalCollected = invoices.reduce((acc, i) => acc + Number(i.paidAmount), 0);
-        const totalPending = invoices.reduce((acc, i) => acc + Number(i.balanceAmount), 0);
-
-        const pendingCount = invoices.filter((i) => i.status === 'PENDING' || i.status === 'OVERDUE').length;
-        const paidCount = invoices.filter((i) => i.status === 'PAID').length;
+        const totalCollected = Math.round(Number(stuRows[0]?.paid || 0));
+        const totalPending = Math.round(Number(stuRows[0]?.due || 0));
+        const totalInvoiced = totalCollected + totalPending;
 
         return {
           success: true,
@@ -259,23 +284,23 @@ export const adminTools: AITool[] = [
             totalCollected: `₹${totalCollected}`,
             totalOutstanding: `₹${totalPending}`,
             invoicesBreakdown: {
-              total: invoices.length,
-              pendingOrOverdue: pendingCount,
-              paid: paidCount,
+              totalReceipts: Number(receiptRows[0]?.cnt || 0),
+              pendingAccounts: Number(stuRows[0]?.pending_cnt || 0),
+              paidAccounts: Number(stuRows[0]?.paid_cnt || 0),
             },
             collectionEfficiencyPercentage: totalInvoiced > 0 ? Math.round((totalCollected / totalInvoiced) * 100) : 100,
           },
           uiCard: {
             type: 'fee',
             title: 'Fee Collection Summary',
-            badge: `₹${totalCollected} Collected`,
+            badge: `₹${totalCollected.toLocaleString('en-IN')} Collected`,
             metrics: [
-              { label: 'Total Invoiced', value: `₹${totalInvoiced}` },
-              { label: 'Collected', value: `₹${totalCollected}` },
-              { label: 'Outstanding Due', value: `₹${totalPending}`, highlight: totalPending > 0 },
+              { label: 'Total Assessed', value: `₹${totalInvoiced.toLocaleString('en-IN')}` },
+              { label: 'Collected', value: `₹${totalCollected.toLocaleString('en-IN')}` },
+              { label: 'Outstanding Due', value: `₹${totalPending.toLocaleString('en-IN')}`, highlight: totalPending > 0 },
             ],
           },
-          uiActions: [{ label: 'Fee Management', path: '/admin/fees' }],
+          uiActions: [{ label: 'Fee Management', path: '/institution/fees' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -283,10 +308,9 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 6. getAcademicOverview
   {
     name: 'getAcademicOverview',
-    description: 'Retrieves current academic year configuration, class grades, and active examination terms.',
+    description: 'Retrieves current academic year configuration, active classes, and examinations.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
@@ -294,24 +318,29 @@ export const adminTools: AITool[] = [
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
 
-        const academicYear = await prisma.academicYear.findFirst({
-          where: { tenantId, isCurrent: true },
-          select: { name: true },
-        });
-        const classGradesCount = await prisma.classGrade.count({ where: { tenantId } });
-        const examTerms = await prisma.examTerm.findMany({
-          where: { tenantId },
-          select: { name: true },
-        });
+        const [instRows, clsRows, examRows] = await Promise.all([
+          query<{ current_academic_year: string | null }>(
+            `SELECT current_academic_year FROM institutions WHERE id::text = $1 LIMIT 1;`,
+            [tenantId]
+          ),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_classes WHERE institution_id::text = $1;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+          query<{ title: string }>(
+            `SELECT title FROM institutional_examinations WHERE institution_id::text = $1 ORDER BY created_at DESC LIMIT 8;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([])),
+        ]);
 
         return {
           success: true,
           data: {
-            academicYear: academicYear?.name || 'Current',
-            classGradesCount,
-            examTerms: examTerms.map((t) => t.name),
+            academicYear: instRows[0]?.current_academic_year || '2026-2027',
+            classGradesCount: Number(clsRows[0]?.cnt || 0),
+            examTerms: examRows.map((e) => e.title),
           },
-          uiActions: [{ label: 'Academics & Exams', path: '/admin/academics' }],
+          uiActions: [{ label: 'Classes & Curriculum', path: '/institution/classes' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -319,29 +348,30 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 7. getRecentAnnouncements
   {
     name: 'getRecentAnnouncements',
-    description: 'Retrieves recently published school circulars, notices, and target audiences.',
+    description: 'Retrieves recently published school circulars and notices.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         verifyAdminSession(context);
-        const notices = await prisma.notice.findMany({
-          where: { tenantId: context.tenantId! },
-          orderBy: { publishedAt: 'desc' },
-          take: 5,
-          select: { title: true, priority: true, targetAudience: true, publishedAt: true },
-        });
+        const notices = await query<{ title: string; priority: string; target_audience: string; created_at: Date }>(
+          `SELECT title, priority, target_audience, created_at
+           FROM institutional_notices
+           WHERE institution_id::text = $1
+           ORDER BY created_at DESC
+           LIMIT 5;`,
+          [context.tenantId!]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: notices.map((n) => ({
             title: n.title,
-            priority: n.priority,
-            audience: n.targetAudience,
-            date: n.publishedAt.toISOString().split('T')[0],
+            priority: n.priority || 'normal',
+            audience: n.target_audience || 'all',
+            date: new Date(n.created_at).toISOString().split('T')[0],
           })),
         };
       } catch (err: any) {
@@ -350,32 +380,42 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 8. getOperationalAlerts
   {
     name: 'getOperationalAlerts',
-    description: 'Scans ERP records for action items requiring administrative attention (e.g. pending fees, unrecorded attendance).',
+    description: 'Scans live ERP tables for action items (pending dues, pending leaves, unmarked attendance).',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         verifyAdminSession(context);
         const tenantId = context.tenantId!;
-        const todayDate = new Date();
-        todayDate.setHours(0, 0, 0, 0);
 
-        const unmarkedCount = await prisma.studentAttendance.count({ where: { tenantId, date: todayDate } });
-        const overdueInvoicesCount = await prisma.feeInvoice.count({ where: { tenantId, status: 'OVERDUE' } });
-        const pendingSubs = await prisma.teacherSubstitution.count({ where: { tenantId, status: 'ASSIGNED', date: todayDate } });
+        const [attRows, overdueRows, leaveRows] = await Promise.all([
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_attendance_records WHERE institution_id::text = $1 AND date = CURRENT_DATE;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1 AND COALESCE(fee_amount_due, 0) > 0;`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+          query<{ cnt: number }>(
+            `SELECT COUNT(*)::int AS cnt FROM institutional_leave_applications WHERE institution_id::text = $1 AND UPPER(status) = 'PENDING';`,
+            [tenantId]
+          ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+        ]);
 
         const alerts: Array<{ message: string; severity: string }> = [];
-        if (unmarkedCount === 0) {
-          alerts.push({ message: "Today's student attendance has not been completed yet.", severity: 'HIGH' });
+        if (Number(attRows[0]?.cnt || 0) === 0) {
+          alerts.push({ message: "Today's student attendance has not been submitted yet.", severity: 'HIGH' });
         }
-        if (overdueInvoicesCount > 0) {
-          alerts.push({ message: `${overdueInvoicesCount} student fee invoices are currently overdue.`, severity: 'MEDIUM' });
+        const dueCount = Number(overdueRows[0]?.cnt || 0);
+        if (dueCount > 0) {
+          alerts.push({ message: `${dueCount} student fee accounts have pending dues.`, severity: 'MEDIUM' });
         }
-        if (pendingSubs > 0) {
-          alerts.push({ message: `${pendingSubs} teacher substitutions are active for today.`, severity: 'INFO' });
+        const leaveCount = Number(leaveRows[0]?.cnt || 0);
+        if (leaveCount > 0) {
+          alerts.push({ message: `${leaveCount} leave application(s) are awaiting review.`, severity: 'INFO' });
         }
 
         return {
@@ -401,41 +441,32 @@ export const adminTools: AITool[] = [
     },
   },
 
-  // 9. getSchoolCalendar
   {
     name: 'getSchoolCalendar',
-    description: 'Retrieves upcoming institutional events, holidays, and academic milestones from the calendar.',
+    description: 'Retrieves upcoming institutional events and academic milestones.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['ADMIN', 'SUPER_ADMIN'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
         verifyAdminSession(context);
-        const events = await prisma.calendarEvent.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            startDate: { gte: new Date() },
-            status: 'ACTIVE',
-          },
-          orderBy: { startDate: 'asc' },
-          take: 6,
-          select: {
-            title: true,
-            eventType: true,
-            startDate: true,
-            endDate: true,
-            isHoliday: true,
-          },
-        });
+        const events = await query<{ title: string; event_type: string; scheduled_date: Date | null }>(
+          `SELECT title, event_type, scheduled_date
+           FROM institutional_schedules
+           WHERE institution_id::text = $1
+           ORDER BY scheduled_date ASC NULLS LAST, created_at DESC
+           LIMIT 6;`,
+          [context.tenantId!]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: events.map((e) => ({
             title: e.title,
-            type: e.eventType,
-            startDate: e.startDate.toISOString().split('T')[0],
-            isHoliday: e.isHoliday,
+            type: e.event_type || 'academic',
+            startDate: e.scheduled_date ? new Date(e.scheduled_date).toISOString().split('T')[0] : 'Scheduled',
+            isHoliday: String(e.event_type || '').toLowerCase() === 'holiday',
           })),
-          uiActions: [{ label: 'Academic Calendar', path: '/admin/calendar' }],
+          uiActions: [{ label: 'Institution Schedule', path: '/institution' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };

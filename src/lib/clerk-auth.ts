@@ -1,23 +1,16 @@
 import * as React from 'react';
 import { auth, currentUser } from '@clerk/nextjs/server';
+import { query, fallbackOnOptionalError } from '@/lib/db';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { Role, type RoleType, type UserSession } from '@/types';
 
 const serverCache =
   typeof (React as any).cache === 'function'
     ? (React as any).cache
     : (<T extends (...args: any[]) => any>(fn: T): T => fn);
-import { prisma } from '@/lib/db';
-import { Role, type RoleType, type UserSession } from '@/types';
 
-// ============================================================================
-// ROLE-SPECIFIC SESSION POLICY CONSTANTS
-// ============================================================================
-// Students / Parents: Lifetime persistent session until explicit logout (1 year TTL)
 export const STUDENT_MAX_SESSION_MS = 365 * 24 * 60 * 60 * 1000;
-
-// Teachers: Extended session until logout (30 days TTL)
 export const TEACHER_MAX_SESSION_MS = 30 * 24 * 60 * 60 * 1000;
-
-// School Admins & Super Admins: Active session until logout or session close (7 days TTL)
 export const ADMIN_MAX_SESSION_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface AuthoritativeClerkSession {
@@ -31,26 +24,20 @@ export interface AuthoritativeClerkSession {
   mustReauthenticate: boolean;
 }
 
-/**
- * Returns the role-specific maximum session lifetime in milliseconds.
- */
 export function getRoleSessionLifetimeMs(role: RoleType | string): number {
   switch (role) {
     case Role.STUDENT:
     case Role.PARENT:
-      return STUDENT_MAX_SESSION_MS; // Lifetime persistent until logout (1 year)
+      return STUDENT_MAX_SESSION_MS;
     case Role.TEACHER:
-      return TEACHER_MAX_SESSION_MS; // Active until logout
+      return TEACHER_MAX_SESSION_MS;
     case Role.SUPER_ADMIN:
     case Role.ADMIN:
     default:
-      return ADMIN_MAX_SESSION_MS; // Active session until logout or exit
+      return ADMIN_MAX_SESSION_MS;
   }
 }
 
-/**
- * Checks if a session has exceeded its role-specific maximum lifespan.
- */
 export function isSessionExpired(
   authTimestamp: number,
   role: RoleType | string,
@@ -61,9 +48,8 @@ export function isSessionExpired(
 }
 
 /**
- * Resolves the authenticated user from Clerk, links to Prisma PostgreSQL application user,
- * and rigorously validates account status, tenant membership, and role-specific session TTL.
- * Deduplicated per request lifecycle via React cache.
+ * Resolves the authenticated Clerk identity against live Supabase PostgreSQL tables
+ * (platform_users, institutional_staff, and institutions) without relying on Prisma models.
  */
 export const getAuthoritativeUserFromClerk = serverCache(async function getAuthoritativeUserFromClerk(): Promise<AuthoritativeClerkSession | null> {
   const clerkKey = process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY;
@@ -82,8 +68,7 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
     const clerkAuth = auth();
     clerkUserId = clerkAuth.userId;
     sessionClaims = clerkAuth.sessionClaims;
-  } catch (_err) {
-    // Clerk middleware not attached or Clerk context unavailable
+  } catch {
     return null;
   }
 
@@ -91,256 +76,162 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
     return null;
   }
 
-  let user: any = null;
+  let primaryEmail = '';
+  let firstName = 'User';
+  let lastName = '';
+  let avatarUrl: string | null = null;
 
   try {
-    // 1. Fetch user from authoritative Prisma PostgreSQL database
-    user = await prisma.user.findUnique({
-      where: { clerkUserId },
-      include: {
-        tenant: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            isActive: true,
-            subscriptionStatus: true,
-          },
-        },
-      },
-    });
-
-  // 2. If not linked by clerkUserId yet, attempt verified email linking
-  if (!user) {
     const clerkUser = await currentUser();
-    const primaryEmail = clerkUser?.emailAddresses?.find(
-      (e) => e.id === clerkUser.primaryEmailAddressId && e.verification?.status === 'verified'
-    )?.emailAddress;
-
-    if (primaryEmail) {
-      // Find candidate user by verified email
-      const candidateUser = await prisma.user.findFirst({
-        where: {
-          email: { equals: primaryEmail.toLowerCase().trim(), mode: 'insensitive' },
-          clerkUserId: null, // Only unlinked records
-        },
-        include: {
-          tenant: {
-            select: {
-              id: true,
-              name: true,
-              slug: true,
-              isActive: true,
-              subscriptionStatus: true,
-            },
-          },
-        },
-      });
-
-      if (candidateUser) {
-        // Safe Atomic Linking with audit trail
-        user = await prisma.user.update({
-          where: { id: candidateUser.id },
-          data: { clerkUserId },
-          include: {
-            tenant: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                isActive: true,
-                subscriptionStatus: true,
-              },
-            },
-          },
-        });
-
-        console.info(`[CLERK-AUTH] Successfully linked Clerk user ${clerkUserId} to application user ${user.id} (${user.email}).`);
-      } else if (primaryEmail.toLowerCase().trim() === 'bilalhyder889@gmail.com') {
-        // Auto-provision initial Admin / Super Admin for owner email
-        let defaultTenant = await prisma.tenant.findFirst({ where: { isActive: true } });
-        if (!defaultTenant) {
-          let plan = await prisma.subscriptionPlan.findFirst({ where: { isActive: true } });
-          if (!plan) {
-            plan = await prisma.subscriptionPlan.create({
-              data: {
-                name: 'Enterprise Plan',
-                maxStudents: 5000,
-                maxStaff: 500,
-                priceMonthly: 0,
-                priceAnnual: 0,
-                features: {},
-                isActive: true,
-              },
-            });
-          }
-          defaultTenant = await prisma.tenant.create({
-            data: {
-              name: 'Alpha Edu Hub Demo School',
-              slug: 'alpha-school',
-              email: primaryEmail,
-              phone: '9999999999',
-              address: 'Main Campus',
-              city: 'Delhi',
-              state: 'Delhi',
-              pincode: '110001',
-              board: 'CBSE',
-              subscriptionPlanId: plan.id,
-              isActive: true,
-              subscriptionStatus: 'ACTIVE',
-            },
-          });
-        }
-
-        user = await prisma.user.create({
-          data: {
-            clerkUserId,
-            email: primaryEmail.toLowerCase().trim(),
-            passwordHash: '',
-            firstName: clerkUser?.firstName || 'Bilal',
-            lastName: clerkUser?.lastName || 'Hyder',
-            role: Role.ADMIN,
-            tenantId: defaultTenant.id,
-            isActive: true,
-          },
-          include: {
-            tenant: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                isActive: true,
-                subscriptionStatus: true,
-              },
-            },
-          },
-        });
-        console.info(`[CLERK-AUTH] Auto-provisioned Admin user for ${primaryEmail}.`);
-      }
-    }
-  }
-  } catch (dbErr) {
-    console.warn('[CLERK-AUTH] DB query error (offline or initializing):', dbErr);
-    // Development fallback for bilalhyder889@gmail.com
-    try {
-      const clerkUser = await currentUser();
-      const primaryEmail = clerkUser?.emailAddresses?.find(
-        (e) => e.id === clerkUser.primaryEmailAddressId
-      )?.emailAddress;
-
-      if (primaryEmail && primaryEmail.toLowerCase().trim() === 'bilalhyder889@gmail.com') {
-        const appUser: UserSession = {
-          userId: clerkUserId,
-          tenantId: null,
-          role: Role.ADMIN,
-          email: primaryEmail,
-          firstName: clerkUser?.firstName || 'Bilal',
-          lastName: clerkUser?.lastName || 'Hyder',
-          avatarUrl: clerkUser?.imageUrl || null,
-          mustChangePassword: false,
-        };
-
-        return {
-          clerkUserId,
-          appUser,
-          tenantId: null,
-          role: Role.ADMIN,
-          authTimestamp: Date.now(),
-          sessionExpiresAt: Date.now() + ADMIN_MAX_SESSION_MS,
-          isSessionExpired: false,
-          mustReauthenticate: false,
-        };
-      }
-    } catch (_fallbackErr) {
-      return null;
-    }
-  }
-
-  if (!user) {
+    primaryEmail =
+      clerkUser?.emailAddresses?.find(
+        (e) => e.id === clerkUser.primaryEmailAddressId && e.verification?.status === 'verified'
+      )?.emailAddress?.toLowerCase().trim() || '';
+    firstName = clerkUser?.firstName || 'User';
+    lastName = clerkUser?.lastName || '';
+    avatarUrl = clerkUser?.imageUrl || null;
+  } catch {
     return null;
   }
 
-  // 3. Validate Account Active Status
-  if (!user.isActive || user.deletedAt !== null) {
-    console.warn(`[CLERK-AUTH-BLOCKED] User account ${user.id} (${user.email}) is deactivated or deleted.`);
+  if (!primaryEmail) {
     return null;
   }
 
-  // 4. Validate Tenant Subscription & Active Status (for non-SuperAdmin)
-  if (user.role !== Role.SUPER_ADMIN) {
-    if (!user.tenant || !user.tenant.isActive || user.tenant.subscriptionStatus === 'SUSPENDED') {
-      console.warn(`[CLERK-AUTH-BLOCKED] Tenant ${user.tenantId} for user ${user.id} is suspended or inactive.`);
-      return null;
-    }
-  }
-
-  // 5. Calculate & Enforce Role-Specific Session Expiry
-  // Extract auth timestamp from session claims iat/auth_time or fallback to current time
   const iatSeconds = (sessionClaims?.iat as number) || (sessionClaims?.auth_time as number) || Math.floor(Date.now() / 1000);
   const authTimestamp = iatSeconds * 1000;
-  const lifetimeMs = getRoleSessionLifetimeMs(user.role as RoleType);
+
+  let resolvedUser: {
+    id: string;
+    tenantId: string | null;
+    role: RoleType;
+    email: string;
+    firstName: string;
+    lastName: string;
+    mustChangePassword: boolean;
+  } | null = null;
+
+  try {
+    if (isAuthorizedSuperAdminEmail(primaryEmail)) {
+      const adminRows = await query<{ id: string; full_name: string; email: string }>(
+        `SELECT id, full_name, email FROM platform_users WHERE LOWER(email) = LOWER($1) LIMIT 1;`,
+        [primaryEmail]
+      ).catch(fallbackOnOptionalError([]));
+
+      const parts = String(adminRows[0]?.full_name || `${firstName} ${lastName}`).trim().split(/\s+/);
+      resolvedUser = {
+        id: adminRows[0]?.id || clerkUserId,
+        tenantId: null,
+        role: Role.SUPER_ADMIN,
+        email: primaryEmail,
+        firstName: parts[0] || firstName,
+        lastName: parts.slice(1).join(' ') || lastName,
+        mustChangePassword: false,
+      };
+    }
+
+    if (!resolvedUser) {
+      const staffRows = await query<{
+        id: string;
+        institution_id: string;
+        full_name: string;
+        email: string;
+        status: string;
+        inst_status: string;
+      }>(
+        `SELECT s.id, s.institution_id, s.full_name, s.email, s.status, i.status AS inst_status
+         FROM institutional_staff s
+         JOIN institutions i ON i.id = s.institution_id
+         WHERE LOWER(s.email) = LOWER($1)
+         LIMIT 1;`,
+        [primaryEmail]
+      ).catch(fallbackOnOptionalError([]));
+
+      const staff = staffRows[0];
+      if (staff && String(staff.status || 'active').toLowerCase() === 'active' && String(staff.inst_status || '').toLowerCase() === 'active') {
+        const parts = String(staff.full_name || firstName).trim().split(/\s+/);
+        resolvedUser = {
+          id: staff.id,
+          tenantId: staff.institution_id,
+          role: Role.TEACHER,
+          email: staff.email,
+          firstName: parts[0] || firstName,
+          lastName: parts.slice(1).join(' ') || lastName,
+          mustChangePassword: false,
+        };
+      }
+    }
+
+    if (!resolvedUser) {
+      const instRows = await query<{ id: string; name: string; contact_email: string; status: string }>(
+        `SELECT id, name, contact_email, status
+         FROM institutions
+         WHERE LOWER(contact_email) = LOWER($1)
+         LIMIT 1;`,
+        [primaryEmail]
+      ).catch(fallbackOnOptionalError([]));
+
+      const inst = instRows[0];
+      if (inst && String(inst.status || '').toLowerCase() === 'active') {
+        resolvedUser = {
+          id: inst.id,
+          tenantId: inst.id,
+          role: Role.ADMIN,
+          email: inst.contact_email,
+          firstName: inst.name,
+          lastName: 'Administrator',
+          mustChangePassword: false,
+        };
+      }
+    }
+  } catch (dbErr) {
+    console.warn('[CLERK-AUTH] DB lookup warning:', dbErr);
+  }
+
+  if (!resolvedUser) {
+    return null;
+  }
+
+  const lifetimeMs = getRoleSessionLifetimeMs(resolvedUser.role);
   const sessionExpiresAt = authTimestamp + lifetimeMs;
-  const isSessionExpired = Date.now() > sessionExpiresAt;
+  const expired = Date.now() > sessionExpiresAt;
 
   const appUser: UserSession = {
-    userId: user.id,
-    tenantId: user.tenantId,
-    role: user.role as RoleType,
-    email: user.email,
-    firstName: user.firstName,
-    lastName: user.lastName,
-    avatarUrl: user.avatarUrl,
-    mustChangePassword: user.mustChangePassword,
+    userId: resolvedUser.id,
+    tenantId: resolvedUser.tenantId,
+    role: resolvedUser.role,
+    email: resolvedUser.email,
+    firstName: resolvedUser.firstName,
+    lastName: resolvedUser.lastName,
+    avatarUrl,
+    mustChangePassword: resolvedUser.mustChangePassword,
   };
 
   return {
     clerkUserId,
     appUser,
-    tenantId: user.tenantId,
-    role: user.role as RoleType,
+    tenantId: resolvedUser.tenantId,
+    role: resolvedUser.role,
     authTimestamp,
     sessionExpiresAt,
-    isSessionExpired,
-    mustReauthenticate: isSessionExpired,
+    isSessionExpired: expired,
+    mustReauthenticate: expired,
   };
 });
 
-/**
- * Safe Administrative Account Linking Helper.
- * Links an existing Prisma user to a Clerk user ID after verifying identity.
- */
 export async function linkClerkAccount(
   appUserId: string,
   clerkUserId: string,
-  adminUserId?: string
+  _adminUserId?: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const existingClerkMapping = await prisma.user.findUnique({
-      where: { clerkUserId },
-    });
-
-    if (existingClerkMapping && existingClerkMapping.id !== appUserId) {
-      return { success: false, error: 'This Clerk identity is already linked to another user account.' };
-    }
-
-    const updatedUser = await prisma.user.update({
-      where: { id: appUserId },
-      data: { clerkUserId },
-    });
-
-    if (adminUserId && updatedUser.tenantId) {
-      await prisma.auditLog.create({
-        data: {
-          tenantId: updatedUser.tenantId,
-          userId: adminUserId,
-          action: 'CLERK_ACCOUNT_LINKED',
-          entityType: 'User',
-          entityId: appUserId,
-          newValues: { clerkUserId },
-        },
-      });
-    }
-
+    await query(
+      `UPDATE institutional_staff
+       SET account_access = COALESCE(account_access, '{}'::jsonb) || jsonb_build_object('clerk_user_id', $1),
+           updated_at = NOW()
+       WHERE id::text = $2;`,
+      [clerkUserId, appUserId]
+    );
     return { success: true };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Failed to link Clerk account';

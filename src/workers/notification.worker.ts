@@ -1,7 +1,7 @@
 import { Worker, Job } from 'bullmq';
 import { redis } from '@/lib/redis';
 import { NOTIFICATIONS_HIGH_QUEUE } from '@/lib/queue';
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import { sendPasswordResetOtpEmail, sendSmsOtp } from '@/lib/email';
 
 export interface NotificationJobData {
@@ -67,19 +67,26 @@ export function createNotificationWorker() {
 
         case 'send-in-app': {
           if (data.notificationId) {
-            const notif = await prisma.notification.findUnique({
-              where: { id: data.notificationId },
-              include: { recipient: true },
-            });
-            if (notif) {
-              console.info(`[WORKER] In-app notification confirmed for user ${notif.recipientId}: "${notif.title}"`);
+            const rows = await query<{ id: string; title: string }>(
+              `SELECT id::text, title
+               FROM institutional_notices
+               WHERE id::text = $1
+               LIMIT 1;`,
+              [data.notificationId]
+            ).catch(fallbackOnOptionalError([]));
+            if (rows[0]) {
+              console.info(
+                `[WORKER] In-app notification confirmed for user ${data.recipientId || 'tenant'}: "${rows[0].title}"`
+              );
             }
           }
           break;
         }
 
         case 'broadcast': {
-          console.info(`[WORKER] Broadcast notification job processed for tenant ${data.tenantId}: "${data.title}"`);
+          console.info(
+            `[WORKER] Broadcast notification job processed for tenant ${data.tenantId}: "${data.title}"`
+          );
           break;
         }
 
@@ -122,11 +129,12 @@ export function createNotificationWorker() {
   process.on('SIGINT', shutdown);
   process.on('SIGTERM', shutdown);
 
-  console.info(`[WORKER-READY] Notification background worker listening on queue "${NOTIFICATIONS_HIGH_QUEUE}".`);
+  console.info(
+    `[WORKER-READY] Notification background worker listening on queue "${NOTIFICATIONS_HIGH_QUEUE}".`
+  );
   return worker;
 }
 
-// Standalone execution entry point
 if (require.main === module || process.env.RUN_STANDALONE_WORKER === 'true') {
   createNotificationWorker();
 }

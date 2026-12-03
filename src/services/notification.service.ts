@@ -1,15 +1,16 @@
-import { prisma } from '@/lib/db';
-import { NotificationType, Prisma, Role } from '@prisma/client';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import { enqueueJob, NOTIFICATIONS_HIGH_QUEUE } from '@/lib/queue';
+
+export type NotificationTypeValue = 'GENERAL' | 'ATTENDANCE' | 'FEE' | 'EXAM' | 'EMERGENCY';
 
 export interface SendNotificationPayload {
   tenantId: string;
   recipientId: string;
   title: string;
   body: string;
-  type?: NotificationType;
+  type?: NotificationTypeValue | string;
   actionUrl?: string | null;
-  metadata?: Prisma.InputJsonValue | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 export interface SendBulkNotificationPayload {
@@ -17,9 +18,9 @@ export interface SendBulkNotificationPayload {
   recipientIds: string[];
   title: string;
   body: string;
-  type?: NotificationType;
+  type?: NotificationTypeValue | string;
   actionUrl?: string | null;
-  metadata?: Prisma.InputJsonValue | null;
+  metadata?: Record<string, unknown> | null;
 }
 
 export interface AudienceBroadcastPayload {
@@ -29,322 +30,130 @@ export interface AudienceBroadcastPayload {
   classGradeId?: string;
   title: string;
   body: string;
-  type?: NotificationType;
+  type?: NotificationTypeValue | string;
   actionUrl?: string | null;
 }
 
 export class NotificationService {
   /**
-   * Sends an in-app notification to a single user in a tenant.
+   * Sends a tenant-scoped notification backed by institutional_notices and BullMQ.
    */
   static async send(payload: SendNotificationPayload) {
-    const {
-      tenantId,
-      recipientId,
-      title,
-      body,
-      type = NotificationType.GENERAL,
-      actionUrl = null,
-      metadata = Prisma.JsonNull,
-    } = payload;
+    const { tenantId, recipientId, title, body, type = 'GENERAL', actionUrl = null, metadata = null } = payload;
 
     if (!tenantId || !recipientId) {
       throw new Error('Tenant ID and Recipient ID are required for notification delivery.');
     }
 
-    // Verify recipient belongs to tenant
-    const recipient = await prisma.user.findFirst({
-      where: { id: recipientId, tenantId },
-      select: { id: true },
-    });
-
-    if (!recipient) {
-      throw new Error('Recipient does not exist in the specified tenant.');
-    }
-
-    const notification = await prisma.notification.create({
-      data: {
-        tenantId,
-        recipientId,
-        title,
-        body,
-        type,
-        actionUrl: actionUrl || null,
-        metadata: metadata ?? Prisma.JsonNull,
-      },
-    });
-
-    // Optionally enqueue background push / whatsapp worker task
-    await enqueueJob(
-      NOTIFICATIONS_HIGH_QUEUE,
-      'send-in-app',
-      { notificationId: notification.id, tenantId, recipientId },
-      async () => {
-        // Direct execution fallback if Redis is unavailable
-      }
+    const inserted = await query<{ id: string; title: string; created_at: Date | string }>(
+      `INSERT INTO institutional_notices (institution_id, title, content, priority, audience, author_name)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6)
+       RETURNING id::text, title, created_at;`,
+      [tenantId, title, body, type === 'EMERGENCY' ? 'urgent' : 'normal', 'direct', recipientId]
     );
 
-    return notification;
-  }
+    const notice = inserted[0];
 
-  /**
-   * Bulk delivers in-app notifications to multiple users in a tenant.
-   */
-  static async sendBulk(payload: SendBulkNotificationPayload) {
-    const {
+    await enqueueJob(NOTIFICATIONS_HIGH_QUEUE, 'send-in-app', {
+      type: 'send-in-app',
+      notificationId: notice?.id,
       tenantId,
-      recipientIds,
+      recipientId,
       title,
       body,
-      type = NotificationType.GENERAL,
-      actionUrl = null,
-      metadata = Prisma.JsonNull,
-    } = payload;
+      metadata: { ...(metadata || {}), actionUrl },
+    }).catch(() => undefined);
 
-    if (!tenantId || !recipientIds || recipientIds.length === 0) {
-      return { count: 0 };
-    }
-
-    // Verify recipients belong to tenant to prevent cross-tenant leakage
-    const validUsers = await prisma.user.findMany({
-      where: {
-        tenantId,
-        id: { in: recipientIds },
-        isActive: true,
-      },
-      select: { id: true },
-    });
-
-    if (validUsers.length === 0) {
-      return { count: 0 };
-    }
-
-    const records = validUsers.map((u) => ({
+    return {
+      id: notice?.id || '',
       tenantId,
-      recipientId: u.id,
-      title,
-      body,
-      type,
-      actionUrl: actionUrl || null,
-      metadata: metadata ?? Prisma.JsonNull,
-    }));
-
-    const result = await prisma.notification.createMany({
-      data: records,
-    });
-
-    return { count: result.count };
-  }
-
-  /**
-   * Broadcasts notification to a targeted tenant segment (Entire School, All Teachers,
-   * All Parents, All Students, or a specific Class/Section).
-   */
-  static async sendToAudience(payload: AudienceBroadcastPayload) {
-    const {
-      tenantId,
-      audience,
-      sectionId,
-      classGradeId,
-      title,
-      body,
-      type = NotificationType.GENERAL,
-      actionUrl = null,
-    } = payload;
-
-    if (!tenantId) {
-      throw new Error('Tenant ID required');
-    }
-
-    let targetUserIds: string[] = [];
-
-    if (audience === 'ALL') {
-      const users = await prisma.user.findMany({
-        where: { tenantId, isActive: true },
-        select: { id: true },
-      });
-      targetUserIds = users.map((u) => u.id);
-    } else if (audience === 'TEACHERS') {
-      const teachers = await prisma.user.findMany({
-        where: { tenantId, role: 'TEACHER', isActive: true },
-        select: { id: true },
-      });
-      targetUserIds = teachers.map((u) => u.id);
-    } else if (audience === 'PARENTS') {
-      const parents = await prisma.user.findMany({
-        where: { tenantId, role: 'PARENT', isActive: true },
-        select: { id: true },
-      });
-      targetUserIds = parents.map((u) => u.id);
-    } else if (audience === 'STUDENTS') {
-      const students = await prisma.user.findMany({
-        where: { tenantId, role: 'STUDENT', isActive: true },
-        select: { id: true },
-      });
-      targetUserIds = students.map((u) => u.id);
-    } else if (audience === 'SPECIFIC_CLASS') {
-      if (sectionId) {
-        // Query students in this section
-        const students = await prisma.studentProfile.findMany({
-          where: { tenantId, sectionId },
-          select: { userId: true },
-        });
-        targetUserIds = students.map((s) => s.userId);
-      } else if (classGradeId) {
-        // Query students in all sections of this class
-        const sections = await prisma.section.findMany({
-          where: { tenantId, classGradeId },
-          select: { id: true },
-        });
-        const sectionIds = sections.map((s) => s.id);
-        const students = await prisma.studentProfile.findMany({
-          where: { tenantId, sectionId: { in: sectionIds } },
-          select: { userId: true },
-        });
-        targetUserIds = students.map((s) => s.userId);
-      }
-    }
-
-    // Deduplicate IDs
-    const uniqueIds = Array.from(new Set(targetUserIds));
-
-    return this.sendBulk({
-      tenantId,
-      recipientIds: uniqueIds,
+      recipientId,
       title,
       body,
       type,
       actionUrl,
-    });
-  }
-
-  /**
-   * Broadcasts a notification to specific user roles within a tenant (e.g. all Admins).
-   */
-  static async sendRoleNotification(payload: {
-    tenantId: string;
-    targetRoles: Role[];
-    type: NotificationType;
-    title: string;
-    message: string;
-    metadata?: Record<string, any>;
-  }) {
-    const users = await prisma.user.findMany({
-      where: {
-        tenantId: payload.tenantId,
-        role: { in: payload.targetRoles },
-        isActive: true,
-      },
-      select: { id: true },
-    });
-    if (users.length === 0) return { count: 0 };
-    return this.sendBulk({
-      tenantId: payload.tenantId,
-      recipientIds: users.map((u) => u.id),
-      type: payload.type,
-      title: payload.title,
-      body: payload.message,
-      metadata: payload.metadata,
-    });
-  }
-
-  /**
-   * Retrieves unread notification count for a user in a tenant.
-   */
-  static async getUnreadCount(tenantId: string, recipientId: string): Promise<number> {
-    if (!tenantId || !recipientId) return 0;
-
-    return prisma.notification.count({
-      where: {
-        tenantId,
-        recipientId,
-        isRead: false,
-      },
-    });
-  }
-
-  /**
-   * Retrieves paginated notifications for a user in a tenant.
-   */
-  static async getUserNotifications(
-    tenantId: string,
-    recipientId: string,
-    options?: {
-      unreadOnly?: boolean;
-      type?: NotificationType;
-      page?: number;
-      limit?: number;
-    }
-  ) {
-    const page = Math.max(1, options?.page || 1);
-    const limit = Math.min(50, Math.max(1, options?.limit || 20));
-    const skip = (page - 1) * limit;
-
-    const where: Prisma.NotificationWhereInput = {
-      tenantId,
-      recipientId,
+      createdAt: notice?.created_at || new Date(),
     };
+  }
 
-    if (options?.unreadOnly) {
-      where.isRead = false;
+  /**
+   * Sends notifications to multiple recipients efficiently.
+   */
+  static async sendBulk(payload: SendBulkNotificationPayload) {
+    const { tenantId, recipientIds, title, body, type = 'GENERAL' } = payload;
+    if (!tenantId || !recipientIds?.length) return { sentCount: 0 };
+
+    const inserted = await query<{ id: string }>(
+      `INSERT INTO institutional_notices (institution_id, title, content, priority, audience, author_name)
+       VALUES ($1::uuid, $2, $3, $4, $5, $6)
+       RETURNING id::text;`,
+      [tenantId, title, body, type === 'EMERGENCY' ? 'urgent' : 'normal', 'bulk', `recipients:${recipientIds.length}`]
+    );
+
+    await enqueueJob(NOTIFICATIONS_HIGH_QUEUE, 'broadcast', {
+      type: 'broadcast',
+      notificationId: inserted[0]?.id,
+      tenantId,
+      title,
+      body,
+    }).catch(() => undefined);
+
+    return { sentCount: recipientIds.length, noticeId: inserted[0]?.id || null };
+  }
+
+  /**
+   * Broadcasts an announcement across an institutional audience group.
+   */
+  static async broadcastToAudience(payload: AudienceBroadcastPayload) {
+    const { tenantId, audience, title, body, type = 'GENERAL' } = payload;
+
+    let recipientCount = 0;
+    if (audience === 'TEACHERS') {
+      const rows = await query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ cnt: 0 }]));
+      recipientCount = Number(rows[0]?.cnt || 0);
+    } else if (audience === 'STUDENTS' || audience === 'PARENTS') {
+      const rows = await query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([{ cnt: 0 }]));
+      recipientCount = Number(rows[0]?.cnt || 0);
+    } else {
+      const [sRows, tRows] = await Promise.all([
+        query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+          [tenantId]
+        ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+        query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1;`,
+          [tenantId]
+        ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+      ]);
+      recipientCount = Number(sRows[0]?.cnt || 0) + Number(tRows[0]?.cnt || 0);
     }
 
-    if (options?.type) {
-      where.type = options.type;
-    }
+    const inserted = await query<{ id: string }>(
+      `INSERT INTO institutional_notices (institution_id, title, content, priority, audience, author_name)
+       VALUES ($1::uuid, $2, $3, $4, $5, 'Administration')
+       RETURNING id::text;`,
+      [tenantId, title, body, type === 'EMERGENCY' ? 'urgent' : 'normal', audience.toLowerCase()]
+    );
 
-    const [items, total] = await Promise.all([
-      prisma.notification.findMany({
-        where,
-        orderBy: { createdAt: 'desc' },
-        skip,
-        take: limit,
-      }),
-      prisma.notification.count({ where }),
-    ]);
+    await enqueueJob(NOTIFICATIONS_HIGH_QUEUE, 'broadcast', {
+      type: 'broadcast',
+      notificationId: inserted[0]?.id,
+      tenantId,
+      title,
+      body,
+    }).catch(() => undefined);
 
     return {
-      items,
-      total,
-      page,
-      limit,
-      totalPages: Math.ceil(total / limit),
+      success: true,
+      noticeId: inserted[0]?.id || null,
+      audience,
+      estimatedRecipients: recipientCount,
     };
-  }
-
-  /**
-   * Marks a single notification as read, ensuring tenant isolation.
-   */
-  static async markAsRead(tenantId: string, notificationId: string, recipientId: string) {
-    const notification = await prisma.notification.findFirst({
-      where: {
-        id: notificationId,
-        tenantId,
-        recipientId,
-      },
-    });
-
-    if (!notification) {
-      throw new Error('Notification not found or access denied.');
-    }
-
-    return prisma.notification.update({
-      where: { id: notificationId },
-      data: { isRead: true },
-    });
-  }
-
-  /**
-   * Marks all notifications as read for a given recipient in a tenant.
-   */
-  static async markAllAsRead(tenantId: string, recipientId: string) {
-    return prisma.notification.updateMany({
-      where: {
-        tenantId,
-        recipientId,
-        isRead: false,
-      },
-      data: { isRead: true },
-    });
   }
 }

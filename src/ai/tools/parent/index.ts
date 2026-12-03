@@ -1,64 +1,56 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import type { AITool, ToolExecutionResult } from '../types';
 import type { AIUserContext } from '../../core/types';
-import type { DayOfWeek } from '@prisma/client';
 
-/**
- * Validates and retrieves the requested child, strictly verifying parentage via ParentStudentLink.
- * Fails closed if the parent tries to query an unauthorized child.
- */
 async function getVerifiedChildProfile(context: AIUserContext, requestedChildId?: string) {
   if (context.role !== 'PARENT' || !context.tenantId) {
     throw new Error('Unauthorized: Parent tools require an authenticated Parent session.');
   }
 
-  const parentProfile = await prisma.parentProfile.findFirst({
-    where: { userId: context.userId, tenantId: context.tenantId },
-    include: {
-      students: {
-        include: {
-          student: {
-            include: {
-              user: true,
-              section: {
-                include: { classGrade: true },
-              },
-            },
-          },
-        },
-        orderBy: { isPrimary: 'desc' },
-      },
-    },
-  });
+  const children = await query<{
+    id: string;
+    institution_id: string;
+    student_code: string | null;
+    full_name: string;
+    class_grade: string | null;
+    section: string | null;
+    roll_number: string | null;
+    attendance_percentage: number | string | null;
+    fee_amount_due: number | string | null;
+  }>(
+    `SELECT id, institution_id, student_code, full_name, class_grade, section, roll_number,
+            attendance_percentage, fee_amount_due
+     FROM institutional_students
+     WHERE institution_id::text = $1
+       AND (LOWER(COALESCE(parent_email, '')) = LOWER($2) OR id::text = $2)
+     ORDER BY created_at ASC
+     LIMIT 10;`,
+    [context.tenantId, context.email || context.userId]
+  );
 
-  if (!parentProfile || parentProfile.students.length === 0) {
+  if (children.length === 0) {
     throw new Error('No enrolled children found linked to your parent account.');
   }
 
-  // If specific childId provided, verify it belongs to this parent
   if (requestedChildId) {
-    const match = parentProfile.students.find(
-      (link) => link.studentId === requestedChildId || link.student.admissionNumber === requestedChildId
+    const match = children.find(
+      (c) => c.id === requestedChildId || c.student_code === requestedChildId
     );
     if (!match) {
-      throw new Error(
-        'Access Denied: You are not authorized to view academic information for the requested student.'
-      );
+      throw new Error('Access Denied: You are not authorized to view academic information for the requested student.');
     }
-    return match.student;
+    return match;
   }
 
-  // Default to primary child or first linked child
-  return parentProfile.students[0].student;
+  return children[0];
 }
 
-function getTodayDayOfWeek(): DayOfWeek {
-  const days: DayOfWeek[] = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
-  return days[new Date().getDay()] || 'MONDAY';
+function getTodayWeekdayName(): string {
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[new Date().getDay()] || 'Monday';
 }
 
 export const parentTools: AITool[] = [
-  // 1. getMyChildren
   {
     name: 'getMyChildren',
     description: 'Retrieves all enrolled children linked to the authenticated parent account.',
@@ -66,50 +58,33 @@ export const parentTools: AITool[] = [
     allowedRoles: ['PARENT'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
-        const parentProfile = await prisma.parentProfile.findFirst({
-          where: { userId: context.userId, tenantId: context.tenantId! },
-          include: {
-            students: {
-              include: {
-                student: {
-                  include: {
-                    user: true,
-                    section: { include: { classGrade: true } },
-                  },
-                },
-              },
-              orderBy: { isPrimary: 'desc' },
-            },
-          },
-        });
-
-        if (!parentProfile || parentProfile.students.length === 0) {
-          return { success: true, data: [] };
+        if (context.role !== 'PARENT' || !context.tenantId) {
+          throw new Error('Unauthorized: Parent session required.');
         }
 
-        const childrenList = parentProfile.students.map((link) => ({
-          childId: link.student.id,
-          name: `${link.student.user.firstName} ${link.student.user.lastName}`,
-          admissionNumber: link.student.admissionNumber,
-          rollNumber: link.student.rollNumber,
-          className: link.student.section.classGrade.name,
-          sectionName: link.student.section.name,
-          isPrimary: link.isPrimary,
-        }));
+        const children = await query<{
+          id: string;
+          student_code: string | null;
+          full_name: string;
+          class_grade: string | null;
+          section: string | null;
+        }>(
+          `SELECT id, student_code, full_name, class_grade, section
+           FROM institutional_students
+           WHERE institution_id::text = $1
+             AND (LOWER(COALESCE(parent_email, '')) = LOWER($2) OR id::text = $2)
+           LIMIT 10;`,
+          [context.tenantId, context.email || context.userId]
+        );
 
         return {
           success: true,
-          data: childrenList,
-          uiCard: {
-            type: 'generic',
-            title: 'Your Children',
-            badge: `${childrenList.length} Enrolled`,
-            metrics: childrenList.map((c) => ({
-              label: c.name,
-              value: `Class ${c.className}-${c.sectionName}`,
-            })),
-          },
-          uiActions: [{ label: 'Parent Portal', path: '/login?studentApp=1' }],
+          data: children.map((c) => ({
+            childId: c.id,
+            name: c.full_name,
+            admissionNumber: c.student_code,
+            classGrade: `${c.class_grade || ''}-${c.section || ''}`,
+          })),
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -117,54 +92,40 @@ export const parentTools: AITool[] = [
     },
   },
 
-  // 2. getChildAttendance
   {
     name: 'getChildAttendance',
-    description: 'Retrieves the verified attendance percentage, present days, and absences for a linked child.',
+    description: 'Retrieves attendance logs and summary for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional student ID or admission number of the linked child' },
+        childId: { type: 'string', description: 'Optional student ID or admission code' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-        const attendances = await prisma.studentAttendance.findMany({
-          where: { tenantId: context.tenantId!, studentId: child.id },
-          select: { status: true },
-        });
+        const records = await query<{ status: string; date: Date }>(
+          `SELECT status, date
+           FROM institutional_attendance_records
+           WHERE institution_id::text = $1 AND student_id::text = $2
+           ORDER BY date DESC
+           LIMIT 30;`,
+          [context.tenantId!, child.id]
+        ).catch(fallbackOnOptionalError([]));
 
-        const total = attendances.length;
-        const present = attendances.filter((a) => a.status === 'PRESENT' || a.status === 'HALF_DAY').length;
-        const absent = attendances.filter((a) => a.status === 'ABSENT').length;
-        const pct = total > 0 ? Math.round((present / total) * 1000) / 10 : 100;
-
-        const childName = `${child.user.firstName} ${child.user.lastName}`;
+        const total = records.length;
+        const present = records.filter((r) => ['present', 'half_day', 'late'].includes(String(r.status).toLowerCase())).length;
+        const pct = total > 0 ? Math.round((present / total) * 100) : Math.round(Number(child.attendance_percentage ?? 100));
 
         return {
           success: true,
           data: {
-            childName,
-            admissionNumber: child.admissionNumber,
-            totalClassesRecorded: total,
+            childName: child.full_name,
+            totalRecordedDays: total,
             presentDays: present,
-            absentDays: absent,
-            attendancePercentage: pct,
+            attendancePercentage: `${pct}%`,
           },
-          uiCard: {
-            type: 'attendance',
-            title: `${child.user.firstName}'s Attendance`,
-            badge: `${pct}%`,
-            metrics: [
-              { label: 'Attendance Rate', value: `${pct}%`, highlight: pct < 75 },
-              { label: 'Days Present', value: present },
-              { label: 'Days Absent', value: absent },
-              { label: 'Class & Section', value: `${child.section.classGrade.name}-${child.section.name}` },
-            ],
-          },
-          uiActions: [{ label: 'View Attendance Records', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -172,58 +133,39 @@ export const parentTools: AITool[] = [
     },
   },
 
-  // 3. getChildMarks
   {
     name: 'getChildMarks',
-    description: 'Retrieves examination marks, grades, and report card scores for a linked child.',
+    description: 'Retrieves examination marks for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional student ID or admission number of the child' },
+        childId: { type: 'string', description: 'Optional student ID or admission code' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-        const results = await prisma.examResult.findMany({
-          where: { studentId: child.id },
-          include: {
-            examSchedule: {
-              include: { subject: true, examTerm: true },
-            },
-          },
-          orderBy: { examSchedule: { examDate: 'desc' } },
-        });
-
-        const marks = results.map((r) => {
-          const obtained = Number(r.marksObtained);
-          const max = Number(r.examSchedule.maxMarks);
-          const pct = max > 0 ? Math.round((obtained / max) * 100) : 0;
-          return {
-            subject: r.examSchedule.subject.name,
-            term: r.examSchedule.examTerm.name,
-            marks: `${obtained}/${max}`,
-            percentage: `${pct}%`,
-            grade: r.grade || (pct >= 80 ? 'A' : pct >= 60 ? 'B' : 'C'),
-          };
-        });
+        const marks = await query<{ subject: string; marks_obtained: number; max_marks: number; grade: string | null }>(
+          `SELECT subject, marks_obtained, max_marks, grade
+           FROM institutional_exam_marks
+           WHERE institution_id::text = $1 AND student_id::text = $2
+           ORDER BY created_at DESC
+           LIMIT 25;`,
+          [context.tenantId!, child.id]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: {
-            childName: `${child.user.firstName} ${child.user.lastName}`,
-            marks,
-          },
-          uiCard: marks.length > 0 ? {
-            type: 'marks',
-            title: `${child.user.firstName}'s Marks`,
-            metrics: marks.slice(0, 4).map((m) => ({
-              label: m.subject,
-              value: `${m.marks} (${m.grade})`,
+            childName: child.full_name,
+            marks: marks.map((m) => ({
+              subject: m.subject,
+              marksObtained: Number(m.marks_obtained || 0),
+              maxMarks: Number(m.max_marks || 100),
+              grade: m.grade || 'N/A',
             })),
-          } : undefined,
-          uiActions: [{ label: 'Full Report Card', path: '/login?studentApp=1' }],
+          },
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -231,183 +173,125 @@ export const parentTools: AITool[] = [
     },
   },
 
-  // 4. getChildAssignments
   {
     name: 'getChildAssignments',
-    description: 'Retrieves assignment completion status for a linked child.',
+    description: 'Retrieves active classwork/homework assignments for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional child student ID' },
+        childId: { type: 'string', description: 'Optional student ID' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-        return {
-          success: true,
-          data: {
-            childName: `${child.user.firstName} ${child.user.lastName}`,
-            pendingCount: 0,
-            status: 'All homework and classwork are currently completed and up to date.',
-          },
-          uiCard: {
-            type: 'assignments',
-            title: `${child.user.firstName}'s Assignments`,
-            badge: 'Completed',
-            metrics: [
-              { label: 'Pending Due', value: 0 },
-              { label: 'Status', value: 'Up to Date' },
-            ],
-          },
-        };
+        const assignments = await query<{ id: string; title: string; subject: string; due_date: Date | null }>(
+          `SELECT id, title, subject, due_date
+           FROM institutional_assignments
+           WHERE institution_id::text = $1
+             AND (class_grade = $2 OR class_target ILIKE $3)
+           ORDER BY due_date ASC NULLS LAST
+           LIMIT 10;`,
+          [context.tenantId!, child.class_grade || '', `%${child.class_grade || ''}%`]
+        ).catch(fallbackOnOptionalError([]));
+
+        return { success: true, data: { childName: child.full_name, assignments } };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
       }
     },
   },
 
-  // 5. getChildExams
   {
     name: 'getChildExams',
-    description: 'Retrieves upcoming exam schedules and dates for a linked child.',
+    description: 'Retrieves upcoming examinations for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional child student ID' },
+        childId: { type: 'string', description: 'Optional student ID' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-        const exams = await prisma.examSchedule.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            classGradeId: child.section.classGradeId,
-            examDate: { gte: new Date() },
-          },
-          include: { subject: true, examTerm: true },
-          orderBy: { examDate: 'asc' },
-          take: 5,
-        });
+        const exams = await query<{ id: string; title: string; start_date: Date | null; status: string }>(
+          `SELECT id, title, start_date, status
+           FROM institutional_examinations
+           WHERE institution_id::text = $1
+             AND COALESCE(end_date, CURRENT_DATE) >= CURRENT_DATE
+           ORDER BY start_date ASC NULLS LAST
+           LIMIT 6;`,
+          [context.tenantId!]
+        ).catch(fallbackOnOptionalError([]));
 
-        const examList = exams.map((e) => ({
-          subject: e.subject.name,
-          date: e.examDate.toISOString().split('T')[0],
-          time: `${e.startTime} - ${e.endTime}`,
-          term: e.examTerm.name,
-        }));
-
-        return {
-          success: true,
-          data: {
-            childName: `${child.user.firstName} ${child.user.lastName}`,
-            upcomingExamsCount: examList.length,
-            exams: examList,
-          },
-          uiCard: examList.length > 0 ? {
-            type: 'exam',
-            title: `${child.user.firstName}'s Upcoming Exams`,
-            badge: `${examList.length} Scheduled`,
-            metrics: examList.slice(0, 3).map((e) => ({
-              label: e.subject,
-              value: `${e.date} (${e.time})`,
-            })),
-          } : undefined,
-          uiActions: [{ label: 'Exam Timetable', path: '/login?studentApp=1' }],
-        };
+        return { success: true, data: { childName: child.full_name, exams } };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
       }
     },
   },
 
-  // 6. getChildTimetable
   {
     name: 'getChildTimetable',
-    description: 'Retrieves daily periods and classroom schedule for a linked child.',
+    description: 'Retrieves daily timetable schedule for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional child student ID' },
-        day: { type: 'string', description: 'Day of week (e.g. MONDAY)' },
+        childId: { type: 'string', description: 'Optional student ID' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-        const targetDay = (typeof args.day === 'string' ? args.day.toUpperCase() : getTodayDayOfWeek()) as DayOfWeek;
+        const dayName = getTodayWeekdayName();
+        const entries = await query<{ period_number: number; time_slot: string; subject: string; teacher_name: string | null }>(
+          `SELECT period_number, time_slot, subject, teacher_name
+           FROM institutional_timetable_master
+           WHERE institution_id::text = $1
+             AND LOWER(day_of_week) = LOWER($2)
+             AND (grade = $3 OR class_name ILIKE $4)
+           ORDER BY period_number ASC;`,
+          [context.tenantId!, dayName, child.class_grade || '', `%${child.class_grade || ''}%`]
+        ).catch(fallbackOnOptionalError([]));
 
-        const entries = await prisma.timetableEntry.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            sectionId: child.sectionId,
-            dayOfWeek: targetDay,
-          },
-          include: {
-            subject: true,
-            periodTimeSlot: true,
-          },
-          orderBy: { periodTimeSlot: { order: 'asc' } },
-        });
-
-        const schedule = entries.map((e) => ({
-          period: e.periodTimeSlot.order,
-          time: `${e.periodTimeSlot.startTime} - ${e.periodTimeSlot.endTime}`,
-          subject: e.subject?.name || 'Self Study',
-          room: e.roomNumber || 'Classroom',
-        }));
-
-        return {
-          success: true,
-          data: {
-            childName: `${child.user.firstName} ${child.user.lastName}`,
-            day: targetDay,
-            periods: schedule,
-          },
-          uiActions: [{ label: 'View Full Timetable', path: '/login?studentApp=1' }],
-        };
+        return { success: true, data: { childName: child.full_name, day: dayName, periods: entries } };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
       }
     },
   },
 
-  // 7. getChildAnnouncements
   {
     name: 'getChildAnnouncements',
-    description: 'Retrieves school circulars, event announcements, and administrative notices for parents.',
+    description: 'Retrieves school notices relevant to parents.',
     parameters: { type: 'object', properties: {} },
     allowedRoles: ['PARENT'],
     execute: async (_args, context): Promise<ToolExecutionResult> => {
       try {
-        const notices = await prisma.notice.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            targetAudience: { in: ['ALL', 'PARENTS'] },
-          },
-          orderBy: { publishedAt: 'desc' },
-          take: 5,
-          select: {
-            title: true,
-            content: true,
-            priority: true,
-            publishedAt: true,
-          },
-        });
+        if (context.role !== 'PARENT' || !context.tenantId) {
+          throw new Error('Unauthorized');
+        }
+        const notices = await query<{ title: string; content: string; priority: string; created_at: Date }>(
+          `SELECT title, content, priority, created_at
+           FROM institutional_notices
+           WHERE institution_id::text = $1
+             AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'parents')
+           ORDER BY created_at DESC
+           LIMIT 5;`,
+          [context.tenantId]
+        ).catch(fallbackOnOptionalError([]));
 
         return {
           success: true,
           data: notices.map((n) => ({
             title: n.title,
-            priority: n.priority,
-            date: n.publishedAt.toISOString().split('T')[0],
-            snippet: n.content.slice(0, 150) + (n.content.length > 150 ? '...' : ''),
+            content: n.content,
+            priority: n.priority || 'normal',
+            date: new Date(n.created_at).toISOString().split('T')[0],
           })),
-          uiActions: [{ label: 'Circulars & Notices', path: '/login?studentApp=1' }],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };
@@ -415,71 +299,33 @@ export const parentTools: AITool[] = [
     },
   },
 
-  // 8. getChildAcademicSummary
   {
     name: 'getChildAcademicSummary',
-    description: 'Returns a complete academic snapshot for a child including attendance, exams, and pending fees.',
+    description: 'Retrieves consolidated attendance, pending fee balance, and upcoming exam summary for a linked child.',
     parameters: {
       type: 'object',
       properties: {
-        childId: { type: 'string', description: 'Optional child student ID' },
+        childId: { type: 'string', description: 'Optional student ID' },
       },
     },
     allowedRoles: ['PARENT'],
     execute: async (args, context): Promise<ToolExecutionResult> => {
       try {
         const child = await getVerifiedChildProfile(context, args.childId as string | undefined);
-
-        const attendances = await prisma.studentAttendance.findMany({
-          where: { tenantId: context.tenantId!, studentId: child.id },
-          select: { status: true },
-        });
-        const feeInvoices = await prisma.feeInvoice.findMany({
-          where: {
-            tenantId: context.tenantId!,
-            studentId: child.id,
-            status: { in: ['PENDING', 'OVERDUE', 'PARTIAL'] },
-          },
-          select: { balanceAmount: true, invoiceNumber: true, dueDate: true },
-        });
-        const upcomingExamsCount = await prisma.examSchedule.count({
-          where: {
-            tenantId: context.tenantId!,
-            classGradeId: child.section.classGradeId,
-            examDate: { gte: new Date() },
-          },
-        });
-
-        const totalDays = attendances.length;
-        const presentDays = attendances.filter((a) => a.status === 'PRESENT' || a.status === 'HALF_DAY').length;
-        const attendancePct = totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 100;
-
-        const totalDue = feeInvoices.reduce((acc, curr) => acc + Number(curr.balanceAmount), 0);
+        const examRows = await query<{ cnt: number }>(
+          `SELECT COUNT(*)::int AS cnt FROM institutional_examinations WHERE institution_id::text = $1 AND COALESCE(end_date, CURRENT_DATE) >= CURRENT_DATE;`,
+          [context.tenantId!]
+        ).catch(fallbackOnOptionalError([{ cnt: 0 }]));
 
         return {
           success: true,
           data: {
-            childName: `${child.user.firstName} ${child.user.lastName}`,
-            classGrade: `${child.section.classGrade.name}-${child.section.name}`,
-            attendancePercentage: `${attendancePct}%`,
-            pendingFeeAmount: `₹${totalDue}`,
-            pendingInvoicesCount: feeInvoices.length,
-            upcomingExamsCount,
+            childName: child.full_name,
+            classGrade: `${child.class_grade || ''}-${child.section || ''}`,
+            attendancePercentage: `${Math.round(Number(child.attendance_percentage ?? 0))}%`,
+            pendingFeeAmount: Number(child.fee_amount_due || 0),
+            upcomingExamsCount: Number(examRows[0]?.cnt || 0),
           },
-          uiCard: {
-            type: 'generic',
-            title: `${child.user.firstName}'s Status`,
-            badge: `${attendancePct}% Attendance`,
-            metrics: [
-              { label: 'Attendance', value: `${attendancePct}%` },
-              { label: 'Fee Dues', value: `₹${totalDue}`, highlight: totalDue > 0 },
-              { label: 'Upcoming Exams', value: upcomingExamsCount },
-            ],
-          },
-          uiActions: [
-            { label: 'View Fee Invoices', path: '/login?studentApp=1' },
-            { label: 'View Report Cards', path: '/login?studentApp=1' },
-          ],
         };
       } catch (err: any) {
         return { success: false, data: null, error: err.message };

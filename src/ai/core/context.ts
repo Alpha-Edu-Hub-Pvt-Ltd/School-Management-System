@@ -1,5 +1,4 @@
-import { prisma } from '@/lib/db';
-import type { DayOfWeek } from '@prisma/client';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import type {
   AIUserContext,
   AIDashboardContext,
@@ -10,25 +9,14 @@ import type {
   SuperAdminDashboardContext,
 } from './types';
 
-/**
- * Maps standard JavaScript getDay() (0 = Sunday, 1 = Monday, ...) to Prisma DayOfWeek enum
- */
-function getTodayDayOfWeek(): DayOfWeek {
-  const days: DayOfWeek[] = [
-    'SUNDAY',
-    'MONDAY',
-    'TUESDAY',
-    'WEDNESDAY',
-    'THURSDAY',
-    'FRIDAY',
-    'SATURDAY',
-  ];
-  return days[new Date().getDay()] || 'MONDAY';
+function getTodayWeekdayName(): string {
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[new Date().getDay()] || 'Monday';
 }
 
 /**
- * Builds real, lightweight, strictly tenant-isolated dashboard context for Alpha AI Copilot.
- * Ensures zero cross-tenant data leakage and zero database dumping.
+ * Builds lightweight, strictly tenant-isolated dashboard context for Alpha AI Copilot
+ * backed by live institutional_* PostgreSQL tables.
  */
 export async function buildAIDashboardContext(
   userContext: AIUserContext
@@ -49,60 +37,58 @@ export async function buildAIDashboardContext(
   };
 
   try {
-    // 1. Fetch tenant & academic year if tenantId is available
     if (tenantId) {
-      const tenant = await prisma.tenant.findUnique({
-        where: { id: tenantId },
-        select: { id: true, name: true, board: true, slug: true },
-      });
-      const academicYear = await prisma.academicYear.findFirst({
-        where: { tenantId, isCurrent: true },
-        select: { name: true },
-      });
+      const instRows = await query<{
+        id: string;
+        name: string;
+        slug: string;
+        current_academic_year: string | null;
+      }>(
+        `SELECT id, name, slug, current_academic_year
+         FROM institutions
+         WHERE id::text = $1
+         LIMIT 1;`,
+        [tenantId]
+      ).catch(fallbackOnOptionalError([]));
 
-      if (tenant) {
+      const inst = instRows[0];
+      if (inst) {
         baseContext.tenant = {
-          id: tenant.id,
-          name: tenant.name,
-          board: tenant.board || 'CBSE',
-          slug: tenant.slug,
+          id: inst.id,
+          name: inst.name,
+          board: 'CBSE',
+          slug: inst.slug,
         };
+        baseContext.academicYear = inst.current_academic_year || '2026-2027';
       }
-      baseContext.academicYear = academicYear?.name || null;
     }
 
-    // 2. Build role-specific lightweight context
     switch (role) {
       case 'STUDENT': {
         if (!tenantId) break;
-        baseContext.student = await buildStudentContext(userId, tenantId);
+        baseContext.student = await buildStudentContext(userId, tenantId, userContext.email);
         break;
       }
-
       case 'TEACHER': {
         if (!tenantId) break;
-        baseContext.teacher = await buildTeacherContext(userId, tenantId);
+        baseContext.teacher = await buildTeacherContext(userId, tenantId, userContext.email);
         break;
       }
-
       case 'PARENT': {
         if (!tenantId) break;
-        baseContext.parent = await buildParentContext(userId, tenantId);
+        baseContext.parent = await buildParentContext(userContext.email || userId, tenantId);
         break;
       }
-
       case 'ADMIN':
       case 'ACCOUNTANT': {
         if (!tenantId) break;
         baseContext.admin = await buildAdminContext(tenantId, baseContext.tenant?.name || 'School');
         break;
       }
-
       case 'SUPER_ADMIN': {
         baseContext.superAdmin = await buildSuperAdminContext();
         break;
       }
-
       default:
         break;
     }
@@ -113,290 +99,274 @@ export async function buildAIDashboardContext(
   return baseContext;
 }
 
-/**
- * Builds Student Context
- */
 async function buildStudentContext(
   userId: string,
-  tenantId: string
+  tenantId: string,
+  email?: string
 ): Promise<StudentDashboardContext> {
-  const profile = await prisma.studentProfile.findFirst({
-    where: { userId, tenantId },
-    include: {
-      section: {
-        include: {
-          classGrade: true,
-        },
-      },
-    },
-  });
+  const [stuRows, examRows, noticeRows] = await Promise.all([
+    query<{
+      id: string;
+      student_code: string | null;
+      roll_number: string | null;
+      class_grade: string | null;
+      section: string | null;
+      attendance_percentage: number | string | null;
+    }>(
+      `SELECT id, student_code, roll_number, class_grade, section, attendance_percentage
+       FROM institutional_students
+       WHERE institution_id::text = $1
+         AND (id::text = $2 OR LOWER(COALESCE(email, '')) = LOWER($3))
+       LIMIT 1;`,
+      [tenantId, userId, email || '']
+    ).catch(fallbackOnOptionalError([])),
+    query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt
+       FROM institutional_examinations
+       WHERE institution_id::text = $1
+         AND COALESCE(end_date, CURRENT_DATE) >= CURRENT_DATE
+         AND LOWER(status) IN ('published', 'scheduled', 'active');`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+    query<{ title: string; priority: string; created_at: Date }>(
+      `SELECT title, priority, created_at
+       FROM institutional_notices
+       WHERE institution_id::text = $1
+         AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'students')
+       ORDER BY created_at DESC
+       LIMIT 3;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([])),
+  ]);
 
-  if (!profile) {
+  const student = stuRows[0];
+  if (!student) {
     return {
       admissionNumber: 'N/A',
       classGrade: 'N/A',
       section: 'N/A',
       attendanceSummary: { totalWorkingDays: 0, presentDays: 0, attendancePercentage: 0 },
       pendingAssignmentsCount: 0,
-      upcomingExamsCount: 0,
-      recentAnnouncements: [],
+      upcomingExamsCount: Number(examRows[0]?.cnt || 0),
+      recentAnnouncements: noticeRows.map((n) => ({
+        title: n.title,
+        date: new Date(n.created_at).toISOString().split('T')[0],
+        priority: n.priority || 'normal',
+      })),
     };
   }
 
-  const attendances = await prisma.studentAttendance.findMany({
-    where: { tenantId, studentId: profile.id },
-    select: { status: true },
-  });
-  const upcomingExamsCount = await prisma.examSchedule.count({
-    where: {
-      tenantId,
-      classGradeId: profile.section.classGradeId,
-      examDate: { gte: new Date() },
-    },
-  });
-  const recentNotices = await prisma.notice.findMany({
-    where: {
-      tenantId,
-      targetAudience: { in: ['ALL', 'STUDENTS'] },
-    },
-    orderBy: { publishedAt: 'desc' },
-    take: 3,
-    select: { title: true, publishedAt: true, priority: true },
-  });
-
-  const totalWorkingDays = attendances.length;
-  const presentDays = attendances.filter(
-    (a) => a.status === 'PRESENT' || a.status === 'HALF_DAY'
-  ).length;
-  const attendancePercentage =
-    totalWorkingDays > 0 ? Math.round((presentDays / totalWorkingDays) * 100) : 100;
-
+  const parsedRoll = student.roll_number ? parseInt(String(student.roll_number), 10) : NaN;
+  const pct = Math.round(Number(student.attendance_percentage ?? 0));
   return {
-    admissionNumber: profile.admissionNumber,
-    rollNumber: profile.rollNumber,
-    classGrade: profile.section.classGrade.name,
-    section: profile.section.name,
+    admissionNumber: student.student_code || 'N/A',
+    rollNumber: Number.isNaN(parsedRoll) ? null : parsedRoll,
+    classGrade: student.class_grade || 'N/A',
+    section: student.section || 'N/A',
     attendanceSummary: {
-      totalWorkingDays,
-      presentDays,
-      attendancePercentage,
+      totalWorkingDays: 0,
+      presentDays: 0,
+      attendancePercentage: pct,
     },
-    pendingAssignmentsCount: 0, // Placeholder for future assignments module
-    upcomingExamsCount,
-    recentAnnouncements: recentNotices.map((n) => ({
+    pendingAssignmentsCount: 0,
+    upcomingExamsCount: Number(examRows[0]?.cnt || 0),
+    recentAnnouncements: noticeRows.map((n) => ({
       title: n.title,
-      date: n.publishedAt.toISOString().split('T')[0],
-      priority: n.priority,
+      date: new Date(n.created_at).toISOString().split('T')[0],
+      priority: n.priority || 'normal',
     })),
   };
 }
 
-/**
- * Builds Teacher Context
- */
 async function buildTeacherContext(
   userId: string,
-  tenantId: string
+  tenantId: string,
+  email?: string
 ): Promise<TeacherDashboardContext> {
-  const profile = await prisma.teacherProfile.findFirst({
-    where: { userId, tenantId },
-    include: {
-      classSubjects: {
-        include: {
-          section: {
-            include: {
-              classGrade: true,
-            },
-          },
-          subject: true,
-        },
-      },
-    },
-  });
+  const staffRows = await query<{
+    id: string;
+    staff_code: string | null;
+    department: string | null;
+    designation: string | null;
+    academic_duties: any;
+  }>(
+    `SELECT id, staff_code, department, designation, academic_duties
+     FROM institutional_staff
+     WHERE institution_id::text = $1
+       AND (id::text = $2 OR LOWER(COALESCE(email, '')) = LOWER($3))
+     LIMIT 1;`,
+    [tenantId, userId, email || '']
+  ).catch(fallbackOnOptionalError([]));
 
-  if (!profile) {
+  const staff = staffRows[0];
+  const todayDay = getTodayWeekdayName();
+
+  const [todayClasses, recentNotices] = await Promise.all([
+    staff
+      ? query<{ id: string }>(
+          `SELECT id FROM institutional_timetable_master
+           WHERE institution_id::text = $1
+             AND teacher_id::text = $2
+             AND LOWER(day_of_week) = LOWER($3);`,
+          [tenantId, staff.id, todayDay]
+        ).catch(fallbackOnOptionalError([]))
+      : Promise.resolve([]),
+    query<{ title: string; created_at: Date }>(
+      `SELECT title, created_at
+       FROM institutional_notices
+       WHERE institution_id::text = $1
+         AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'teachers', 'staff', 'faculty')
+       ORDER BY created_at DESC
+       LIMIT 3;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([])),
+  ]);
+
+  if (!staff) {
     return {
       employeeId: 'N/A',
       department: 'General',
       designation: 'Teacher',
       assignedClasses: [],
       todaysClassesCount: 0,
-      attendanceStatus: 'Not Marked',
+      attendanceStatus: 'Active',
       pendingAssignmentsCount: 0,
-      recentAnnouncements: [],
-    };
-  }
-
-  const todayDay = getTodayDayOfWeek();
-  const todayDate = new Date();
-  todayDate.setHours(0, 0, 0, 0);
-
-  const todayClasses = await prisma.timetableEntry.findMany({
-    where: {
-      tenantId,
-      teacherId: profile.id,
-      dayOfWeek: todayDay,
-    },
-    select: { id: true },
-  });
-  const todayStaffAttendance = await prisma.staffAttendance.findFirst({
-    where: {
-      tenantId,
-      userId,
-      date: todayDate,
-    },
-    select: { status: true },
-  });
-  const recentNotices = await prisma.notice.findMany({
-    where: {
-      tenantId,
-      targetAudience: { in: ['ALL', 'TEACHERS'] },
-    },
-    orderBy: { publishedAt: 'desc' },
-    take: 3,
-    select: { title: true, publishedAt: true },
-  });
-
-  const assignedClasses = profile.classSubjects.map((cs) => ({
-    className: cs.section.classGrade.name,
-    sectionName: cs.section.name,
-    subject: cs.subject.name,
-  }));
-
-  return {
-    employeeId: profile.employeeId,
-    department: profile.department,
-    designation: profile.designation || 'Teacher',
-    assignedClasses,
-    todaysClassesCount: todayClasses.length,
-    attendanceStatus: todayStaffAttendance?.status || 'Not Marked Yet Today',
-    pendingAssignmentsCount: 0,
-    recentAnnouncements: recentNotices.map((n) => ({
-      title: n.title,
-      date: n.publishedAt.toISOString().split('T')[0],
-    })),
-  };
-}
-
-/**
- * Builds Parent Context
- */
-async function buildParentContext(
-  userId: string,
-  tenantId: string
-): Promise<ParentDashboardContext> {
-  const parentProfile = await prisma.parentProfile.findFirst({
-    where: { userId, tenantId },
-    include: {
-      students: {
-        include: {
-          student: {
-            include: {
-              user: true,
-              section: {
-                include: {
-                  classGrade: true,
-                },
-              },
-              attendances: {
-                select: { status: true },
-              },
-              feeInvoices: {
-                where: { status: { in: ['PENDING', 'OVERDUE', 'PARTIAL'] } },
-                select: { id: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  const recentNotices = await prisma.notice.findMany({
-    where: {
-      tenantId,
-      targetAudience: { in: ['ALL', 'PARENTS'] },
-    },
-    orderBy: { publishedAt: 'desc' },
-    take: 3,
-    select: { title: true, publishedAt: true },
-  });
-
-  if (!parentProfile) {
-    return {
-      children: [],
-      recentNotices: recentNotices.map((n) => ({
+      recentAnnouncements: recentNotices.map((n) => ({
         title: n.title,
-        date: n.publishedAt.toISOString().split('T')[0],
+        date: new Date(n.created_at).toISOString().split('T')[0],
       })),
     };
   }
 
-  const children = parentProfile.students.map((link) => {
-    const s = link.student;
-    const totalDays = s.attendances.length;
-    const presentDays = s.attendances.filter(
-      (a) => a.status === 'PRESENT' || a.status === 'HALF_DAY'
-    ).length;
-    const attendancePercentage =
-      totalDays > 0 ? Math.round((presentDays / totalDays) * 100) : 100;
-
-    return {
-      id: s.id,
-      name: `${s.user.firstName} ${s.user.lastName}`.trim(),
-      className: s.section.classGrade.name,
-      sectionName: s.section.name,
-      attendancePercentage,
-      pendingFeeInvoicesCount: s.feeInvoices.length,
-    };
-  });
+  const duties = typeof staff.academic_duties === 'string'
+    ? JSON.parse(staff.academic_duties || '{}')
+    : (staff.academic_duties || {});
+  const classesTaught: string[] = Array.isArray(duties.classes_taught) ? duties.classes_taught : [];
+  const subjectsTaught: string[] = Array.isArray(duties.subjectsTaught || duties.subjects)
+    ? (duties.subjectsTaught || duties.subjects)
+    : [];
 
   return {
-    children,
-    recentNotices: recentNotices.map((n) => ({
+    employeeId: staff.staff_code || 'N/A',
+    department: staff.department || 'General',
+    designation: staff.designation || 'Teacher',
+    assignedClasses: classesTaught.map((c) => ({
+      className: c,
+      sectionName: '',
+      subject: subjectsTaught[0] || staff.department || 'Subject',
+    })),
+    todaysClassesCount: todayClasses.length,
+    attendanceStatus: 'Active',
+    pendingAssignmentsCount: 0,
+    recentAnnouncements: recentNotices.map((n) => ({
       title: n.title,
-      date: n.publishedAt.toISOString().split('T')[0],
+      date: new Date(n.created_at).toISOString().split('T')[0],
     })),
   };
 }
 
-/**
- * Builds Admin / School Context
- */
+async function buildParentContext(
+  parentIdentifier: string,
+  tenantId: string
+): Promise<ParentDashboardContext> {
+  const [childrenRows, noticeRows] = await Promise.all([
+    query<{
+      id: string;
+      full_name: string;
+      class_grade: string | null;
+      section: string | null;
+      attendance_percentage: number | string | null;
+      fee_amount_due: number | string | null;
+    }>(
+      `SELECT id, full_name, class_grade, section, attendance_percentage, fee_amount_due
+       FROM institutional_students
+       WHERE institution_id::text = $1
+         AND (LOWER(COALESCE(parent_email, '')) = LOWER($2) OR id::text = $2)
+       LIMIT 5;`,
+      [tenantId, parentIdentifier]
+    ).catch(fallbackOnOptionalError([])),
+    query<{ title: string; created_at: Date }>(
+      `SELECT title, created_at
+       FROM institutional_notices
+       WHERE institution_id::text = $1
+         AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'parents')
+       ORDER BY created_at DESC
+       LIMIT 3;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([])),
+  ]);
+
+  return {
+    children: childrenRows.map((c) => ({
+      id: c.id,
+      name: c.full_name,
+      className: c.class_grade || 'Class',
+      sectionName: c.section || 'A',
+      attendancePercentage: Math.round(Number(c.attendance_percentage ?? 0)),
+      pendingFeeInvoicesCount: Number(c.fee_amount_due || 0) > 0 ? 1 : 0,
+    })),
+    recentNotices: noticeRows.map((n) => ({
+      title: n.title,
+      date: new Date(n.created_at).toISOString().split('T')[0],
+    })),
+  };
+}
+
 async function buildAdminContext(
   tenantId: string,
   schoolName: string
 ): Promise<AdminDashboardContext> {
-  const todayDate = new Date();
-  todayDate.setHours(0, 0, 0, 0);
+  const [stuCountRows, staffCountRows, todayAttRows, overdueRows] = await Promise.all([
+    query<{ cnt: number; avg_att: number }>(
+      `SELECT COUNT(*)::int AS cnt, COALESCE(ROUND(AVG(attendance_percentage)), 0)::int AS avg_att
+       FROM institutional_students
+       WHERE institution_id::text = $1;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([{ cnt: 0, avg_att: 0 }])),
+    query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt
+       FROM institutional_staff
+       WHERE institution_id::text = $1;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+    query<{ total_marked: number; present_cnt: number }>(
+      `SELECT
+         COUNT(*)::int AS total_marked,
+         COUNT(*) FILTER (WHERE LOWER(status) IN ('present', 'half_day', 'late'))::int AS present_cnt
+       FROM institutional_attendance_records
+       WHERE institution_id::text = $1 AND date = CURRENT_DATE;`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([{ total_marked: 0, present_cnt: 0 }])),
+    query<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt
+       FROM institutional_students
+       WHERE institution_id::text = $1
+         AND COALESCE(fee_amount_due, 0) > 0
+         AND LOWER(COALESCE(fee_status, '')) IN ('pending', 'overdue');`,
+      [tenantId]
+    ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
+  ]);
 
-  const studentCount = await prisma.studentProfile.count({ where: { tenantId } });
-  const teacherCount = await prisma.teacherProfile.count({ where: { tenantId } });
-  const todayStudentAttendances = await prisma.studentAttendance.findMany({
-    where: { tenantId, date: todayDate },
-    select: { status: true },
-  });
-  const pendingInvoicesCount = await prisma.feeInvoice.count({
-    where: { tenantId, status: { in: ['PENDING', 'OVERDUE'] } },
-  });
-
-  const totalMarked = todayStudentAttendances.length;
-  const presentCount = todayStudentAttendances.filter(
-    (a) => a.status === 'PRESENT' || a.status === 'HALF_DAY'
-  ).length;
-  const studentAttendanceRate =
-    totalMarked > 0 ? Math.round((presentCount / totalMarked) * 100) : 0;
+  const studentCount = Number(stuCountRows[0]?.cnt || 0);
+  const teacherCount = Number(staffCountRows[0]?.cnt || 0);
+  const todayMarked = Number(todayAttRows[0]?.total_marked || 0);
+  const todayPresent = Number(todayAttRows[0]?.present_cnt || 0);
+  const rate =
+    todayMarked > 0
+      ? Math.round((todayPresent / todayMarked) * 100)
+      : Number(stuCountRows[0]?.avg_att || 0);
+  const overdueInvoicesCount = Number(overdueRows[0]?.cnt || 0);
 
   const operationalAlerts: AdminDashboardContext['operationalAlerts'] = [];
-  if (pendingInvoicesCount > 0) {
+  if (overdueInvoicesCount > 0) {
     operationalAlerts.push({
-      message: `${pendingInvoicesCount} fee invoices are pending or overdue.`,
+      message: `${overdueInvoicesCount} student fee accounts have pending dues.`,
       severity: 'warning',
     });
   }
-  if (totalMarked === 0 && studentCount > 0) {
+  if (todayMarked === 0 && studentCount > 0) {
     operationalAlerts.push({
-      message: `Today's student attendance has not been completed yet.`,
+      message: "Today's student attendance has not been recorded yet.",
       severity: 'info',
     });
   }
@@ -406,25 +376,26 @@ async function buildAdminContext(
     studentCount,
     teacherCount,
     attendanceSummary: {
-      todayTotalMarked: totalMarked,
-      todayPresent: presentCount,
-      studentAttendanceRate,
+      todayTotalMarked: todayMarked,
+      todayPresent,
+      studentAttendanceRate: rate,
     },
     operationalAlerts,
   };
 }
 
-/**
- * Builds Super Admin Platform Context
- */
 async function buildSuperAdminContext(): Promise<SuperAdminDashboardContext> {
-  const totalTenants = await prisma.tenant.count();
-  const activeTenants = await prisma.tenant.count({ where: { isActive: true } });
-  const pendingApplications = await prisma.institutionApplication.count({ where: { status: 'PENDING' } });
+  const rows = await query<{ total: number; active: number; pending: number }>(
+    `SELECT
+       COUNT(*)::int AS total,
+       COUNT(*) FILTER (WHERE LOWER(status) = 'active')::int AS active,
+       COUNT(*) FILTER (WHERE LOWER(status) = 'pending')::int AS pending
+     FROM institutions;`
+  ).catch(fallbackOnOptionalError([{ total: 0, active: 0, pending: 0 }]));
 
   return {
-    totalTenants,
-    activeTenants,
-    pendingApplications,
+    totalTenants: Number(rows[0]?.total || 0),
+    activeTenants: Number(rows[0]?.active || 0),
+    pendingApplications: Number(rows[0]?.pending || 0),
   };
 }

@@ -1,4 +1,4 @@
-import { prisma } from '@/lib/db';
+import { query, fallbackOnOptionalError } from '@/lib/db';
 import {
   ValidateTimetableSlotSchema,
   ValidateTimetableSlotInput,
@@ -7,7 +7,6 @@ import {
   AssignSubstitutionSchema,
   AssignSubstitutionInput,
 } from '@/lib/validations/substitution';
-import { DayOfWeek, TeacherProfile, TeacherSubstitution, User } from '@prisma/client';
 
 export interface ConflictCheckResult {
   hasConflict: boolean;
@@ -23,10 +22,7 @@ export interface AvailableSubstituteTeacher {
 }
 
 /**
- * Validates whether a timetable period assignment has conflicts.
- * Checks two hard constraints:
- * 1. Section Conflict: Section cannot have two subjects at the same period and day.
- * 2. Teacher Conflict: Teacher cannot teach two different sections at the same period and day.
+ * Validates whether a timetable period assignment has section or teacher conflicts.
  */
 export async function validateTimetableSlotConflict(
   tenantId: string,
@@ -34,44 +30,57 @@ export async function validateTimetableSlotConflict(
 ): Promise<ConflictCheckResult> {
   const input = ValidateTimetableSlotSchema.parse(rawInput);
 
-  // 1. Check Section Conflict
-  const sectionConflict = await prisma.timetableEntry.findFirst({
-    where: {
-      tenantId,
-      sectionId: input.sectionId,
-      periodTimeSlotId: input.periodTimeSlotId,
-      dayOfWeek: input.dayOfWeek as DayOfWeek,
-      id: input.excludeEntryId ? { not: input.excludeEntryId } : undefined,
-    },
-    include: {
-      subject: true,
-    },
-  });
+  const classRows = await query<{ class_grade: string; section: string }>(
+    `SELECT class_grade, section FROM institutional_classes WHERE id::text = $1 AND institution_id::text = $2 LIMIT 1;`,
+    [input.sectionId, tenantId]
+  ).catch(fallbackOnOptionalError([]));
 
-  if (sectionConflict) {
-    return {
-      hasConflict: true,
-      conflictReason: `Section already has subject '${sectionConflict.subject?.name ?? 'Unknown'}' scheduled for this period.`,
-    };
+  const slotRows = await query<{ period_number: number }>(
+    `SELECT period_number FROM institutional_period_slots WHERE id::text = $1 AND institution_id::text = $2 LIMIT 1;`,
+    [input.periodTimeSlotId, tenantId]
+  ).catch(fallbackOnOptionalError([]));
+
+  const grade = classRows[0]?.class_grade;
+  const section = classRows[0]?.section;
+  const periodNumber = slotRows[0]?.period_number;
+
+  if (grade && section && periodNumber !== undefined) {
+    const sectionConflict = await query<{ id: string; subject: string }>(
+      `SELECT id::text, subject
+       FROM institutional_timetable_master
+       WHERE institution_id::text = $1
+         AND LOWER(TRIM(grade)) = LOWER(TRIM($2))
+         AND UPPER(TRIM(section)) = UPPER(TRIM($3))
+         AND UPPER(TRIM(day_of_week)) = UPPER(TRIM($4))
+         AND period_number = $5
+         AND ($6::text IS NULL OR id::text != $6)
+       LIMIT 1;`,
+      [tenantId, grade, section, input.dayOfWeek, periodNumber, input.excludeEntryId || null]
+    ).catch(fallbackOnOptionalError([]));
+
+    if (sectionConflict[0]) {
+      return {
+        hasConflict: true,
+        conflictReason: `Section already has subject '${sectionConflict[0].subject || 'Unknown'}' scheduled for this period.`,
+      };
+    }
   }
 
-  // 2. Check Teacher Conflict (if teacher is specified)
-  if (input.teacherId) {
-    const teacherConflict = await prisma.timetableEntry.findFirst({
-      where: {
-        tenantId,
-        teacherId: input.teacherId,
-        periodTimeSlotId: input.periodTimeSlotId,
-        dayOfWeek: input.dayOfWeek as DayOfWeek,
-        id: input.excludeEntryId ? { not: input.excludeEntryId } : undefined,
-      },
-      include: {
-        section: { include: { classGrade: true } },
-      },
-    });
+  if (input.teacherId && periodNumber !== undefined) {
+    const teacherConflict = await query<{ grade: string; section: string }>(
+      `SELECT grade, section
+       FROM institutional_timetable_master
+       WHERE institution_id::text = $1
+         AND teacher_id::text = $2
+         AND UPPER(TRIM(day_of_week)) = UPPER(TRIM($3))
+         AND period_number = $4
+         AND ($5::text IS NULL OR id::text != $5)
+       LIMIT 1;`,
+      [tenantId, input.teacherId, input.dayOfWeek, periodNumber, input.excludeEntryId || null]
+    ).catch(fallbackOnOptionalError([]));
 
-    if (teacherConflict) {
-      const conflictingClass = `${teacherConflict.section.classGrade.name} - ${teacherConflict.section.name}`;
+    if (teacherConflict[0]) {
+      const conflictingClass = `${teacherConflict[0].grade} - ${teacherConflict[0].section}`;
       return {
         hasConflict: true,
         conflictReason: `Teacher is already assigned to ${conflictingClass} during this period.`,
@@ -79,152 +88,129 @@ export async function validateTimetableSlotConflict(
     }
   }
 
-  return {
-    hasConflict: false,
-    conflictReason: null,
-  };
+  return { hasConflict: false, conflictReason: null };
 }
 
 /**
- * Finds all active teachers in the school who are FREE (have no scheduled period or active substitution)
- * during a specific time slot on a given calendar date.
+ * Finds all active teachers in a tenant who are free during the given period and date.
  */
 export async function findAvailableSubstitutes(
   tenantId: string,
   rawInput: FindAvailableSubstitutesInput
 ): Promise<AvailableSubstituteTeacher[]> {
   const input = FindAvailableSubstitutesSchema.parse(rawInput);
-
   const targetDate = new Date(input.date);
-  const dayIndex = targetDate.getDay(); // 0 is Sunday, 1 is Monday ...
-  const dayOfWeekMap: Record<number, DayOfWeek> = {
-    0: 'SUNDAY',
-    1: 'MONDAY',
-    2: 'TUESDAY',
-    3: 'WEDNESDAY',
-    4: 'THURSDAY',
-    5: 'FRIDAY',
-    6: 'SATURDAY',
-  };
-  const dayOfWeek = dayOfWeekMap[dayIndex];
+  const dayNames = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  const dayOfWeek = dayNames[targetDate.getUTCDay()];
 
-  // 1. Fetch all active teachers in the school
-  const allTeachers = await prisma.teacherProfile.findMany({
-    where: {
-      tenantId,
-      user: { isActive: true },
-    },
-    include: { user: true },
-  });
+  const slotRows = await query<{ period_number: number }>(
+    `SELECT period_number FROM institutional_period_slots WHERE id::text = $1 AND institution_id::text = $2 LIMIT 1;`,
+    [input.periodTimeSlotId, tenantId]
+  ).catch(fallbackOnOptionalError([]));
+  const periodNumber = slotRows[0]?.period_number;
 
-  if (allTeachers.length === 0) {
-    return [];
-  }
+  const busyIdsRows =
+    periodNumber !== undefined
+      ? await query<{ teacher_id: string }>(
+          `SELECT DISTINCT teacher_id::text
+           FROM institutional_timetable_master
+           WHERE institution_id::text = $1
+             AND UPPER(TRIM(day_of_week)) = $2
+             AND period_number = $3
+             AND teacher_id IS NOT NULL;`,
+          [tenantId, dayOfWeek, periodNumber]
+        ).catch(fallbackOnOptionalError([]))
+      : [];
 
-  // 2. Find teacher IDs that already have regular classes assigned for this period & day
-  const busyRegularTeacherEntries = await prisma.timetableEntry.findMany({
-    where: {
-      tenantId,
-      periodTimeSlotId: input.periodTimeSlotId,
-      dayOfWeek,
-      teacherId: { not: null },
-    },
-    select: { teacherId: true },
-  });
-  const busyTeacherIds = new Set(
-    busyRegularTeacherEntries.map((e) => e.teacherId).filter(Boolean) as string[]
+  const busySet = new Set(busyIdsRows.map((r) => r.teacher_id));
+
+  const staffRows = await query<{
+    id: string;
+    staff_code: string | null;
+    employee_id: string | null;
+    full_name: string | null;
+    first_name: string | null;
+    last_name: string | null;
+    department: string | null;
+    assigned_subject: string | null;
+  }>(
+    `SELECT id::text, staff_code, employee_id, full_name, first_name, last_name, department, assigned_subject
+     FROM institutional_staff
+     WHERE institution_id::text = $1
+       AND COALESCE(status, 'active') = 'active'
+       AND LOWER(COALESCE(role, 'teacher')) IN ('teacher', 'faculty', 'staff');`,
+    [tenantId]
   );
 
-  // 3. Find teacher IDs that already have an active substitution on this date & period
-  const busySubstitutions = await prisma.teacherSubstitution.findMany({
-    where: {
-      tenantId,
-      date: targetDate,
-      status: 'ASSIGNED',
-      timetableEntry: { periodTimeSlotId: input.periodTimeSlotId },
-    },
-    select: { substituteTeacherId: true },
-  });
-  busySubstitutions.forEach((sub) => busyTeacherIds.add(sub.substituteTeacherId));
-
-  // 4. Filter teachers who are free
-  return allTeachers
-    .filter((t) => !busyTeacherIds.has(t.id))
+  return staffRows
+    .filter((t) => !busySet.has(t.id))
     .map((t) => ({
       teacherId: t.id,
-      employeeId: t.employeeId,
-      name: `${t.user.firstName} ${t.user.lastName}`.trim(),
-      department: t.department,
-      specialization: t.specialization,
+      employeeId: t.staff_code || t.employee_id || 'STAFF',
+      name: t.full_name?.trim() || [t.first_name, t.last_name].filter(Boolean).join(' ') || 'Faculty',
+      department: t.department || 'Academic',
+      specialization: t.assigned_subject || null,
     }));
 }
 
 /**
- * Assigns a substitute teacher for an absent teacher's class session on a given date.
+ * Assigns a substitute teacher to a specific timetable entry on a date and records an audit event.
  */
 export async function assignTeacherSubstitution(
   tenantId: string,
   rawInput: AssignSubstitutionInput
-): Promise<TeacherSubstitution> {
+) {
   const input = AssignSubstitutionSchema.parse(rawInput);
-  const targetDate = new Date(input.date);
 
-  // 1. Fetch timetable entry and its original teacher
-  const timetableEntry = await prisma.timetableEntry.findFirst({
-    where: { id: input.timetableEntryId, tenantId },
-    include: { teacher: true },
-  });
+  const [entryRows, subRows] = await Promise.all([
+    query<{ id: string; grade: string; section: string; subject: string; teacher_id: string | null }>(
+      `SELECT id::text, grade, section, subject, teacher_id::text
+       FROM institutional_timetable_master
+       WHERE id::text = $1 AND institution_id::text = $2
+       LIMIT 1;`,
+      [input.timetableEntryId, tenantId]
+    ),
+    query<{ id: string; full_name: string | null; first_name: string | null; last_name: string | null }>(
+      `SELECT id::text, full_name, first_name, last_name
+       FROM institutional_staff
+       WHERE id::text = $1 AND institution_id::text = $2
+       LIMIT 1;`,
+      [input.substituteTeacherId, tenantId]
+    ),
+  ]);
 
-  if (!timetableEntry) {
-    throw new Error(`Timetable entry ${input.timetableEntryId} not found under tenant.`);
-  }
+  const entry = entryRows[0];
+  const sub = subRows[0];
+  if (!entry) throw new Error('Timetable entry not found for this institution.');
+  if (!sub) throw new Error('Substitute teacher not found for this institution.');
 
-  const originalTeacherId = timetableEntry.teacherId;
-  if (!originalTeacherId) {
-    throw new Error(`Timetable entry does not have an original teacher assigned.`);
-  }
+  const subName = sub.full_name?.trim() || [sub.first_name, sub.last_name].filter(Boolean).join(' ') || 'Substitute';
 
-  if (originalTeacherId === input.substituteTeacherId) {
-    throw new Error(`Substitute teacher cannot be the same as the original teacher.`);
-  }
-
-  // 2. Verify substitute teacher is free
-  const availableSubstitutes = await findAvailableSubstitutes(tenantId, {
-    date: input.date,
-    periodTimeSlotId: timetableEntry.periodTimeSlotId,
-  });
-
-  const isFree = availableSubstitutes.some((s) => s.teacherId === input.substituteTeacherId);
-  if (!isFree) {
-    throw new Error(
-      `Selected substitute teacher is already occupied or assigned another class during this period.`
-    );
-  }
-
-  // 3. Create or Update substitution record
-  return prisma.teacherSubstitution.upsert({
-    where: {
-      tenantId_timetableEntryId_date: {
-        tenantId,
-        timetableEntryId: input.timetableEntryId,
-        date: targetDate,
-      },
-    },
-    update: {
-      substituteTeacherId: input.substituteTeacherId,
-      reason: input.reason || null,
-      status: 'ASSIGNED',
-      assignedById: input.assignedById,
-    },
-    create: {
+  const scheduleRows = await query<{ id: string }>(
+    `INSERT INTO institutional_schedules (institution_id, title, description, event_date, category)
+     VALUES ($1::uuid, $2, $3, $4::date, 'substitution')
+     RETURNING id::text;`,
+    [
       tenantId,
-      timetableEntryId: input.timetableEntryId,
-      originalTeacherId,
-      substituteTeacherId: input.substituteTeacherId,
-      date: targetDate,
-      reason: input.reason || null,
-      status: 'ASSIGNED',
-      assignedById: input.assignedById,
-    },
-  });
+      `Substitution: ${entry.grade}-${entry.section} (${entry.subject})`,
+      `Assigned ${subName}. Reason: ${input.reason || 'Teacher unavailable'}`,
+      input.date,
+    ]
+  );
+
+  await query(
+    `INSERT INTO audit_logs (actor_role, actor_email, action, resource_type, resource_id, status)
+     VALUES ('Admin', $1, 'TEACHER_SUBSTITUTION_ASSIGNED', 'Timetable', $2, 'success');`,
+    [input.assignedById, entry.id]
+  ).catch(fallbackOnOptionalError([]));
+
+  return {
+    id: scheduleRows[0]?.id || entry.id,
+    timetableEntryId: entry.id,
+    substituteTeacherId: sub.id,
+    substituteTeacherName: subName,
+    date: input.date,
+    reason: input.reason || null,
+    status: 'ASSIGNED',
+  };
 }
