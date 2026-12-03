@@ -1,0 +1,114 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createSessionToken, verifySessionToken } from '@/lib/jwt';
+import { sanitizeAccountAccess, sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import {
+  DatabaseUnavailableError,
+  isDatabaseConnectionError,
+  getHttpErrorStatus,
+} from '../../insititutional-stuct/src/lib/db';
+import { getCached, setCached, invalidateCache } from '../../insititutional-stuct/src/lib/cache';
+import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
+import { Role } from '@/types';
+
+test('JWT session token roundtrip and tamper rejection', async () => {
+  const token = await createSessionToken(
+    {
+      sub: 'user-123',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      role: Role.ADMIN,
+      email: 'admin@school.edu',
+      firstName: 'Campus',
+      lastName: 'Admin',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+
+  const verified = await verifySessionToken(token);
+  assert.ok(verified);
+  assert.equal(verified.sub, 'user-123');
+  assert.equal(verified.role, Role.ADMIN);
+  assert.equal(verified.tenantId, '11111111-1111-4111-8111-111111111111');
+
+  const parts = token.split('.');
+  const tampered = `${parts[0]}.${parts[1]}.invalid_signature`;
+  assert.equal(await verifySessionToken(tampered), null);
+  assert.equal(await verifySessionToken('not.a.jwt'), null);
+});
+
+test('Credential sanitization strips password_hash and temporary_password', () => {
+  const objCleaned = sanitizeAccountAccess({
+    login_username: '26101',
+    password_hash: '$2b$12$secret',
+    temporary_password: 'PlainPassword123',
+    credentials_dispatched: true,
+  }) as Record<string, any>;
+
+  assert.equal('password_hash' in objCleaned, false);
+  assert.equal('temporary_password' in objCleaned, false);
+  assert.equal(objCleaned.login_username, '26101');
+  assert.equal(objCleaned.credentials_dispatched, true);
+
+  const recordCleaned = sanitizeRecordAccountAccess({
+    id: 'stu-1',
+    account_access: JSON.stringify({
+      login_username: '26102',
+      password_hash: '$2b$12$hash',
+      temporary_password: 'TempValue!',
+    }),
+  });
+
+  assert.equal('password_hash' in recordCleaned.account_access, false);
+  assert.equal('temporary_password' in recordCleaned.account_access, false);
+  assert.equal(recordCleaned.account_access.login_username, '26102');
+});
+
+test('Super Admin email allowlist enforces authorized Gmail accounts', () => {
+  assert.equal(isAuthorizedSuperAdminEmail('roshanjameer458@gmail.com'), true);
+  assert.equal(isAuthorizedSuperAdminEmail('  RoshanJameer458@GMAIL.com '), true);
+  assert.equal(isAuthorizedSuperAdminEmail('anupamyadav6477@gmail.com'), true);
+  assert.equal(isAuthorizedSuperAdminEmail('attacker@evil.example'), false);
+  assert.equal(isAuthorizedSuperAdminEmail(''), false);
+});
+
+test('Database error classification maps connection and auth errors to 503', () => {
+  const unavailable = new DatabaseUnavailableError('Pool offline');
+  assert.equal(isDatabaseConnectionError(unavailable), true);
+  assert.equal(getHttpErrorStatus(unavailable), 503);
+
+  assert.equal(getHttpErrorStatus({ code: '28P01', message: 'password authentication failed' }), 503);
+  assert.equal(getHttpErrorStatus({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), 503);
+  assert.equal(getHttpErrorStatus(new Error('Database connection string not configured')), 503);
+  assert.equal(getHttpErrorStatus(new Error('Validation failed')), 500);
+});
+
+test('Cache module supports TTL storage and prefix invalidation', () => {
+  invalidateCache('test_unit_');
+  setCached('test_unit_a', { ok: 1 }, 30);
+  setCached('test_unit_b', { ok: 2 }, 30);
+  setCached('other_key', { ok: 3 }, 30);
+
+  assert.deepEqual(getCached('test_unit_a'), { ok: 1 });
+  invalidateCache('test_unit_');
+  assert.equal(getCached('test_unit_a'), null);
+  assert.equal(getCached('test_unit_b'), null);
+  assert.deepEqual(getCached('other_key'), { ok: 3 });
+  invalidateCache('other_key');
+});
+
+test('In-memory rate limiter blocks excess requests within window', async () => {
+  resetMemoryRateLimiter();
+  const cfg = { prefix: 'test_rl', key: '127.0.0.1', maxRequests: 2, windowSeconds: 60 };
+
+  const r1 = await rateLimit(cfg);
+  const r2 = await rateLimit(cfg);
+  const r3 = await rateLimit(cfg);
+
+  assert.equal(r1.allowed, true);
+  assert.equal(r2.allowed, true);
+  assert.equal(r3.allowed, false);
+  assert.ok(r3.retryAfterSeconds > 0);
+});
