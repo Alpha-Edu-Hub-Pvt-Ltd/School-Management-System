@@ -213,21 +213,21 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8">
+      <div className="bg-white rounded-2xl max-w-2xl w-full border border-slate-200/80 shadow-xl overflow-hidden my-8">
         {/* Modal Header */}
-        <div className="px-6 py-4.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-slate-100 bg-slate-50/50 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#3e83f7] flex items-center justify-center text-white shadow-xs">
-              <IndianRupee className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/60 flex items-center justify-center text-[#2563eb]">
+              <IndianRupee className="w-4 h-4 stroke-[1.75]" />
             </div>
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-wider text-[#3e83f7]">
-                Billing
+              <span className="text-[10.5px] font-medium uppercase tracking-wider text-slate-400 block">
+                Subscription Contract
               </span>
-              <h3 className="font-extrabold text-base text-slate-900 leading-tight">
+              <h3 className="font-medium text-base text-slate-900 leading-tight">
                 {institution.name}
               </h3>
-              <p className="text-xs text-slate-500 font-medium">
+              <p className="text-xs text-slate-400 font-normal">
                 {institution.domain || `${institution.slug}.alphaeduhub.in`}
               </p>
             </div>
@@ -243,91 +243,85 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
         </div>
 
         {/* Modal Form */}
-        <form onSubmit={handleSave} className="p-6 space-y-5 text-xs max-h-[75vh] overflow-y-auto">
+        <form onSubmit={handleSave} className="p-6 space-y-4 text-xs max-h-[75vh] overflow-y-auto">
           {/* 1. Live Headcount Snapshot */}
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-2xl bg-sky-50/50 border border-sky-100 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-sky-100 text-[#3e83f7] flex items-center justify-center shrink-0">
-                <GraduationCap className="w-4 h-4" />
+            <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/70 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#2563eb] border border-sky-200/50 flex items-center justify-center shrink-0">
+                <GraduationCap className="w-4 h-4 stroke-[1.75]" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Enrolled Students</span>
-                <span className="text-base font-extrabold text-slate-900 block mt-0.5">
+                <span className="text-[10.5px] font-medium text-slate-400 block">Enrolled Students</span>
+                <span className="text-base font-medium text-slate-900 tabular-nums block mt-0.5">
                   {studentCount.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-indigo-50/50 border border-indigo-100 flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl bg-indigo-100 text-indigo-600 flex items-center justify-center shrink-0">
-                <Users className="w-4 h-4" />
+            <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/70 flex items-center gap-3">
+              <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/50 flex items-center justify-center shrink-0">
+                <Users className="w-4 h-4 stroke-[1.75]" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Active Faculty</span>
-                <span className="text-base font-extrabold text-slate-900 block mt-0.5">
+                <span className="text-[10.5px] font-medium text-slate-400 block">Active Faculty</span>
+                <span className="text-base font-medium text-slate-900 tabular-nums block mt-0.5">
                   {staffCount.toLocaleString('en-IN')}
                 </span>
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-emerald-50/50 border border-emerald-100 flex items-center gap-3 col-span-2 sm:col-span-1">
-              <div className="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-600 flex items-center justify-center shrink-0">
-                <Percent className="w-4 h-4" />
+            <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/70 flex items-center gap-3 col-span-2 sm:col-span-1">
+              <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-200/50 flex items-center justify-center shrink-0">
+                <Percent className="w-4 h-4 stroke-[1.75]" />
               </div>
               <div>
-                <span className="text-[10px] uppercase font-bold text-slate-400 block">Staff Allowance</span>
-                <span className="text-xs font-bold text-emerald-700 block mt-0.5">
-                  {freeStaffSeats} Free (1:20 ratio)
+                <span className="text-[10.5px] font-medium text-slate-400 block">Free Faculty Ratio</span>
+                <span className="text-xs font-medium text-emerald-700 block mt-0.5">
+                  {freeStaffSeats} included (1:20)
                 </span>
               </div>
             </div>
           </div>
 
           {/* 2. Per-Seat Unit Pricing Controls */}
-          <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-3">
+          <div className="p-4 rounded-xl bg-slate-50/60 border border-slate-200/70 space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                1. Student Seat Licensing (₹ / active student / month)
+              <label className="text-xs font-medium text-slate-800">
+                Student Seat Fee (₹ / student / month)
               </label>
-              <span className="font-mono text-xs font-bold text-[#3e83f7]">
+              <span className="tabular-nums text-xs font-medium text-[#2563eb]">
                 Subtotal: ₹{studentSubtotal.toLocaleString('en-IN')}/mo
               </span>
             </div>
 
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
               <div className="relative flex-1">
-                <span className="absolute left-3 top-2.5 text-slate-400 font-mono text-xs">₹</span>
+                <span className="absolute left-3 top-2 text-slate-400 text-xs">₹</span>
                 <input
                   type="number"
                   min="0"
                   step="1"
                   value={perStudentFee}
                   onChange={(e) => setPerStudentFee(parseFloat(e.target.value) || 0)}
-                  placeholder="e.g. 20"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-bold focus:outline-hidden focus:border-[#3e83f7]"
+                  placeholder="20"
+                  className="w-full h-8 text-xs bg-white border border-slate-200 rounded-lg pl-7 pr-3 text-slate-900 font-medium tabular-nums focus:outline-none focus:border-sky-400"
                   required
                 />
               </div>
 
-              {/* Rate Presets */}
               <div className="flex items-center gap-1.5 flex-wrap">
-                {[
-                  { label: '₹15 (Discount)', val: 15 },
-                  { label: '₹20 (Standard)', val: 20 },
-                  { label: '₹25 (Growth)', val: 25 },
-                  { label: '₹30 (Premium)', val: 30 },
-                ].map((tier) => (
+                {[15, 20, 25, 30].map((val) => (
                   <button
-                    key={tier.val}
+                    key={val}
                     type="button"
-                    onClick={() => setPerStudentFee(tier.val)}
-                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                      perStudentFee === tier.val
-                        ? 'bg-[#3e83f7] text-white shadow-2xs'
-                        : 'bg-white border border-slate-200 text-slate-600 hover:border-sky-300'
+                    onClick={() => setPerStudentFee(val)}
+                    className={`h-8 px-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                      perStudentFee === val
+                        ? 'bg-[#2563eb] text-white'
+                        : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
                     }`}
                   >
-                    {tier.label}
+                    ₹{val}
                   </button>
                 ))}
               </div>
@@ -336,17 +330,13 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
 
           {/* 3. Faculty Licensing & Base Infrastructure Fee */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2">
+            <div className="p-4 rounded-xl bg-slate-50/60 border border-slate-200/70 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold text-slate-800 uppercase">
-                  Faculty Seats Rate
-                </label>
-                <span className="text-[10px] font-mono text-slate-500">
-                  {chargeableStaff} staff
-                </span>
+                <label className="text-xs font-medium text-slate-800">Extra Faculty Rate</label>
+                <span className="text-[11px] text-slate-400 tabular-nums">{chargeableStaff} billable</span>
               </div>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-400 font-mono text-xs">₹</span>
+                <span className="absolute left-3 top-2 text-slate-400 text-xs">₹</span>
                 <input
                   type="number"
                   min="0"
@@ -354,23 +344,21 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   value={staffRate}
                   onChange={(e) => setStaffRate(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-bold focus:outline-hidden focus:border-[#3e83f7]"
+                  className="w-full h-8 text-xs bg-white border border-slate-200 rounded-lg pl-7 pr-3 text-slate-900 font-medium tabular-nums focus:outline-none focus:border-sky-400"
                 />
               </div>
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-[11px] text-slate-400 block tabular-nums">
                 Subtotal: ₹{staffSubtotal.toLocaleString('en-IN')}/mo
               </span>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50/80 border border-slate-200/80 space-y-2">
+            <div className="p-4 rounded-xl bg-slate-50/60 border border-slate-200/70 space-y-2">
               <div className="flex items-center justify-between">
-                <label className="text-[11px] font-bold text-slate-800 uppercase">
-                  Base Platform Fee
-                </label>
-                <span className="text-[10px] font-mono text-slate-500">Optional</span>
+                <label className="text-xs font-medium text-slate-800">Base Platform Fee</label>
+                <span className="text-[11px] text-slate-400">Monthly fixed</span>
               </div>
               <div className="relative">
-                <span className="absolute left-3 top-2.5 text-slate-400 font-mono text-xs">₹</span>
+                <span className="absolute left-3 top-2 text-slate-400 text-xs">₹</span>
                 <input
                   type="number"
                   min="0"
@@ -378,23 +366,21 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   value={baseFee}
                   onChange={(e) => setBaseFee(parseFloat(e.target.value) || 0)}
                   placeholder="0"
-                  className="w-full text-xs bg-white border border-slate-200 rounded-xl pl-7 pr-3 py-2 text-slate-900 font-bold focus:outline-hidden focus:border-[#3e83f7]"
+                  className="w-full h-8 text-xs bg-white border border-slate-200 rounded-lg pl-7 pr-3 text-slate-900 font-medium tabular-nums focus:outline-none focus:border-sky-400"
                 />
               </div>
-              <span className="text-[10px] text-slate-400 block">
+              <span className="text-[11px] text-slate-400 block tabular-nums">
                 Subtotal: ₹{baseFee.toLocaleString('en-IN')}/mo
               </span>
             </div>
           </div>
 
-          {/* 4. Value Add-On Modules (Pick & Mix) */}
-          <div className="space-y-2.5">
+          {/* 4. Add-On Modules */}
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-slate-900 uppercase tracking-wide">
-                2. Enterprise Add-ons
-              </label>
-              <span className="font-mono text-xs font-bold text-emerald-600">
-                Add-ons: +₹{addonsSubtotal.toLocaleString('en-IN')}/mo
+              <span className="text-xs font-medium text-slate-800">Enabled Add-on Modules</span>
+              <span className="tabular-nums text-xs font-medium text-emerald-600">
+                +₹{addonsSubtotal.toLocaleString('en-IN')}/mo
               </span>
             </div>
 
@@ -404,39 +390,40 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 const IconComponent = mod.icon;
 
                 return (
-                  <label
+                  <button
                     key={mod.id}
+                    type="button"
                     onClick={() => toggleAddon(mod.id)}
-                    className={`flex items-start justify-between p-3 rounded-2xl border transition-all cursor-pointer ${
+                    className={`w-full text-left flex items-center justify-between p-3 rounded-xl border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'border-sky-300 bg-sky-50/30 shadow-2xs'
+                        ? 'border-sky-300 bg-sky-50/40'
                         : 'border-slate-200/70 bg-white hover:border-slate-300'
                     }`}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border ${mod.color}`}>
-                        <IconComponent className="w-4 h-4" />
+                    <div className="flex items-center gap-3">
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border ${mod.color}`}>
+                        <IconComponent className="w-4 h-4 stroke-[1.75]" />
                       </div>
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-bold text-slate-900">{mod.name}</span>
+                          <span className="text-xs font-medium text-slate-900">{mod.name}</span>
                           {isSelected && (
-                            <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-sky-100 text-[#3e83f7]">
+                            <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-100 text-[#2563eb]">
                               Active
                             </span>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500 mt-0.5">{mod.description}</p>
+                        <p className="text-[11px] text-slate-400 mt-0.5">{mod.description}</p>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0 ml-3">
-                      <span className="font-mono text-xs font-extrabold text-slate-900 block">
+                    <div className="text-right shrink-0 ml-3 tabular-nums">
+                      <span className="text-xs font-medium text-slate-900 block">
                         +₹{mod.price.toLocaleString('en-IN')}
                       </span>
-                      <span className="text-[10px] text-slate-400">/ month</span>
+                      <span className="text-[10.5px] text-slate-400">/ month</span>
                     </div>
-                  </label>
+                  </button>
                 );
               })}
             </div>
@@ -445,116 +432,116 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
           {/* 5. Due Date, Cadence & Payment Status */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-100">
             <div>
-              <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">
                 Billing Cycle
               </label>
               <select
                 value={billingCycle}
                 onChange={(e) => setBillingCycle(e.target.value)}
-                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
+                className="w-full h-9 text-xs bg-white border border-slate-200 rounded-lg px-3 text-slate-900 font-medium focus:outline-none focus:border-sky-400"
               >
                 <option value="monthly">Monthly Cycle</option>
                 <option value="quarterly">Quarterly (3 Months)</option>
-                <option value="annual">Annual (Save 15%)</option>
+                <option value="annual">Annual (15% Discount)</option>
               </select>
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">
                 Next Due Date
               </label>
               <input
                 type="date"
                 value={nextDueDate}
                 onChange={(e) => setNextDueDate(e.target.value)}
-                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
+                className="w-full h-9 text-xs bg-white border border-slate-200 rounded-lg px-3 text-slate-900 font-medium focus:outline-none focus:border-sky-400"
                 required
               />
             </div>
 
             <div>
-              <label className="text-[11px] font-bold text-slate-700 uppercase block mb-1">
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">
                 Payment Status
               </label>
               <select
                 value={paymentStatus}
                 onChange={(e) => setPaymentStatus(e.target.value as any)}
-                className="w-full text-xs bg-white border border-slate-200 rounded-xl px-3 py-2 text-slate-900 font-semibold focus:outline-hidden focus:border-[#3e83f7]"
+                className="w-full h-9 text-xs bg-white border border-slate-200 rounded-lg px-3 text-slate-900 font-medium focus:outline-none focus:border-sky-400"
               >
-                <option value="paid">Paid • In Good Standing</option>
-                <option value="pending">Pending • Reminder Active</option>
-                <option value="overdue">Overdue • Urgent Notice</option>
+                <option value="paid">Paid</option>
+                <option value="pending">Pending</option>
+                <option value="overdue">Overdue</option>
               </select>
             </div>
           </div>
 
-          {/* 6. Live Commercial Contract Summary */}
-          <div className="p-4 rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 text-white space-y-3 shadow-md">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+          {/* 6. Real Contract Total Summary */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200/80 space-y-3">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-200/70">
               <div>
-                <span className="text-[10px] font-mono uppercase tracking-wider text-sky-400 block">
-                  Contract Payable Summary
+                <span className="text-[10.5px] font-medium uppercase tracking-wider text-slate-400 block">
+                  Contract Monthly Total
                 </span>
-                <span className="text-xl font-black block mt-0.5">
+                <span className="text-xl font-medium text-slate-900 tabular-nums block mt-0.5">
                   ₹{calculatedTotal.toLocaleString('en-IN')}{' '}
                   <span className="text-xs font-normal text-slate-400">/ month</span>
                 </span>
               </div>
-              <div className="text-right">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider block">
-                  Annual Run-Rate (ARR)
+              <div className="text-right tabular-nums">
+                <span className="text-[10.5px] text-slate-400 uppercase tracking-wider block">
+                  Annual Run-Rate
                 </span>
-                <span className="font-mono text-sm font-bold text-emerald-400 block mt-0.5">
+                <span className="text-sm font-medium text-emerald-700 block mt-0.5">
                   ₹{annualTotal.toLocaleString('en-IN')} / yr
                 </span>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-300">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 tabular-nums">
               <div>
-                <span className="text-slate-500 block text-[10px]">Student Seats:</span>
-                <span className="font-mono font-bold">₹{studentSubtotal.toLocaleString('en-IN')}</span>
+                <span className="text-slate-400 block text-[10px]">Student Seats</span>
+                <span className="font-medium text-slate-800">₹{studentSubtotal.toLocaleString('en-IN')}</span>
               </div>
               <div>
-                <span className="text-slate-500 block text-[10px]">Staff Seats:</span>
-                <span className="font-mono font-bold">₹{staffSubtotal.toLocaleString('en-IN')}</span>
+                <span className="text-slate-400 block text-[10px]">Staff Seats</span>
+                <span className="font-medium text-slate-800">₹{staffSubtotal.toLocaleString('en-IN')}</span>
               </div>
               <div>
-                <span className="text-slate-500 block text-[10px]">Add-ons:</span>
-                <span className="font-mono font-bold">₹{addonsSubtotal.toLocaleString('en-IN')}</span>
+                <span className="text-slate-400 block text-[10px]">Add-ons</span>
+                <span className="font-medium text-slate-800">₹{addonsSubtotal.toLocaleString('en-IN')}</span>
               </div>
               <div>
-                <span className="text-slate-500 block text-[10px]">Discount:</span>
-                <span className="font-mono font-bold text-emerald-400">
-                  {isAnnual ? '15% Off' : 'Standard'}
+                <span className="text-slate-400 block text-[10px]">Cadence Discount</span>
+                <span className="font-medium text-emerald-700">
+                  {isAnnual ? '15% Annual Off' : 'None'}
                 </span>
               </div>
             </div>
           </div>
 
           {/* Modal Actions */}
-          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+          <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-100 transition-colors cursor-pointer"
+              className="h-9 px-4 rounded-xl border border-slate-200 text-slate-600 font-medium hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={isSaving}
-              className="px-5 py-2.5 rounded-xl bg-[#3e83f7] hover:bg-[#2563eb] text-white font-bold transition-all flex items-center gap-1.5 shadow-xs disabled:opacity-50 cursor-pointer"
+              className="h-9 px-4 rounded-xl bg-[#2563eb] hover:bg-[#1d4ed8] text-white font-medium transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? (
                 <>
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  <span>Saving Contract...</span>
+                  <span>Saving...</span>
                 </>
               ) : (
                 <>
                   <Save className="w-3.5 h-3.5" />
-                  <span>Lock &amp; Save Contract</span>
+                  <span>Save Contract</span>
                 </>
               )}
             </button>
