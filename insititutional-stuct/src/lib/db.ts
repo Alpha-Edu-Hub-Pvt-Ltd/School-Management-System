@@ -1,11 +1,6 @@
 // @ts-ignore
 import { Pool } from 'pg';
 
-// Supabase IPv4 Pooler Host (guarantees 100% connectivity on Vercel, AWS Lambda, Docker, and IPv4 networks)
-const SUPABASE_IPV4_POOLER_HOST = 'aws-1-ap-northeast-1.pooler.supabase.com';
-const SUPABASE_DEFAULT_URL =
-  'postgresql://postgres.yfqklviecoirahttyhul:anu0110W%40%21%21@aws-1-ap-northeast-1.pooler.supabase.com:6543/postgres';
-
 declare global {
   // eslint-disable-next-line no-var
   var __supabaseDbPool: any | undefined;
@@ -15,38 +10,21 @@ declare global {
 
 export function getDbPool(): any {
   if (!globalThis.__supabaseDbPool) {
-    let connectionString = SUPABASE_DEFAULT_URL;
-    const candidateUrl = process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL;
+    const connectionString = (process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || '').trim();
 
-    // Prioritize official Supabase cluster credentials
-    if (candidateUrl && candidateUrl.includes('yfqklviecoirahttyhul')) {
-      connectionString = candidateUrl;
-    } else if (
-      process.env.NODE_ENV === 'development' &&
-      candidateUrl &&
-      (candidateUrl.includes('localhost') || candidateUrl.includes('127.0.0.1'))
-    ) {
-      connectionString = candidateUrl;
-    } else {
-      // In production (Vercel) or when candidateUrl points to an unseeded / third-party DB,
-      // ALWAYS enforce the official verified Supabase IPv4 Pooler cluster.
-      connectionString = SUPABASE_DEFAULT_URL;
+    if (!connectionString) {
+      throw new Error('Database connection string not configured');
     }
 
-    // Automatically map direct IPv6 host or raw IP to the official IPv4 Supabase Pooler
-    // Vercel Serverless (AWS Lambda) is IPv4-only and cannot route to IPv6 sockets
-    if (
-      connectionString.includes('db.yfqklviecoirahttyhul.supabase.co') ||
-      connectionString.includes('2406:da14:1772:ea00:18d3:54d6:ede:f87f')
-    ) {
-      connectionString = SUPABASE_DEFAULT_URL;
-    }
+    const isLocal = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
 
     globalThis.__supabaseDbPool = new Pool({
       connectionString,
-      ssl: {
-        rejectUnauthorized: false,
-      },
+      ssl: isLocal
+        ? false
+        : {
+            rejectUnauthorized: false,
+          },
       max: 15,
       min: 2,
       idleTimeoutMillis: 120000,
