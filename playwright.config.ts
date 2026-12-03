@@ -5,7 +5,7 @@ import { defineConfig, devices } from '@playwright/test';
  * Configured for multi-tenant, multi-role testing with failure diagnostics (traces, screenshots, videos).
  */
 export default defineConfig({
-  testDir: './tests',
+  testDir: './tests/e2e',
   timeout: 60 * 1000,
   expect: {
     timeout: 15 * 1000,
@@ -63,7 +63,7 @@ export default defineConfig({
   webServer: process.env.TEST_SKIP_WEBSERVER
     ? undefined
     : {
-        command: 'npm run dev',
+        command: process.env.PLAYWRIGHT_WEB_CMD || (process.env.CI ? 'npm run start' : 'npm run dev'),
         url: 'http://localhost:3000',
         reuseExistingServer: true,
         timeout: 120 * 1000,

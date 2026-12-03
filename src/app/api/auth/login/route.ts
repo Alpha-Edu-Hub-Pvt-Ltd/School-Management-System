@@ -172,9 +172,7 @@ export async function POST(request: Request) {
       }
 
       try {
-        const { createSessionToken: createInstitutionalToken } = await import(
-          '../../../../../insititutional-stuct/src/lib/auth/session'
-        );
+        const { createSessionToken: createInstitutionalToken } = await import('@/lib/auth/session');
 
         let sessionPayload: {
           userId: string;

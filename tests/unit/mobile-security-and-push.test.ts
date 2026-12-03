@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
-import { dispatchInstitutionalPush } from '../../insititutional-stuct/src/lib/pushNotifications';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 test('signSupabaseMobileClaim returns null when userId or institutionId is absent', async () => {
   const noInst = await signSupabaseMobileClaim({

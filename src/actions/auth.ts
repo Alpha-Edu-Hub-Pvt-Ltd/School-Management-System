@@ -139,9 +139,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
         });
       }
 
-      const { createSessionToken: createInstitutionalToken } = await import(
-        '../../insititutional-stuct/src/lib/auth/session'
-      );
+      const { createSessionToken: createInstitutionalToken } = await import('@/lib/auth/session');
       let sessionPayload: any = {
         userId: result.user.userId,
         name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Institution Admin',

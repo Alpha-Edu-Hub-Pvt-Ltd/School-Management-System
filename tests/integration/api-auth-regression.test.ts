@@ -6,36 +6,36 @@ import path from 'node:path';
 import { createSessionToken } from '@/lib/jwt';
 import { Role } from '@/types';
 
-import { GET as getInstitutions, POST as postInstitutions } from '../../insititutional-stuct/src/app/api/institutions/route';
-import { POST as rotateCreds } from '../../insititutional-stuct/src/app/api/institutions/[id]/rotate-credentials/route';
-import { GET as getDashboard } from '../../insititutional-stuct/src/app/api/dashboard/route';
-import { GET as getSystemHealth } from '../../insititutional-stuct/src/app/api/system-health/route';
-import { GET as getStudents, POST as postStudents, PATCH as patchStudents } from '../../insititutional-stuct/src/app/api/institution/students/route';
-import { GET as getStudentById, PUT as putStudentById } from '../../insititutional-stuct/src/app/api/institution/students/[id]/route';
-import { POST as bulkUploadStudents } from '../../insititutional-stuct/src/app/api/institution/students/bulk-upload/route';
-import { GET as getStaff, POST as postStaff } from '../../insititutional-stuct/src/app/api/institution/staff/route';
-import { GET as getStaffById, PUT as putStaffById } from '../../insititutional-stuct/src/app/api/institution/staff/[id]/route';
-import { POST as bulkUploadStaff } from '../../insititutional-stuct/src/app/api/institution/staff/bulk-upload/route';
-import { GET as getClasses } from '../../insititutional-stuct/src/app/api/institution/classes/route';
-import { GET as getSubjects } from '../../insititutional-stuct/src/app/api/institution/subjects/route';
-import { GET as getFees, POST as postFees } from '../../insititutional-stuct/src/app/api/institution/fees/route';
-import { GET as getPayroll } from '../../insititutional-stuct/src/app/api/institution/payroll/route';
-import { GET as getBilling } from '../../insititutional-stuct/src/app/api/institution/billing/route';
-import { POST as createBillingOrder } from '../../insititutional-stuct/src/app/api/institution/billing/create-order/route';
-import { POST as verifyBillingPayment } from '../../insititutional-stuct/src/app/api/institution/billing/verify-payment/route';
-import { GET as getExaminations } from '../../insititutional-stuct/src/app/api/institution/examinations/route';
-import { GET as getResults } from '../../insititutional-stuct/src/app/api/institution/results/route';
-import { GET as getTimetable } from '../../insititutional-stuct/src/app/api/institution/timetable/route';
-import { GET as getSupport } from '../../insititutional-stuct/src/app/api/institution/support/route';
-import { GET as getData } from '../../insititutional-stuct/src/app/api/institution/data/route';
-import { POST as postSwitch } from '../../insititutional-stuct/src/app/api/institution/switch/route';
-import { POST as postProvision } from '../../insititutional-stuct/src/app/api/institution/provision-fresh/route';
-import { GET as getTeacherAssignments } from '../../insititutional-stuct/src/app/api/teacher/assignments/route';
-import { GET as getTeacherPayroll } from '../../insititutional-stuct/src/app/api/teacher/payroll/route';
-import { GET as getTeacherProfile } from '../../insititutional-stuct/src/app/api/teacher/profile/route';
-import { GET as getTeacherDashboard } from '../../insititutional-stuct/src/app/api/teacher/dashboard/route';
-import { GET as getStudentExams } from '../../src/app/api/student/examinations/route';
-import { POST as postAiAssistant } from '../../insititutional-stuct/src/app/api/ai/assistant/route';
+import { GET as getInstitutions, POST as postInstitutions } from '@/app/api/institutions/route';
+import { POST as rotateCreds } from '@/app/api/institutions/[id]/rotate-credentials/route';
+import { GET as getDashboard } from '@/app/api/dashboard/route';
+import { GET as getSystemHealth } from '@/app/api/system-health/route';
+import { GET as getStudents, POST as postStudents, PATCH as patchStudents } from '@/app/api/institution/students/route';
+import { GET as getStudentById, PUT as putStudentById } from '@/app/api/institution/students/[id]/route';
+import { POST as bulkUploadStudents } from '@/app/api/institution/students/bulk-upload/route';
+import { GET as getStaff, POST as postStaff } from '@/app/api/institution/staff/route';
+import { GET as getStaffById, PUT as putStaffById } from '@/app/api/institution/staff/[id]/route';
+import { POST as bulkUploadStaff } from '@/app/api/institution/staff/bulk-upload/route';
+import { GET as getClasses } from '@/app/api/institution/classes/route';
+import { GET as getSubjects } from '@/app/api/institution/subjects/route';
+import { GET as getFees, POST as postFees } from '@/app/api/institution/fees/route';
+import { GET as getPayroll } from '@/app/api/institution/payroll/route';
+import { GET as getBilling } from '@/app/api/institution/billing/route';
+import { POST as createBillingOrder } from '@/app/api/institution/billing/create-order/route';
+import { POST as verifyBillingPayment } from '@/app/api/institution/billing/verify-payment/route';
+import { GET as getExaminations } from '@/app/api/institution/examinations/route';
+import { GET as getResults } from '@/app/api/institution/results/route';
+import { GET as getTimetable } from '@/app/api/institution/timetable/route';
+import { GET as getSupport } from '@/app/api/institution/support/route';
+import { GET as getData } from '@/app/api/institution/data/route';
+import { POST as postSwitch } from '@/app/api/institution/switch/route';
+import { POST as postProvision } from '@/app/api/institution/provision-fresh/route';
+import { GET as getTeacherAssignments } from '@/app/api/teacher/assignments/route';
+import { GET as getTeacherPayroll } from '@/app/api/teacher/payroll/route';
+import { GET as getTeacherProfile } from '@/app/api/teacher/profile/route';
+import { GET as getTeacherDashboard } from '@/app/api/teacher/dashboard/route';
+import { GET as getStudentExams } from '@/app/api/student/examinations/route';
+import { POST as postAiAssistant } from '@/app/api/ai/assistant/route';
 
 const TENANT_A = '11111111-1111-4111-8111-111111111111';
 const TENANT_B = '22222222-2222-4222-8222-222222222222';
@@ -178,18 +178,25 @@ test('Role escalation and cross-tenant spoofing are blocked with 403', async () 
   );
 });
 
-test('Static audit: every sensitive API route under insititutional-stuct enforces auth', () => {
-  const apiRoot = path.resolve(process.cwd(), 'insititutional-stuct/src/app/api');
+test('Static audit: every sensitive API route under src/app/api enforces auth', () => {
+  const apiRoot = path.resolve(process.cwd(), 'src/app/api');
   const publicAllowlist = new Set([
+    'auth/callback/supabase/route.ts',
+    'auth/forgot-password/route.ts',
+    'auth/google/route.ts',
+    'auth/login/route.ts',
     'auth/logout/route.ts',
     'auth/switch-role/route.ts',
     'health/route.ts',
+    'health/ready/route.ts',
+    'monitoring/mobile-crash/route.ts',
     'onboarding/route.ts',
     'onboarding/register/route.ts',
     'onboarding/schedule/route.ts',
+    'webhooks/razorpay/route.ts',
   ]);
   const guardPattern =
-    /requireSuperAdmin|requireSuperAdminOrInstitutionAdmin|requireInstitutionTenant|requireAuthenticatedActor|requireTeacherAccess|resolveAuthorizedTeacher|requireStudentAccess|authenticateRequest|verifySessionToken/;
+    /requireSuperAdmin|requireSuperAdminOrInstitutionAdmin|requireInstitutionTenant|requireAuthenticatedActor|requireTeacherAccess|resolveAuthorizedTeacher|requireStudentAccess|authenticateRequest|verifySessionToken|getAuthenticatedContext|getSessionFromCookies/;
 
   const routeFiles: string[] = [];
   function walk(dir: string) {
@@ -216,7 +223,6 @@ test('Static audit: every sensitive API route under insititutional-stuct enforce
 
 test('Static audit: operational API routes propagate DB outages (503) instead of hardcoded catch 500 or raw empty catch', () => {
   const roots = [
-    path.resolve(process.cwd(), 'insititutional-stuct/src/app/api'),
     path.resolve(process.cwd(), 'src/app/api'),
   ];
 

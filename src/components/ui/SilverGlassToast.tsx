@@ -1,4 +1,4 @@
 'use client';
 
-export * from '../../../insititutional-stuct/src/components/SilverGlassToast';
-export { default } from '../../../insititutional-stuct/src/components/SilverGlassToast';
+export * from '@/components/SilverGlassToast';
+export { default } from '@/components/SilverGlassToast';
