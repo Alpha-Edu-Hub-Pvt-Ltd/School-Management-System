@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { getHttpErrorStatus, query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,12 +35,13 @@ export async function POST(request: Request) {
         JSON.stringify({ screen, message, stack }).slice(0, 3500),
         ipAddress,
       ]
-    ).catch((err) => {
-      console.error('[MobileCrashReport] DB insert skipped:', err);
-    });
+    );
 
     return NextResponse.json({ success: true });
-  } catch {
-    return NextResponse.json({ success: false }, { status: 500 });
+  } catch (err) {
+    return NextResponse.json(
+      { success: false, error: 'Failed to record mobile crash report.' },
+      { status: getHttpErrorStatus(err) }
+    );
   }
 }

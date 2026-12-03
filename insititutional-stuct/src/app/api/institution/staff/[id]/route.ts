@@ -91,6 +91,8 @@ export async function PUT(
       status,
       personal_details,
       academic_duties,
+      documents,
+      account_access,
     } = body;
 
     // Fetch existing staff to lock immutable identity fields and merge JSONB payloads cleanly
@@ -132,12 +134,47 @@ export async function PUT(
       } catch {}
     }
 
-    const mergedPersonal = personal_details !== undefined
+    let mergedPersonal = existingPersonal;
+    let existingDocuments: any[] = [];
+    let existingAccess: any = {};
+
+    if (Array.isArray(existing[0].documents)) {
+      existingDocuments = existing[0].documents;
+    } else if (typeof existing[0].documents === 'string') {
+      try {
+        const parsedDocs = JSON.parse(existing[0].documents);
+        if (Array.isArray(parsedDocs)) existingDocuments = parsedDocs;
+      } catch {}
+    }
+
+    if (existing[0].account_access) {
+      try {
+        existingAccess =
+          typeof existing[0].account_access === 'string'
+            ? JSON.parse(existing[0].account_access)
+            : existing[0].account_access || {};
+      } catch {}
+    }
+
+    mergedPersonal = personal_details !== undefined
       ? {
           ...existingPersonal,
           ...(typeof personal_details === 'object' && personal_details !== null ? personal_details : {}),
         }
       : existingPersonal;
+
+    const finalDocuments = Array.isArray(documents) ? documents : existingDocuments;
+
+    let mergedAccess = existingAccess;
+    if (account_access !== undefined && typeof account_access === 'object' && account_access !== null) {
+      mergedAccess = {
+        ...existingAccess,
+        ...(account_access.assigned_role !== undefined ? { assigned_role: String(account_access.assigned_role) } : {}),
+        ...(account_access.portal_status !== undefined ? { portal_status: String(account_access.portal_status) } : {}),
+        ...(account_access.two_factor_auth !== undefined ? { two_factor_auth: String(account_access.two_factor_auth) } : {}),
+        ...(Array.isArray(account_access.permissions) ? { permissions: account_access.permissions } : {}),
+      };
+    }
 
     let mergedDuties = existingDuties;
     if (academic_duties !== undefined && typeof academic_duties === 'object' && academic_duties !== null) {
@@ -161,6 +198,8 @@ export async function PUT(
 
     const finalPersonalString = JSON.stringify(mergedPersonal);
     const finalDutiesString = JSON.stringify(mergedDuties);
+    const finalDocumentsString = JSON.stringify(finalDocuments);
+    const finalAccessString = JSON.stringify(mergedAccess);
 
     const updated = await query(
       `
@@ -176,8 +215,10 @@ export async function PUT(
         status = COALESCE($8, status),
         personal_details = $9,
         academic_duties = $10::jsonb,
+        documents = $11::jsonb,
+        account_access = $12::jsonb,
         updated_at = NOW()
-      WHERE id = $11 AND institution_id = $12
+      WHERE id = $13 AND institution_id = $14
       RETURNING *;
       `,
       [
@@ -191,6 +232,8 @@ export async function PUT(
         status ?? null,
         finalPersonalString,
         finalDutiesString,
+        finalDocumentsString,
+        finalAccessString,
         existing[0].id,
         existing[0].institution_id,
       ]

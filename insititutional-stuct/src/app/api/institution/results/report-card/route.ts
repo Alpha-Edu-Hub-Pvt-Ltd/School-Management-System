@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { getCachedAsync, setCached } from '@/lib/cache';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -21,56 +22,52 @@ export async function GET(request: Request) {
       );
     }
 
-    // 1. Fetch Student profile
-    const studentResult = await query(
-      `
-      SELECT 
-        id, student_code, full_name, class_grade, section, roll_number,
-        to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
-        parent_name, parent_phone, parent_email, address,
-        attendance_percentage
-      FROM institutional_students
-      WHERE id = $1 AND institution_id = $2;
-      `,
-      [studentId, instId]
-    );
+    const cacheKey = `api_report_card_${instId}_${studentId}_${examId}`;
+    const cached = await getCachedAsync<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
+    }
+
+    // Fetch Student, Exam, and Marks concurrently in 1 round-trip
+    const [studentResult, examResult, marks] = await Promise.all([
+      query(
+        `SELECT 
+          id, student_code, full_name, class_grade, section, roll_number,
+          to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
+          parent_name, parent_phone, parent_email, address,
+          attendance_percentage
+         FROM institutional_students
+         WHERE id = $1 AND institution_id = $2;`,
+        [studentId, instId]
+      ),
+      query(
+        `SELECT id, title, academic_year, term, phase, grading_scale_name, status, published_at
+         FROM institutional_examinations
+         WHERE id = $1 AND institution_id = $2;`,
+        [examId, instId]
+      ),
+      query(
+        `SELECT 
+          subject, marks_obtained, max_marks, passing_marks,
+          is_absent, is_exempt, grace_marks, moderation_marks,
+          retest_requested, retest_marks, percentage, grade,
+          grade_point, is_pass, evaluator_name, remarks
+         FROM institutional_exam_marks
+         WHERE institution_id = $1 AND exam_id = $2 AND student_id = $3
+         ORDER BY subject ASC;`,
+        [instId, examId, studentId]
+      ),
+    ]);
 
     if (studentResult.length === 0) {
       return NextResponse.json({ success: false, error: 'Student not found' }, { status: 404 });
     }
-
-    const student = studentResult[0];
-
-    // 2. Fetch Exam details
-    const examResult = await query(
-      `
-      SELECT id, title, academic_year, term, phase, grading_scale_name, status, published_at
-      FROM institutional_examinations
-      WHERE id = $1 AND institution_id = $2;
-      `,
-      [examId, instId]
-    );
-
     if (examResult.length === 0) {
       return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
     }
 
+    const student = studentResult[0];
     const exam = examResult[0];
-
-    // 3. Fetch marks for this student and exam
-    const marks = await query(
-      `
-      SELECT 
-        subject, marks_obtained, max_marks, passing_marks,
-        is_absent, is_exempt, grace_marks, moderation_marks,
-        retest_requested, retest_marks, percentage, grade,
-        grade_point, is_pass, evaluator_name, remarks
-      FROM institutional_exam_marks
-      WHERE institution_id = $1 AND exam_id = $2 AND student_id = $3
-      ORDER BY subject ASC;
-      `,
-      [instId, examId, studentId]
-    );
 
     // 4. Calculate cumulative scholastic totals
     let totalObtained = 0;
@@ -139,7 +136,7 @@ export async function GET(request: Request) {
       }
     });
 
-    return NextResponse.json({
+    const responsePayload = {
       success: true,
       institution: tenant,
       student,
@@ -166,7 +163,10 @@ export async function GET(request: Request) {
         principal: 'Promoted to the next academic tier with commendation for scholastic dedication.',
         issueDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
       },
-    });
+    };
+    setCached(cacheKey, responsePayload, 30);
+
+    return NextResponse.json(responsePayload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     console.error('Error generating report card:', error);
     return NextResponse.json(

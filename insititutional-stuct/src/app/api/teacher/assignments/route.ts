@@ -37,14 +37,20 @@ export async function GET(request: Request) {
     const duties = teacherRow.academic_duties || {};
     const classesTaught: string[] = Array.isArray(duties.classes_taught) ? duties.classes_taught : [];
 
-    // 2. Fetch student counts per class for this teacher
-    const studentsRes = await query<{ class_grade: string; section: string; count: string }>(
-      `SELECT class_grade, section, COUNT(*)::text as count
-       FROM institutional_students
-       WHERE institution_id = $1
-       GROUP BY class_grade, section;`,
-      [institutionId]
-    );
+    // Fetch student counts per class + institution academic year concurrently
+    const [studentsRes, instYearRows] = await Promise.all([
+      query<{ class_grade: string; section: string; count: string }>(
+        `SELECT class_grade, section, COUNT(*)::text as count
+         FROM institutional_students
+         WHERE institution_id = $1
+         GROUP BY class_grade, section;`,
+        [institutionId]
+      ),
+      query(
+        `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+        [institutionId]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
 
     const studentCountMap: Record<string, number> = {};
     studentsRes.forEach((s) => {
@@ -75,11 +81,6 @@ export async function GET(request: Request) {
       };
     });
 
-    // 3. Build query for institutional_assignments scoped to current institution academic_year
-    const instYearRows = await query(
-      `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
-      [institutionId]
-    ).catch(fallbackOnOptionalError([]));
     const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
 
     let sql = `

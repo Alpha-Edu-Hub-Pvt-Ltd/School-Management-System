@@ -1,4 +1,5 @@
 import { query } from '@/lib/db';
+import { getCachedAsync, setCached } from '@/lib/cache';
 import type { PricingPlan } from '@/components/landing/PricingSection';
 
 export interface PublicPlatformStats {
@@ -81,6 +82,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 export async function getPublicStats(): Promise<PublicPlatformStats> {
+  const cacheKey = 'public_platform_stats_v1';
+  const cached = await getCachedAsync<PublicPlatformStats>(cacheKey);
+  if (cached) return cached;
+
   try {
     const [instRows, stuRows, attRows] = await withTimeout(
       Promise.all([
@@ -96,12 +101,14 @@ export async function getPublicStats(): Promise<PublicPlatformStats> {
       'Public stats DB query timed out'
     );
 
-    return {
+    const result: PublicPlatformStats = {
       schools: Math.max(Number(instRows[0]?.cnt ?? 0), 0),
       students: Math.max(Number(stuRows[0]?.cnt ?? 0), 0),
       attendance: Math.max(Number(attRows[0]?.cnt ?? 0), 0),
       uptime: '99.9%',
     };
+    setCached(cacheKey, result, 60);
+    return result;
   } catch (err) {
     console.warn('[PUBLIC-STATS] Using fallback marketing metrics:', err instanceof Error ? err.message : err);
     return DEFAULT_PUBLIC_STATS;
@@ -109,6 +116,10 @@ export async function getPublicStats(): Promise<PublicPlatformStats> {
 }
 
 export async function getPublicPricingPlans(): Promise<PricingPlan[] | undefined> {
+  const cacheKey = 'public_pricing_plans_v1';
+  const cached = await getCachedAsync<PricingPlan[]>(cacheKey);
+  if (cached && cached.length > 0) return cached;
+
   try {
     const rows = await withTimeout(
       query<any>(
@@ -122,7 +133,11 @@ export async function getPublicPricingPlans(): Promise<PricingPlan[] | undefined
     );
 
     const mapped = rows.map(mapSubscriptionPlanRow).filter(Boolean) as PricingPlan[];
-    return mapped.length > 0 ? mapped : undefined;
+    if (mapped.length > 0) {
+      setCached(cacheKey, mapped, 120);
+      return mapped;
+    }
+    return undefined;
   } catch (err) {
     console.warn('[PUBLIC-PLANS] Using default marketing plans:', err instanceof Error ? err.message : err);
     return undefined;

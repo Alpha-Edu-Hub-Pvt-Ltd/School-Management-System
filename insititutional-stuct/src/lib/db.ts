@@ -6,6 +6,10 @@ declare global {
   var __supabaseDbPool: any | undefined;
   // eslint-disable-next-line no-var
   var __supabaseSchemaInitialized: boolean | undefined;
+  // eslint-disable-next-line no-var
+  var __supabaseSchemaInitPromise: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __supabaseIndexesEnsured: boolean | undefined;
 }
 
 export function getDbPool(): any {
@@ -25,11 +29,15 @@ export function getDbPool(): any {
         : {
             rejectUnauthorized: false,
           },
-      max: 15,
+      max: 20,
       min: 0,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
       query_timeout: 8000,
+      statement_timeout: 8000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
+      allowExitOnIdle: true,
     });
 
     globalThis.__supabaseDbPool.on('error', (err: any) => {
@@ -40,14 +48,59 @@ export function getDbPool(): any {
   return globalThis.__supabaseDbPool;
 }
 
+const HOT_INDEX_STATEMENTS = `
+  CREATE INDEX IF NOT EXISTS idx_institutions_status_created ON institutions(status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_institutions_slug ON institutions(slug);
+  CREATE INDEX IF NOT EXISTS idx_inst_students_inst_status ON institutional_students(institution_id, status);
+  CREATE INDEX IF NOT EXISTS idx_inst_students_inst_grade_sec ON institutional_students(institution_id, class_grade, section);
+  CREATE INDEX IF NOT EXISTS idx_inst_students_email ON institutional_students(email);
+  CREATE INDEX IF NOT EXISTS idx_inst_staff_inst_status ON institutional_staff(institution_id, status);
+  CREATE INDEX IF NOT EXISTS idx_inst_staff_email ON institutional_staff(email);
+  CREATE INDEX IF NOT EXISTS idx_inst_staff_code ON institutional_staff(staff_code);
+  CREATE INDEX IF NOT EXISTS idx_inst_classes_inst_grade ON institutional_classes(institution_id, class_grade, section);
+  CREATE INDEX IF NOT EXISTS idx_inst_enrollments_inst_cls ON institutional_enrollments(institution_id, class_id, status);
+  CREATE INDEX IF NOT EXISTS idx_inst_enrollments_student ON institutional_enrollments(student_id);
+  CREATE INDEX IF NOT EXISTS idx_inst_attendance_inst_date ON institutional_attendance_records(institution_id, date DESC);
+  CREATE INDEX IF NOT EXISTS idx_inst_receipts_inst_created ON institutional_fee_receipts(institution_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_inst_receipts_tx ON institutional_fee_receipts(transaction_id);
+  CREATE INDEX IF NOT EXISTS idx_inst_leaves_inst_status ON institutional_leave_applications(institution_id, status, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_inst_notices_inst_created ON institutional_notices(institution_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_inst_schedules_inst_created ON institutional_schedules(institution_id, created_at ASC);
+  CREATE INDEX IF NOT EXISTS idx_inst_materials_inst_created ON institutional_study_materials(institution_id, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_sub_billing_inst_paid ON subscriptions_billing(institution_id, paid_at DESC, created_at DESC);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+`;
+
+/**
+ * Ensures hot composite/lookup indexes exist on live Supabase tables once per warm runtime.
+ * Runs asynchronously without blocking callers.
+ */
+export function ensurePerformanceIndexesInBackground(): void {
+  if (globalThis.__supabaseIndexesEnsured) return;
+  globalThis.__supabaseIndexesEnsured = true;
+  try {
+    const p = getDbPool();
+    p.query(HOT_INDEX_STATEMENTS).catch(() => {
+      // Non-fatal if optional tables are not yet provisioned in this environment
+    });
+  } catch {
+    // Ignore when DB env is intentionally absent (e.g. static unit tests)
+  }
+}
+
 /**
  * Self-healing idempotent schema runner: ensures all institutional,
  * academic examination, marks, schedules, onboarding, and platform telemetry tables exist.
+ * Uses a shared promise lock so concurrent cold-start callers do not run duplicate DDL.
  */
 export async function ensureCoreSchema(): Promise<void> {
   if (globalThis.__supabaseSchemaInitialized) return;
+  if (globalThis.__supabaseSchemaInitPromise) {
+    return globalThis.__supabaseSchemaInitPromise;
+  }
   const p = getDbPool();
-  try {
+  globalThis.__supabaseSchemaInitPromise = (async () => {
+    try {
     await p.query(`
       CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
       CREATE EXTENSION IF NOT EXISTS "pgcrypto";
@@ -550,11 +603,18 @@ export async function ensureCoreSchema(): Promise<void> {
         ('professional', 'Professional', 14999.00, 2500, 180, 'Full feature access with high capacity', '[]'::jsonb),
         ('enterprise', 'Enterprise', 24999.00, 6000, 400, 'Custom capacity, priority SLA and dedicated infrastructure', '[]'::jsonb)
       ON CONFLICT (id) DO NOTHING;
+
+      ${HOT_INDEX_STATEMENTS}
     `);
     globalThis.__supabaseSchemaInitialized = true;
+    globalThis.__supabaseIndexesEnsured = true;
   } catch (err) {
     console.warn('Auto-schema initialization notice:', (err as any)?.message || err);
+  } finally {
+    globalThis.__supabaseSchemaInitPromise = undefined;
   }
+  })();
+  return globalThis.__supabaseSchemaInitPromise;
 }
 
 export class DatabaseUnavailableError extends Error {
@@ -638,6 +698,7 @@ export async function checkDbHealth(): Promise<{ ok: boolean; error?: string }> 
 
 export async function query<T = any>(text: string, params?: any[]): Promise<T[]> {
   const p = getDbPool();
+  ensurePerformanceIndexesInBackground();
   try {
     const result = await p.query(text, params);
     return result.rows as T[];

@@ -18,20 +18,39 @@ export async function GET(request: Request) {
       );
     }
 
-    // 1. Fetch live institution platform subscription profile
-    const instRows = await query(
-      `SELECT 
-        id, name, slug, plan_id, payment_status,
-        last_paid_at, last_paid_amount, next_due_date,
-        COALESCE(per_student_fee, 0)::numeric as per_student_fee,
-        COALESCE(base_fee, 0)::numeric as base_fee,
-        max_student_capacity, max_staff_capacity,
-        (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
-        (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id) as staff_count
-       FROM institutions 
-       WHERE id = $1 LIMIT 1;`,
-      [instId]
-    );
+    const cacheKey = `api_institution_billing_${instId}`;
+    const cached = await getCachedAsync<any>(cacheKey);
+    if (cached) {
+      return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
+    }
+
+    // Fetch live institution profile + invoices concurrently in a single DB round-trip
+    const [instRows, invoices] = await Promise.all([
+      query(
+        `SELECT 
+          id, name, slug, plan_id, payment_status,
+          last_paid_at, last_paid_amount, next_due_date,
+          COALESCE(per_student_fee, 0)::numeric as per_student_fee,
+          COALESCE(base_fee, 0)::numeric as base_fee,
+          max_student_capacity, max_staff_capacity,
+          (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
+          (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id) as staff_count
+         FROM institutions 
+         WHERE id = $1 LIMIT 1;`,
+        [instId]
+      ),
+      query(
+        `SELECT 
+          id, invoice_number, plan_id, amount, status,
+          billing_date, due_date, paid_at,
+          razorpay_order_id, razorpay_payment_id, razorpay_signature,
+          student_count, per_student_fee, created_at
+         FROM subscriptions_billing
+         WHERE institution_id = $1
+         ORDER BY paid_at DESC NULLS LAST, created_at DESC;`,
+        [instId]
+      ),
+    ]);
 
     if (!instRows || instRows.length === 0) {
       return NextResponse.json(
@@ -47,20 +66,7 @@ export async function GET(request: Request) {
     const baseFee = parseFloat(inst.base_fee || 0);
     const monthlyRunRate = studentCount * perStudentFee + baseFee;
 
-    // 2. Fetch all successful billing payments & invoice records from subscriptions_billing
-    const invoices = await query(
-      `SELECT 
-        id, invoice_number, plan_id, amount, status,
-        billing_date, due_date, paid_at,
-        razorpay_order_id, razorpay_payment_id, razorpay_signature,
-        student_count, per_student_fee, created_at
-       FROM subscriptions_billing
-       WHERE institution_id = $1
-       ORDER BY paid_at DESC NULLS LAST, created_at DESC;`,
-      [instId]
-    );
-
-    return NextResponse.json({
+    const payload = {
       success: true,
       billing: {
         institution_id: inst.id,
@@ -79,7 +85,10 @@ export async function GET(request: Request) {
         max_staff_capacity: inst.max_staff_capacity || 60,
       },
       invoices: invoices || [],
-    });
+    };
+    setCached(cacheKey, payload, 20);
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': 'MISS' } });
   } catch (error: any) {
     console.error('Error fetching institution platform billing:', error);
     return NextResponse.json(
