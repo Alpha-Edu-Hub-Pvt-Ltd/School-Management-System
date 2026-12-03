@@ -174,6 +174,57 @@ export async function POST(request: Request) {
       });
     }
 
+    if (action === 'sync_staff_subjects') {
+      const { staff_id, subject_ids = [], max_periods_per_week = 30 } = body;
+      if (!staff_id || !isValidUUID(staff_id)) {
+        return NextResponse.json({ success: false, error: 'Valid staff_id required' }, { status: 400 });
+      }
+      const validIds: string[] = Array.isArray(subject_ids)
+        ? subject_ids.filter((sid: unknown) => typeof sid === 'string' && isValidUUID(sid))
+        : [];
+
+      if (validIds.length === 0) {
+        await query(
+          `DELETE FROM institutional_staff_subjects WHERE institution_id = $1 AND staff_id = $2;`,
+          [instId, staff_id]
+        );
+      } else {
+        await query(
+          `DELETE FROM institutional_staff_subjects
+           WHERE institution_id = $1 AND staff_id = $2 AND NOT (subject_id = ANY($3::uuid[]));`,
+          [instId, staff_id, validIds]
+        );
+        for (const sid of validIds) {
+          await query(
+            `INSERT INTO institutional_staff_subjects (institution_id, staff_id, subject_id, max_periods_per_week)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (institution_id, staff_id, subject_id)
+             DO UPDATE SET max_periods_per_week = EXCLUDED.max_periods_per_week, updated_at = NOW();`,
+            [instId, staff_id, sid, Number(max_periods_per_week) || 30]
+          );
+        }
+      }
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, count: validIds.length, message: 'Teacher subjects updated' });
+    }
+
+    if (action === 'assign_student_elective') {
+      const { class_id, student_id, subject_id, academic_year = '2026-2027' } = body;
+      if (!isValidUUID(class_id) || !isValidUUID(student_id) || !isValidUUID(subject_id)) {
+        return NextResponse.json({ success: false, error: 'class_id, student_id, and subject_id required' }, { status: 400 });
+      }
+      const inserted = await query(
+        `INSERT INTO student_subject_enrollments (institution_id, class_id, student_id, subject_id, academic_year, status)
+         VALUES ($1, $2, $3, $4, $5, 'ACTIVE')
+         ON CONFLICT (institution_id, class_id, student_id, subject_id, academic_year)
+         DO UPDATE SET status = 'ACTIVE'
+         RETURNING *;`,
+        [instId, class_id, student_id, subject_id, String(academic_year)]
+      );
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, enrollment: inserted[0] });
+    }
+
     // Default: create canonical subject
     const name = String(body.name || '').trim();
     const code = String(body.code || name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4)).trim().toUpperCase();
@@ -193,9 +244,9 @@ export async function POST(request: Request) {
 
     const inserted = await query(
       `INSERT INTO institutional_subjects (
-         institution_id, name, code, category, default_max_marks, default_passing_marks
+         institution_id, name, code, category, default_max_marks, default_passing_marks, is_elective
        )
-       VALUES ($1, $2, $3, $4, $5, $6)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *;`,
       [
         instId,
@@ -204,6 +255,7 @@ export async function POST(request: Request) {
         String(body.category || 'Core').trim(),
         Number(body.default_max_marks) || 100,
         body.default_passing_marks !== undefined ? Number(body.default_passing_marks) : 33,
+        Boolean(body.is_elective),
       ]
     );
 
@@ -290,7 +342,17 @@ export async function DELETE(request: Request) {
     const instId = tenant.id;
     const { searchParams } = new URL(request.url);
     const classSubjectId = searchParams.get('class_subject_id');
+    const studentElectiveId = searchParams.get('student_elective_id');
     const id = searchParams.get('id');
+
+    if (studentElectiveId && isValidUUID(studentElectiveId)) {
+      await query(
+        `DELETE FROM student_subject_enrollments WHERE id = $1 AND institution_id = $2;`,
+        [studentElectiveId, instId]
+      );
+      invalidateCache('api_institution_');
+      return NextResponse.json({ success: true, message: 'Elective removed' });
+    }
 
     if (classSubjectId && isValidUUID(classSubjectId)) {
       const removed = await query(

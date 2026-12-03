@@ -9,13 +9,21 @@ export default function ReportsModule() {
   const { institution } = useInstitution();
   const [loading, setLoading] = useState(true);
   const [counts, setCounts] = useState({ rosters: 0, attendance: 0, results: 0, receipts: 0 });
+  const [subjectAnalytics, setSubjectAnalytics] = useState<any[]>([]);
 
   const fetchSummary = async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/institution/reports?type=summary');
-      const data = await res.json();
+      const [sumRes, subRes] = await Promise.all([
+        fetch('/api/institution/reports?type=summary'),
+        fetch('/api/institution/reports?type=subject_analytics'),
+      ]);
+      const data = await sumRes.json();
       if (data.success && data.counts) setCounts(data.counts);
+      const subData = await subRes.json();
+      if (subData.success && Array.isArray(subData.subjects)) {
+        setSubjectAnalytics(subData.subjects);
+      }
     } finally {
       setLoading(false);
     }
@@ -89,6 +97,49 @@ export default function ReportsModule() {
             </div>
           );
         })}
+      </div>
+
+      {/* Subject-Level Analytics Table */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+          <h3 className="text-sm font-bold text-slate-900">Subject-Wise Result Analytics</h3>
+          <span className="text-[11px] font-medium text-slate-500">Grouped by Canonical Subject ID</span>
+        </div>
+        {subjectAnalytics.length === 0 ? (
+          <div className="p-6 text-center text-xs text-slate-500">
+            No published exam marks available yet for subject-level comparison.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50 text-slate-600 font-semibold border-b border-slate-200">
+                <tr>
+                  <th className="px-4 py-2.5">Subject</th>
+                  <th className="px-4 py-2.5">Sections</th>
+                  <th className="px-4 py-2.5">Evaluated</th>
+                  <th className="px-4 py-2.5">Pass Rate</th>
+                  <th className="px-4 py-2.5">Avg %</th>
+                  <th className="px-4 py-2.5">Highest %</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {subjectAnalytics.map((s) => (
+                  <tr key={s.subject_key} className="hover:bg-slate-50/70">
+                    <td className="px-4 py-2.5 font-semibold text-slate-900">
+                      {s.subject_name}{' '}
+                      {s.subject_code ? <span className="text-[10px] text-slate-400">({s.subject_code})</span> : null}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-600">{s.sections_count}</td>
+                    <td className="px-4 py-2.5 text-slate-600">{s.evaluated_count}</td>
+                    <td className="px-4 py-2.5 font-bold text-emerald-700">{s.pass_rate}%</td>
+                    <td className="px-4 py-2.5 font-semibold text-[#185adb]">{s.avg_percentage ?? 0}%</td>
+                    <td className="px-4 py-2.5 font-semibold text-slate-800">{s.highest_percentage ?? 0}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

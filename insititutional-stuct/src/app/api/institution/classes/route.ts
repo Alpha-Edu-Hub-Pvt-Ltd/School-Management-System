@@ -33,7 +33,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots, subjectsCatalog, classSubjects] = await Promise.all([
+    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots, subjectsCatalog, classSubjects, staffSubjectsRows] = await Promise.all([
       query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
       query(
         `SELECT c.*,
@@ -113,7 +113,27 @@ export async function GET(request: Request) {
          ORDER BY s.name ASC;`,
         [instId]
       ).catch(() => []),
+      query(
+        `SELECT staff_id, subject_id, max_periods_per_week
+         FROM institutional_staff_subjects
+         WHERE institution_id = $1;`,
+        [instId]
+      ).catch(() => []),
     ]);
+
+    const staffSubMap = new Map<string, string[]>();
+    const staffMaxMap = new Map<string, number>();
+    (staffSubjectsRows || []).forEach((ss: any) => {
+      if (!staffSubMap.has(ss.staff_id)) staffSubMap.set(ss.staff_id, []);
+      if (ss.subject_id) staffSubMap.get(ss.staff_id)!.push(ss.subject_id);
+      if (ss.max_periods_per_week) staffMaxMap.set(ss.staff_id, Number(ss.max_periods_per_week));
+    });
+
+    const enrichedTeachers = (teachers || []).map((t: any) => ({
+      ...t,
+      subject_ids: staffSubMap.get(t.id) || [],
+      max_periods_per_week: staffMaxMap.get(t.id) || 30,
+    }));
 
     const feeByClassId = new Map<string, any>();
     feeStructures.forEach((f: any) => {
@@ -155,7 +175,7 @@ export async function GET(request: Request) {
       currentAcademicYear: instRow[0]?.current_academic_year || '2026-2027',
       classes: enrichedClasses,
       students,
-      teachers,
+      teachers: enrichedTeachers,
       enrollments,
       invitations,
       periodSlots,
