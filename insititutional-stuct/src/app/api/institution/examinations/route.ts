@@ -5,6 +5,7 @@ import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -649,6 +650,16 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
     invalidateCache('api_teacher_');
+
+    void dispatchInstitutionalPush({
+      institutionId: instId,
+      title: `Exam Scheduled: ${exam.title}`,
+      body: `${phase} datesheet is now live (${createdPapers.length} subject papers).`,
+      category: 'exam',
+      targetRoles: ['STUDENT'],
+      route: '/(student)/(tabs)/examination',
+      data: { examId: exam.id },
+    });
 
     return NextResponse.json({
       success: true,

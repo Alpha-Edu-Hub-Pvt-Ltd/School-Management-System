@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -267,6 +268,16 @@ export async function POST(request: Request) {
         instructions || '',
       ]
     );
+
+    void dispatchInstitutionalPush({
+      institutionId,
+      title: `New Assignment: ${title.trim()}`,
+      body: `${subject || 'Classwork'} for ${class_target.trim()} (Due ${due_date})`,
+      category: 'homework',
+      targetRoles: ['STUDENT'],
+      route: '/(student)/(tabs)/academic?tab=assignments',
+      data: { assignmentId: insertRes[0]?.id },
+    });
 
     return NextResponse.json({
       success: true,
