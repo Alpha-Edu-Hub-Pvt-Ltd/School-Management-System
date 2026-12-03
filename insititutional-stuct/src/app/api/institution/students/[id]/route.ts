@@ -3,18 +3,40 @@ import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
+import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
+
+function stripPasswordHash<T extends Record<string, any>>(record: T): T {
+  if (!record || typeof record !== 'object' || !record.account_access) return record;
+  let parsed = record.account_access;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return record;
+    }
+  }
+  if (parsed && typeof parsed === 'object' && 'password_hash' in parsed) {
+    const { password_hash: _omitted, ...safeAccess } = parsed;
+    return { ...record, account_access: safeAccess };
+  }
+  return record;
+}
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = params;
-    if (!id) {
-      return NextResponse.json({ success: false, error: 'Student ID is required' }, { status: 400 });
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
     }
 
     const students = await query(
@@ -43,7 +65,12 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true, student: students[0] });
+    const student = students[0];
+    if (!auth.actor.isSuperAdmin && student.institution_id !== auth.actor.tenantId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    return NextResponse.json({ success: true, student: stripPasswordHash(student) });
   } catch (error: any) {
     console.error('Error fetching student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -55,7 +82,14 @@ export async function PUT(
   { params }: { params: { id: string } }
 ) {
   try {
+    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = params;
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
+    }
+
     const body = await request.json();
 
     const existing = await query(
@@ -70,6 +104,9 @@ export async function PUT(
     }
 
     const current = existing[0];
+    if (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
 
     // Permanent identity fields are immutable once created
     const fullName = current.full_name || body.full_name;
@@ -205,8 +242,8 @@ export async function PUT(
     invalidateCache('api_dashboard');
 
     await logSecurityEvent({
-      actorName: 'Institutional Administrator',
-      actorEmail: 'admin@institution.edu',
+      actorName: auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',
+      actorEmail: auth.actor.email,
       action: 'UPDATE_STUDENT_DOSSIER',
       entity: 'institutional_students',
       entityId: id,
@@ -215,7 +252,7 @@ export async function PUT(
       institutionId: current.institution_id,
     });
 
-    return NextResponse.json({ success: true, student: updated[0] });
+    return NextResponse.json({ success: true, student: stripPasswordHash(updated[0]) });
   } catch (error: any) {
     console.error('Error updating student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
