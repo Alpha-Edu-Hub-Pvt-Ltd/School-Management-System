@@ -2,11 +2,15 @@ import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
+import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 
 export async function GET(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const { id } = params;
     const res = await query('SELECT * FROM institutions WHERE id = $1', [id]);
@@ -31,7 +35,33 @@ export async function PUT(
 ) {
   try {
     const { id } = params;
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, id);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
+
+    // Prevent non-Super Admins from altering plan, billing, capacity, or lifecycle status
+    if (!auth.actor.isSuperAdmin) {
+      const restrictedFields = [
+        'plan_id',
+        'max_student_capacity',
+        'max_staff_capacity',
+        'monthly_fee',
+        'per_student_fee',
+        'base_fee',
+        'payment_status',
+        'next_due_date',
+        'billing_cycle',
+        'status',
+      ];
+      if (restrictedFields.some((f) => body[f] !== undefined)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Only Super Admin may modify billing, plan, capacity, or status.' },
+          { status: 403 }
+        );
+      }
+    }
+
     const {
       name,
       app_display_name,
@@ -183,6 +213,9 @@ export async function DELETE(
   request: Request,
   { params }: { params: { id: string } }
 ) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
   try {
     const { id } = params;
     const result = await deleteInstitutionCascade(id);
