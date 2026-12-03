@@ -30,11 +30,15 @@ export const PlatformSupportView: React.FC = () => {
   const [isResolving, setIsResolving] = useState(false);
 
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [contactLeads, setContactLeads] = useState<any[]>([]);
 
   const fetchLiveTickets = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/institution/support?all=true');
+      const [res, contactRes] = await Promise.all([
+        fetch('/api/institution/support?all=true'),
+        fetch('/api/contact').catch(() => null),
+      ]);
       const data = await res.json();
       if (data.success && data.tickets?.length) {
         setTickets(data.tickets.map((t: any) => ({
@@ -54,10 +58,34 @@ export const PlatformSupportView: React.FC = () => {
           }),
         })));
       }
+      if (contactRes && contactRes.ok) {
+        const contactData = await contactRes.json();
+        if (contactData.success) {
+          setContactLeads(contactData.inquiries || []);
+        }
+      }
     } catch (err) {
       console.error('Failed to fetch platform tickets:', err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleCloseContactLead = async (id: string, nextStatus: 'contacted' | 'closed' | 'in_review') => {
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, status: nextStatus }),
+      });
+      const data = await res.json();
+      if (data.success && data.inquiry) {
+        setContactLeads((prev) => prev.map((lead) => (lead.id === id ? data.inquiry : lead)));
+        setToastMsg(`Contact lead updated to "${nextStatus}".`);
+        setTimeout(() => setToastMsg(null), 3500);
+      }
+    } catch {
+      setToastMsg('Failed to update contact lead.');
     }
   };
 
@@ -316,6 +344,94 @@ export const PlatformSupportView: React.FC = () => {
                   </td>
                 </tr>
               ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Website Contact Inquiries Queue */}
+      <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
+        <div className="p-4 border-b border-slate-100 flex items-center justify-between">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-900">Website Contact Leads</h3>
+            <p className="text-xs text-slate-400">Public form submissions stored in platform_contact_inquiries</p>
+          </div>
+          <span className="text-xs font-medium text-slate-500">
+            {contactLeads.filter((l) => l.status !== 'closed').length} open / {contactLeads.length} total
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead>
+              <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+                <th className="py-3 px-4">School &amp; Contact</th>
+                <th className="py-3 px-4">Email &amp; Phone</th>
+                <th className="py-3 px-4">Inquiry</th>
+                <th className="py-3 px-4">Date</th>
+                <th className="py-3 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {contactLeads.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-slate-400 text-xs">
+                    No website contact inquiries submitted yet.
+                  </td>
+                </tr>
+              ) : (
+                contactLeads.map((lead) => (
+                  <tr key={lead.id} className="hover:bg-slate-50/50 transition-colors">
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-slate-800">{lead.school_name}</p>
+                      <p className="text-[11px] text-slate-400">{lead.name}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600">
+                      <p>{lead.email}</p>
+                      <p className="text-[11px] text-slate-400">{lead.phone}</p>
+                    </td>
+                    <td className="py-3 px-4 text-slate-600 max-w-xs truncate" title={lead.message}>
+                      {lead.message}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500">
+                      {new Date(lead.created_at).toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      })}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center gap-1.5 justify-end">
+                        {lead.status === 'closed' ? (
+                          <button
+                            type="button"
+                            onClick={() => handleCloseContactLead(lead.id, 'in_review')}
+                            className="px-2.5 py-1 rounded-md text-[10.5px] font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer"
+                          >
+                            Closed (Reopen)
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleCloseContactLead(lead.id, 'contacted')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 transition-colors cursor-pointer"
+                            >
+                              {lead.status === 'contacted' ? 'Contacted' : 'Mark Contacted'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCloseContactLead(lead.id, 'closed')}
+                              className="px-2.5 py-1 rounded-md text-[10.5px] font-semibold bg-[#3e83f7] hover:bg-[#2563eb] text-white transition-colors cursor-pointer"
+                            >
+                              Close
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

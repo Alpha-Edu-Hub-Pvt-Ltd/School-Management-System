@@ -1567,53 +1567,67 @@ export default function StaffProfilePage() {
               </button>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {(documents.length > 0 ? documents : [
-                { name: 'M.Sc Mathematics Degree Certificate', type: 'Education', verified: true, size: '2.4 MB', upload_date: '12 Jun 2023' },
-                { name: 'B.Ed Teaching Licensure & Accreditation', type: 'Certification', verified: true, size: '1.8 MB', upload_date: '12 Jun 2023' },
-                { name: 'Appointment Letter & Service Contract', type: 'Legal', verified: true, size: '940 KB', upload_date: '15 Jun 2023' },
-                { name: 'National ID & Aadhaar Card Verification', type: 'Identity', verified: true, size: '620 KB', upload_date: '12 Jun 2023' },
-              ]).map((doc: any, idx: number) => (
-                <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center font-bold">
-                      <FileCheck className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <span className="font-bold text-slate-800 block text-xs">{doc.name}</span>
-                      <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
-                        <span>{doc.type}</span>
-                        <span>•</span>
-                        <span>{doc.size}</span>
-                        <span>•</span>
-                        <span>{doc.upload_date}</span>
+            {documents.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {documents.map((doc: any, idx: number) => (
+                  <div key={idx} className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3 text-xs">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center font-bold">
+                        <FileCheck className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <span className="font-bold text-slate-800 block text-xs">{doc.name}</span>
+                        <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                          <span>{doc.type}</span>
+                          <span>•</span>
+                          <span>{doc.size}</span>
+                          <span>•</span>
+                          <span>{doc.upload_date}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center gap-1">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Verified
-                    </span>
-                    <button
-                      onClick={() => setPreviewDoc(doc)}
-                      className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg"
-                      title="Preview File"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => handleDownloadDoc(doc)}
-                      className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
-                      title="Download File"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3" />
+                        {doc.verified ? 'Verified' : 'Uploaded'}
+                      </span>
+                      <button
+                        onClick={() => setPreviewDoc(doc)}
+                        className="p-1.5 text-slate-600 hover:bg-slate-200 rounded-lg"
+                        title="Preview File"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleDownloadDoc(doc)}
+                        className="p-1.5 text-[#185adb] hover:bg-sky-50 rounded-lg"
+                        title="Download File"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-12 px-4 rounded-2xl bg-slate-50/70 border border-dashed border-slate-200 text-center space-y-2.5">
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 text-slate-400 flex items-center justify-center mx-auto">
+                  <FileText className="w-5 h-5" />
                 </div>
-              ))}
-            </div>
+                <p className="text-sm font-semibold text-slate-700">No documents uploaded yet</p>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  Upload verified degree certificates, teaching licenses, identity verification, or service contracts for this staff member.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsDocUploadOpen(true)}
+                  className="mt-1 px-3.5 py-2 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-xl transition-colors"
+                >
+                  + Upload First Document
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -1631,15 +1645,17 @@ export default function StaffProfilePage() {
                 <div className="p-4 rounded-xl bg-sky-50/60 border border-sky-100 space-y-1">
                   <span className="text-xs font-medium text-slate-800">Overall Annual Rating</span>
                   <div className="text-lg font-bold text-slate-900">
-                    {performance.annual_rating || '4.9 / 5.0 (Outstanding)'}
+                    {performance.annual_rating || 'Not yet rated'}
                   </div>
-                  <span className="text-[11px] text-[#185adb] font-medium">Ranked #1 in Senior Secondary Mathematics</span>
+                  <span className="text-[11px] text-[#185adb] font-medium">
+                    {performance.appraisal_note || 'No formal appraisal recorded'}
+                  </span>
                 </div>
 
                 <div className="p-4 rounded-xl bg-emerald-50/60 border border-emerald-100 space-y-1">
-                  <span className="text-xs font-medium text-emerald-800">Student & Parent Satisfaction Score</span>
+                  <span className="text-xs font-medium text-emerald-800">Student &amp; Parent Satisfaction Score</span>
                   <div className="text-lg font-bold text-emerald-950">
-                    {performance.student_feedback_score || '96% Positive'}
+                    {performance.student_feedback_score || 'No evaluation recorded'}
                   </div>
                   <span className="text-[11px] text-emerald-700 font-medium">Based on academic evaluation metrics</span>
                 </div>
@@ -1740,12 +1756,12 @@ export default function StaffProfilePage() {
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Last Logged In</span>
-                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.last_login || 'Today at 07:44 AM'}</span>
+                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.last_login || 'No login recorded'}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Authorized IP / Network</span>
-                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.ip_logged || '103.24.12.44 (School Wi-Fi)'}</span>
+                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.ip_logged || 'Not recorded'}</span>
               </div>
             </div>
 
@@ -1783,20 +1799,29 @@ export default function StaffProfilePage() {
               <p className="text-xs text-slate-400">Promotions, designation adjustments, salary appraisals, and confirmation milestones</p>
             </div>
 
-            <div className="space-y-6 relative pl-6 border-l-2 border-sky-100 text-xs">
-              {(history.length > 0 ? history : [
-                { date: staff?.date_joined || '12 June 2023', event: `Joined ${institution?.name || 'institution'} as ${staff?.designation || 'Faculty'}` },
-                { date: '15 Dec 2023', event: 'Probation completed and confirmed permanent faculty' },
-                { date: '01 April 2024', event: `Assigned academic responsibility for ${staff?.department || 'Department'}` },
-                { date: '01 April 2025', event: `Salary revised to ₹${Number(staff?.monthly_salary || 45000).toLocaleString('en-IN')}/mo following appraisal` },
-              ]).map((item: any, idx: number) => (
-                <div key={idx} className="relative">
-                  <div className="w-3.5 h-3.5 rounded-full bg-[#185adb] border-2 border-white shadow-xs absolute -left-[31px] top-0.5" />
-                  <span className="font-mono text-[11px] text-[#185adb] font-bold block">{item.date}</span>
-                  <p className="font-semibold text-slate-900 text-sm mt-0.5">{item.event}</p>
+            {history.length > 0 ? (
+              <div className="space-y-6 relative pl-6 border-l-2 border-sky-100 text-xs">
+                {history.map((item: any, idx: number) => (
+                  <div key={idx} className="relative">
+                    <div className="w-3.5 h-3.5 rounded-full bg-[#185adb] border-2 border-white shadow-xs absolute -left-[31px] top-0.5" />
+                    <span className="font-mono text-[11px] text-[#185adb] font-bold block">{item.date}</span>
+                    <p className="font-semibold text-slate-900 text-sm mt-0.5">{item.event}</p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="py-12 px-4 rounded-2xl bg-slate-50/70 border border-dashed border-slate-200 text-center space-y-2">
+                <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 text-slate-400 flex items-center justify-center mx-auto">
+                  <History className="w-5 h-5" />
                 </div>
-              ))}
-            </div>
+                <p className="text-sm font-semibold text-slate-700">No career history milestones recorded yet</p>
+                <p className="text-xs text-slate-400 max-w-sm mx-auto">
+                  {staff?.date_joined
+                    ? `Joined ${institution?.name || 'this institution'} on ${staff.date_joined}. Promotions and appraisals will appear here.`
+                    : 'Promotions, confirmation milestones, and salary revisions will appear here once recorded.'}
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

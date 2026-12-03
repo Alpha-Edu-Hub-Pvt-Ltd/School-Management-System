@@ -1,10 +1,32 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
+    const rl = await rateLimit({
+      prefix: 'rl:onboarding-schedule',
+      key: clientIp,
+      maxRequests: 6,
+      windowSeconds: 600,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many consultation scheduling requests. Please try again in ${rl.retryAfterSeconds} seconds.`,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rl.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body = await request.json();
     const {
       institution_name,

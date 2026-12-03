@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -59,6 +60,20 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
+    const rl = await rateLimit({
+      prefix: 'rl:onboarding-action',
+      key: extractClientIp(request),
+      maxRequests: 30,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many onboarding requests. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
+
     const body = await request.json();
     const { institution_id, meeting_id, action } = body;
 

@@ -88,6 +88,7 @@ export default function StaffDirectoryPage() {
   const [isUploadingBulk, setIsUploadingBulk] = useState(false);
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [bulkSuccessMsg, setBulkSuccessMsg] = useState<string | null>(null);
+  const [staffActionError, setStaffActionError] = useState<string | null>(null);
   const [bulkResults, setBulkResults] = useState<any[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -194,12 +195,13 @@ export default function StaffDirectoryPage() {
       });
       const json = await res.json();
       if (json.success) {
+        setStaffActionError(null);
         setDutiesModalStaff(null);
         invalidateClientNavCache('staff_');
         cachedStaffList = null;
         await fetchStaff(true);
       } else {
-        alert(json.error || 'Failed to update academic duties');
+        setStaffActionError(json.error || 'Failed to update academic duties');
       }
     } finally {
       setSavingDuties(false);
@@ -251,11 +253,11 @@ export default function StaffDirectoryPage() {
         await fetchStaff(true);
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
       } else {
-        alert(data.error || 'Failed to onboard staff.');
+        setStaffActionError(data.error || 'Failed to onboard staff.');
       }
     } catch (err: any) {
       console.error('Error adding staff:', err);
-      alert('Error creating staff: ' + (err.message || 'Network error'));
+      setStaffActionError('Error creating staff: ' + (err.message || 'Network error'));
     } finally {
       setIsSubmitting(false);
     }
@@ -406,6 +408,21 @@ export default function StaffDirectoryPage() {
 
   return (
     <div className="space-y-6">
+      {staffActionError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between shadow-sm">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{staffActionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStaffActionError(null)}
+            className="text-rose-500 hover:text-rose-800"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* 1. Action Controls */}
       <div className="flex items-center justify-end gap-2.5 flex-wrap pb-2 border-b border-slate-200/60">
           <button
@@ -829,10 +846,25 @@ export default function StaffDirectoryPage() {
                 </p>
               </div>
 
+              {staffActionError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{staffActionError}</span>
+                  </div>
+                  <button type="button" onClick={() => setStaffActionError(null)} className="text-rose-500 hover:text-rose-800">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setIsOnboardModalOpen(false)}
+                  onClick={() => {
+                    setStaffActionError(null);
+                    setIsOnboardModalOpen(false);
+                  }}
                   className="px-4 py-2 font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
                 >
                   Cancel

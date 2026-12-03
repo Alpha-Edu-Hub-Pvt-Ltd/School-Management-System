@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { executeAIAction } from '@/ai/actions';
 import { ActionType } from '@/ai/actions/types';
@@ -24,6 +25,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Session required.' },
         { status: 401 }
+      );
+    }
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-action',
+      key: `${auth.userId}:${extractClientIp(request)}`,
+      maxRequests: 20,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many AI action requests. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
       );
     }
 

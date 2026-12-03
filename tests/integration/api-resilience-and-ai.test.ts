@@ -9,7 +9,9 @@ import { GET as getAiChat } from '@/app/api/ai/chat/route';
 import { GET as getAiInsights } from '@/app/api/ai/insights/route';
 import { GET as getAiConversations } from '@/app/api/ai/conversations/route';
 import { POST as postAiExecute } from '@/app/api/ai/actions/execute/route';
-import { POST as postContact } from '@/app/api/contact/route';
+import { POST as postContact, GET as getContact, PATCH as patchContact } from '@/app/api/contact/route';
+import { POST as postForgotPassword } from '@/app/api/auth/forgot-password/route';
+import { resetMemoryRateLimiter } from '@/lib/rate-limit';
 
 test('POST /api/auth/login returns 400 on malformed JSON and 403 for superadmin password login', async () => {
   const malformedReq = new Request('http://localhost/api/auth/login', {
@@ -103,7 +105,7 @@ test('Unauthenticated AI endpoints consistently reject with 401', async () => {
   const chatRes = await getAiChat(new Request('http://localhost/api/ai/chat?currentPath=/institution'));
   assert.equal(chatRes.status, 401);
 
-  const insightsRes = await getAiInsights();
+  const insightsRes = await getAiInsights(new Request('http://localhost/api/ai/insights'));
   assert.equal(insightsRes.status, 401);
 
   const convRes = await getAiConversations();
@@ -163,4 +165,63 @@ test('POST /api/contact validates malformed JSON, missing fields, and invalid em
     })
   );
   assert.equal(invalidEmailRes.status, 400);
+});
+
+test('GET and PATCH /api/contact reject unauthenticated callers with 401', async () => {
+  const getRes = await getContact(new Request('http://localhost/api/contact'));
+  assert.equal(getRes.status, 401);
+
+  const patchRes = await patchContact(
+    new Request('http://localhost/api/contact', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: '00000000-0000-4000-8000-000000000001', status: 'closed' }),
+    })
+  );
+  assert.equal(patchRes.status, 401);
+});
+
+test('POST /api/auth/forgot-password validates payload and enforces 429 rate limiting', async () => {
+  resetMemoryRateLimiter();
+  const prevRedis = process.env.REDIS_URL;
+  delete process.env.REDIS_URL;
+
+  try {
+    const badRes = await postForgotPassword(
+      new Request('http://localhost/api/auth/forgot-password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'not-valid' }),
+      })
+    );
+    assert.equal(badRes.status, 400);
+
+    // Exhaust the 5-attempt window from a fixed IP + email before expecting 429
+    let limitedRes: Response | null = null;
+    for (let i = 0; i < 6; i++) {
+      const res = await postForgotPassword(
+        new Request('http://localhost/api/auth/forgot-password', {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-forwarded-for': '198.51.100.77',
+          },
+          body: JSON.stringify({ email: 'ratelimit-test@school.edu' }),
+        })
+      );
+      if (res.status === 429) {
+        limitedRes = res;
+        break;
+      }
+    }
+
+    assert.ok(limitedRes, 'Expected 6th forgot-password request to trigger HTTP 429');
+    assert.equal(limitedRes.status, 429);
+    assert.ok(Number(limitedRes.headers.get('Retry-After')) > 0);
+  } finally {
+    resetMemoryRateLimiter();
+    if (prevRedis !== undefined) {
+      process.env.REDIS_URL = prevRedis;
+    }
+  }
 });

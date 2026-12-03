@@ -10,6 +10,7 @@ import {
   Trash2,
   X,
   BookOpen,
+  AlertCircle,
 } from 'lucide-react';
 
 interface TeacherAssignmentsViewProps {
@@ -47,6 +48,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   });
   const [assignmentCreating, setAssignmentCreating] = useState(false);
   const [assignmentCreated, setAssignmentCreated] = useState(false);
+  const [assignmentError, setAssignmentError] = useState<string | null>(null);
 
   // Grade Submissions Modal
   const [evaluatingAssignment, setEvaluatingAssignment] = useState<any | null>(null);
@@ -128,11 +130,11 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
         }, 1200);
         fetchAssignments();
       } else {
-        alert(resData.error || 'Failed to publish assignment');
+        setAssignmentError(resData.error || 'Failed to publish assignment');
       }
     } catch (err) {
       console.error(err);
-      alert('Error creating assignment');
+      setAssignmentError('Error creating assignment');
     } finally {
       setAssignmentCreating(false);
     }
@@ -196,13 +198,15 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
 
       const d = await res.json();
       if (d.success) {
+        setAssignmentError(null);
         setEvaluatingAssignment(null);
         fetchAssignments();
       } else {
-        alert(d.error || 'Failed to save grades');
+        setAssignmentError(d.error || 'Failed to save grades');
       }
     } catch (err) {
       console.error('Error saving grades:', err);
+      setAssignmentError('Failed to save grades');
     } finally {
       setSavingGrades(false);
     }
@@ -247,6 +251,17 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
 
   return (
     <div className="space-y-4">
+      {assignmentError && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{assignmentError}</span>
+          </div>
+          <button type="button" onClick={() => setAssignmentError(null)} className="text-rose-500 hover:text-rose-800">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
       {/* Controls Bar */}
       <div className="flex items-center justify-between gap-4 pb-2 border-b border-slate-200/80">
         <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
@@ -738,10 +753,25 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                 />
               </div>
 
+              {assignmentError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{assignmentError}</span>
+                  </div>
+                  <button type="button" onClick={() => setAssignmentError(null)} className="text-rose-500 hover:text-rose-800">
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
                 <button
                   type="button"
-                  onClick={() => setShowCreateAssignment(false)}
+                  onClick={() => {
+                    setAssignmentError(null);
+                    setShowCreateAssignment(false);
+                  }}
                   className="px-4 py-2 border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-semibold"
                 >
                   Cancel
