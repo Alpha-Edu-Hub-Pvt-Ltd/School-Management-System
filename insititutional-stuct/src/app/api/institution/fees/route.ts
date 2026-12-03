@@ -1,14 +1,16 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
-import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({
@@ -106,8 +108,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }

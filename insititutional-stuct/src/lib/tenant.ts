@@ -47,10 +47,13 @@ export function extractCookieValue(cookieHeader: string | null | undefined, name
  * 4. Session Token Cookie: 'alpha_session' -> session.institutionId
  * 5. Default Fallback: Earliest created institution in PostgreSQL
  */
-export async function resolveTenant(request?: Request | null): Promise<TenantContext> {
-  let targetId: string | null = null;
+export async function resolveTenant(
+  request?: Request | null,
+  overrideInstitutionId?: string | null
+): Promise<TenantContext> {
+  let targetId: string | null = overrideInstitutionId?.trim() || null;
 
-  if (request) {
+  if (!targetId && request) {
     // 1. Request Header
     const headerInstId = request.headers.get('x-institution-id');
     if (headerInstId && headerInstId.trim()) {

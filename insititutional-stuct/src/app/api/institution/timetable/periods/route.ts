@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant?.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const instId = auth.instId;
 
     if (!instId) {
       return NextResponse.json({ success: true, periods: [] });
@@ -38,8 +39,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant?.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const instId = auth.instId;
 
     if (!instId) {
       return NextResponse.json(
@@ -99,8 +101,9 @@ export async function POST(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant?.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const instId = auth.instId;
 
     if (!instId) {
       return NextResponse.json(

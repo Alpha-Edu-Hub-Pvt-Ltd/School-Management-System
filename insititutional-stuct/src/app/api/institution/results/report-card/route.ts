@@ -1,13 +1,14 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId, tenant } = auth;
 
     const url = new URL(request.url);
     const studentId = url.searchParams.get('student_id');

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
+import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
 
 export const dynamic = 'force-dynamic';
@@ -1293,6 +1294,9 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
 // -------------------------------------------------------------
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuthenticatedActor(request);
+    if (!auth.ok) return auth.response;
+
     const body = await request.json();
     let { messages = [], prompt, context = {} } = body;
 
@@ -1308,22 +1312,30 @@ export async function POST(request: Request) {
       messages.push({ role: 'user', content: prompt || 'Hello' });
     }
 
-    if (body.role && !context.role) {
-      context.role = body.role;
-    }
+    // Derive authoritative caller role and tenant from verified session (never trust body role escalation)
+    const actor = auth.actor;
+    const userRole: UserRole = actor.isSuperAdmin
+      ? 'superadmin'
+      : actor.isInstitutionAdmin
+      ? 'institution_admin'
+      : actor.role === 'faculty'
+      ? 'teacher'
+      : 'student';
 
-    // Resolve caller identity and role
-    const userRole = normalizeRole(context.role, context.currentPath);
-
-    // Resolve caller tenant
+    // Resolve caller tenant strictly from verified session unless Super Admin
     let callerTenant = null;
     try {
-      callerTenant = await resolveTenant(request);
-    } catch (e) {
-      // Ignore
+      callerTenant = await resolveTenant(
+        request,
+        actor.isSuperAdmin ? (context.institutionId || null) : actor.tenantId
+      );
+    } catch {
+      // Ignore optional context enrichment failure
     }
 
-    const callerInstId = context.institutionId || callerTenant?.id || null;
+    const callerInstId = actor.isSuperAdmin
+      ? (context.institutionId || callerTenant?.id || null)
+      : (actor.tenantId || callerTenant?.id || null);
     const filterInstId = callerInstId;
 
     // Concurrently gather live database context (resilient error-isolated queries)

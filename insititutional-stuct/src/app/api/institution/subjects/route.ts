@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { resolveTenant, isValidUUID } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { isValidUUID } from '@/lib/tenant';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { ensureCanonicalSubject, syncClassSubjectsJsonb } from '@/lib/subjects';
 
@@ -23,8 +24,9 @@ const DEFAULT_SCHOOL_SUBJECTS = [
 
 export async function GET(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: true, subjects: [], classSubjects: [] });
     }
@@ -61,14 +63,15 @@ export async function GET(request: Request) {
       classSubjects,
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Failed to load subjects' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to load subjects' }, { status: getHttpErrorStatus(error) });
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Active institution required' }, { status: 400 });
     }
@@ -262,14 +265,15 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_');
     return NextResponse.json({ success: true, subject: inserted[0], message: `Created subject ${name}` });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Operation failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Operation failed' }, { status: getHttpErrorStatus(error) });
   }
 }
 
 export async function PATCH(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     const body = await request.json();
     const { id, name, code, category, default_max_marks, default_passing_marks } = body;
 
@@ -332,14 +336,15 @@ export async function PATCH(request: Request) {
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, subject: updated[0], message: `Updated subject ${canonicalName}` });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Update failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Update failed' }, { status: getHttpErrorStatus(error) });
   }
 }
 
 export async function DELETE(request: Request) {
   try {
-    const tenant = await resolveTenant(request);
-    const instId = tenant.id;
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
     const { searchParams } = new URL(request.url);
     const classSubjectId = searchParams.get('class_subject_id');
     const studentElectiveId = searchParams.get('student_elective_id');
@@ -377,6 +382,6 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({ success: false, error: 'Missing id parameter' }, { status: 400 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message || 'Delete failed' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Delete failed' }, { status: getHttpErrorStatus(error) });
   }
 }

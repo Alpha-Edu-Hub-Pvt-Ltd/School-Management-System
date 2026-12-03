@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,30 +9,13 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const staffId = searchParams.get('staff_id') || searchParams.get('teacher_id') || searchParams.get('id');
 
-    let teacher: any = null;
-    if (staffId) {
-      const res = await query(
-        `SELECT id, institution_id, staff_code, full_name, designation, department, email, phone, monthly_salary, salary_payroll
-         FROM institutional_staff
-         WHERE id::text = $1 OR staff_code = $1
-         LIMIT 1;`,
-        [staffId]
-      );
-      if (res.length > 0) teacher = res[0];
-    }
-
-    if (!teacher) {
-      const tenant = await resolveTenant(request);
-      const res = await query(
-        `SELECT id, institution_id, staff_code, full_name, designation, department, email, phone, monthly_salary, salary_payroll
-         FROM institutional_staff
-         WHERE ($1::uuid IS NULL OR institution_id = $1) AND staff_type = 'Teacher'
-         ORDER BY full_name ASC
-         LIMIT 1;`,
-        [tenant.id || null]
-      );
-      if (res.length > 0) teacher = res[0];
-    }
+    const auth = await resolveAuthorizedTeacher(
+      request,
+      staffId,
+      'id, institution_id, staff_code, full_name, designation, department, email, phone, monthly_salary, salary_payroll'
+    );
+    if (!auth.ok) return auth.response;
+    const teacher: any = auth.teacher;
 
     if (!teacher) {
       return NextResponse.json(

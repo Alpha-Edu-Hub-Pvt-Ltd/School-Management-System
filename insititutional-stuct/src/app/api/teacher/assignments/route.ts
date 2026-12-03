@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,16 +12,9 @@ export async function GET(request: Request) {
     const status = searchParams.get('status') || 'all';
     const search = searchParams.get('search')?.trim() || '';
 
-    // 1. Resolve institution and teacher
-    let teacherRow: any = null;
-    if (teacherId) {
-      const res = await query(`SELECT * FROM institutional_staff WHERE id = $1 LIMIT 1;`, [teacherId]);
-      if (res.length) teacherRow = res[0];
-    }
-    if (!teacherRow) {
-      const res = await query(`SELECT * FROM institutional_staff ORDER BY created_at ASC LIMIT 1;`);
-      teacherRow = res.length ? res[0] : null;
-    }
+    const auth = await resolveAuthorizedTeacher(request, teacherId);
+    if (!auth.ok) return auth.response;
+    const teacherRow: any = auth.teacher;
 
     if (!teacherRow) {
       return NextResponse.json({
@@ -209,15 +203,15 @@ export async function POST(request: Request) {
       );
     }
 
-    // Resolve teacher & institution
-    let teacherRow: any = null;
-    if (teacher_id) {
-      const res = await query(`SELECT * FROM institutional_staff WHERE id = $1 LIMIT 1;`, [teacher_id]);
-      if (res.length) teacherRow = res[0];
-    }
+    // Resolve teacher & institution from verified session
+    const auth = await resolveAuthorizedTeacher(request, teacher_id);
+    if (!auth.ok) return auth.response;
+    const teacherRow: any = auth.teacher;
     if (!teacherRow) {
-      const res = await query(`SELECT * FROM institutional_staff ORDER BY created_at ASC LIMIT 1;`);
-      teacherRow = res.length ? res[0] : null;
+      return NextResponse.json(
+        { success: false, error: 'Authorizing teacher profile not found.' },
+        { status: 404 }
+      );
     }
 
     const institutionId = teacherRow.institution_id;

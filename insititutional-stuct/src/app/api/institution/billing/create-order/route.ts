@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { query } from '@/lib/db';
-import { resolveTenant } from '@/lib/tenant';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,11 +10,9 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { institution_id } = body;
 
-    let instId = institution_id;
-    if (!instId) {
-      const tenant = await resolveTenant(request);
-      instId = tenant.id;
-    }
+    const auth = await requireInstitutionTenant(request, institution_id);
+    if (!auth.ok) return auth.response;
+    const instId = auth.instId;
 
     if (!instId) {
       return NextResponse.json(

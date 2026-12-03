@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query } from '@/lib/db';
+import { requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireTeacherAccess(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const assignmentRes = await query(
       `SELECT * FROM institutional_assignments WHERE id = $1 LIMIT 1;`,
@@ -22,6 +26,12 @@ export async function GET(
     }
 
     const assignment = assignmentRes[0];
+    if (
+      (!auth.actor.isSuperAdmin && assignment.institution_id !== auth.actor.tenantId) ||
+      (auth.actor.role === 'faculty' && assignment.teacher_id && assignment.teacher_id !== auth.actor.userId)
+    ) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
 
     // Fetch students enrolled in this assignment's class
     const grade = assignment.class_grade || '';
@@ -58,6 +68,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireTeacherAccess(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await request.json();
 
@@ -74,6 +87,12 @@ export async function PUT(
     }
 
     const current = currentRes[0];
+    if (
+      (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) ||
+      (auth.actor.role === 'faculty' && current.teacher_id && current.teacher_id !== auth.actor.userId)
+    ) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
 
     // Allow updating metadata or evaluation scores
     const title = body.title !== undefined ? body.title : current.title;
@@ -136,7 +155,25 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireTeacherAccess(request);
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
+    const currentRes = await query(
+      `SELECT id, institution_id, teacher_id FROM institutional_assignments WHERE id = $1 LIMIT 1;`,
+      [id]
+    );
+    if (!currentRes.length) {
+      return NextResponse.json({ success: false, error: 'Assignment not found' }, { status: 404 });
+    }
+    const current = currentRes[0];
+    if (
+      (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) ||
+      (auth.actor.role === 'faculty' && current.teacher_id && current.teacher_id !== auth.actor.userId)
+    ) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
     await query(`DELETE FROM institutional_assignments WHERE id = $1;`, [id]);
     return NextResponse.json({ success: true, message: 'Assignment deleted successfully' });
   } catch (error: any) {
