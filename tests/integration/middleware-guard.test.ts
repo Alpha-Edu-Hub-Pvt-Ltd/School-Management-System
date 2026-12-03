@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { NextRequest } from 'next/server';
+
+import { middleware } from '@/middleware';
+import { createSessionToken } from '@/lib/jwt';
+import { Role } from '@/types';
+
+test('Edge middleware redirects unauthenticated protected portal requests to /login', async () => {
+  const protectedPaths = [
+    '/institution',
+    '/institution/classes',
+    '/institution/students',
+    '/teacher',
+    '/new-superadmin',
+    '/super-admin/institutions/11111111-1111-4111-8111-111111111111',
+    '/new-teacher',
+    '/new-student',
+  ];
+
+  for (const p of protectedPaths) {
+    const req = new NextRequest(`http://localhost:3000${p}`, {
+      headers: {
+        // Attempted client-side header spoofing must be stripped and rejected
+        'x-user-role': 'SUPER_ADMIN',
+        'x-user-id': 'spoofed-id',
+      },
+    });
+    const res = await middleware(req);
+    assert.equal(res.status, 307, `Expected 307 redirect for unauthenticated ${p}`);
+    const location = res.headers.get('location') || '';
+    assert.ok(location.includes('/login?redirect='), `Expected /login redirect for ${p}, got ${location}`);
+  }
+});
+
+test('Edge middleware allows /institution/payment redirector without blocking onboarding links', async () => {
+  const req = new NextRequest('http://localhost:3000/institution/payment?institutionId=11111111-1111-4111-8111-111111111111');
+  const res = await middleware(req);
+  assert.equal(res.status, 200);
+});
+
+test('Edge middleware blocks cross-role access and passes valid authenticated roles', async () => {
+  const teacherToken = await createSessionToken(
+    {
+      sub: 'teacher-1',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      role: Role.TEACHER,
+      email: 'teacher@school.edu',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+
+  // Teacher visiting /institution/classes -> /unauthorized
+  const teacherToInst = new NextRequest('http://localhost:3000/institution/classes', {
+    headers: { cookie: `session_token=${teacherToken}` },
+  });
+  const blockedRes = await middleware(teacherToInst);
+  assert.equal(blockedRes.status, 307);
+  assert.ok((blockedRes.headers.get('location') || '').endsWith('/unauthorized'));
+
+  // Teacher visiting /teacher -> allowed (200)
+  const teacherHome = new NextRequest('http://localhost:3000/teacher', {
+    headers: { cookie: `session_token=${teacherToken}` },
+  });
+  const allowedTeacherRes = await middleware(teacherHome);
+  assert.equal(allowedTeacherRes.status, 200);
+
+  // Admin visiting /new-superadmin -> /unauthorized
+  const adminToken = await createSessionToken(
+    {
+      sub: 'admin-1',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      role: Role.ADMIN,
+      email: 'admin@school.edu',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+  const adminToSuper = new NextRequest('http://localhost:3000/new-superadmin', {
+    headers: { cookie: `session_token=${adminToken}` },
+  });
+  const adminBlocked = await middleware(adminToSuper);
+  assert.equal(adminBlocked.status, 307);
+  assert.ok((adminBlocked.headers.get('location') || '').endsWith('/unauthorized'));
+
+  // Super Admin visiting /new-superadmin -> allowed (200)
+  const superToken = await createSessionToken(
+    {
+      sub: 'super-1',
+      tenantId: null,
+      role: Role.SUPER_ADMIN,
+      email: 'roshanjameer458@gmail.com',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+  const superReq = new NextRequest('http://localhost:3000/new-superadmin', {
+    headers: { cookie: `session_token=${superToken}` },
+  });
+  const superRes = await middleware(superReq);
+  assert.equal(superRes.status, 200);
+});
