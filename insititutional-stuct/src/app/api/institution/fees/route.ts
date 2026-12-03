@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
 
@@ -99,7 +99,7 @@ export async function GET(request: Request) {
     console.error('Error fetching institution fees:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to load fees' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }
@@ -284,7 +284,7 @@ export async function POST(request: Request) {
     console.error('Error in institution fees POST:', err);
     return NextResponse.json(
       { success: false, error: err.message || 'Fee operation failed' },
-      { status: 500 }
+      { status: getHttpErrorStatus(err) }
     );
   }
 }

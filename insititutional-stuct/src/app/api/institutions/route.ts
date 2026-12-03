@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
-import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +16,7 @@ export async function GET(request: Request) {
     const plan = searchParams.get('plan') || '';
 
     const cacheKey = `api_institutions_${search}_${status}_${plan}`;
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -76,8 +76,8 @@ export async function GET(request: Request) {
   } catch (error: any) {
     console.error('Error fetching institutions:', error);
     return NextResponse.json(
-      { success: true, institutions: [] },
-      { status: 200 }
+      { success: false, error: error.message || 'Failed to fetch institutions' },
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -198,7 +198,7 @@ export async function POST(request: Request) {
     console.error('Error creating institution:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to create institution' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }

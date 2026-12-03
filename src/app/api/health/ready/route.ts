@@ -16,15 +16,21 @@ export async function GET() {
 
   let allHealthy = true;
 
-  // 1. Database Connectivity Check
+  // 1. Database Connectivity Check (both Prisma and pg Pool)
   try {
-    const { prisma } = await import('@/lib/db');
-    if (prisma) {
-      await prisma.$queryRaw`SELECT 1`;
+    const { prisma, checkDbHealth } = await import('@/lib/db');
+    const [poolCheck] = await Promise.all([
+      checkDbHealth(),
+      prisma ? prisma.$queryRaw`SELECT 1` : Promise.resolve(),
+    ]);
+    if (prisma && poolCheck.ok) {
       checks.database = 'ok';
     } else {
       allHealthy = false;
       checks.database = 'error';
+      if (poolCheck.error) {
+        console.warn('[HEALTH-CHECK] Pool ping failed:', poolCheck.error);
+      }
     }
   } catch (err: unknown) {
     allHealthy = false;

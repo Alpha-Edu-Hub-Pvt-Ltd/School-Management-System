@@ -1,6 +1,6 @@
-import { query } from '@/lib/db';
+import { query, DatabaseUnavailableError } from '@/lib/db';
 import { SESSION_COOKIE_NAME, verifySessionToken } from './auth/session';
-import { getCached, setCached } from '@/lib/cache';
+import { getCachedAsync, setCached } from '@/lib/cache';
 
 export const TENANT_COOKIE_NAME = 'alpha_active_institution_id';
 
@@ -99,7 +99,7 @@ export async function resolveTenant(request?: Request | null): Promise<TenantCon
     }
 
     const cacheKey = `tenant_ctx_${targetId}`;
-    const cached = getCached<TenantContext>(cacheKey);
+    const cached = await getCachedAsync<TenantContext>(cacheKey);
     if (cached) {
       return cached;
     }
@@ -115,6 +115,10 @@ export async function resolveTenant(request?: Request | null): Promise<TenantCon
       }
     } catch (err) {
       console.error('[Tenant Resolution] Error verifying candidate tenant ID:', err);
+      throw new DatabaseUnavailableError(
+        'Database unavailable while verifying institutional tenant context.',
+        err
+      );
     }
   }
 

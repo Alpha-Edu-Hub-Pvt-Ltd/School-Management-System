@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
-import { getCached, setCached, invalidateCache } from '@/lib/cache';
+import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import bcrypt from 'bcryptjs';
 import {
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_staff_${instId}`;
-    const cached = getCached<any>(cacheKey);
+    const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -96,7 +96,7 @@ export async function GET(request: Request) {
     console.error('Error fetching staff list:', error);
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch staff' },
-      { status: 500 }
+      { status: getHttpErrorStatus(error) }
     );
   }
 }
@@ -237,6 +237,6 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error('Error creating staff:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

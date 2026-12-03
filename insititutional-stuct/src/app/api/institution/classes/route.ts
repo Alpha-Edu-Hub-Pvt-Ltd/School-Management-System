@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
@@ -185,7 +185,7 @@ export async function GET(request: Request) {
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);
-    return NextResponse.json({ success: false, error: error.message || 'Failed to load classes' }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message || 'Failed to load classes' }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -980,7 +980,7 @@ export async function POST(request: Request) {
   } catch (error: any) {
     console.error('Error in classes POST:', error);
     const msg = error.code === '23505' ? 'Duplicate class or homeroom assignment conflict.' : (error.message || 'Operation failed');
-    return NextResponse.json({ success: false, error: msg }, { status: error.code === '23505' ? 409 : 500 });
+    return NextResponse.json({ success: false, error: msg }, { status: error.code === '23505' ? 409 : getHttpErrorStatus(error) });
   }
 }
 
@@ -1045,7 +1045,7 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_');
     return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
 
@@ -1109,6 +1109,6 @@ export async function DELETE(request: Request) {
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, message: 'Class deleted' });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }
