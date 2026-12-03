@@ -143,3 +143,20 @@ export async function rateLimit(config: RateLimitConfig): Promise<RateLimitResul
 
   return { allowed, remaining, retryAfterSeconds };
 }
+
+/**
+ * Extracts a client IP identifier safely from request forwarding headers.
+ */
+export function extractClientIp(request?: Pick<Request, 'headers'>): string {
+  if (!request?.headers) return 'unknown-ip';
+  const forwarded = request.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const firstIp = forwarded.split(',')[0]?.trim();
+    if (firstIp) return firstIp;
+  }
+  return (
+    request.headers.get('x-real-ip')?.trim() ||
+    request.headers.get('cf-connecting-ip')?.trim() ||
+    'unknown-ip'
+  );
+}

@@ -3,6 +3,7 @@
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
+import { rateLimit } from '@/lib/rate-limit';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   setSessionCookie,
@@ -262,6 +263,23 @@ export async function forgotPasswordAction(
   }
 
   const headerList = headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const ipRl = await rateLimit({
+    prefix: 'rl:forgot-pw-ip',
+    key: ip,
+    maxRequests: 10,
+    windowSeconds: 600,
+    failClosed: false,
+  });
+  if (!ipRl.allowed) {
+    return {
+      success: false,
+      error: `Too many password reset requests from this network. Please wait ${ipRl.retryAfterSeconds} seconds.`,
+      cooldownSeconds: ipRl.retryAfterSeconds,
+      message: '',
+    };
+  }
+
   let tenantId = headerList.get('x-tenant-id');
   if (!tenantId) {
     const rawHost = headerList.get('host') || '';
@@ -298,6 +316,21 @@ export async function verifyOtpAndResetAction(
   }
 
   const headerList = headers();
+  const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
+  const ipRl = await rateLimit({
+    prefix: 'rl:otp-verify-ip',
+    key: `${ip}:${validation.data.email.toLowerCase().trim()}`,
+    maxRequests: 10,
+    windowSeconds: 600,
+    failClosed: false,
+  });
+  if (!ipRl.allowed) {
+    return {
+      success: false,
+      error: `Too many verification attempts. Please wait ${ipRl.retryAfterSeconds} seconds.`,
+    };
+  }
+
   let tenantId = headerList.get('x-tenant-id');
   if (!tenantId) {
     const rawHost = headerList.get('host') || '';

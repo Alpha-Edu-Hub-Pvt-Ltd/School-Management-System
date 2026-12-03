@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { LoginSchema } from '@/lib/validations/auth';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
@@ -43,8 +44,31 @@ export async function POST(request: Request) {
       );
     }
 
-    const ipAddress = request.headers.get('x-forwarded-for')?.split(',')[0].trim() || undefined;
+    const ipAddress = extractClientIp(request);
     const userAgent = request.headers.get('user-agent') || undefined;
+
+    const ipRateCheck = await rateLimit({
+      prefix: 'rl:auth-login-ip',
+      key: ipAddress,
+      maxRequests: 25,
+      windowSeconds: 300,
+      failClosed: false,
+    });
+    if (!ipRateCheck.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many login attempts from this network. Please wait ${ipRateCheck.retryAfterSeconds} seconds before retrying.`,
+        },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(ipRateCheck.retryAfterSeconds),
+            'X-RateLimit-Remaining': String(ipRateCheck.remaining),
+          },
+        }
+      );
+    }
 
     const result = await AuthService.login({ email, password }, tenantId || null, { ipAddress, userAgent });
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { resolveTenant } from '@/lib/tenant';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
@@ -1296,6 +1297,29 @@ export async function POST(request: Request) {
   try {
     const auth = await requireAuthenticatedActor(request);
     if (!auth.ok) return auth.response;
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-assistant',
+      key: `${auth.actor.userId}:${extractClientIp(request)}`,
+      maxRequests: 25,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `AI assistant rate limit exceeded. Please wait ${rl.retryAfterSeconds} seconds.`,
+        },
+        {
+          status: 429,
+          headers: {
+            'Retry-After': String(rl.retryAfterSeconds),
+            'X-RateLimit-Remaining': String(rl.remaining),
+          },
+        }
+      );
+    }
 
     const body = await request.json();
     let { messages = [], prompt, context = {} } = body;

@@ -95,6 +95,8 @@ const nextConfig = {
       '@/components/SystemHealthModal': path.resolve(__dirname, 'insititutional-stuct/src/components/SystemHealthModal.tsx'),
       '@/lib/auth': path.resolve(__dirname, 'insititutional-stuct/src/lib/auth'),
       '@/lib/security': path.resolve(__dirname, 'insititutional-stuct/src/lib/security'),
+      '@/lib/rate-limit': path.resolve(__dirname, 'src/lib/rate-limit.ts'),
+      '@/lib/redis': path.resolve(__dirname, 'src/lib/redis.ts'),
       '@/lib/cache': path.resolve(__dirname, 'insititutional-stuct/src/lib/cache.ts'),
       '@/lib/timetableGenerator': path.resolve(__dirname, 'insititutional-stuct/src/lib/timetableGenerator.ts'),
       '@/lib/utils': path.resolve(__dirname, 'insititutional-stuct/src/lib/utils.ts'),

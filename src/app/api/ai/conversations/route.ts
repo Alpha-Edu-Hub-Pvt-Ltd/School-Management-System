@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { ConversationService } from '@/ai/services/conversation.service';
 
@@ -58,6 +59,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Authentication required.' },
         { status: 401 }
+      );
+    }
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-conv',
+      key: `${auth.userId}:${extractClientIp(request)}`,
+      maxRequests: 30,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Rate limit exceeded. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
       );
     }
 

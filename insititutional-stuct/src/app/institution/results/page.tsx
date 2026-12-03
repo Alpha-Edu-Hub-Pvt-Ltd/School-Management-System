@@ -75,6 +75,12 @@ export default function ResultsModule() {
   const [isAuditOpen, setIsAuditOpen] = useState(false);
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
+  const [actionErrorMsg, setActionErrorMsg] = useState<string | null>(null);
+
+  const showErrorBanner = (msg: string) => {
+    setActionErrorMsg(msg);
+    setTimeout(() => setActionErrorMsg(null), 5000);
+  };
 
   // Live Grading Scale Configuration State
   const [gradingScales, setGradingScales] = useState<any[]>([]);
@@ -182,7 +188,7 @@ export default function ResultsModule() {
         fetchGradingScales();
         setTimeout(() => setActionSuccessMsg(null), 3500);
       } else {
-        alert(data.error || 'Failed to save grading scale');
+        showErrorBanner(data.error || 'Failed to save grading scale');
       }
     } catch (err) {
       console.error(err);
@@ -371,7 +377,7 @@ export default function ResultsModule() {
         fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       } else {
-        alert(data.error || 'Failed to save marks');
+        showErrorBanner(data.error || 'Failed to save marks');
       }
     } catch (err) {
       console.error('Error saving marks:', err);
@@ -396,7 +402,7 @@ export default function ResultsModule() {
         fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 3000);
       } else {
-        alert(data.error || 'Status transition failed');
+        showErrorBanner(data.error || 'Status transition failed');
       }
     } catch (err) {
       console.error('Lifecycle transition error:', err);
@@ -420,7 +426,7 @@ export default function ResultsModule() {
         fetchResultsData(true);
         setTimeout(() => setActionSuccessMsg(null), 4000);
       } else {
-        alert(data.error || 'Publication update failed');
+        showErrorBanner(data.error || 'Publication update failed');
       }
     } catch (err) {
       console.error('Publish error:', err);
@@ -563,7 +569,7 @@ export default function ResultsModule() {
 
   return (
     <div className="space-y-6" suppressHydrationWarning>
-      {/* Toast Notification Banner */}
+      {/* Toast Notification Banners */}
       {actionSuccessMsg && (
         <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
           <div className="flex items-center gap-2">
@@ -571,6 +577,17 @@ export default function ResultsModule() {
             <span>{actionSuccessMsg}</span>
           </div>
           <button onClick={() => setActionSuccessMsg(null)} className="text-emerald-500 hover:text-emerald-800">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+      {actionErrorMsg && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between shadow-sm animate-in fade-in duration-200">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <span>{actionErrorMsg}</span>
+          </div>
+          <button onClick={() => setActionErrorMsg(null)} className="text-rose-500 hover:text-rose-800">
             <X className="w-4 h-4" />
           </button>
         </div>

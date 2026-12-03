@@ -1,11 +1,33 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { sendApplicationReceivedEmail } from '@/lib/emailjs';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
+    const clientIp = extractClientIp(request);
+    const rl = await rateLimit({
+      prefix: 'rl:onboarding-register',
+      key: clientIp,
+      maxRequests: 5,
+      windowSeconds: 900,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Too many institution registration attempts. Please try again in ${rl.retryAfterSeconds} seconds.`,
+        },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(rl.retryAfterSeconds) },
+        }
+      );
+    }
+
     const body = await request.json();
     const {
       name,

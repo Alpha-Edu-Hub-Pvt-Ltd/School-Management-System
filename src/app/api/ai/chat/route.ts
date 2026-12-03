@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { ChatService } from '@/ai/services/chat.service';
 import { getPermissionsForRole, validateChatMessage } from '@/ai/security/authorization';
@@ -191,6 +192,20 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: You must be signed in to communicate with Alpha AI Copilot.' },
         { status: 401 }
+      );
+    }
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-chat',
+      key: `${auth.userId}:${extractClientIp(request)}`,
+      maxRequests: 25,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `AI rate limit exceeded. Please wait ${rl.retryAfterSeconds} seconds.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
       );
     }
 

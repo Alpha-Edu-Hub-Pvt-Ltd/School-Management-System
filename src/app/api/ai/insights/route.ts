@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getAuthenticatedContext } from '@/lib/auth-context';
 import { InsightService } from '@/ai/insights/insight.service';
 import { AIUserContext } from '@/ai/core/types';
@@ -11,13 +12,27 @@ export const revalidate = 0;
  * GET /api/ai/insights
  * Returns role-tailored proactive AI insight cards calculated from real database records.
  */
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const auth = await getAuthenticatedContext();
     if (!auth || !auth.userId || !auth.role) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Authentication required.' },
         { status: 401 }
+      );
+    }
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-insights',
+      key: `${auth.userId}:${extractClientIp(request)}`,
+      maxRequests: 30,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many insight requests. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
       );
     }
 
