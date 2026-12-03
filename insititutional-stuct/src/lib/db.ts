@@ -607,6 +607,7 @@ export function isDatabaseConnectionError(err: unknown): boolean {
 }
 
 export function getHttpErrorStatus(err: unknown, fallback = 500): number {
+  if (err instanceof SyntaxError) return 400;
   return isDatabaseConnectionError(err) ? 503 : fallback;
 }
 
