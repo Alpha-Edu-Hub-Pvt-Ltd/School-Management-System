@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -137,6 +138,16 @@ export async function POST(request: Request) {
       invalidateCache('api_institution_results_');
       invalidateCache('api_institution_analytics_');
       invalidateCache('api_teacher_');
+
+      void dispatchInstitutionalPush({
+        institutionId: instId,
+        title: `Results Published: ${updatedExam[0].title}`,
+        body: 'Your official examination marks and report card are now available to view.',
+        category: 'exam',
+        targetRoles: ['STUDENT'],
+        route: '/(student)/(tabs)/examination',
+        data: { examId: exam_id },
+      });
 
       return NextResponse.json({
         success: true,

@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,24 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_notices_');
     invalidateCache('api_institution_data_');
     invalidateCache('api_teacher_');
+
+    const audLower = String(target_audience || 'all').toLowerCase();
+    const targetRoles: Array<'STUDENT' | 'TEACHER'> =
+      audLower.includes('teacher') || audLower.includes('staff')
+        ? ['TEACHER']
+        : audLower.includes('student')
+        ? ['STUDENT']
+        : ['STUDENT', 'TEACHER'];
+
+    void dispatchInstitutionalPush({
+      institutionId: instId,
+      title: `New Notice: ${title.trim()}`,
+      body: content.trim(),
+      category: 'circular',
+      targetRoles,
+      route: '/notices',
+      data: { noticeId: result[0]?.id },
+    });
 
     return NextResponse.json({ success: true, notice: result[0] });
   } catch (error: any) {

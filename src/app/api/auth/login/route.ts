@@ -3,6 +3,7 @@ import { getHttpErrorStatus } from '@/lib/db';
 import { LoginSchema } from '@/lib/validations/auth';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
 
 export const dynamic = 'force-dynamic';
@@ -86,8 +87,14 @@ export async function POST(request: Request) {
     const isInstitutionalAdmin = result.user.role === 'ADMIN';
     const isInstitutionalStudent =
       result.user.role === 'STUDENT' || result.user.role === 'PARENT';
+    const clientPlatform = (request.headers.get('x-client-platform') || String(body?.client || '')).toLowerCase();
+    const isMobileAppClient =
+      clientPlatform === 'mobile' ||
+      (userAgent || '').toLowerCase().includes('expo') ||
+      (userAgent || '').toLowerCase().includes('okhttp') ||
+      (userAgent || '').toLowerCase().includes('cfnetwork');
 
-    if (isInstitutionalStudent) {
+    if (isInstitutionalStudent && !isMobileAppClient) {
       return NextResponse.json(
         {
           success: false,
@@ -110,11 +117,18 @@ export async function POST(request: Request) {
       redirectUrl = '/new-teacher';
     }
 
+    const supabaseClaimToken = await signSupabaseMobileClaim({
+      userId: result.user.userId,
+      institutionId: result.user.tenantId,
+      role: result.user.role,
+    }).catch(() => null);
+
     const cookieOptions = getSessionCookieOptions(result.maxAgeSeconds);
 
     const response = NextResponse.json({
       success: true,
       token: result.token,
+      supabaseClaimToken,
       user: result.user,
       redirectUrl,
     });
