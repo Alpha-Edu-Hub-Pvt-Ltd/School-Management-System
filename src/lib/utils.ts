@@ -41,3 +41,27 @@ export function formatIndianCurrency(amount: number): string {
   }
   return `₹${amount.toLocaleString('en-IN')}`;
 }
+
+/**
+ * Resolves the primary Gmail/email where the institution's onboarding/admin
+ * credentials were delivered (`notes.admin_email`), falling back to `contact_email`.
+ */
+export function getInstitutionCredentialEmail(inst?: {
+  contact_email?: string | null;
+  notes?: unknown;
+} | null): string {
+  if (!inst) return 'Not provided';
+  let adminEmail = '';
+  try {
+    const rawNotes = inst.notes;
+    if (rawNotes) {
+      const parsed = typeof rawNotes === 'string' ? JSON.parse(rawNotes) : rawNotes;
+      if (parsed && typeof parsed === 'object' && typeof (parsed as any).admin_email === 'string') {
+        adminEmail = (parsed as any).admin_email.trim();
+      }
+    }
+  } catch {
+    // Ignore malformed JSON notes
+  }
+  return adminEmail || (inst.contact_email || '').trim() || 'Not provided';
+}

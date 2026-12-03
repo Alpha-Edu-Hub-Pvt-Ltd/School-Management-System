@@ -103,7 +103,7 @@ export async function GET(request: Request) {
           COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id), student_count) as student_count,
           COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count, 
           max_student_capacity, max_staff_capacity, logo_icon, monthly_fee, 
-          created_at, updated_at
+          notes, created_at, updated_at
         FROM institutions
         ORDER BY created_at DESC
         LIMIT 10;
