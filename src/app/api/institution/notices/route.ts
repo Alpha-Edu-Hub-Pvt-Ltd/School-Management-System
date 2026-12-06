@@ -121,17 +121,35 @@ export async function PATCH(request: Request) {
     }
 
     const body = await request.json();
-    const { id, is_pinned } = body;
+    const { id, is_pinned, title, content, target_audience, priority, category } = body;
     if (!id || !isValidUUID(id)) {
       return NextResponse.json({ success: false, error: 'Notice ID required' }, { status: 400 });
     }
 
     const updated = await query(
-      `UPDATE institutional_notices SET is_pinned = $1 WHERE id = $2 AND institution_id = $3 RETURNING *;`,
-      [Boolean(is_pinned), id, instId]
+      `UPDATE institutional_notices
+       SET is_pinned = COALESCE($1, is_pinned),
+           title = COALESCE($2, title),
+           content = COALESCE($3, content),
+           target_audience = COALESCE($4, target_audience),
+           priority = COALESCE($5, priority),
+           category = COALESCE($6, category)
+       WHERE id = $7 AND institution_id = $8
+       RETURNING *;`,
+      [
+        typeof is_pinned === 'boolean' ? is_pinned : null,
+        typeof title === 'string' && title.trim() ? title.trim() : null,
+        typeof content === 'string' && content.trim() ? content.trim() : null,
+        typeof target_audience === 'string' && target_audience.trim() ? target_audience.trim() : null,
+        typeof priority === 'string' && priority.trim() ? priority.trim() : null,
+        typeof category === 'string' && category.trim() ? category.trim() : null,
+        id,
+        instId,
+      ]
     );
 
     invalidateCache('api_institution_notices_');
+    invalidateCache('api_institution_data_');
     invalidateCache('api_teacher_');
 
     return NextResponse.json({ success: true, notice: updated[0] });

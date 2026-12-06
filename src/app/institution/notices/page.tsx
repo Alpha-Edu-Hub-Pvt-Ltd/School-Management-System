@@ -2,10 +2,11 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  Megaphone, Plus, Trash2, X, Loader2, Pin, RefreshCw
+  Megaphone, Plus, Trash2, X, Loader2, Pin, RefreshCw, Pencil, Radio, Send
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useToast } from '@/context/ToastContext';
 import { invalidateClientNavCache } from '@/lib/client-cache';
 
 interface NoticeItem {
@@ -15,6 +16,7 @@ interface NoticeItem {
   target_audience: string;
   priority: string;
   category?: string;
+  author?: string;
   is_pinned?: boolean;
   created_at: string;
 }
@@ -23,16 +25,21 @@ const AUDIENCES = [
   { id: 'all', label: 'All' },
   { id: 'students', label: 'Students' },
   { id: 'teachers', label: 'Teachers' },
+  { id: 'parents', label: 'Parents' },
+  { id: 'pinned', label: 'Banners & Urgent' },
 ];
 
-const CATEGORIES = ['Academic', 'Activities', 'Events', 'Fee'];
+const CATEGORIES = ['Academic', 'Urgent Alert', 'Activities', 'Events', 'Fee'];
 
 export default function NoticesModule() {
   const { institution } = useInstitution();
+  const { showToast } = useToast();
   const [notices, setNotices] = useState<NoticeItem[]>([]);
+  const [availableClasses, setAvailableClasses] = useState<Array<{ id: string; class_grade: string; section: string; class_label?: string | null }>>([]);
   const [loading, setLoading] = useState(true);
   const [audienceFilter, setAudienceFilter] = useState('all');
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [editingNotice, setEditingNotice] = useState<NoticeItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const [newNotice, setNewNotice] = useState({
@@ -46,11 +53,23 @@ export default function NoticesModule() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsAddModalOpen(false);
+      if (e.key === 'Escape') {
+        setIsAddModalOpen(false);
+        setEditingNotice(null);
+      }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  useEffect(() => {
+    fetch('/api/institution/classes')
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && Array.isArray(d.classes)) setAvailableClasses(d.classes);
+      })
+      .catch(() => {});
+  }, [institution?.id]);
 
   const fetchNotices = async () => {
     try {
@@ -67,23 +86,56 @@ export default function NoticesModule() {
     fetchNotices();
   }, [institution?.id]);
 
+  const openCreateModal = () => {
+    setEditingNotice(null);
+    setNewNotice({
+      title: '',
+      content: '',
+      target_audience: 'all',
+      category: 'Academic',
+      priority: 'normal',
+      is_pinned: false,
+    });
+    setIsAddModalOpen(true);
+  };
+
+  const openEditModal = (item: NoticeItem) => {
+    setEditingNotice(item);
+    setNewNotice({
+      title: item.title,
+      content: item.content,
+      target_audience: item.target_audience || 'all',
+      category: item.category || 'Academic',
+      priority: item.priority || 'normal',
+      is_pinned: Boolean(item.is_pinned),
+    });
+    setIsAddModalOpen(true);
+  };
+
   const handlePublishNotice = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newNotice.title.trim() || !newNotice.content.trim()) return;
     try {
       setSubmitting(true);
+      const isEdit = Boolean(editingNotice);
       const res = await fetch('/api/institution/notices', {
-        method: 'POST',
+        method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newNotice),
+        body: JSON.stringify(isEdit ? { id: editingNotice!.id, ...newNotice } : newNotice),
       });
       const data = await res.json();
-      if (data.success) {
-        setIsAddModalOpen(false);
-        setNewNotice({ title: '', content: '', target_audience: 'all', category: 'Academic', priority: 'normal', is_pinned: false });
-        invalidateClientNavCache('notices_');
-        fetchNotices();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to save notice');
       }
+      setIsAddModalOpen(false);
+      setEditingNotice(null);
+      setNewNotice({ title: '', content: '', target_audience: 'all', category: 'Academic', priority: 'normal', is_pinned: false });
+      invalidateClientNavCache('notices_');
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      showToast(isEdit ? 'Notice updated.' : 'Broadcast published & push alerts queued.', 'success');
+      fetchNotices();
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save notice', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -98,6 +150,8 @@ export default function NoticesModule() {
     const data = await res.json();
     if (data.success) {
       invalidateClientNavCache('notices_');
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      showToast(item.is_pinned ? 'Removed from interactive banners.' : 'Pinned as interactive dashboard banner.', 'info');
       fetchNotices();
     }
   };
@@ -107,14 +161,24 @@ export default function NoticesModule() {
     const data = await res.json();
     if (data.success) {
       invalidateClientNavCache('notices_');
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
       setNotices((prev) => prev.filter((n) => n.id !== id));
+      showToast('Notice deleted.', 'info');
     }
   };
 
   const filteredNotices = useMemo(() => {
     if (audienceFilter === 'all') return notices;
+    if (audienceFilter === 'pinned') {
+      return notices.filter((n) => n.is_pinned || n.priority === 'urgent' || n.priority === 'important');
+    }
     return notices.filter((n) => String(n.target_audience || 'all').toLowerCase() === audienceFilter);
   }, [notices, audienceFilter]);
+
+  const activeBanners = useMemo(
+    () => notices.filter((n) => n.is_pinned || n.priority === 'urgent'),
+    [notices]
+  );
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto pb-12">
@@ -144,14 +208,28 @@ export default function NoticesModule() {
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
           <button
-            onClick={() => setIsAddModalOpen(true)}
-            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+            onClick={openCreateModal}
+            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>New Notice</span>
+            <span>New Broadcast</span>
           </button>
         </div>
       </div>
+
+      {/* Active Interactive Banners Summary */}
+      {activeBanners.length > 0 && (
+        <div className="rounded-2xl border border-sky-200 bg-gradient-to-r from-sky-50/80 via-white to-indigo-50/40 p-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Radio className="w-4 h-4 text-[#185adb] shrink-0" />
+            <div className="text-xs text-slate-700 truncate">
+              <span className="font-medium text-slate-900">{activeBanners.length} active dashboard banner{activeBanners.length > 1 ? 's' : ''}:</span>{' '}
+              {activeBanners.map((b) => b.title).join(' • ')}
+            </div>
+          </div>
+          <span className="text-[11px] text-[#185adb] font-medium shrink-0">Live on Admin &amp; Mobile</span>
+        </div>
+      )}
 
       {/* Notices Feed */}
       {loading && notices.length === 0 ? (
@@ -211,8 +289,15 @@ export default function NoticesModule() {
 
               <div className="flex items-center gap-1 shrink-0">
                 <button
+                  onClick={() => openEditModal(n)}
+                  title="Edit notice"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                </button>
+                <button
                   onClick={() => handleTogglePin(n)}
-                  title={n.is_pinned ? 'Unpin' : 'Pin'}
+                  title={n.is_pinned ? 'Unpin banner' : 'Pin as banner'}
                   className={cn(
                     'p-1.5 rounded-lg border cursor-pointer',
                     n.is_pinned
@@ -240,8 +325,16 @@ export default function NoticesModule() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
           <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">New Notice</h3>
-              <button onClick={() => setIsAddModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+              <h3 className="text-sm font-semibold text-slate-900">
+                {editingNotice ? 'Edit Notice / Broadcast' : 'New Notice / Broadcast'}
+              </h3>
+              <button
+                onClick={() => {
+                  setIsAddModalOpen(false);
+                  setEditingNotice(null);
+                }}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -267,6 +360,15 @@ export default function NoticesModule() {
                     <option value="all">All</option>
                     <option value="students">Students</option>
                     <option value="teachers">Teachers</option>
+                    <option value="parents">Parents</option>
+                    {availableClasses.map((cls) => {
+                      const label = cls.class_label || `${cls.class_grade} - ${cls.section}`;
+                      return (
+                        <option key={cls.id} value={label}>
+                          {label}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
                 <div>
@@ -318,9 +420,18 @@ export default function NoticesModule() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Publishing...' : 'Publish'}
+                  <Send className="w-3.5 h-3.5" />
+                  <span>
+                    {submitting
+                      ? editingNotice
+                        ? 'Saving...'
+                        : 'Publishing...'
+                      : editingNotice
+                      ? 'Save Changes'
+                      : 'Publish Broadcast'}
+                  </span>
                 </button>
               </div>
             </form>
