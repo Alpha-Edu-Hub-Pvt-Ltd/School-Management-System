@@ -26,12 +26,20 @@ import {
   RefreshCw,
   Sparkles,
   X,
+  Pin,
+  Send,
+  ChevronLeft,
+  ChevronRight,
+  Radio,
+  Loader2,
 } from 'lucide-react';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
+import { useToast } from '@/context/ToastContext';
 
 let cachedDashboardData: any = null;
 
 export default function InstitutionalDashboard() {
+  const { showToast } = useToast();
   const [selectedSession, setSelectedSession] = useState('2026 – 27');
   const [schedules, setSchedules] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
@@ -102,6 +110,92 @@ export default function InstitutionalDashboard() {
     if (typeof window !== 'undefined') {
       localStorage.setItem('dismiss_institutional_onboarding', 'true');
     }
+  };
+
+  // Interactive Notice Banner & Quick Broadcast Modal state
+  const [bannerIndex, setBannerIndex] = useState(0);
+  const [dismissedBannerIds, setDismissedBannerIds] = useState<string[]>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = sessionStorage.getItem('dismissed_admin_notice_banners');
+        return raw ? JSON.parse(raw) : [];
+      } catch {
+        return [];
+      }
+    }
+    return [];
+  });
+  const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
+  const [broadcastSubmitting, setBroadcastSubmitting] = useState(false);
+  const [availableClasses, setAvailableClasses] = useState<Array<{ id: string; class_grade: string; section: string; class_label?: string | null }>>([]);
+  const [broadcastForm, setBroadcastForm] = useState({
+    title: '',
+    content: '',
+    target_audience: 'all',
+    category: 'Academic',
+    priority: 'important',
+    is_pinned: true,
+  });
+
+  const openBroadcastModal = () => {
+    setIsBroadcastOpen(true);
+    if (availableClasses.length === 0) {
+      fetch('/api/institution/classes')
+        .then((r) => r.json())
+        .then((d) => {
+          if (d.success && Array.isArray(d.classes)) {
+            setAvailableClasses(d.classes);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
+  const handleSendBroadcast = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!broadcastForm.title.trim() || !broadcastForm.content.trim()) return;
+    try {
+      setBroadcastSubmitting(true);
+      const res = await fetch('/api/institution/notices', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(broadcastForm),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to publish broadcast');
+      }
+      setIsBroadcastOpen(false);
+      setBroadcastForm({
+        title: '',
+        content: '',
+        target_audience: 'all',
+        category: 'Academic',
+        priority: 'important',
+        is_pinned: true,
+      });
+      invalidateClientNavCache('notices_');
+      await fetchData(true);
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      showToast('Broadcast published and push alerts queued.', 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Failed to publish broadcast', 'error');
+    } finally {
+      setBroadcastSubmitting(false);
+    }
+  };
+
+  const dismissBannerNotice = (id: string) => {
+    setDismissedBannerIds((prev) => {
+      const next = [...prev, id];
+      if (typeof window !== 'undefined') {
+        try {
+          sessionStorage.setItem('dismissed_admin_notice_banners', JSON.stringify(next));
+        } catch {}
+      }
+      return next;
+    });
+    setBannerIndex(0);
   };
 
   const fetchData = async (force = false) => {
@@ -232,8 +326,118 @@ export default function InstitutionalDashboard() {
   const maxStudents = institutionData?.max_student_capacity || 0;
   const maxStaff = institutionData?.max_staff_capacity || 0;
 
+  const bannerNotices = notices.filter(
+    (n) => (n.is_pinned || n.priority === 'urgent' || n.priority === 'important') && !dismissedBannerIds.includes(n.id)
+  );
+  const activeBanner = bannerNotices.length > 0 ? bannerNotices[bannerIndex % bannerNotices.length] : null;
+
   return (
     <div className="space-y-6">
+      {/* Interactive Notice & Broadcast Banner */}
+      {activeBanner && (
+        <div
+          className={`rounded-2xl border p-4 shadow-2xs transition-colors ${
+            activeBanner.priority === 'urgent'
+              ? 'bg-gradient-to-r from-rose-50 via-white to-amber-50/40 border-rose-200'
+              : 'bg-gradient-to-r from-sky-50 via-white to-indigo-50/40 border-sky-200'
+          }`}
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3 min-w-0">
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  activeBanner.priority === 'urgent'
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'bg-sky-100 text-[#185adb]'
+                }`}
+              >
+                <Radio className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {activeBanner.is_pinned && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-100 text-[#185adb]">
+                      <Pin className="w-2.5 h-2.5" /> Pinned Banner
+                    </span>
+                  )}
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium capitalize ${
+                      activeBanner.priority === 'urgent'
+                        ? 'bg-rose-100 text-rose-700'
+                        : activeBanner.priority === 'important'
+                        ? 'bg-amber-100 text-amber-800'
+                        : 'bg-slate-100 text-slate-700'
+                    }`}
+                  >
+                    {activeBanner.priority || 'normal'}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700 capitalize">
+                    Audience: {activeBanner.target_audience || 'all'}
+                  </span>
+                  {activeBanner.category && (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700">
+                      {activeBanner.category}
+                    </span>
+                  )}
+                </div>
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                  {activeBanner.title}
+                </h3>
+                <p className="text-xs text-slate-600 line-clamp-2">{activeBanner.content}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+              {bannerNotices.length > 1 && (
+                <div className="flex items-center gap-1 mr-1 bg-white border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] text-slate-600 tabular-nums">
+                  <button
+                    type="button"
+                    onClick={() => setBannerIndex((i) => (i - 1 + bannerNotices.length) % bannerNotices.length)}
+                    className="p-0.5 hover:text-slate-900 cursor-pointer"
+                    aria-label="Previous notice"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                  </button>
+                  <span>
+                    {(bannerIndex % bannerNotices.length) + 1}/{bannerNotices.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBannerIndex((i) => (i + 1) % bannerNotices.length)}
+                    className="p-0.5 hover:text-slate-900 cursor-pointer"
+                    aria-label="Next notice"
+                  >
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={openBroadcastModal}
+                className="px-3 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <Send className="w-3 h-3" />
+                <span>Broadcast</span>
+              </button>
+              <Link
+                href="/institution/notices"
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+              >
+                Manage
+              </Link>
+              <button
+                type="button"
+                onClick={() => dismissBannerNotice(activeBanner.id)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 cursor-pointer"
+                title="Dismiss banner"
+                aria-label="Dismiss banner"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
       {!isOnboardingDismissed && (studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
         <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-3.5 shadow-2xs">
@@ -642,37 +846,67 @@ export default function InstitutionalDashboard() {
                 </div>
               </div>
 
-              <Link
-                href="/institution/notices"
-                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <span>View All</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={openBroadcastModal}
+                  className="text-xs font-medium text-white bg-[#185adb] hover:bg-[#1344a8] px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Send className="w-3 h-3" />
+                  <span>Broadcast</span>
+                </button>
+                <Link
+                  href="/institution/notices"
+                  className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <span>View All</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
             </div>
 
             {/* Notices List */}
             <div className="space-y-3">
               {notices.length === 0 ? (
-                <div className="p-6 text-center text-slate-400 text-xs">
-                  No active circulars.
+                <div className="p-6 text-center text-slate-400 text-xs space-y-2">
+                  <div>No active circulars.</div>
+                  <button
+                    type="button"
+                    onClick={openBroadcastModal}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-[#185adb] font-medium hover:bg-sky-100 cursor-pointer"
+                  >
+                    <Send className="w-3 h-3" /> Send First Broadcast
+                  </button>
                 </div>
               ) : (
-                notices.map((n) => (
+                notices.slice(0, 5).map((n) => (
                   <div
                     key={n.id}
-                    className="p-3 rounded-xl border border-slate-100/90 hover:border-slate-200 hover:bg-slate-50/40 transition-colors space-y-1 text-xs"
+                    className={`p-3 rounded-xl border transition-colors space-y-1 text-xs ${
+                      n.is_pinned
+                        ? 'border-sky-200 bg-sky-50/30'
+                        : 'border-slate-100/90 hover:border-slate-200 hover:bg-slate-50/40'
+                    }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Bell className="w-3.5 h-3.5 text-[#185adb]" />
-                        <h4 className="font-semibold text-slate-800">{n.title}</h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        {n.is_pinned ? (
+                          <Pin className="w-3.5 h-3.5 text-[#185adb] shrink-0" />
+                        ) : (
+                          <Bell className="w-3.5 h-3.5 text-[#185adb] shrink-0" />
+                        )}
+                        <h4 className="font-semibold text-slate-800 truncate">{n.title}</h4>
                       </div>
-                      <span className="text-[10px] text-slate-500 font-medium capitalize">
-                        {n.priority}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 capitalize">
+                          {n.target_audience || 'all'}
+                        </span>
+                        <span className="text-[10px] text-slate-500 font-medium capitalize">
+                          {n.priority}
+                        </span>
+                      </div>
                     </div>
-                    <p className="text-[11px] text-slate-500 pl-5 leading-relaxed">{n.content}</p>
+                    <p className="text-[11px] text-slate-500 pl-5 leading-relaxed line-clamp-2">{n.content}</p>
                   </div>
                 ))
               )}
@@ -680,6 +914,126 @@ export default function InstitutionalDashboard() {
           </div>
         </div>
       </div>
+
+      {/* Quick Broadcast Modal */}
+      {isBroadcastOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Radio className="w-4 h-4 text-[#185adb]" />
+                <h3 className="text-sm font-semibold text-slate-900">Quick Broadcast &amp; Interactive Banner</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsBroadcastOpen(false)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSendBroadcast} className="p-5 space-y-3.5 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Broadcast Title *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Tomorrow School Timings Update"
+                  value={broadcastForm.title}
+                  onChange={(e) => setBroadcastForm({ ...broadcastForm, title: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Target Audience</label>
+                  <select
+                    value={broadcastForm.target_audience}
+                    onChange={(e) => setBroadcastForm({ ...broadcastForm, target_audience: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="all">All (Students &amp; Staff)</option>
+                    <option value="students">Students</option>
+                    <option value="teachers">Teachers / Faculty</option>
+                    <option value="parents">Parents</option>
+                    {availableClasses.map((cls) => {
+                      const label = cls.class_label || `${cls.class_grade} - ${cls.section}`;
+                      return (
+                        <option key={cls.id} value={label}>
+                          {label}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Category</label>
+                  <select
+                    value={broadcastForm.category}
+                    onChange={(e) => setBroadcastForm({ ...broadcastForm, category: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="Academic">Academic</option>
+                    <option value="Urgent Alert">Urgent Alert</option>
+                    <option value="Events">Events</option>
+                    <option value="Fee">Fee</option>
+                    <option value="Activities">Activities</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Priority</label>
+                  <select
+                    value={broadcastForm.priority}
+                    onChange={(e) => setBroadcastForm({ ...broadcastForm, priority: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="normal">Normal</option>
+                    <option value="important">Important</option>
+                    <option value="urgent">Urgent</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Message *</label>
+                <textarea
+                  rows={4}
+                  required
+                  placeholder="Write the circular or broadcast message for web & mobile app users..."
+                  value={broadcastForm.content}
+                  onChange={(e) => setBroadcastForm({ ...broadcastForm, content: e.target.value })}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl resize-none focus:outline-none focus:border-[#185adb]"
+                />
+              </div>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={broadcastForm.is_pinned}
+                  onChange={(e) => setBroadcastForm({ ...broadcastForm, is_pinned: e.target.checked })}
+                  className="rounded border-slate-300"
+                />
+                <span className="font-medium text-slate-700">Pin as Interactive Dashboard Banner</span>
+              </label>
+              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsBroadcastOpen(false)}
+                  className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={broadcastSubmitting}
+                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                >
+                  {broadcastSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                  <span>{broadcastSubmitting ? 'Broadcasting...' : 'Publish Broadcast'}</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

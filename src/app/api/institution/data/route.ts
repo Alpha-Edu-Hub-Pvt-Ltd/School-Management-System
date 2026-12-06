@@ -70,10 +70,10 @@ export async function GET(request: Request) {
         [instId]
       ),
       query(
-        `SELECT id, title, content, target_audience, priority, created_at
+        `SELECT id, title, content, target_audience, priority, category, author, is_pinned, created_at
          FROM institutional_notices
          WHERE institution_id = $1
-         ORDER BY created_at DESC;`,
+         ORDER BY COALESCE(is_pinned, false) DESC, created_at DESC;`,
         [instId]
       ),
       query(
