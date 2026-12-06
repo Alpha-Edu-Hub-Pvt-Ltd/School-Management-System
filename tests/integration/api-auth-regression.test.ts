@@ -183,6 +183,7 @@ test('Static audit: every sensitive API route under src/app/api enforces auth', 
   const publicAllowlist = new Set([
     'auth/callback/supabase/route.ts',
     'auth/forgot-password/route.ts',
+    'auth/reset-password/route.ts',
     'auth/google/route.ts',
     'auth/login/route.ts',
     'auth/logout/route.ts',
