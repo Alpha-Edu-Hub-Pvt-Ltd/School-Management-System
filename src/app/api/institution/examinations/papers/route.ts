@@ -4,6 +4,7 @@ import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { ensureCanonicalSubject } from '@/lib/subjects';
+import { timeRangesOverlap } from '@/lib/examUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -132,11 +133,29 @@ export async function POST(request: Request) {
       exam_mode = 'Written',
       room_id = null,
       room_number = null,
+      invigilator_id = null,
     } = body;
 
     if (!exam_id || !class_grade || (!subject && !subject_id) || !exam_date) {
       return NextResponse.json(
         { success: false, error: 'exam_id, class_grade, subject, and exam_date are required.' },
+        { status: 400 }
+      );
+    }
+
+    // Validate exam_date falls within parent examination window when set
+    const parentExam = await query(
+      `SELECT start_date, end_date FROM institutional_examinations WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [exam_id, instId]
+    );
+    if (parentExam.length === 0) {
+      return NextResponse.json({ success: false, error: 'Examination not found.' }, { status: 404 });
+    }
+    const pStart = parentExam[0].start_date ? String(parentExam[0].start_date).slice(0, 10) : null;
+    const pEnd = parentExam[0].end_date ? String(parentExam[0].end_date).slice(0, 10) : null;
+    if ((pStart && exam_date < pStart) || (pEnd && exam_date > pEnd)) {
+      return NextResponse.json(
+        { success: false, error: `Paper date (${exam_date}) must fall within the exam window (${pStart || '...'} to ${pEnd || '...'}).` },
         { status: 400 }
       );
     }
@@ -169,6 +188,62 @@ export async function POST(request: Request) {
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
+    // Detect room double-booking on same date + overlapping time
+    if (room_number) {
+      const roomPapers = await query(
+        `SELECT id, class_grade, section, subject, start_time, end_time
+         FROM institutional_exam_papers
+         WHERE institution_id = $1 AND exam_date = $2 AND room_number = $3;`,
+        [instId, exam_date, room_number]
+      );
+      const roomClash = roomPapers.find((rp: any) =>
+        timeRangesOverlap(start_time, end_time, rp.start_time, rp.end_time)
+      );
+      if (roomClash) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Room ${room_number} is already booked for ${roomClash.class_grade}-${roomClash.section} (${roomClash.subject}) at ${roomClash.start_time} - ${roomClash.end_time}.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Resolve and clash-check invigilator if provided
+    let resolvedInvigilatorId: string | null = invigilator_id && isValidUUID(invigilator_id) ? invigilator_id : null;
+    let resolvedInvigilatorName: string | null = null;
+    let resolvedInvigilatorEmail: string | null = null;
+    if (resolvedInvigilatorId) {
+      const staffRow = await query(
+        `SELECT id, full_name, email FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [resolvedInvigilatorId, instId]
+      );
+      if (staffRow.length === 0) {
+        return NextResponse.json({ success: false, error: 'Selected invigilator not found.' }, { status: 404 });
+      }
+      resolvedInvigilatorName = staffRow[0].full_name;
+      resolvedInvigilatorEmail = staffRow[0].email || null;
+
+      const existingDuties = await query(
+        `SELECT id, room_number, start_time, end_time FROM institutional_exam_duties
+         WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3;`,
+        [instId, resolvedInvigilatorId, exam_date]
+      ).catch(fallbackOnOptionalError([]));
+      const dutyClash = existingDuties.find((d: any) =>
+        timeRangesOverlap(start_time, end_time, d.start_time, d.end_time)
+      );
+      if (dutyClash) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: `${resolvedInvigilatorName} already has invigilation duty in Room ${dutyClash.room_number} at ${dutyClash.start_time} - ${dutyClash.end_time} on ${exam_date}.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     let resolvedClassId = body.class_id || null;
     if (!resolvedClassId) {
       const ng = String(class_grade || '').replace(/^Class\s*/i, '').trim();
@@ -187,9 +262,9 @@ export async function POST(request: Request) {
       `INSERT INTO institutional_exam_papers (
         institution_id, exam_id, class_id, class_grade, section, subject, subject_id, paper_code,
         exam_date, start_time, end_time, duration_minutes, max_marks, passing_marks,
-        exam_mode, room_id, room_number, status
+        exam_mode, room_id, room_number, invigilator_id, invigilator_name, status
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, 'Scheduled')
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, 'Scheduled')
       RETURNING *;`,
       [
         instId,
@@ -209,10 +284,36 @@ export async function POST(request: Request) {
         exam_mode,
         resolvedRoomId || null,
         room_number || null,
+        resolvedInvigilatorId,
+        resolvedInvigilatorName,
       ]
     );
 
+    // Sync invigilation duty if invigilator and room were provided
+    if (resolvedInvigilatorId && res[0]) {
+      await query(
+        `INSERT INTO institutional_exam_duties (
+          institution_id, exam_id, paper_id, staff_id, staff_name, staff_email,
+          role, room_id, room_number, exam_date, start_time, end_time, status
+        ) VALUES ($1, $2, $3, $4, $5, $6, 'Room Invigilator', $7, $8, $9, $10, $11, 'Assigned');`,
+        [
+          instId,
+          exam_id,
+          res[0].id,
+          resolvedInvigilatorId,
+          resolvedInvigilatorName,
+          resolvedInvigilatorEmail,
+          resolvedRoomId || null,
+          room_number || 'TBD',
+          exam_date,
+          start_time,
+          end_time,
+        ]
+      ).catch(() => {});
+    }
+
     invalidateCache('api_institution_exams_');
+    invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, paper: res[0], message: 'Paper added to datesheet.' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message || 'Failed to add paper' }, { status: getHttpErrorStatus(error) });

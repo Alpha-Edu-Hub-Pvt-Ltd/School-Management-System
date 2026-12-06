@@ -28,16 +28,20 @@ export interface ExamFormState {
   academic_year: string;
   phase: string;
   grading_scale_name: string;
+  weightage: number;
   start_date: string;
   end_date: string;
   instructions: string;
   status: string;
+  target_class_ids: string[];
   target_grades: string[];
   sections: string[];
-  subjects: { name: string; code: string; max_marks: number; passing_marks: number }[];
+  subjects: { subject_id?: string | null; name: string; code: string; max_marks: number; passing_marks: number }[];
+  auto_generate_papers: boolean;
 }
 
 export interface PaperFormState {
+  class_id?: string;
   class_grade: string;
   section: string;
   subject: string;
@@ -50,6 +54,7 @@ export interface PaperFormState {
   passing_marks: number;
   exam_mode: string;
   room_number: string;
+  invigilator_id?: string;
 }
 
 export interface RoomFormState {
@@ -66,6 +71,7 @@ export interface RoomFormState {
 }
 
 export interface DutyFormState {
+  paper_id?: string;
   staff_id: string;
   room_number: string;
   exam_date: string;
@@ -78,6 +84,7 @@ interface ExaminationModalsProps {
   busyAction: string | null;
   yearOptions: string[];
   gradingScales: any[];
+  classConfigs: any[];
   availableClasses: string[];
   availableSections: string[];
   suggestedClassSubjects: string[];
@@ -121,6 +128,7 @@ export function ExaminationModals({
   busyAction,
   yearOptions,
   gradingScales,
+  classConfigs,
   availableClasses,
   availableSections,
   suggestedClassSubjects,
@@ -230,7 +238,7 @@ export function ExaminationModals({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-4 gap-2.5">
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Start Date {examForm.status !== 'Draft' && '*'}
@@ -256,6 +264,17 @@ export function ExaminationModals({
                   />
                 </div>
                 <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Weightage (%)</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={examForm.weightage}
+                    onChange={(e) => setExamForm({ ...examForm, weightage: Number(e.target.value) || 100 })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  />
+                </div>
+                <div>
                   <label className="block font-semibold text-slate-700 mb-1">Status</label>
                   <select
                     value={examForm.status}
@@ -274,84 +293,145 @@ export function ExaminationModals({
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="font-semibold text-slate-700">
-                    Target Classes * ({examForm.target_grades.length})
+                    Target Classes &amp; Sections * ({classConfigs.length > 0 ? examForm.target_class_ids.length : examForm.target_grades.length})
                   </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setExamForm({
-                        ...examForm,
-                        target_grades:
-                          examForm.target_grades.length === availableClasses.length
-                            ? []
-                            : [...availableClasses],
-                      })
-                    }
-                    className="text-[11px] font-semibold text-emerald-600 hover:underline cursor-pointer"
-                  >
-                    {examForm.target_grades.length === availableClasses.length ? 'Clear' : 'Select All'}
-                  </button>
+                  {classConfigs.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const allSelected = examForm.target_class_ids.length === classConfigs.length;
+                        const nextIds = allSelected ? [] : classConfigs.map((c) => c.id);
+                        const nextGrades = Array.from(new Set(classConfigs.filter((c) => nextIds.includes(c.id)).map((c) => c.class_grade)));
+                        const nextSections = Array.from(new Set(classConfigs.filter((c) => nextIds.includes(c.id)).map((c) => c.section || 'A')));
+                        setExamForm({
+                          ...examForm,
+                          target_class_ids: nextIds,
+                          target_grades: nextGrades,
+                          sections: nextSections.length > 0 ? nextSections : ['A'],
+                        });
+                      }}
+                      className="text-[11px] font-semibold text-emerald-600 hover:underline cursor-pointer"
+                    >
+                      {examForm.target_class_ids.length === classConfigs.length ? 'Clear' : 'Select All'}
+                    </button>
+                  )}
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableClasses.map((cls) => {
-                    const active = examForm.target_grades.includes(cls);
-                    return (
-                      <button
-                        type="button"
-                        key={cls}
-                        onClick={() =>
-                          setExamForm({
-                            ...examForm,
-                            target_grades: active
-                              ? examForm.target_grades.filter((g) => g !== cls)
-                              : [...examForm.target_grades, cls],
-                          })
-                        }
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer',
-                          active
-                            ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        )}
-                      >
-                        {cls}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Sections * ({examForm.sections.length})
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {availableSections.map((sec) => {
-                    const active = examForm.sections.includes(sec);
-                    return (
-                      <button
-                        type="button"
-                        key={sec}
-                        onClick={() =>
-                          setExamForm({
-                            ...examForm,
-                            sections: active
-                              ? examForm.sections.filter((s) => s !== sec)
-                              : [...examForm.sections, sec],
-                          })
-                        }
-                        className={cn(
-                          'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer',
-                          active
-                            ? 'bg-blue-50 text-blue-700 border-blue-300'
-                            : 'bg-slate-50 text-slate-600 border-slate-200'
-                        )}
-                      >
-                        {sec}
-                      </button>
-                    );
-                  })}
-                </div>
+                {classConfigs.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {classConfigs.map((cls) => {
+                      const active = examForm.target_class_ids.includes(cls.id);
+                      const label = cls.class_label || `${cls.class_grade} — ${cls.section}`;
+                      return (
+                        <button
+                          type="button"
+                          key={cls.id}
+                          onClick={() => {
+                            const nextIds = active
+                              ? examForm.target_class_ids.filter((id) => id !== cls.id)
+                              : [...examForm.target_class_ids, cls.id];
+                            const selectedRows = classConfigs.filter((c) => nextIds.includes(c.id));
+                            const nextGrades = Array.from(new Set(selectedRows.map((c) => c.class_grade)));
+                            const nextSections = Array.from(new Set(selectedRows.map((c) => c.section || 'A')));
+
+                            // Auto-populate mapped subjects from newly added class
+                            let nextSubjects = [...examForm.subjects];
+                            if (!active) {
+                              const mapped = classSubjects.filter((cs) => cs.class_id === cls.id);
+                              for (const m of mapped) {
+                                if (!nextSubjects.some((s) => s.name.toLowerCase() === m.subject_name.toLowerCase())) {
+                                  nextSubjects.push({
+                                    subject_id: m.subject_id,
+                                    name: m.subject_name,
+                                    code: m.subject_code || m.subject_name.slice(0, 4).toUpperCase(),
+                                    max_marks: Number(m.max_marks) || 100,
+                                    passing_marks: m.passing_marks !== undefined ? Number(m.passing_marks) : 33,
+                                  });
+                                }
+                              }
+                            }
+
+                            setExamForm({
+                              ...examForm,
+                              target_class_ids: nextIds,
+                              target_grades: nextGrades,
+                              sections: nextSections.length > 0 ? nextSections : ['A'],
+                              subjects: nextSubjects,
+                            });
+                          }}
+                          className={cn(
+                            'px-2.5 py-1 rounded-lg border text-xs font-medium cursor-pointer flex items-center gap-1.5',
+                            active
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                              : 'bg-slate-50 text-slate-600 border-slate-200'
+                          )}
+                        >
+                          <span>{label}</span>
+                          {typeof cls.student_count === 'number' && (
+                            <span className="text-[10px] opacity-70 tabular-nums">({cls.student_count})</span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableClasses.map((cls) => {
+                        const active = examForm.target_grades.includes(cls);
+                        return (
+                          <button
+                            type="button"
+                            key={cls}
+                            onClick={() =>
+                              setExamForm({
+                                ...examForm,
+                                target_grades: active
+                                  ? examForm.target_grades.filter((g) => g !== cls)
+                                  : [...examForm.target_grades, cls],
+                              })
+                            }
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer',
+                              active
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                            )}
+                          >
+                            {cls}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableSections.map((sec) => {
+                        const active = examForm.sections.includes(sec);
+                        return (
+                          <button
+                            type="button"
+                            key={sec}
+                            onClick={() =>
+                              setExamForm({
+                                ...examForm,
+                                sections: active
+                                  ? examForm.sections.filter((s) => s !== sec)
+                                  : [...examForm.sections, sec],
+                              })
+                            }
+                            className={cn(
+                              'px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer',
+                              active
+                                ? 'bg-blue-50 text-blue-700 border-blue-300'
+                                : 'bg-slate-50 text-slate-600 border-slate-200'
+                            )}
+                          >
+                            Sec {sec}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="pt-2 border-t border-slate-100 space-y-2">
@@ -474,8 +554,8 @@ export function ExaminationModals({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-slate-100">
-                <label className="block font-semibold text-slate-700 mb-1">
+              <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                <label className="block font-semibold text-slate-700">
                   Admit Card Instructions
                 </label>
                 <textarea
@@ -485,6 +565,21 @@ export function ExaminationModals({
                   placeholder="Optional hall ticket rules shown on Student Admit Cards..."
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs"
                 />
+                {!editingExamId && (
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={examForm.auto_generate_papers}
+                      onChange={(e) =>
+                        setExamForm({ ...examForm, auto_generate_papers: e.target.checked })
+                      }
+                      className="rounded border-slate-300"
+                    />
+                    <span className="font-medium">
+                      Auto-generate initial paper schedule (<code>institutional_exam_papers</code>) for selected classes &amp; subjects
+                    </span>
+                  </label>
+                )}
               </div>
 
               <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
@@ -528,36 +623,66 @@ export function ExaminationModals({
               </button>
             </div>
             <form onSubmit={handleSavePaper} className="p-5 space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-2.5">
+              {classConfigs.length > 0 ? (
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Class *</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Class &amp; Section *</label>
                   <select
-                    value={paperForm.class_grade}
-                    onChange={(e) => setPaperForm({ ...paperForm, class_grade: e.target.value })}
+                    value={paperForm.class_id || ''}
+                    onChange={(e) => {
+                      const cls = classConfigs.find((c) => c.id === e.target.value);
+                      if (cls) {
+                        setPaperForm({
+                          ...paperForm,
+                          class_id: cls.id,
+                          class_grade: cls.class_grade,
+                          section: cls.section || 'A',
+                          room_number: paperForm.room_number || cls.room_number || '',
+                        });
+                      }
+                    }}
                     className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   >
-                    {availableClasses.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
+                    <option value="">Select class &amp; section</option>
+                    {classConfigs.map((cls) => (
+                      <option key={cls.id} value={cls.id}>
+                        {cls.class_label || `${cls.class_grade} — ${cls.section}`}
+                        {cls.room_number ? ` (Rm ${cls.room_number})` : ''}
                       </option>
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Section *</label>
-                  <select
-                    value={paperForm.section}
-                    onChange={(e) => setPaperForm({ ...paperForm, section: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    {availableSections.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Class *</label>
+                    <select
+                      value={paperForm.class_grade}
+                      onChange={(e) => setPaperForm({ ...paperForm, class_grade: e.target.value })}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    >
+                      {availableClasses.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Section *</label>
+                    <select
+                      value={paperForm.section}
+                      onChange={(e) => setPaperForm({ ...paperForm, section: e.target.value })}
+                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    >
+                      {availableSections.map((s) => (
+                        <option key={s} value={s}>
+                          {s}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="grid grid-cols-3 gap-2.5">
                 <div className="col-span-2">
@@ -708,6 +833,24 @@ export function ExaminationModals({
                   </select>
                 </div>
               </div>
+
+              {!editingPaperId && (
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Invigilator (Optional)</label>
+                  <select
+                    value={paperForm.invigilator_id || ''}
+                    onChange={(e) => setPaperForm({ ...paperForm, invigilator_id: e.target.value })}
+                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  >
+                    <option value="">Assign later in Duties tab</option>
+                    {faculty.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.full_name} ({f.staff_code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
                 <button
@@ -891,6 +1034,7 @@ export function ExaminationModals({
                   >
                     <option value="Room Invigilator">Room Invigilator</option>
                     <option value="Chief Invigilator">Chief Invigilator</option>
+                    <option value="Reliever">Reliever</option>
                     <option value="Flying Squad">Flying Squad</option>
                   </select>
                 </div>

@@ -14,6 +14,8 @@ import {
   ExaminationModals,
   EXAM_PHASES,
   EXAM_STATUSES,
+  PaperFormState,
+  DutyFormState,
 } from '@/components/institution/examinations/ExaminationModals';
 
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
@@ -44,9 +46,15 @@ export default function ExaminationsModule() {
   const [datesheetClassFilter, setDatesheetClassFilter] = useState('All');
   const [selectedRoomNumber, setSelectedRoomNumber] = useState('');
   const [seatingPattern, setSeatingPattern] = useState<'alternate_class' | 'alternate_section' | 'sequential'>('alternate_class');
+  const [seatingClassIds, setSeatingClassIds] = useState<string[]>([]);
+  const [seatingRoomIds, setSeatingRoomIds] = useState<string[]>([]);
+  const [seatingClassFilter, setSeatingClassFilter] = useState('All');
+  const [seatingSearch, setSeatingSearch] = useState('');
   const [seatingData, setSeatingData] = useState<any[]>([]);
   const [admitInstructions, setAdmitInstructions] = useState('');
   const [publishPreview, setPublishPreview] = useState<{ students: any[]; loading: boolean }>({ students: [], loading: false });
+  const [examMarks, setExamMarks] = useState<any[]>([]);
+  const [editingMark, setEditingMark] = useState<{ id: string; marks_obtained: string; remarks: string } | null>(null);
 
   // UI & Toast
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -69,17 +77,21 @@ export default function ExaminationsModule() {
     academic_year: `${currentYear}-${currentYear + 1}`,
     phase: 'Mid-Term Examination',
     grading_scale_name: 'CBSE 9-Point Scale',
+    weightage: 100,
     start_date: '',
     end_date: '',
     instructions: '',
     status: 'Draft',
+    target_class_ids: [] as string[],
     target_grades: [] as string[],
     sections: ['A'] as string[],
-    subjects: [] as { name: string; code: string; max_marks: number; passing_marks: number }[],
+    subjects: [] as { subject_id?: string | null; name: string; code: string; max_marks: number; passing_marks: number }[],
+    auto_generate_papers: true,
   });
   const [newSubjectInput, setNewSubjectInput] = useState({ name: '', max_marks: 100, passing_marks: 33 });
 
-  const [paperForm, setPaperForm] = useState({
+  const [paperForm, setPaperForm] = useState<PaperFormState>({
+    class_id: '',
     class_grade: '',
     section: 'A',
     subject: '',
@@ -92,6 +104,7 @@ export default function ExaminationsModule() {
     passing_marks: 33,
     exam_mode: 'Written',
     room_number: '',
+    invigilator_id: '',
   });
 
   const [roomForm, setRoomForm] = useState({
@@ -107,7 +120,8 @@ export default function ExaminationsModule() {
     arrangement_type: 'alternate_class',
   });
 
-  const [dutyForm, setDutyForm] = useState({
+  const [dutyForm, setDutyForm] = useState<DutyFormState>({
+    paper_id: '',
     staff_id: '',
     room_number: '',
     exam_date: '',
@@ -198,11 +212,15 @@ export default function ExaminationsModule() {
     if (!examId) return;
     setPublishPreview((prev) => ({ ...prev, loading: true }));
     try {
-      const res = await fetch(`/api/institution/results?exam_id=${encodeURIComponent(examId)}`);
-      const json = await res.json();
-      setPublishPreview({ students: json.success ? json.students || [] : [], loading: false });
+      const [res, marksRes] = await Promise.all([
+        fetch(`/api/institution/results?exam_id=${encodeURIComponent(examId)}`).then((r) => r.json()),
+        fetch(`/api/institution/examinations?id=${encodeURIComponent(examId)}&include_marks=true`).then((r) => r.json()),
+      ]);
+      setPublishPreview({ students: res.success ? res.students || [] : [], loading: false });
+      setExamMarks(marksRes.success && Array.isArray(marksRes.marks) ? marksRes.marks : []);
     } catch {
       setPublishPreview({ students: [], loading: false });
+      setExamMarks([]);
     }
   };
 
@@ -260,31 +278,67 @@ export default function ExaminationsModule() {
     return papers.filter((p: any) => p.class_grade === datesheetClassFilter);
   }, [currentExam, datesheetClassFilter]);
 
+  const currentExamDuties = useMemo(() => {
+    if (!currentExam) return duties;
+    return duties.filter((d) => d.exam_id === currentExam.id);
+  }, [duties, currentExam]);
+
+  const unassignedExamPapers = useMemo(() => {
+    const papers = currentExam?.papers || [];
+    return papers.filter((p: any) => !p.invigilator_id);
+  }, [currentExam]);
+
+  const examTargetClasses = useMemo(() => {
+    if (!currentExam) return classConfigs;
+    const grades = Array.isArray(currentExam.target_grades) ? currentExam.target_grades : [];
+    const secs = Array.isArray(currentExam.sections) ? currentExam.sections : [];
+    return classConfigs.filter((cc) => {
+      const gOk = grades.length === 0 || grades.some((g: string) => g.toLowerCase() === String(cc.assigned_grade || '').toLowerCase());
+      const sOk = secs.length === 0 || secs.some((s: string) => s.toUpperCase() === String(cc.assigned_section || 'A').toUpperCase());
+      return gOk && sOk;
+    });
+  }, [classConfigs, currentExam]);
+
   const roomSeating = useMemo(() => {
-    if (!selectedRoomNumber) return seatingData;
-    return seatingData.filter((s) => s.room_number === selectedRoomNumber);
-  }, [seatingData, selectedRoomNumber]);
+    return seatingData.filter((s) => {
+      if (selectedRoomNumber && s.room_number !== selectedRoomNumber) return false;
+      if (seatingClassFilter !== 'All' && `${s.class_grade}-${s.section}` !== seatingClassFilter) return false;
+      if (seatingSearch.trim()) {
+        const q = seatingSearch.trim().toLowerCase();
+        const match =
+          String(s.student_name || '').toLowerCase().includes(q) ||
+          String(s.admission_number || '').toLowerCase().includes(q) ||
+          String(s.roll_number || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+  }, [seatingData, selectedRoomNumber, seatingClassFilter, seatingSearch]);
 
   const placeholderDutiesCount = useMemo(
-    () => duties.filter((d) => !d.staff_id || d.staff_id === ZERO_UUID).length,
-    [duties]
+    () => currentExamDuties.filter((d) => !d.staff_id || d.staff_id === ZERO_UUID).length,
+    [currentExamDuties]
   );
 
   // Handlers
   const openNewExamModal = () => {
     setEditingExamId(null);
+    const defaultCls = classConfigs[0];
     setExamForm({
       title: '',
       academic_year: `${currentYear}-${currentYear + 1}`,
       phase: 'Mid-Term Examination',
       grading_scale_name: gradingScales[0]?.scale_name || 'CBSE 9-Point Scale',
+      weightage: 100,
       start_date: '',
       end_date: '',
       instructions: '',
       status: 'Scheduled',
-      target_grades: availableClasses.slice(0, 1),
-      sections: availableSections.length > 0 ? [availableSections[0]] : ['A'],
+      target_class_ids: defaultCls ? [defaultCls.id] : [],
+      target_grades: defaultCls ? [defaultCls.assigned_grade] : availableClasses.slice(0, 1),
+      sections: defaultCls ? [defaultCls.assigned_section || 'A'] : (availableSections.length > 0 ? [availableSections[0]] : ['A']),
       subjects: [],
+      auto_generate_papers: true,
     });
     setNewSubjectInput({ name: '', max_marks: 100, passing_marks: 33 });
     setIsExamModalOpen(true);
@@ -297,6 +351,7 @@ export default function ExaminationsModule() {
           typeof s === 'string'
             ? { name: s, code: s.slice(0, 4).toUpperCase(), max_marks: 100, passing_marks: 33 }
             : {
+                subject_id: s.subject_id || null,
                 name: s.name || '',
                 code: s.code || String(s.name || 'SUB').slice(0, 4).toUpperCase(),
                 max_marks: Number(s.max_marks) || 100,
@@ -304,18 +359,31 @@ export default function ExaminationsModule() {
               }
         )
       : [];
+    const exGrades: string[] = Array.isArray(ex.target_grades) ? ex.target_grades : [];
+    const exSections: string[] = Array.isArray(ex.sections) ? ex.sections : ['A'];
+    const matchedIds = classConfigs
+      .filter(
+        (cc) =>
+          exGrades.some((g) => g.toLowerCase() === String(cc.assigned_grade || '').toLowerCase()) &&
+          exSections.some((s) => s.toUpperCase() === String(cc.assigned_section || 'A').toUpperCase())
+      )
+      .map((cc) => cc.id);
+
     setExamForm({
       title: ex.title || '',
       academic_year: ex.academic_year || `${currentYear}-${currentYear + 1}`,
       phase: ex.phase || 'Mid-Term Examination',
       grading_scale_name: ex.grading_scale_name || 'CBSE 9-Point Scale',
+      weightage: Number(ex.weightage) || 100,
       start_date: ex.start_date ? String(ex.start_date).slice(0, 10) : '',
       end_date: ex.end_date ? String(ex.end_date).slice(0, 10) : '',
       instructions: ex.instructions || '',
       status: ex.status || 'Draft',
-      target_grades: Array.isArray(ex.target_grades) ? ex.target_grades : [],
-      sections: Array.isArray(ex.sections) ? ex.sections : ['A'],
+      target_class_ids: matchedIds,
+      target_grades: exGrades,
+      sections: exSections,
       subjects: parsedSubjects,
+      auto_generate_papers: false,
     });
     setNewSubjectInput({ name: '', max_marks: 100, passing_marks: 33 });
     setIsExamModalOpen(true);
@@ -485,6 +553,7 @@ export default function ExaminationsModule() {
   const openEditPaperModal = (p: any) => {
     setEditingPaperId(p.id);
     setPaperForm({
+      class_id: p.class_id || '',
       class_grade: p.class_grade || availableClasses[0] || 'Class 10',
       section: p.section || 'A',
       subject: p.subject || '',
@@ -497,6 +566,7 @@ export default function ExaminationsModule() {
       passing_marks: p.passing_marks !== undefined ? Number(p.passing_marks) : 33,
       exam_mode: p.exam_mode || 'Written',
       room_number: p.room_number || '',
+      invigilator_id: p.invigilator_id || '',
     });
     setIsPaperModalOpen(true);
   };
@@ -583,7 +653,12 @@ export default function ExaminationsModule() {
       const res = await fetch('/api/institution/examinations/seating', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ exam_id: currentExam.id, pattern: seatingPattern }),
+        body: JSON.stringify({
+          exam_id: currentExam.id,
+          pattern: seatingPattern,
+          target_class_ids: seatingClassIds,
+          room_ids: seatingRoomIds,
+        }),
       });
       const json = await res.json();
       if (json.success) {
@@ -597,6 +672,64 @@ export default function ExaminationsModule() {
     } finally {
       setBusyAction(null);
     }
+  };
+
+  const handleClearSeat = async (seatId: string) => {
+    const res = await fetch(`/api/institution/examinations/seating?id=${seatId}`, { method: 'DELETE' });
+    const json = await res.json();
+    if (json.success && currentExam) {
+      notify('Student seat cleared');
+      await fetchSeating(currentExam.id);
+      await fetchAll(true);
+    }
+  };
+
+  const handleSaveModeratedMark = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentExam || !editingMark) return;
+    try {
+      setBusyAction(`mod_${editingMark.id}`);
+      const res = await fetch('/api/institution/examinations', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: currentExam.id,
+          action: 'moderate_mark',
+          mark_id: editingMark.id,
+          marks_obtained: Number(editingMark.marks_obtained),
+          remarks: editingMark.remarks,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        notify('Mark updated');
+        setEditingMark(null);
+        await fetchPublishPreview(currentExam.id);
+        await fetchAll(true);
+      } else {
+        notify(json.error || 'Failed to update mark', 'error');
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleExportDatesheetCsv = () => {
+    if (!currentExam) return;
+    const papers = currentExam.papers || [];
+    const headers = ['Date', 'Start', 'End', 'Class', 'Section', 'Subject', 'Paper Code', 'Max Marks', 'Passing', 'Room', 'Invigilator'];
+    const rows = papers.map((p: any) =>
+      [p.exam_date ? String(p.exam_date).slice(0, 10) : '', p.start_time, p.end_time, p.class_grade, p.section, p.subject, p.paper_code, p.max_marks, p.passing_marks, p.room_number || 'TBD', p.invigilator_name || 'Unassigned']
+        .map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`)
+        .join(',')
+    );
+    const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${currentExam.title.replace(/\s+/g, '_')}_datesheet.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   const handleAssignDuty = async (e: React.FormEvent) => {
@@ -751,6 +884,92 @@ export default function ExaminationsModule() {
         })}
       </div>
 
+      {/* Selected Examination Readiness Checklist & Quick Actions Bar */}
+      {currentExam && (
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">Active Exam</span>
+              <select
+                aria-label="Select active examination"
+                value={selectedExamId}
+                onChange={(e) => setSelectedExamId(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-900"
+              >
+                {exams.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.title} ({ex.phase} • {ex.status})
+                  </option>
+                ))}
+              </select>
+              {currentExam.is_locked && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200 flex items-center gap-1">
+                  <Lock className="w-3 h-3" /> Locked
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={handlePopulateCurriculaPapers}
+                disabled={busyAction === 'populate_papers'}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-medium border border-sky-200 cursor-pointer disabled:opacity-50"
+              >
+                {busyAction === 'populate_papers' ? 'Populating...' : 'Populate Papers'}
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('seating'); }}
+                className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200 cursor-pointer"
+              >
+                Seating ({currentExam.total_seated_students_count || 0}/{currentExam.eligible_students_count || 0})
+              </button>
+              <button
+                type="button"
+                onClick={() => { setActiveTab('duties'); }}
+                className="px-3 py-1.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium border border-slate-200 cursor-pointer"
+              >
+                Invigilators ({unassignedExamPapers.length} unassigned)
+              </button>
+              <button
+                type="button"
+                onClick={handleExportDatesheetCsv}
+                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium border border-slate-200 cursor-pointer"
+              >
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          {/* Readiness Checklist */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2 border-t border-slate-100 text-[11px]">
+            <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+              <span className="text-slate-500">Scheduled Papers</span>
+              <span className="font-semibold text-slate-900 tabular-nums">{currentExam.total_papers_count || 0}</span>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+              <span className="text-slate-500">Missing Invigilator</span>
+              <span className={cn('font-semibold tabular-nums', unassignedExamPapers.length > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                {unassignedExamPapers.length}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+              <span className="text-slate-500">Unseated Students</span>
+              <span className={cn('font-semibold tabular-nums', Math.max(0, (currentExam.eligible_students_count || 0) - (currentExam.total_seated_students_count || 0)) > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                {Math.max(0, (currentExam.eligible_students_count || 0) - (currentExam.total_seated_students_count || 0))}
+              </span>
+            </div>
+            <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between">
+              <span className="text-slate-500">Published / Draft Marks</span>
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {currentExam.published_marks_count || 0} / {currentExam.draft_marks_count || 0}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ========================================================= */}
       {/* TAB 1: EXAMINATIONS                                       */}
       {/* ========================================================= */}
@@ -806,7 +1025,14 @@ export default function ExaminationsModule() {
                 const step = nextLifecycle[ex.status];
 
                 return (
-                  <div key={ex.id} className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-col justify-between space-y-3">
+                  <div
+                    key={ex.id}
+                    onClick={() => setSelectedExamId(ex.id)}
+                    className={cn(
+                      'bg-white rounded-2xl p-4 border flex flex-col justify-between space-y-3 cursor-pointer transition-all',
+                      selectedExamId === ex.id ? 'border-emerald-500 ring-1 ring-emerald-500/20' : 'border-slate-200 hover:border-slate-300'
+                    )}
+                  >
                     <div>
                       <div className="flex items-center justify-between gap-2">
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200">
@@ -997,8 +1223,9 @@ export default function ExaminationsModule() {
                 onClick={() => {
                   setEditingPaperId(null);
                   setPaperForm({
-                    class_grade: availableClasses[0] || 'Class 10',
-                    section: availableSections[0] || 'A',
+                    class_id: classConfigs[0]?.id || '',
+                    class_grade: classConfigs[0]?.assigned_grade || availableClasses[0] || 'Class 10',
+                    section: classConfigs[0]?.assigned_section || availableSections[0] || 'A',
                     subject: '',
                     paper_code: '',
                     exam_date: currentExam?.start_date ? String(currentExam.start_date).slice(0, 10) : '',
@@ -1008,7 +1235,8 @@ export default function ExaminationsModule() {
                     max_marks: 100,
                     passing_marks: 33,
                     exam_mode: 'Written',
-                    room_number: rooms[0]?.room_number || '',
+                    room_number: classConfigs[0]?.room_number || rooms[0]?.room_number || '',
+                    invigilator_id: '',
                   });
                   setIsPaperModalOpen(true);
                 }}
@@ -1139,6 +1367,73 @@ export default function ExaminationsModule() {
             </div>
           </div>
 
+          {/* Class & Room Selection + Capacity Check for Seating */}
+          <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-semibold text-slate-800">
+                1. Target Classes ({seatingClassIds.length === 0 ? 'All Exam Classes' : `${seatingClassIds.length} Selected`})
+              </span>
+              <span className="text-[11px] text-slate-500 tabular-nums">
+                Selected Students:{' '}
+                <strong>
+                  {(seatingClassIds.length > 0
+                    ? examTargetClasses.filter((c) => seatingClassIds.includes(c.id))
+                    : examTargetClasses
+                  ).reduce((acc, c) => acc + (Number(c.student_count) || 0), 0)}
+                </strong>{' '}
+                • Room Capacity:{' '}
+                <strong>
+                  {(seatingRoomIds.length > 0
+                    ? rooms.filter((r) => seatingRoomIds.includes(r.id))
+                    : rooms
+                  ).reduce((acc, r) => acc + (Number(r.capacity) || 0), 0)}
+                </strong>
+              </span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {examTargetClasses.map((cc) => {
+                const active = seatingClassIds.includes(cc.id);
+                return (
+                  <button
+                    key={cc.id}
+                    type="button"
+                    onClick={() =>
+                      setSeatingClassIds((prev) =>
+                        prev.includes(cc.id) ? prev.filter((id) => id !== cc.id) : [...prev, cc.id]
+                      )
+                    }
+                    className={cn(
+                      'px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer',
+                      active ? 'bg-emerald-50 text-emerald-700 border-emerald-300' : 'bg-slate-50 text-slate-600 border-slate-200'
+                    )}
+                  >
+                    {cc.class_label || `${cc.class_grade} - ${cc.section}`} ({cc.student_count || 0})
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+              <input
+                type="text"
+                value={seatingSearch}
+                onChange={(e) => setSeatingSearch(e.target.value)}
+                placeholder="Search seated student name, roll, or code..."
+                className="flex-1 min-w-[200px] px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs"
+              />
+              <select
+                value={seatingClassFilter}
+                onChange={(e) => setSeatingClassFilter(e.target.value)}
+                className="px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-medium"
+              >
+                <option value="All">All Classes</option>
+                {Array.from(new Set(seatingData.map((s) => `${s.class_grade}-${s.section}`))).map((lbl) => (
+                  <option key={lbl} value={lbl}>{lbl}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
           {/* Admit Card Instructions Card */}
           <div className="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
@@ -1164,28 +1459,46 @@ export default function ExaminationsModule() {
           {/* Configured Rooms List */}
           {rooms.length > 0 && (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              {rooms.map((r) => (
-                <div
-                  key={r.id}
-                  onClick={() => setSelectedRoomNumber(r.room_number)}
-                  className={cn(
-                    'bg-white p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-start justify-between',
-                    selectedRoomNumber === r.room_number ? 'border-emerald-500 ring-1 ring-emerald-500/20' : 'border-slate-200'
-                  )}
-                >
-                  <div>
-                    <div className="font-bold text-slate-900">{r.name}</div>
-                    <div className="text-[11px] text-slate-500">{r.room_number} • Cap {r.capacity} ({r.row_count}×{r.col_count})</div>
-                  </div>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); handleDeleteRoom(r.id); }}
-                    className="text-slate-400 hover:text-red-500 p-0.5"
-                    title="Delete room"
+              {rooms.map((r) => {
+                const isIncluded = seatingRoomIds.includes(r.id);
+                return (
+                  <div
+                    key={r.id}
+                    onClick={() => setSelectedRoomNumber(r.room_number)}
+                    className={cn(
+                      'bg-white p-3 rounded-xl border text-xs cursor-pointer transition-all flex items-start justify-between',
+                      selectedRoomNumber === r.room_number ? 'border-emerald-500 ring-1 ring-emerald-500/20' : 'border-slate-200'
+                    )}
                   >
-                    <Trash2 className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <div className="font-bold text-slate-900">{r.name}</div>
+                      <div className="text-[11px] text-slate-500">{r.room_number} • Cap {r.capacity} ({r.row_count}×{r.col_count})</div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSeatingRoomIds((prev) =>
+                            prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
+                          );
+                        }}
+                        className={cn(
+                          'mt-1.5 px-2 py-0.5 rounded text-[10px] font-medium border cursor-pointer',
+                          isIncluded ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-50 text-slate-500 border-slate-200'
+                        )}
+                      >
+                        {isIncluded ? 'Selected for Allocation' : 'Include in Allocation'}
+                      </button>
+                    </div>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleDeleteRoom(r.id); }}
+                      className="text-slate-400 hover:text-red-500 p-0.5"
+                      title="Delete room"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           )}
 
@@ -1218,13 +1531,24 @@ export default function ExaminationsModule() {
                     <div
                       key={seat.id}
                       className={cn(
-                        'p-2.5 rounded-xl border text-center',
+                        'p-2.5 rounded-xl border text-center relative group',
                         alt ? 'bg-blue-50/70 border-blue-200 text-blue-900' : 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
                       )}
                     >
+                      <button
+                        type="button"
+                        onClick={() => handleClearSeat(seat.id)}
+                        title="Clear student seat"
+                        className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-0.5 rounded bg-white/80 text-slate-500 hover:text-red-600 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                       <div className="text-[10px] font-bold opacity-75">{seat.room_number} • {seat.seat_label || `D${seat.desk_number}`}</div>
                       <div className="text-xs font-semibold truncate mt-0.5">{seat.student_name}</div>
-                      <div className="text-[10px] font-semibold">{seat.class_grade}-{seat.section} • #{seat.roll_number}</div>
+                      <div className="text-[10px] font-medium">{seat.class_grade}-{seat.section} • Roll #{seat.roll_number}</div>
+                      {seat.admission_number && (
+                        <div className="text-[9.5px] font-mono opacity-75">{seat.admission_number}</div>
+                      )}
                     </div>
                   );
                 })}
@@ -1240,8 +1564,10 @@ export default function ExaminationsModule() {
       {activeTab === 'duties' && (
         <div className="space-y-4">
           <div className="bg-white p-3.5 rounded-2xl border border-slate-200 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-bold text-slate-800">Invigilation Assignments ({duties.length})</span>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs font-bold text-slate-800">
+                Invigilation Duties ({currentExamDuties.length})
+              </span>
               {placeholderDutiesCount > 0 && (
                 <button
                   onClick={handleCleanupPlaceholders}
@@ -1255,8 +1581,9 @@ export default function ExaminationsModule() {
             <button
               onClick={() => {
                 setDutyForm({
+                  paper_id: unassignedExamPapers[0]?.id || '',
                   staff_id: faculty[0]?.id || '',
-                  room_number: rooms[0]?.room_number || '',
+                  room_number: unassignedExamPapers[0]?.room_number || rooms[0]?.room_number || '',
                   exam_date: currentExam?.start_date ? String(currentExam.start_date).slice(0, 10) : '',
                   start_time: '09:00 AM',
                   end_time: '12:00 PM',
@@ -1272,10 +1599,52 @@ export default function ExaminationsModule() {
             </button>
           </div>
 
+          {/* Unassigned Papers Alert List */}
+          {unassignedExamPapers.length > 0 && (
+            <div className="bg-amber-50/70 rounded-2xl border border-amber-200 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 text-amber-600" />
+                <span>Unassigned Papers / Classes ({unassignedExamPapers.length} missing an invigilator)</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                {unassignedExamPapers.map((p: any) => (
+                  <div key={p.id} className="bg-white rounded-xl border border-amber-200/80 p-2.5 flex items-center justify-between gap-2 text-xs">
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {p.class_grade}-{p.section} • {p.subject}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {p.exam_date ? String(p.exam_date).slice(0, 10) : 'TBD'} • {p.start_time}–{p.end_time} • Room {p.room_number || 'TBD'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDutyForm({
+                          paper_id: p.id,
+                          staff_id: faculty[0]?.id || '',
+                          room_number: p.room_number || rooms[0]?.room_number || '',
+                          exam_date: p.exam_date ? String(p.exam_date).slice(0, 10) : '',
+                          start_time: p.start_time || '09:00 AM',
+                          end_time: p.end_time || '12:00 PM',
+                          role: 'Room Invigilator',
+                        });
+                        setIsDutyModalOpen(true);
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-[#185adb] hover:bg-[#1344a8] text-white text-[11px] font-medium shrink-0 cursor-pointer"
+                    >
+                      Assign Invigilator
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-            {duties.length === 0 ? (
+            {currentExamDuties.length === 0 ? (
               <div className="py-12 text-center text-xs text-slate-500">
-                No invigilation duties assigned yet. Assign real faculty members from `institutional_staff`.
+                No invigilation duties assigned yet for this examination.
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1291,7 +1660,7 @@ export default function ExaminationsModule() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {duties.map((d: any) => {
+                    {currentExamDuties.map((d: any) => {
                       const isPlaceholder = !d.staff_id || d.staff_id === ZERO_UUID;
                       return (
                         <tr key={d.id} className="hover:bg-slate-50/70">
@@ -1414,6 +1783,103 @@ export default function ExaminationsModule() {
             </div>
           </div>
 
+          {/* Class × Subject Marks Matrix */}
+          {currentExam && (currentExam.papers || []).length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2.5">
+              <div className="text-xs font-semibold text-slate-900">Class × Subject Marks Matrix</div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+                {(currentExam.papers || []).map((p: any) => {
+                  const pMarks = examMarks.filter(
+                    (m) =>
+                      String(m.class_grade || '').toLowerCase() === String(p.class_grade || '').toLowerCase() &&
+                      String(m.section || 'A').toUpperCase() === String(p.section || 'A').toUpperCase() &&
+                      String(m.subject || '').toLowerCase() === String(p.subject || '').toLowerCase()
+                  );
+                  const pubCount = pMarks.filter((m) => m.status === 'published').length;
+                  const subCount = pMarks.filter((m) => m.status === 'submitted' || m.status === 'approved').length;
+                  const draftCount = pMarks.filter((m) => !m.status || m.status === 'draft').length;
+                  return (
+                    <div key={p.id} className="p-3 rounded-xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-semibold text-slate-900">{p.class_grade}-{p.section} • {p.subject}</div>
+                        <div className="text-[11px] text-slate-500">Max {p.max_marks} • Pass {p.passing_marks}</div>
+                      </div>
+                      <div className="text-right text-[10px] space-y-0.5 tabular-nums">
+                        <div className="text-emerald-700 font-medium">Pub: {pubCount}</div>
+                        <div className="text-blue-700">Sub: {subCount} • Draft: {draftCount}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Student-wise Mark Moderation Table */}
+          {examMarks.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-900">Subject Marks Moderation ({examMarks.length})</span>
+                {currentExam?.is_locked && (
+                  <span className="text-[11px] text-amber-700 font-medium">Unlock exam to moderate marks</span>
+                )}
+              </div>
+              <div className="overflow-x-auto max-h-80">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase sticky top-0">
+                    <tr>
+                      <th className="px-4 py-2">Student</th>
+                      <th className="px-4 py-2">Class</th>
+                      <th className="px-4 py-2">Subject</th>
+                      <th className="px-4 py-2">Marks</th>
+                      <th className="px-4 py-2">Status</th>
+                      <th className="px-4 py-2 text-right">Moderate</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {examMarks.map((m: any) => (
+                      <tr key={m.id} className="hover:bg-slate-50/70">
+                        <td className="px-4 py-2 font-medium text-slate-900">{m.student_name}</td>
+                        <td className="px-4 py-2 text-slate-600">{m.class_grade}-{m.section}</td>
+                        <td className="px-4 py-2 text-slate-700">{m.subject}</td>
+                        <td className="px-4 py-2 font-mono">
+                          {editingMark?.id === m.id ? (
+                            <form onSubmit={handleSaveModeratedMark} className="flex items-center gap-1.5">
+                              <input
+                                type="number"
+                                min={0}
+                                max={m.max_marks || 100}
+                                value={editingMark?.marks_obtained ?? ''}
+                                onChange={(e) => setEditingMark(editingMark ? { ...editingMark, marks_obtained: e.target.value } : null)}
+                                className="w-16 px-2 py-1 border border-slate-300 rounded text-xs"
+                              />
+                              <button type="submit" className="px-2 py-1 rounded bg-emerald-600 text-white text-[10px]">Save</button>
+                              <button type="button" onClick={() => setEditingMark(null)} className="px-1.5 py-1 text-slate-500 text-[10px]">Cancel</button>
+                            </form>
+                          ) : (
+                            <span>{m.marks_obtained ?? '—'} / {m.max_marks || 100}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2 capitalize text-slate-600">{m.status || 'draft'}</td>
+                        <td className="px-4 py-2 text-right">
+                          {!currentExam?.is_locked && editingMark?.id !== m.id && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingMark({ id: m.id, marks_obtained: String(m.marks_obtained ?? 0), remarks: m.remarks || '' })}
+                              className="px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] cursor-pointer"
+                            >
+                              Edit
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             {publishPreview.loading ? (
               <div className="py-12 text-center text-xs text-slate-500">
@@ -1476,6 +1942,7 @@ export default function ExaminationsModule() {
         busyAction={busyAction}
         yearOptions={yearOptions}
         gradingScales={gradingScales}
+        classConfigs={classConfigs}
         availableClasses={availableClasses}
         availableSections={availableSections}
         suggestedClassSubjects={suggestedClassSubjects}
