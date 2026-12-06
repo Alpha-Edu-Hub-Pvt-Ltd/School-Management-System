@@ -11,6 +11,7 @@ import { GET as getAiConversations } from '@/app/api/ai/conversations/route';
 import { POST as postAiExecute } from '@/app/api/ai/actions/execute/route';
 import { POST as postContact, GET as getContact, PATCH as patchContact } from '@/app/api/contact/route';
 import { POST as postForgotPassword } from '@/app/api/auth/forgot-password/route';
+import { POST as postResetPassword } from '@/app/api/auth/reset-password/route';
 import { resetMemoryRateLimiter } from '@/lib/rate-limit';
 
 test('POST /api/auth/login returns 400 on malformed JSON and 403 for superadmin password login', async () => {
@@ -218,6 +219,53 @@ test('POST /api/auth/forgot-password validates payload and enforces 429 rate lim
     assert.ok(limitedRes, 'Expected 6th forgot-password request to trigger HTTP 429');
     assert.equal(limitedRes.status, 429);
     assert.ok(Number(limitedRes.headers.get('Retry-After')) > 0);
+  } finally {
+    resetMemoryRateLimiter();
+    if (prevRedis !== undefined) {
+      process.env.REDIS_URL = prevRedis;
+    }
+  }
+});
+
+test('POST /api/auth/reset-password rejects malformed JSON, invalid OTP/weak password, and mismatched confirmPassword', async () => {
+  resetMemoryRateLimiter();
+  const prevRedis = process.env.REDIS_URL;
+  delete process.env.REDIS_URL;
+
+  try {
+    const malformedReq = new Request('http://localhost/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.81' },
+      body: '{bad-json',
+    });
+    const malformedRes = await postResetPassword(malformedReq);
+    assert.equal(malformedRes.status, 400);
+
+    const invalidOtpReq = new Request('http://localhost/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.82' },
+      body: JSON.stringify({
+        email: 'student@alphaeduhub.edu',
+        otp: '123',
+        newPassword: 'weak',
+        confirmPassword: 'weak',
+      }),
+    });
+    const invalidOtpRes = await postResetPassword(invalidOtpReq);
+    assert.equal(invalidOtpRes.status, 400);
+
+    const mismatchReq = new Request('http://localhost/api/auth/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-forwarded-for': '203.0.113.83' },
+      body: JSON.stringify({
+        email: 'student@alphaeduhub.edu',
+        otp: '123456',
+        newPassword: 'StrongPass1!',
+        confirmPassword: 'DifferentPass1!',
+      }),
+    });
+    const mismatchRes = await postResetPassword(mismatchReq);
+    assert.equal(mismatchRes.status, 400);
   } finally {
     resetMemoryRateLimiter();
     if (prevRedis !== undefined) {

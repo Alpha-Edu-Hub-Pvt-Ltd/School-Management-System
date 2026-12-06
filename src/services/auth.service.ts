@@ -661,6 +661,13 @@ export class AuthService {
         attempts: 0,
       });
     }
+    await queryPg(
+      `INSERT INTO private.password_reset_otps (storage_key, otp_hash, attempts, expires_at, updated_at)
+       VALUES ($1, $2, 0, NOW() + ($3 * INTERVAL '1 second'), NOW())
+       ON CONFLICT (storage_key) DO UPDATE
+       SET otp_hash = EXCLUDED.otp_hash, attempts = 0, expires_at = EXCLUDED.expires_at, updated_at = NOW();`,
+      [storageKey, otpHash, OTP_TTL_SECONDS]
+    ).catch(() => {});
     memoryCooldownStore.set(cooldownKey, Date.now() + OTP_RESEND_COOLDOWN_SECONDS * 1000);
 
     await sendPasswordResetOtpEmail({
@@ -720,6 +727,18 @@ export class AuthService {
     }
 
     if (!storedHash) {
+      const dbOtpRows = await queryPg<{ otp_hash: string; attempts: number }>(
+        `SELECT otp_hash, attempts FROM private.password_reset_otps
+         WHERE storage_key = $1 AND expires_at > NOW() LIMIT 1;`,
+        [storageKey]
+      ).catch(() => []);
+      if (dbOtpRows[0]?.otp_hash) {
+        storedHash = dbOtpRows[0].otp_hash;
+        currentAttempts = Number(dbOtpRows[0].attempts || 0);
+      }
+    }
+
+    if (!storedHash) {
       return { success: false, error: 'Verification code has expired or is invalid. Please request a new code.' };
     }
 
@@ -731,6 +750,7 @@ export class AuthService {
         } catch {}
       }
       memoryOtpStore.delete(storageKey);
+      await queryPg(`DELETE FROM private.password_reset_otps WHERE storage_key = $1;`, [storageKey]).catch(() => {});
       return {
         success: false,
         error: 'Too many incorrect attempts. This verification code has been invalidated for security. Please request a new code.',
@@ -745,6 +765,10 @@ export class AuthService {
       }
       const mem = memoryOtpStore.get(storageKey);
       if (mem) mem.attempts = newAttempts;
+      await queryPg(
+        `UPDATE private.password_reset_otps SET attempts = $2, updated_at = NOW() WHERE storage_key = $1;`,
+        [storageKey, newAttempts]
+      ).catch(() => {});
       const remainingAttempts = Math.max(0, MAX_OTP_ATTEMPTS - newAttempts);
       return {
         success: false,
@@ -785,6 +809,7 @@ export class AuthService {
       } catch {}
     }
     memoryOtpStore.delete(storageKey);
+    await queryPg(`DELETE FROM private.password_reset_otps WHERE storage_key = $1;`, [storageKey]).catch(() => {});
 
     void writeAuthAuditLog({
       actorName: `${account.firstName} ${account.lastName}`.trim(),
