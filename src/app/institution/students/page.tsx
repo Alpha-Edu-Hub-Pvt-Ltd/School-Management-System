@@ -17,13 +17,20 @@ import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { BulkStudentUploadModal } from '@/components/institution/students/BulkStudentUploadModal';
-import { StudentQuickDrawer, type DrawerTab, type StudentDrawerForm } from '@/components/institution/students/StudentQuickDrawer';
+
+interface CanonicalClassOption {
+  id: string;
+  class_grade: string;
+  section: string;
+  class_label?: string;
+}
 
 interface StudentRecord {
   id: string;
   student_code: string;
   full_name: string;
   student_email?: string | null;
+  class_id?: string | null;
   class_grade: string;
   section: string;
   roll_number?: string;
@@ -72,55 +79,21 @@ export default function StudentsModule() {
   });
   const [loading, setLoading] = useState(() => !cachedStudentsList);
 
-  // Search & Filters (Clean, Student-specific - No fee pills)
+  // Search & Filters
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState<string>('All');
-  const [sectionFilter, setSectionFilter] = useState<string>('All');
   const [genderFilter, setGenderFilter] = useState<string>('All');
   const [statusFilter, setStatusFilter] = useState<string>('All');
 
   // Multi-Selection Checkbox State
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
-  // Multi-Screen Quick Action Drawer State (Right slide-over screen)
-  const [activeDrawerStudent, setActiveDrawerStudent] = useState<StudentRecord | null>(null);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>('finance');
-  const [isSavingDrawer, setIsSavingDrawer] = useState(false);
-  const [isResendingEmail, setIsResendingEmail] = useState(false);
-  const [copiedField, setCopiedField] = useState<string | null>(null);
-
-  // Editable Drawer Form State
-  const [drawerForm, setDrawerForm] = useState<StudentDrawerForm>({
-    full_name: '',
-    student_email: '',
-    class_grade: '',
-    section: '',
-    roll_number: '',
-    gender: '',
-    dob: '',
-    blood_group: '',
-    parent_name: '',
-    parent_phone: '',
-    parent_email: '',
-    emergency_contact: '',
-    address: '',
-    fee_status: 'paid',
-    fee_amount_due: 0,
-    fee_amount_paid: 0,
-    status: 'active',
-    house: 'None',
-    recordPaymentAmount: '',
-    recordPaymentMode: 'UPI',
-    recordPaymentReceipt: '',
-  });
-
-  // Live Canonical Classes State
-  const [canonicalClasses, setCanonicalClasses] = useState<{ id: string; class_grade: string; section: string }[]>([]);
+  // Live Canonical Classes State (fetched from institutional_classes)
+  const [canonicalClasses, setCanonicalClasses] = useState<CanonicalClassOption[]>([]);
 
   // Bulk Action Drawer / Bar State
   const [bulkModal, setBulkModal] = useState<BulkModalType>('none');
-  const [bulkClassGrade, setBulkClassGrade] = useState('');
-  const [bulkSection, setBulkSection] = useState('');
+  const [bulkClassId, setBulkClassId] = useState('');
   const [bulkGroupTag, setBulkGroupTag] = useState('Phoenix House');
   const [bulkFeeStatus, setBulkFeeStatus] = useState('paid');
   const [bulkFeeDue, setBulkFeeDue] = useState('0');
@@ -159,8 +132,7 @@ export default function StudentsModule() {
       if (classesData.success && Array.isArray(classesData.classes)) {
         setCanonicalClasses(classesData.classes);
         if (classesData.classes.length > 0) {
-          setBulkClassGrade((prev) => prev || classesData.classes[0].class_grade);
-          setBulkSection((prev) => prev || classesData.classes[0].section);
+          setBulkClassId((prev) => prev || classesData.classes[0].id);
         }
       }
       if (data.success) {
@@ -193,157 +165,6 @@ export default function StudentsModule() {
     }
     fetchStudents();
   }, [institution?.id]);
-
-  // Open Multi-Screen Quick Action Drawer
-  const openDrawer = (student: StudentRecord, tab: DrawerTab = 'finance') => {
-    setActiveDrawerStudent(student);
-    setDrawerTab(tab);
-    
-    // Extract house if present in remarks
-    let existingHouse = 'None';
-    if (Array.isArray(student.remarks)) {
-      const houseRemark = student.remarks.find((r: any) => r.type === 'group_tag' || r.type === 'house');
-      if (houseRemark?.tag) existingHouse = houseRemark.tag;
-    }
-
-    setDrawerForm({
-      full_name: student.full_name || '',
-      student_email: student.student_email || '',
-      class_grade: student.class_grade || '',
-      section: student.section || '',
-      roll_number: student.roll_number || '',
-      gender: student.gender || '',
-      dob: student.dob || '',
-      blood_group: student.blood_group || '',
-      parent_name: student.parent_name || '',
-      parent_phone: student.parent_phone || '',
-      parent_email: student.parent_email || '',
-      emergency_contact: student.emergency_contact || '',
-      address: student.address || '',
-      fee_status: student.fee_status || 'paid',
-      fee_amount_due: Number(student.fee_amount_due || 0),
-      fee_amount_paid: Number(student.fee_amount_paid || 0),
-      status: student.status || 'active',
-      house: existingHouse,
-      recordPaymentAmount: '',
-      recordPaymentMode: 'UPI',
-      recordPaymentReceipt: `REC-${Date.now().toString().slice(-6)}`,
-    });
-  };
-
-  const closeDrawer = () => {
-    setActiveDrawerStudent(null);
-  };
-
-  // Save changes from Multi-Screen Drawer
-  const handleSaveDrawer = async () => {
-    if (!activeDrawerStudent) return;
-    try {
-      setIsSavingDrawer(true);
-
-      let updatedPaid = drawerForm.fee_amount_paid;
-      let updatedDue = drawerForm.fee_amount_due;
-      let newFeeHistory = activeDrawerStudent.fee_history || [];
-
-      // If user recorded a quick payment
-      const paymentAdd = parseFloat(drawerForm.recordPaymentAmount);
-      if (!isNaN(paymentAdd) && paymentAdd > 0) {
-        updatedPaid += paymentAdd;
-        updatedDue = Math.max(0, updatedDue - paymentAdd);
-        newFeeHistory = [
-          ...newFeeHistory,
-          {
-            id: `pay_${Date.now()}`,
-            amount: paymentAdd,
-            mode: drawerForm.recordPaymentMode,
-            receipt_number: drawerForm.recordPaymentReceipt,
-            recorded_at: new Date().toISOString(),
-          },
-        ];
-      }
-
-      // Handle house tag in remarks
-      let newRemarks = activeDrawerStudent.remarks || [];
-      if (drawerForm.house && drawerForm.house !== 'None') {
-        newRemarks = [
-          ...newRemarks.filter((r: any) => r.type !== 'house' && r.type !== 'group_tag'),
-          { type: 'group_tag', tag: drawerForm.house, assigned_at: new Date().toISOString() },
-        ];
-      }
-
-      const payload = {
-        full_name: drawerForm.full_name,
-        student_email: drawerForm.student_email,
-        class_grade: drawerForm.class_grade,
-        section: drawerForm.section,
-        roll_number: drawerForm.roll_number,
-        gender: drawerForm.gender,
-        dob: drawerForm.dob,
-        blood_group: drawerForm.blood_group,
-        parent_name: drawerForm.parent_name,
-        parent_phone: drawerForm.parent_phone,
-        parent_email: drawerForm.parent_email,
-        emergency_contact: drawerForm.emergency_contact,
-        address: drawerForm.address,
-        fee_status: updatedDue <= 0 ? 'paid' : drawerForm.fee_status,
-        fee_amount_due: updatedDue,
-        fee_amount_paid: updatedPaid,
-        fee_history: newFeeHistory,
-        remarks: newRemarks,
-        status: drawerForm.status,
-      };
-
-      const res = await fetch(`/api/institution/students/${activeDrawerStudent.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        showToast('Student record updated successfully', 'success');
-        // Update local student in state immediately
-        setStudents((prev) =>
-          prev.map((s) => (s.id === activeDrawerStudent.id ? { ...s, ...data.student } : s))
-        );
-        invalidateClientNavCache('students_');
-        closeDrawer();
-      } else {
-        showToast(data.error || 'Failed to save student details', 'error');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Error updating student record', 'error');
-    } finally {
-      setIsSavingDrawer(false);
-    }
-  };
-
-  // Re-dispatch Credentials Email from Drawer
-  const handleResendCredentials = async () => {
-    if (!activeDrawerStudent) return;
-    try {
-      setIsResendingEmail(true);
-      const res = await fetch(`/api/institution/students/${activeDrawerStudent.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resend_email: true }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast('Credentials dispatched via Gmail', 'success');
-        setStudents((prev) =>
-          prev.map((s) => (s.id === activeDrawerStudent.id ? { ...s, ...data.student } : s))
-        );
-        setActiveDrawerStudent(data.student);
-      } else {
-        showToast(data.error || 'Failed to dispatch email', 'error');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Failed to dispatch email', 'error');
-    } finally {
-      setIsResendingEmail(false);
-    }
-  };
 
   // Checkbox Selection Helpers
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {
@@ -574,33 +395,19 @@ export default function StudentsModule() {
     }
   };
 
-  const copyToClipboard = (text: string, fieldName: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedField(fieldName);
-    setTimeout(() => setCopiedField(null), 2500);
-  };
+  // Available Classes from Database (for dropdown filtering & class transfer)
+  const classOptions = useMemo(() => {
+    const map = new Map<string, CanonicalClassOption>();
+    for (const c of canonicalClasses) {
+      map.set(c.id, c);
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      `${a.class_grade} ${a.section}`.localeCompare(`${b.class_grade} ${b.section}`, undefined, { numeric: true })
+    );
+  }, [canonicalClasses]);
 
-  // Distinct Classes & Sections for Filters (live DB classes + enrolled students)
-  const uniqueClasses = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...canonicalClasses.map((c) => c.class_grade),
-        ...students.map((s) => s.class_grade),
-      ].filter(Boolean))
-    ).sort();
-  }, [canonicalClasses, students]);
-
-  const uniqueSections = useMemo(() => {
-    return Array.from(
-      new Set([
-        ...canonicalClasses.map((c) => c.section),
-        ...students.map((s) => s.section),
-      ].filter(Boolean))
-    ).sort();
-  }, [canonicalClasses, students]);
-
-  // Clean, Student-Focused Filtering (No fee tabs)
   const filteredStudents = useMemo(() => {
+    const selectedClassObj = classFilter !== 'All' ? classOptions.find((c) => c.id === classFilter) : null;
     return students.filter((stu) => {
       const q = search.toLowerCase().trim();
       const matchesSearch = !q ||
@@ -613,14 +420,20 @@ export default function StudentsModule() {
         stu.parent_name?.toLowerCase().includes(q);
 
       if (!matchesSearch) return false;
-      if (classFilter !== 'All' && stu.class_grade !== classFilter) return false;
-      if (sectionFilter !== 'All' && stu.section !== sectionFilter) return false;
+      if (classFilter !== 'All') {
+        const matchesById = stu.class_id && stu.class_id === classFilter;
+        const matchesByGradeSec =
+          selectedClassObj &&
+          stu.class_grade?.trim().toLowerCase() === selectedClassObj.class_grade.trim().toLowerCase() &&
+          (stu.section || 'A').trim().toUpperCase() === (selectedClassObj.section || 'A').trim().toUpperCase();
+        if (!matchesById && !matchesByGradeSec) return false;
+      }
       if (genderFilter !== 'All' && stu.gender?.toLowerCase() !== genderFilter.toLowerCase()) return false;
       if (statusFilter !== 'All' && stu.status?.toLowerCase() !== statusFilter.toLowerCase()) return false;
 
       return true;
     });
-  }, [students, search, classFilter, sectionFilter, genderFilter, statusFilter]);
+  }, [students, search, classFilter, classOptions, genderFilter, statusFilter]);
 
   const allFilteredIds = useMemo(() => filteredStudents.map((s) => s.id), [filteredStudents]);
   const isAllSelected = filteredStudents.length > 0 && selectedIds.size === filteredStudents.length;
@@ -683,163 +496,129 @@ export default function StudentsModule() {
         </div>
       </div>
 
-      {/* 2. Key Administrative Stats Strip (Scrolls naturally above table) */}
+      {/* 2. Key Administrative Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {/* Card 1: Total Enrolled */}
-        <div className="bg-gradient-to-br from-blue-50/60 via-white to-white rounded-xl p-3.5 border border-blue-200/80 hover:border-blue-300 transition-all shadow-2xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-blue-100/70 text-blue-700 border border-blue-200/70">
-              ENROLLED
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">Enrolled</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 text-blue-600 flex items-center justify-center">
               <Building2 className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2.5">
-            <span className="text-2xl font-bold text-slate-900 block leading-tight">{stats.totalStudents}</span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{stats.totalStudents}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">
               {stats.boysCount} Boys • {stats.girlsCount} Girls
             </span>
           </div>
         </div>
 
-        {/* Card 2: Fee Status */}
-        <div className="bg-gradient-to-br from-emerald-50/60 via-white to-white rounded-xl p-3.5 border border-emerald-200/80 hover:border-emerald-300 transition-all shadow-2xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-emerald-100/70 text-emerald-700 border border-emerald-200/70">
-              FEES
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">Fees</span>
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CreditCard className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2.5">
-            <span className="text-2xl font-bold text-emerald-600 block leading-tight">
-              {stats.totalStudents > 0 ? `${Math.round((stats.feePaidCount / stats.totalStudents) * 100)}%` : '0%'}
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-emerald-600 tabular-nums block leading-tight">
+              {stats.totalStudents > 0 ? `${Math.round((stats.feePaidCount / stats.totalStudents) * 100)}%` : '—'}
             </span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">
-              {stats.feePaidCount} Paid • {stats.feeDueCount} Dues Pending
+            <span className="text-[11px] text-slate-400 block mt-0.5">
+              {stats.feePaidCount} Paid • {stats.feeDueCount} Due
             </span>
           </div>
         </div>
 
-        {/* Card 3: Attendance Average */}
-        <div className="bg-gradient-to-br from-teal-50/60 via-white to-white rounded-xl p-3.5 border border-teal-200/80 hover:border-teal-300 transition-all shadow-2xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-teal-100/70 text-teal-700 border border-teal-200/70">
-              ATTENDANCE
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-teal-50 border border-teal-100 text-teal-600 flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">Attendance</span>
+            <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
               <UserCheck className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2.5">
-            <span className="text-2xl font-bold text-teal-600 block leading-tight">{stats.avgAttendance}</span>
-            <span className="text-[11px] text-teal-700 font-medium block mt-0.5">Verified biometric average</span>
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{stats.avgAttendance || '—'}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">Average rate</span>
           </div>
         </div>
 
-        {/* Card 4: Discipline & Grievances */}
-        <div className="bg-gradient-to-br from-amber-50/60 via-white to-white rounded-xl p-3.5 border border-amber-200/80 hover:border-amber-300 transition-all shadow-2xs flex flex-col justify-between">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-amber-100/70 text-amber-700 border border-amber-200/70">
-              DISCIPLINE
-            </span>
-            <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center">
+            <span className="text-xs font-medium text-slate-500">Discipline</span>
+            <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
               <ShieldAlert className="w-3.5 h-3.5" />
             </div>
           </div>
-          <div className="mt-2.5">
-            <span className="text-2xl font-bold text-amber-600 block leading-tight">{stats.totalGrievances}</span>
-            <span className="text-[11px] text-slate-500 block mt-0.5">
-              {stats.openGrievances} cases under administrative review
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{stats.totalGrievances}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">
+              {stats.openGrievances} open
             </span>
           </div>
         </div>
       </div>
 
-      {/* 3. Search & Student Directory Filter Bar (Strictly Student-Focused - No Paid/Due pills) */}
-      <div className="bg-white rounded-xl p-2.5 border border-slate-200/90 shadow-2xs flex flex-wrap items-center justify-between gap-2.5">
+      {/* 3. Search & Directory Filter Bar */}
+      <div className="bg-white rounded-xl p-2.5 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.02)] flex flex-wrap items-center justify-between gap-2.5">
         <div className="relative flex-1 min-w-[220px]">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by student name, ID, class, phone, or parent..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
+            placeholder="Search name, ID, class, phone, or parent..."
+            className="w-full h-8 pl-9 pr-3 text-xs bg-slate-50/70 border border-slate-200/80 rounded-lg placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500"
           />
         </div>
 
         <div className="flex items-center gap-2 flex-wrap text-xs">
-          {/* Class Filter */}
-          <div className="flex items-center gap-1">
-            <span className="text-slate-400 font-semibold text-[11px]">Class:</span>
-            <select
-              value={classFilter}
-              onChange={(e) => setClassFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            >
-              <option value="All">All Classes</option>
-              {uniqueClasses.map((cls) => (
-                <option key={cls} value={cls}>{cls}</option>
-              ))}
-            </select>
-          </div>
+          {/* DB Class Dropdown */}
+          <select
+            value={classFilter}
+            onChange={(e) => setClassFilter(e.target.value)}
+            aria-label="Filter by Class"
+            className="h-8 px-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 text-slate-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+          >
+            <option value="All">All Classes</option>
+            {classOptions.map((cls) => (
+              <option key={cls.id} value={cls.id}>
+                {cls.class_label || `${cls.class_grade} - ${cls.section}`}
+              </option>
+            ))}
+          </select>
 
-          {/* Section Filter */}
-          <div className="flex items-center gap-1">
-            <span className="text-slate-400 font-semibold text-[11px]">Sec:</span>
-            <select
-              value={sectionFilter}
-              onChange={(e) => setSectionFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            >
-              <option value="All">All</option>
-              {uniqueSections.map((sec) => (
-                <option key={sec} value={sec}>Sec {sec}</option>
-              ))}
-            </select>
-          </div>
+          <select
+            value={genderFilter}
+            onChange={(e) => setGenderFilter(e.target.value)}
+            aria-label="Filter by Gender"
+            className="h-8 px-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 text-slate-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+          >
+            <option value="All">All Genders</option>
+            <option value="Male">Boys</option>
+            <option value="Female">Girls</option>
+          </select>
 
-          {/* Gender Filter */}
-          <div className="flex items-center gap-1">
-            <span className="text-slate-400 font-semibold text-[11px]">Gender:</span>
-            <select
-              value={genderFilter}
-              onChange={(e) => setGenderFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            >
-              <option value="All">All</option>
-              <option value="Male">Boys</option>
-              <option value="Female">Girls</option>
-            </select>
-          </div>
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            aria-label="Filter by Status"
+            className="h-8 px-2.5 rounded-lg bg-slate-50/70 border border-slate-200/80 text-slate-700 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500/15"
+          >
+            <option value="All">All Status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
 
-          {/* Status Filter */}
-          <div className="flex items-center gap-1">
-            <span className="text-slate-400 font-semibold text-[11px]">Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-            >
-              <option value="All">All</option>
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-
-          {(search || classFilter !== 'All' || sectionFilter !== 'All' || genderFilter !== 'All' || statusFilter !== 'All') && (
+          {(search || classFilter !== 'All' || genderFilter !== 'All' || statusFilter !== 'All') && (
             <button
               onClick={() => {
                 setSearch('');
                 setClassFilter('All');
-                setSectionFilter('All');
                 setGenderFilter('All');
                 setStatusFilter('All');
               }}
-              className="text-xs text-rose-600 hover:text-rose-700 font-semibold px-2 py-1 hover:bg-rose-50 rounded-lg transition-colors"
+              className="text-xs text-rose-600 hover:text-rose-700 font-medium px-2 py-1 hover:bg-rose-50 rounded-lg transition-colors"
             >
               Reset
             </button>
@@ -847,90 +626,63 @@ export default function StudentsModule() {
         </div>
       </div>
 
-      {/* 4. Excel-Style Institutional Student Directory Table with Vertical Grid Lines */}
-      <div className="bg-white rounded-xl border border-slate-300 shadow-xs overflow-hidden">
+      {/* 4. Clean Institutional Student Directory Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/75 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
         <div className="overflow-x-auto max-h-[70vh] overflow-y-auto relative">
           <table className="w-full text-left text-xs border-collapse">
-            {/* Sticky Table Header */}
-            <thead className="sticky top-0 z-10 bg-slate-100 text-slate-700 font-bold uppercase tracking-wider text-[10.5px] border-b border-slate-300 shadow-2xs select-none">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 text-slate-500 font-medium uppercase tracking-wider text-[11px] border-b border-slate-200/80 select-none">
               <tr>
-                {/* 1. Selection Checkbox */}
-                <th className="py-2 px-2.5 w-10 text-center border-r border-slate-200 bg-slate-100">
+                <th className="py-2.5 px-3 w-10 text-center border-r border-slate-100">
                   <input
                     type="checkbox"
                     checked={isAllSelected}
                     onChange={() => handleSelectAll(allFilteredIds)}
-                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                    className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
                     title={isAllSelected ? 'Deselect All' : 'Select All'}
                   />
                 </th>
-
-                {/* 2. # Index */}
-                <th className="py-2 px-2.5 w-10 text-center border-r border-slate-200">#</th>
-
-                {/* 3. Reg ID */}
-                <th className="py-2 px-2.5 w-[110px] border-r border-slate-200">Reg ID</th>
-
-                {/* 4. Student Name */}
-                <th className="py-2 px-3 min-w-[170px] border-r border-slate-200">Student Name</th>
-
-                {/* 5. Class & Sec */}
-                <th className="py-2 px-2.5 w-[100px] border-r border-slate-200">Class &amp; Sec</th>
-
-                {/* 6. Roll No */}
-                <th className="py-2 px-2 w-[55px] text-center border-r border-slate-200">Roll</th>
-
-                {/* 7. Parent Contact */}
-                <th className="py-2 px-3 min-w-[170px] border-r border-slate-200">Parent Contact</th>
-
-                {/* 8. Student Personal Gmail */}
-                <th className="py-2 px-3 min-w-[190px] border-r border-slate-200">Login &amp; Personal Gmail</th>
-
-                {/* 9. Attendance */}
-                <th className="py-2 px-2.5 w-[95px] text-center border-r border-slate-200">Attendance</th>
-
-                {/* 10. Fee Status */}
-                <th className="py-2 px-2.5 w-[105px] border-r border-slate-200">Fee Status</th>
-
-                {/* 11. Quick Operations Multi-Screen Icons */}
-                <th className="py-2 px-3 text-center min-w-[160px] bg-slate-100">
-                  Quick Actions (Multi-Screen)
-                </th>
+                <th className="py-2.5 px-2.5 w-10 text-center border-r border-slate-100">#</th>
+                <th className="py-2.5 px-3 w-[115px] border-r border-slate-100">Reg ID</th>
+                <th className="py-2.5 px-3 min-w-[165px] border-r border-slate-100">Student</th>
+                <th className="py-2.5 px-3 w-[115px] border-r border-slate-100">Class</th>
+                <th className="py-2.5 px-2.5 w-[55px] text-center border-r border-slate-100">Roll</th>
+                <th className="py-2.5 px-3 min-w-[155px] border-r border-slate-100">Parent</th>
+                <th className="py-2.5 px-3 min-w-[185px] border-r border-slate-100">Account &amp; Email</th>
+                <th className="py-2.5 px-3 w-[95px] text-center border-r border-slate-100">Attendance</th>
+                <th className="py-2.5 px-3 w-[100px]">Fees</th>
               </tr>
             </thead>
 
-            {/* Table Body with Vertical Grid Lines */}
-            <tbody className="divide-y divide-slate-200/90 font-normal">
+            <tbody className="divide-y divide-slate-100 font-normal">
               {loading ? (
                 Array.from({ length: 6 }).map((_, idx) => (
                   <tr key={`stu-skel-${idx}`} className="animate-pulse">
-                    <td className="py-2 px-2.5 text-center border-r border-slate-200"><div className="h-4 w-4 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-2 px-2.5 text-center border-r border-slate-200"><div className="h-4 w-4 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-2 px-2.5 border-r border-slate-200"><div className="h-4 w-20 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-3 border-r border-slate-200"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5 border-r border-slate-200"><div className="h-4 w-16 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2 border-r border-slate-200"><div className="h-4 w-6 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-2 px-3 border-r border-slate-200"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-3 border-r border-slate-200"><div className="h-4 w-32 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-2.5 border-r border-slate-200"><div className="h-4 w-12 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-2 px-2.5 border-r border-slate-200"><div className="h-4 w-16 bg-slate-100 rounded" /></td>
-                    <td className="py-2 px-3 text-center"><div className="h-5 w-24 bg-slate-100 rounded mx-auto" /></td>
+                    <td className="py-3 px-3 text-center border-r border-slate-100"><div className="h-3.5 w-3.5 bg-slate-100 rounded mx-auto" /></td>
+                    <td className="py-3 px-2.5 text-center border-r border-slate-100"><div className="h-3.5 w-4 bg-slate-100 rounded mx-auto" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-5 w-20 bg-slate-100 rounded-md" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-28 bg-slate-200/70 rounded" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-5 w-16 bg-slate-100 rounded-md" /></td>
+                    <td className="py-3 px-2.5 border-r border-slate-100"><div className="h-3.5 w-6 bg-slate-100 rounded mx-auto" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-32 bg-slate-100 rounded" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-12 bg-slate-100 rounded mx-auto" /></td>
+                    <td className="py-3 px-3"><div className="h-5 w-14 bg-slate-100 rounded-full" /></td>
                   </tr>
                 ))
               ) : filteredStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={11} className="py-12 text-center text-slate-400">
+                  <td colSpan={10} className="py-12 text-center text-slate-400">
                     <div className="max-w-sm mx-auto space-y-2.5">
                       <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
                         <User className="w-5 h-5" />
                       </div>
-                      <h4 className="text-xs font-semibold text-slate-800">No Enrolled Students Found</h4>
+                      <h4 className="text-xs font-medium text-slate-800">No Enrolled Students Found</h4>
                       <p className="text-[11px] text-slate-400 leading-relaxed">
                         No student matches the search query or active filter criteria.
                       </p>
                       <button
                         onClick={() => setIsBulkUploadOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs shadow-xs transition-colors"
                       >
                         <Upload className="w-3.5 h-3.5" />
                         <span>Bulk Upload (.xlsx)</span>
@@ -941,169 +693,107 @@ export default function StudentsModule() {
               ) : (
                 filteredStudents.map((stu, idx) => {
                   const isSelected = selectedIds.has(stu.id);
+                  const hasAttendance =
+                    stu.attendance_percentage !== null &&
+                    stu.attendance_percentage !== undefined &&
+                    String(stu.attendance_percentage) !== '' &&
+                    !Number.isNaN(Number(stu.attendance_percentage));
 
                   return (
-                    <tr 
-                      key={stu.id} 
+                    <tr
+                      key={stu.id}
+                      onClick={() => router.push(`/institution/students/${stu.id}`)}
                       className={cn(
-                        'hover:bg-sky-50/50 transition-colors text-xs items-center border-b border-slate-200',
-                        isSelected && 'bg-blue-50/70'
+                        'hover:bg-sky-50/40 transition-colors text-xs cursor-pointer',
+                        isSelected && 'bg-blue-50/60'
                       )}
                     >
-                      {/* 1. Selection Checkbox */}
-                      <td className="py-2 px-2.5 text-center border-r border-slate-200">
+                      <td className="py-2.5 px-3 text-center border-r border-slate-100" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
                           checked={isSelected}
                           onChange={(e) => handleToggleSelect(stu.id, e as any)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
                         />
                       </td>
 
-                      {/* 2. # Index */}
-                      <td className="py-2 px-2.5 text-center font-mono text-[11px] text-slate-400 font-medium border-r border-slate-200">
+                      <td className="py-2.5 px-2.5 text-center text-[11px] text-slate-400 tabular-nums border-r border-slate-100">
                         {idx + 1}
                       </td>
 
-                      {/* 3. Registration ID */}
-                      <td className="py-2 px-2.5 font-mono font-bold text-[#185adb] text-[11px] whitespace-nowrap border-r border-slate-200">
+                      <td className="py-2.5 px-3 text-[#185adb] text-[11px] font-medium whitespace-nowrap border-r border-slate-100 tabular-nums">
                         <Link
                           href={`/institution/students/${stu.id}`}
-                          className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-[#185adb] border border-sky-200/80 inline-block transition-colors"
-                          title="Open Student Profile"
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2 py-0.5 rounded-md bg-sky-50/80 hover:bg-sky-100 text-[#185adb] border border-sky-200/70 inline-block transition-colors"
                         >
                           {stu.student_code}
                         </Link>
                       </td>
 
-                      {/* 4. Student Name */}
-                      <td className="py-2 px-3 whitespace-nowrap border-r border-slate-200">
+                      <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100">
                         <Link
                           href={`/institution/students/${stu.id}`}
-                          className="flex items-center gap-2 group/name"
-                          title="Open Student Profile"
+                          onClick={(e) => e.stopPropagation()}
+                          className="inline-flex items-center gap-1.5 group/name"
                         >
-                          <div className="w-5.5 h-5.5 rounded-md bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 shadow-3xs group-hover/name:bg-blue-700 transition-colors">
-                            {stu.full_name?.charAt(0) || 'S'}
-                          </div>
-                          <span className="font-semibold text-slate-900 text-xs group-hover/name:text-[#185adb] transition-colors truncate max-w-[140px]">
+                          <span className="font-medium text-slate-900 text-xs group-hover/name:text-[#185adb] transition-colors truncate max-w-[160px]">
                             {stu.full_name}
                           </span>
-                          <span className="text-[10px] text-slate-400 font-medium">({stu.gender?.[0] || 'M'})</span>
+                          {stu.gender && (
+                            <span className="text-[10px] text-slate-400">({stu.gender[0]})</span>
+                          )}
                         </Link>
                       </td>
 
-                      {/* 5. Class & Section */}
-                      <td className="py-2 px-2.5 whitespace-nowrap border-r border-slate-200">
-                        <button
-                          onClick={() => openDrawer(stu, 'academics')}
-                          className="px-2 py-0.5 rounded bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 font-semibold text-[11px] border border-slate-200 hover:border-blue-300 transition-colors"
-                          title="Click to change Class/Section"
-                        >
-                          {stu.class_grade} - {stu.section}
-                        </button>
+                      <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100">
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100/80 text-slate-700 text-[11px] border border-slate-200/70">
+                          {stu.class_grade ? `${stu.class_grade}${stu.section ? ` - ${stu.section}` : ''}` : '—'}
+                        </span>
                       </td>
 
-                      {/* 6. Roll No */}
-                      <td className="py-2 px-2 text-center font-mono text-xs text-slate-600 border-r border-slate-200">
+                      <td className="py-2.5 px-2.5 text-center text-xs text-slate-600 tabular-nums border-r border-slate-100">
                         {stu.roll_number || '—'}
                       </td>
 
-                      {/* 7. Parent Contact */}
-                      <td className="py-2 px-3 text-xs text-slate-700 truncate max-w-[170px] border-r border-slate-200" title={`${stu.parent_name}: ${stu.parent_phone}`}>
-                        <span className="font-semibold text-slate-900 block truncate">{stu.parent_name}</span>
-                        <span className="text-slate-400 font-mono text-[11px] block mt-0.5">{stu.parent_phone}</span>
+                      <td className="py-2.5 px-3 text-xs text-slate-700 truncate max-w-[170px] border-r border-slate-100">
+                        <span className="font-medium text-slate-800 block truncate">{stu.parent_name || '—'}</span>
+                        <span className="text-slate-400 text-[11px] tabular-nums block mt-0.5">{stu.parent_phone || '—'}</span>
                       </td>
 
-                      {/* 8. Login Username & Personal Gmail */}
-                      <td className="py-2 px-3 text-xs border-r border-slate-200">
-                        <span className="font-mono font-semibold text-[#185adb] block text-[11px] truncate max-w-[185px]">
+                      <td className="py-2.5 px-3 text-xs border-r border-slate-100">
+                        <span className="text-[#185adb] font-medium block text-[11px] truncate max-w-[185px]">
                           {stu.account_access?.login_username || stu.student_code}
                         </span>
-                        <span className="text-slate-600 flex items-center gap-1 text-[11px] font-medium truncate max-w-[185px] mt-0.5" title={stu.student_email || stu.parent_email || ''}>
+                        <span className="text-slate-500 flex items-center gap-1 text-[11px] truncate max-w-[185px] mt-0.5">
                           <Mail className="w-3 h-3 text-slate-400 shrink-0" />
-                          <span className="truncate">{stu.student_email || stu.parent_email || 'No email provided'}</span>
+                          <span className="truncate">{stu.student_email || stu.parent_email || '—'}</span>
                         </span>
                       </td>
 
-                      {/* 9. Attendance */}
-                      <td className="py-2 px-2.5 text-center whitespace-nowrap border-r border-slate-200">
-                        <span className="inline-flex items-center gap-1 font-mono font-semibold text-xs text-slate-800">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          {stu.attendance_percentage}%
-                        </span>
+                      <td className="py-2.5 px-3 text-center whitespace-nowrap border-r border-slate-100 tabular-nums">
+                        {hasAttendance ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-700">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            {Number(stu.attendance_percentage).toFixed(0)}%
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
                       </td>
 
-                      {/* 10. Fee Status */}
-                      <td className="py-2 px-2.5 whitespace-nowrap border-r border-slate-200">
-                        <button
-                          onClick={() => openDrawer(stu, 'finance')}
-                          className="text-left w-full cursor-pointer group/fee"
-                          title="Click to manage Fee Ledger"
-                        >
-                          {stu.fee_status === 'paid' ? (
-                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 group-hover/fee:bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 transition-colors">
-                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                              Paid
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 bg-rose-50 group-hover/fee:bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200 transition-colors">
-                              <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                              Due ₹{(stu.fee_amount_due || 0).toLocaleString('en-IN')}
-                            </span>
-                          )}
-                        </button>
-                      </td>
-
-                      {/* 11. Quick Operations Multi-Screen Action Icons */}
-                      <td className="py-2 px-3 text-center whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1 bg-slate-50 p-1 rounded-lg border border-slate-200/90">
-                          {/* Quick Icon 1: Finance / Fee Setting */}
-                          <button
-                            onClick={() => openDrawer(stu, 'finance')}
-                            className="p-1.5 text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 rounded-md transition-colors"
-                            title="Finance: Set Fees & Record Payments"
-                          >
-                            <CreditCard className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Quick Icon 2: Class & Roll Academic Shift */}
-                          <button
-                            onClick={() => openDrawer(stu, 'academics')}
-                            className="p-1.5 text-slate-500 hover:text-blue-700 hover:bg-blue-50 rounded-md transition-colors"
-                            title="Academics: Shift Class, Section & Roll"
-                          >
-                            <GraduationCap className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Quick Icon 3: Student Bio Dossier */}
-                          <button
-                            onClick={() => openDrawer(stu, 'dossier')}
-                            className="p-1.5 text-slate-500 hover:text-indigo-700 hover:bg-indigo-50 rounded-md transition-colors"
-                            title="Dossier: Personal Bio & Parent Contacts"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Quick Icon 4: Account Credentials & Gmail */}
-                          <button
-                            onClick={() => openDrawer(stu, 'credentials')}
-                            className="p-1.5 text-slate-500 hover:text-amber-700 hover:bg-amber-50 rounded-md transition-colors"
-                            title="Credentials: Passwords & Gmail Dispatch"
-                          >
-                            <Key className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* Quick Icon 5: Full View Dossier Link */}
-                          <Link
-                            href={`/institution/students/${stu.id}`}
-                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-slate-200/60 rounded-md transition-colors"
-                            title="Open Full Detailed Profile Screen"
-                          >
-                            <ExternalLink className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        {stu.fee_status === 'paid' ? (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/70">
+                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                            Paid
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200/70 tabular-nums">
+                            <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                            Due ₹{(stu.fee_amount_due || 0).toLocaleString('en-IN')}
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -1113,19 +803,19 @@ export default function StudentsModule() {
           </table>
         </div>
 
-        {/* Excel-Style Table Status Footer (Clean - No PostgreSQL sync badges) */}
-        <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-300 flex flex-wrap items-center justify-between text-xs text-slate-600 font-mono">
+        {/* Clean Table Footer */}
+        <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span>Showing {filteredStudents.length} of {students.length} students</span>
             {selectedIds.size > 0 && (
-              <span className="font-bold text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md">
-                • {selectedIds.size} student{selectedIds.size > 1 ? 's' : ''} selected
+              <span className="font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md">
+                • {selectedIds.size} selected
               </span>
             )}
           </div>
-          <div className="text-[11px] text-slate-500">
-            Click any row icon to open multi-screen drawer
-          </div>
+          <span className="text-[11px] text-slate-400">
+            Select any student row to open profile &amp; actions
+          </span>
         </div>
       </div>
 
@@ -1218,28 +908,17 @@ export default function StudentsModule() {
             </div>
             <div className="space-y-3 text-xs">
               <div>
-                <label className="block text-slate-600 font-semibold mb-1">Target Class</label>
+                <label className="block text-slate-600 font-medium mb-1">Target Class &amp; Section</label>
                 <select
-                  value={bulkClassGrade}
-                  onChange={(e) => setBulkClassGrade(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
+                  value={bulkClassId}
+                  onChange={(e) => setBulkClassId(e.target.value)}
+                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium"
                 >
-                  <option value="">Select Class</option>
-                  {uniqueClasses.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-slate-600 font-semibold mb-1">Target Section</label>
-                <select
-                  value={bulkSection}
-                  onChange={(e) => setBulkSection(e.target.value)}
-                  className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
-                >
-                  <option value="">Select Section</option>
-                  {uniqueSections.map((s) => (
-                    <option key={s} value={s}>Section {s}</option>
+                  <option value="">Select Class from Database</option>
+                  {classOptions.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.class_label || `${c.class_grade} - ${c.section}`}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -1247,14 +926,14 @@ export default function StudentsModule() {
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
                 onClick={() => setBulkModal('none')}
-                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg"
+                className="px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
               >
                 Cancel
               </button>
               <button
-                disabled={isProcessingBulk}
-                onClick={() => handleExecuteBulkAction('bulk_class_change', { class_grade: bulkClassGrade, section: bulkSection })}
-                className="px-4 py-1.5 text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs"
+                disabled={isProcessingBulk || !bulkClassId}
+                onClick={() => handleExecuteBulkAction('bulk_class_change', { class_id: bulkClassId })}
+                className="px-4 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg shadow-xs disabled:opacity-50"
               >
                 {isProcessingBulk ? 'Updating...' : `Transfer ${selectedIds.size} Students`}
               </button>
@@ -1370,27 +1049,7 @@ export default function StudentsModule() {
       )}
 
       {/* ========================================================= */}
-      {/* 7. MULTI-SCREEN QUICK ACTION DRAWER                       */}
-      {/* ========================================================= */}
-      <StudentQuickDrawer
-        student={activeDrawerStudent}
-        drawerTab={drawerTab}
-        setDrawerTab={setDrawerTab}
-        drawerForm={drawerForm}
-        setDrawerForm={setDrawerForm}
-        uniqueClasses={uniqueClasses}
-        uniqueSections={uniqueSections}
-        copiedField={copiedField}
-        copyToClipboard={copyToClipboard}
-        isResendingEmail={isResendingEmail}
-        handleResendCredentials={handleResendCredentials}
-        isSavingDrawer={isSavingDrawer}
-        handleSaveDrawer={handleSaveDrawer}
-        closeDrawer={closeDrawer}
-      />
-
-      {/* ========================================================= */}
-      {/* 8. BULK EXCEL / CSV UPLOAD MODAL                         */}
+      {/* 7. BULK EXCEL / CSV UPLOAD MODAL                         */}
       {/* ========================================================= */}
       <BulkStudentUploadModal
         open={isBulkUploadOpen}

@@ -26,7 +26,7 @@ export async function GET(
     const students = await query(
       `
       SELECT 
-        s.id, s.institution_id, s.student_code, s.full_name, s.student_email, s.class_grade, s.section, s.roll_number,
+        s.id, s.institution_id, s.student_code, s.full_name, s.student_email, s.class_id, s.class_grade, s.section, s.roll_number,
         to_char(s.dob, 'YYYY-MM-DD') as dob, s.gender, s.blood_group,
         s.parent_name, s.parent_phone, s.parent_email, s.emergency_contact, s.address,
         s.attendance_percentage, s.fee_status,
@@ -96,8 +96,25 @@ export async function PUT(
     const fullName = current.full_name || body.full_name;
     const studentEmail = current.student_email || body.student_email;
     const studentCode = current.student_code || body.student_code;
-    const classGrade = body.class_grade !== undefined ? body.class_grade : current.class_grade;
-    const section = body.section !== undefined ? body.section : current.section;
+    let classId = current.class_id || null;
+    let classGrade = body.class_grade !== undefined ? body.class_grade : current.class_grade;
+    let section = body.section !== undefined ? body.section : current.section;
+
+    if (body.class_id !== undefined) {
+      if (body.class_id && isValidUUID(body.class_id)) {
+        const clsRows = await query(
+          `SELECT id, class_grade, section FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          [body.class_id, current.institution_id]
+        );
+        if (clsRows[0]) {
+          classId = clsRows[0].id;
+          classGrade = clsRows[0].class_grade;
+          section = clsRows[0].section;
+        }
+      } else if (body.class_id === null || body.class_id === '') {
+        classId = null;
+      }
+    }
     const rollNumber = body.roll_number !== undefined ? body.roll_number : current.roll_number;
     const dob = body.dob !== undefined ? body.dob : current.dob;
     const gender = body.gender !== undefined ? body.gender : current.gender;
@@ -171,34 +188,36 @@ export async function PUT(
         full_name = $1,
         student_email = $2,
         student_code = $3,
-        class_grade = $4,
-        section = $5,
-        roll_number = $6,
-        dob = $7,
-        gender = $8,
-        blood_group = $9,
-        parent_name = $10,
-        parent_phone = $11,
-        parent_email = $12,
-        emergency_contact = $13,
-        address = $14,
-        fee_status = $15,
-        fee_amount_due = $16,
-        fee_amount_paid = $17,
-        fee_history = $18::jsonb,
-        grievances = $19::jsonb,
-        remarks = $20::jsonb,
-        status = $21,
-        attendance_percentage = $22,
-        account_access = $23::jsonb,
+        class_id = $4,
+        class_grade = $5,
+        section = $6,
+        roll_number = $7,
+        dob = $8,
+        gender = $9,
+        blood_group = $10,
+        parent_name = $11,
+        parent_phone = $12,
+        parent_email = $13,
+        emergency_contact = $14,
+        address = $15,
+        fee_status = $16,
+        fee_amount_due = $17,
+        fee_amount_paid = $18,
+        fee_history = $19::jsonb,
+        grievances = $20::jsonb,
+        remarks = $21::jsonb,
+        status = $22,
+        attendance_percentage = $23,
+        account_access = $24::jsonb,
         updated_at = NOW()
-      WHERE id = $24
+      WHERE id = $25
       RETURNING *;
       `,
       [
         fullName,
         studentEmail,
         studentCode,
+        classId,
         classGrade,
         section,
         rollNumber,
@@ -225,6 +244,8 @@ export async function PUT(
 
     invalidateCache('api_institution_students');
     invalidateCache(`api_institution_students_${current.institution_id}`);
+    invalidateCache('api_institution_classes');
+    invalidateCache(`api_institution_classes_${current.institution_id}`);
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
 

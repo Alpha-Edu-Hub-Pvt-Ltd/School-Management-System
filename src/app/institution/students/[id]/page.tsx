@@ -42,11 +42,19 @@ interface RemarkItem {
   note: string;
 }
 
+interface ClassOption {
+  id: string;
+  class_grade: string;
+  section: string;
+  class_label?: string;
+}
+
 interface StudentRecord {
   id: string;
   student_code: string;
   full_name: string;
   student_email?: string | null;
+  class_id?: string | null;
   class_grade: string;
   section: string;
   roll_number?: string;
@@ -83,6 +91,7 @@ export default function StudentDossierPage() {
 
   // Editable profile state
   const [editProfile, setEditProfile] = useState<Partial<StudentRecord>>({});
+  const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
   const [isSaving, setIsSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
@@ -155,6 +164,17 @@ export default function StudentDossierPage() {
   };
 
   useEffect(() => {
+    fetch('/api/institution/classes')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.classes)) {
+          setAvailableClasses(data.classes);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<any>(cacheKey);
       if (cached) {
@@ -187,6 +207,8 @@ export default function StudentDossierPage() {
       const data = await res.json();
       if (data.success) {
         setStudent(data.student);
+        setEditProfile(data.student);
+        setClientNavCache(cacheKey, data.student);
         setSaveSuccess('Student demographic changes saved to PostgreSQL database.');
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
         setTimeout(() => setSaveSuccess(null), 3000);
@@ -474,7 +496,7 @@ export default function StudentDossierPage() {
             </div>
 
             <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
-              <span>{student.student_email || `${student.full_name.toLowerCase().replace(/\s+/g, '.')}@student.alphaeduhub.com`}</span>
+              <span>{student.student_email || student.parent_email || '—'}</span>
               <span>•</span>
               <span>{student.gender}</span>
               <span>•</span>
@@ -659,28 +681,29 @@ export default function StudentDossierPage() {
                 />
               </div>
 
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Class / Standard</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Class 10, Grade 6, Nursery"
-                  value={editProfile.class_grade || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, class_grade: e.target.value })}
+              <div className="md:col-span-2">
+                <label className="block text-slate-700 font-medium mb-1.5">Class &amp; Section</label>
+                <select
+                  value={editProfile.class_id || ''}
+                  onChange={(e) => {
+                    const selectedId = e.target.value;
+                    const matched = availableClasses.find((c) => c.id === selectedId);
+                    setEditProfile({
+                      ...editProfile,
+                      class_id: selectedId || null,
+                      class_grade: matched?.class_grade || '',
+                      section: matched?.section || '',
+                    });
+                  }}
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-slate-700 font-semibold mb-1.5">Section</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. A, B, C or Rose"
-                  value={editProfile.section || ''}
-                  onChange={(e) => setEditProfile({ ...editProfile, section: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none focus:ring-1 focus:ring-blue-500"
-                />
+                >
+                  <option value="">Unassigned</option>
+                  {availableClasses.map((cls) => (
+                    <option key={cls.id} value={cls.id}>
+                      {cls.class_label || `${cls.class_grade} — ${cls.section}`}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div>
