@@ -10,7 +10,6 @@ import {
   ArrowUpRight,
   Clock,
   Send,
-  Mail,
   CreditCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -33,7 +32,7 @@ interface ClassAcademicsTabProps {
   setSubjectDraft: (val: string) => void;
   addSubjectChip: () => void;
   handleSaveAcademics: (e: React.FormEvent) => void;
-  handleInviteHomeroomTeacher: () => void;
+  handleInviteHomeroomTeacher?: () => void;
   busy: string | null;
   feeForm: Record<string, number>;
   setFeeForm: React.Dispatch<React.SetStateAction<any>>;
@@ -66,7 +65,6 @@ export function ClassAcademicsTab({
   setSubjectDraft,
   addSubjectChip,
   handleSaveAcademics,
-  handleInviteHomeroomTeacher,
   busy,
   feeForm,
   setFeeForm,
@@ -134,16 +132,10 @@ export function ClassAcademicsTab({
                 );
               })}
             </select>
-            <button
-              type="button"
-              disabled={!academicsForm.homeroom_teacher_id || busy === 'invite_hr'}
-              onClick={handleInviteHomeroomTeacher}
-              className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] font-semibold disabled:opacity-40 flex items-center gap-1.5 cursor-pointer"
-            >
-              <Mail className="w-3.5 h-3.5" />
-              <span>{busy === 'invite_hr' ? 'Sending...' : 'Send Invite'}</span>
-            </button>
           </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            Select a faculty member and click Save Academics to assign them directly as homeroom teacher.
+          </p>
         </div>
 
         <div>

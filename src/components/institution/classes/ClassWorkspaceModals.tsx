@@ -198,19 +198,11 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  disabled={selectedAddList.length === 0 || busy === 'invite'}
-                  onClick={() => handleAddStudentsAction('invite')}
-                  className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold disabled:opacity-40 cursor-pointer"
-                >
-                  {busy === 'invite' ? 'Sending...' : 'Send Invites'}
-                </button>
-                <button
-                  type="button"
                   disabled={selectedAddList.length === 0 || busy === 'direct'}
                   onClick={() => handleAddStudentsAction('direct')}
                   className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold disabled:opacity-40 cursor-pointer"
                 >
-                  {busy === 'direct' ? 'Enrolling...' : 'Direct Enroll'}
+                  {busy === 'direct' ? 'Assigning...' : 'Assign to Class'}
                 </button>
               </div>
             </div>
