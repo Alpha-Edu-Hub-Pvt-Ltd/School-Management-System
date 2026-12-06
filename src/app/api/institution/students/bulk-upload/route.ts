@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -59,8 +60,21 @@ export async function POST(request: Request) {
       currentNum++;
       const yearPrefix = new Date().getFullYear().toString().slice(-2);
       const studentCode = String(s.student_code || s.registration_id || `${yearPrefix}${currentNum}`).trim();
-      const classGrade = s.class_grade || s.class || null;
-      const section = s.section || null;
+      let resolvedClassId: string | null = s.class_id && isValidUUID(String(s.class_id)) ? String(s.class_id) : null;
+      let classGrade = s.class_grade || s.class || null;
+      let section = s.section || null;
+      if (resolvedClassId) {
+        const clsRows = await query(
+          `SELECT id, class_grade, section FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          [resolvedClassId, instId]
+        );
+        if (clsRows[0]) {
+          classGrade = clsRows[0].class_grade;
+          section = clsRows[0].section;
+        } else {
+          resolvedClassId = null;
+        }
+      }
       const rollNumber = s.roll_number || s.roll_no || null;
       const dob = s.dob || s.date_of_birth || null;
       const gender = s.gender || null;
@@ -93,24 +107,27 @@ export async function POST(request: Request) {
         const insertRes = await query(
           `
           INSERT INTO institutional_students (
-            institution_id, student_code, full_name, student_email, class_grade, section,
+            institution_id, student_code, full_name, student_email, class_id, class_grade, section,
             roll_number, dob, gender, blood_group, parent_name, parent_phone, parent_email,
             emergency_contact, address, fee_status, fee_amount_due, fee_amount_paid,
             fee_history, grievances, remarks, attendance_percentage, status, account_access, created_at, updated_at
           ) VALUES (
-            $1, $2, $3, $4, $5, $6,
-            $7, $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18,
-            '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, $19, 'active', $20, NOW(), NOW()
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, $10, $11, $12, $13, $14,
+            $15, $16, $17, $18, $19,
+            '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, $20, 'active', $21, NOW(), NOW()
           ) RETURNING id;
           `,
           [
-            instId, studentCode, fullName, studentEmail, classGrade, section,
+            instId, studentCode, fullName, studentEmail, resolvedClassId, classGrade, section,
             rollNumber, dob, gender, bloodGroup, parentName, parentPhone, parentEmail,
             emergencyContact, address, feeStatus, feeAmountDue, feeAmountPaid,
             attendance, JSON.stringify(account_access),
           ]
         );
+        if (resolvedClassId) {
+          invalidateCache('api_institution_classes_');
+        }
         const insertedId = insertRes[0]?.id;
         insertedCount++;
 
