@@ -111,14 +111,18 @@ export async function POST(request: Request) {
     const isInstitutionalAdmin = result.user.role === 'ADMIN';
     const isInstitutionalStudent =
       result.user.role === 'STUDENT' || result.user.role === 'PARENT';
-    const clientPlatform = (request.headers.get('x-client-platform') || String(body?.client || '')).toLowerCase();
-    const isMobileAppClient =
-      clientPlatform === 'mobile' ||
-      (userAgent || '').toLowerCase().includes('expo') ||
-      (userAgent || '').toLowerCase().includes('okhttp') ||
-      (userAgent || '').toLowerCase().includes('cfnetwork');
+    const clientPlatform = (request.headers.get('x-client-platform') || '').toLowerCase();
+    const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase();
+    const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+    const originHeader = (request.headers.get('origin') || '').toLowerCase();
+    const isExplicitWebLogin =
+      clientPlatform === 'web' ||
+      (clientPlatform !== 'mobile' &&
+        (secFetchSite === 'same-origin' ||
+          secFetchMode === 'cors' ||
+          originHeader.includes('alphaeduhub.in')));
 
-    if (isInstitutionalStudent && !isMobileAppClient) {
+    if (isInstitutionalStudent && isExplicitWebLogin) {
       return NextResponse.json(
         {
           success: false,
