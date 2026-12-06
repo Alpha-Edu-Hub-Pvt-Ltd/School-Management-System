@@ -28,7 +28,7 @@ export async function GET(request: Request) {
         stats: {
           assignedClassesCount: 0,
           totalStudentsCount: 0,
-          attendanceRate: '100%',
+          attendanceRate: '—',
           pendingEvaluationsCount: 0,
         },
       });
