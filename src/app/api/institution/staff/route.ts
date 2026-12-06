@@ -121,6 +121,15 @@ export async function POST(request: Request) {
       monthly_salary = 45000,
       reporting_to = 'Principal',
       registration_number,
+      dob = null,
+      gender = null,
+      blood_group = null,
+      emergency_contact = null,
+      address = null,
+      qualifications = null,
+      experience_years = null,
+      date_joined = null,
+      homeroom_class_id = null,
     } = body;
 
     if (!full_name?.trim() || !email?.trim() || !phone?.trim()) {
@@ -128,6 +137,30 @@ export async function POST(request: Request) {
         { success: false, error: 'Full name, email, and phone are required.' },
         { status: 400 }
       );
+    }
+
+    let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
+    if (homeroom_class_id && isValidUUID(homeroom_class_id)) {
+      const clsRows = await query(
+        `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
+         FROM institutional_classes
+         WHERE id = $1 AND institution_id = $2
+         LIMIT 1;`,
+        [homeroom_class_id, instId]
+      );
+      if (!clsRows[0]) {
+        return NextResponse.json(
+          { success: false, error: 'Selected homeroom class was not found for this institution.' },
+          { status: 400 }
+        );
+      }
+      if (clsRows[0].homeroom_teacher_id) {
+        return NextResponse.json(
+          { success: false, error: `${clsRows[0].class_label || `${clsRows[0].class_grade} - ${clsRows[0].section}`} already has a homeroom teacher assigned.` },
+          { status: 409 }
+        );
+      }
+      homeroomClass = clsRows[0];
     }
 
     // Determine registration number (staff_code)
@@ -159,13 +192,35 @@ export async function POST(request: Request) {
       created_at: new Date().toISOString(),
     };
 
+    const personalDetails: Record<string, any> = {
+      ...(dob ? { dob } : {}),
+      ...(gender ? { gender } : {}),
+      ...(blood_group ? { blood_group } : {}),
+      ...(emergency_contact ? { emergency_contact } : {}),
+      ...(address ? { address } : {}),
+    };
+
+    const employmentDetails: Record<string, any> = {
+      ...(qualifications ? { qualifications } : {}),
+      ...(experience_years ? { experience_years } : {}),
+    };
+
+    const academicDuties: Record<string, any> = homeroomClass
+      ? {
+          homeroomClassId: homeroomClass.id,
+          homeroomClass: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
+          roomNumber: homeroomClass.room_number || null,
+        }
+      : {};
+
     const res = await query(
       `
       INSERT INTO institutional_staff (
         institution_id, staff_code, full_name, email, phone, designation,
         staff_type, department, employment_type, reporting_to, monthly_salary,
+        date_joined, personal_details, employment_details, academic_duties,
         account_access, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active')
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::date, CURRENT_DATE), $13::jsonb, $14::jsonb, $15::jsonb, $16, 'active')
       RETURNING *;
       `,
       [
@@ -180,11 +235,25 @@ export async function POST(request: Request) {
         employment_type,
         reporting_to,
         monthly_salary,
+        date_joined || null,
+        JSON.stringify(personalDetails),
+        JSON.stringify(employmentDetails),
+        JSON.stringify(academicDuties),
         JSON.stringify(account_access),
       ]
     );
 
     const insertedStaff = res[0];
+
+    if (homeroomClass) {
+      await query(
+        `UPDATE institutional_classes
+         SET homeroom_teacher_id = $1, updated_at = NOW()
+         WHERE id = $2 AND institution_id = $3;`,
+        [insertedStaff.id, homeroomClass.id, instId]
+      );
+      invalidateCache('api_institution_classes_');
+    }
 
     // Update staff_count in institutions
     await query(

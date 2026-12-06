@@ -30,14 +30,27 @@ import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
 
+interface ClassOption {
+  id: string;
+  class_grade: string;
+  section: string;
+  class_label?: string | null;
+  room_number?: string | null;
+  homeroom_teacher_id?: string | null;
+  homeroom_teacher_name?: string | null;
+}
+
 interface FacultyRow {
   id: string;
   full_name: string;
   email: string; // Personal Gmail
   phone: string;
+  dob: string;
+  gender: string;
   designation: string;
   department: string;
   staff_type: string;
+  homeroom_class_id: string;
   monthly_salary: number;
 }
 
@@ -85,6 +98,18 @@ export default function FacultyOnboardingStudioPage() {
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<'batch' | 'single'>('batch');
+  const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
+
+  useEffect(() => {
+    fetch('/api/institution/classes')
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.classes)) {
+          setAvailableClasses(data.classes);
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Batch Rows State (Default: exactly 1 vacant row ready for onboarding)
   const [batchRows, setBatchRows] = useState<FacultyRow[]>([
@@ -93,9 +118,12 @@ export default function FacultyOnboardingStudioPage() {
       full_name: '',
       email: '',
       phone: '',
+      dob: '',
+      gender: '',
       designation: 'Senior Mathematics Teacher',
       department: 'Mathematics',
       staff_type: 'Teacher',
+      homeroom_class_id: '',
       monthly_salary: 48000,
     },
   ]);
@@ -105,15 +133,22 @@ export default function FacultyOnboardingStudioPage() {
     full_name: '',
     email: '',
     phone: '',
+    dob: '',
+    gender: '',
+    blood_group: '',
+    emergency_contact: '',
+    address: '',
+    registration_number: '',
     designation: 'Senior Mathematics Teacher',
     department: 'Mathematics',
     staff_type: 'Teacher',
+    employment_type: 'Full-time',
+    date_joined: new Date().toISOString().slice(0, 10),
     monthly_salary: 50000,
     reporting_to: 'Principal',
+    homeroom_class_id: '',
     qualifications: '',
     experience_years: '',
-    emergency_contact: '',
-    blood_group: 'B+',
   });
 
   // Submission & Post-deployment State
@@ -138,9 +173,12 @@ export default function FacultyOnboardingStudioPage() {
         full_name: '',
         email: '',
         phone: '',
+        dob: '',
+        gender: '',
         designation: 'Senior Mathematics Teacher',
         department: 'Mathematics',
         staff_type: 'Teacher',
+        homeroom_class_id: '',
         monthly_salary: 45000,
       },
     ]);
@@ -171,7 +209,8 @@ export default function FacultyOnboardingStudioPage() {
       return;
     }
 
-    // Verify Gmail addresses & required phone
+    // Verify Gmail addresses, required phone, DOB, gender, and unique homeroom
+    const chosenHomerooms = new Set<string>();
     for (const row of validRows) {
       if (!row.email.includes('@')) {
         showToast(`Please enter a valid email address for "${row.full_name}".`, 'error');
@@ -180,6 +219,21 @@ export default function FacultyOnboardingStudioPage() {
       if (!row.phone.trim()) {
         showToast(`Please enter a phone number for "${row.full_name}".`, 'error');
         return;
+      }
+      if (!row.dob) {
+        showToast(`Date of Birth is required for "${row.full_name}".`, 'error');
+        return;
+      }
+      if (!row.gender) {
+        showToast(`Gender is required for "${row.full_name}".`, 'error');
+        return;
+      }
+      if (row.homeroom_class_id) {
+        if (chosenHomerooms.has(row.homeroom_class_id)) {
+          showToast('Two faculty members in the same batch cannot share the same homeroom class.', 'error');
+          return;
+        }
+        chosenHomerooms.add(row.homeroom_class_id);
       }
     }
 
@@ -195,9 +249,12 @@ export default function FacultyOnboardingStudioPage() {
             full_name: r.full_name.trim(),
             email: r.email.trim(),
             phone: r.phone.trim(),
+            dob: r.dob,
+            gender: r.gender,
             designation: r.designation,
             department: r.department,
             staff_type: r.staff_type,
+            homeroom_class_id: r.homeroom_class_id || null,
             monthly_salary: r.monthly_salary,
           })),
         }),
@@ -236,8 +293,8 @@ export default function FacultyOnboardingStudioPage() {
   const handleDeploySingle = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!singleStaff.full_name.trim() || !singleStaff.email.trim() || !singleStaff.phone.trim()) {
-      showToast('Full Name, Email, and Phone are required.', 'error');
+    if (!singleStaff.full_name.trim() || !singleStaff.email.trim() || !singleStaff.phone.trim() || !singleStaff.dob || !singleStaff.gender) {
+      showToast('Full Name, Email, Phone, Date of Birth, and Gender are required.', 'error');
       return;
     }
 
@@ -340,9 +397,12 @@ export default function FacultyOnboardingStudioPage() {
         full_name: '',
         email: '',
         phone: '',
+        dob: '',
+        gender: '',
         designation: 'Senior Mathematics Teacher',
         department: 'Mathematics',
         staff_type: 'Teacher',
+        homeroom_class_id: '',
         monthly_salary: 48000,
       },
     ]);
@@ -620,74 +680,87 @@ export default function FacultyOnboardingStudioPage() {
                 <div className="divide-y divide-slate-200">
                   {batchRows.map((row, idx) => (
                     <div key={row.id} className="p-4 hover:bg-sky-50/20 transition-colors space-y-3">
-                      {/* Line 1: Index, Full Name, Personal Gmail, Contact Phone, Delete */}
-                      <div className="grid grid-cols-12 gap-3 items-center">
-                        <div className="col-span-1 sm:col-span-1 flex items-center justify-center">
-                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-100 text-slate-700 font-mono font-bold text-xs">
+                      {/* Line 1: Index, Full Name, Personal Email, Phone, DOB, Gender, Delete */}
+                      <div className="grid grid-cols-12 gap-2.5 items-center">
+                        <div className="col-span-1 flex items-center justify-center">
+                          <span className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-slate-100 text-slate-700 font-medium text-xs tabular-nums">
                             {idx + 1}
                           </span>
                         </div>
-                        <div className="col-span-11 sm:col-span-4">
+                        <div className="col-span-11 sm:col-span-3">
                           <input
                             type="text"
                             required
                             placeholder="Faculty Full Name *"
                             value={row.full_name}
                             onChange={(e) => handleUpdateRow(row.id, 'full_name', e.target.value)}
-                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs font-medium text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                           />
                         </div>
-                        <div className="col-span-12 sm:col-span-4">
+                        <div className="col-span-12 sm:col-span-3">
                           <input
                             type="email"
                             required
                             placeholder="Personal Gmail *"
                             value={row.email}
                             onChange={(e) => handleUpdateRow(row.id, 'email', e.target.value)}
-                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                           />
                         </div>
-                        <div className="col-span-10 sm:col-span-2">
+                        <div className="col-span-6 sm:col-span-2">
                           <input
                             type="text"
                             required
                             placeholder="Phone Number *"
                             value={row.phone}
                             onChange={(e) => handleUpdateRow(row.id, 'phone', e.target.value)}
-                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                           />
                         </div>
-                        <div className="col-span-2 sm:col-span-1 flex justify-center">
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveRow(row.id)}
-                            disabled={batchRows.length <= 1}
-                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
-                            title="Delete faculty row"
+                        <div className="col-span-6 sm:col-span-2">
+                          <input
+                            type="date"
+                            required
+                            title="Date of Birth *"
+                            value={row.dob}
+                            onChange={(e) => handleUpdateRow(row.id, 'dob', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                          />
+                        </div>
+                        <div className="col-span-10 sm:col-span-1">
+                          <select
+                            required
+                            aria-label="Gender"
+                            value={row.gender}
+                            onChange={(e) => handleUpdateRow(row.id, 'gender', e.target.value)}
+                            className="w-full px-2 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
                           >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                            <option value="">Gender *</option>
+                            <option value="Female">Female</option>
+                            <option value="Male">Male</option>
+                            <option value="Other">Other</option>
+                          </select>
                         </div>
                       </div>
 
-                      {/* Line 2: Designation, Department, Role/Type, Salary */}
-                      <div className="grid grid-cols-12 gap-3 items-center">
+                      {/* Line 2: Designation, Department, Role, Homeroom Class & Section, Salary, Delete */}
+                      <div className="grid grid-cols-12 gap-2.5 items-center">
                         <div className="hidden sm:block sm:col-span-1" />
-                        <div className="col-span-12 sm:col-span-4">
+                        <div className="col-span-12 sm:col-span-3">
                           <input
                             type="text"
                             list="designation-suggestions"
                             placeholder="Designation (e.g. Senior Mathematics Teacher)"
                             value={row.designation}
                             onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
-                            className="w-full px-3.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                           />
                         </div>
-                        <div className="col-span-6 sm:col-span-3">
+                        <div className="col-span-6 sm:col-span-2">
                           <select
                             value={row.department}
                             onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                            className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
                           >
                             {DEFAULT_DEPARTMENTS.map((dept) => (
                               <option key={dept} value={dept}>
@@ -700,7 +773,7 @@ export default function FacultyOnboardingStudioPage() {
                           <select
                             value={row.staff_type}
                             onChange={(e) => handleUpdateRow(row.id, 'staff_type', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                            className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
                           >
                             <option value="Teacher">Teacher / Faculty</option>
                             <option value="HOD">Head of Dept</option>
@@ -710,20 +783,63 @@ export default function FacultyOnboardingStudioPage() {
                           </select>
                         </div>
                         <div className="col-span-12 sm:col-span-2">
+                          <select
+                            value={row.homeroom_class_id}
+                            onChange={(e) => handleUpdateRow(row.id, 'homeroom_class_id', e.target.value)}
+                            className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                          >
+                            <option value="">No Homeroom</option>
+                            {availableClasses.map((cls) => {
+                              const takenElsewhere = Boolean(cls.homeroom_teacher_id);
+                              const takenInBatch = batchRows.some(
+                                (other) => other.id !== row.id && other.homeroom_class_id === cls.id
+                              );
+                              const label = cls.class_label || `${cls.class_grade} — ${cls.section}`;
+                              const room = cls.room_number ? ` (Rm ${cls.room_number})` : '';
+                              return (
+                                <option
+                                  key={cls.id}
+                                  value={cls.id}
+                                  disabled={takenElsewhere || takenInBatch}
+                                >
+                                  {label}
+                                  {room}
+                                  {takenElsewhere
+                                    ? ` — ${cls.homeroom_teacher_name || 'Assigned'}`
+                                    : takenInBatch
+                                    ? ' — Selected'
+                                    : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+                        </div>
+                        <div className="col-span-10 sm:col-span-1">
                           <div className="relative">
-                            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-semibold">₹</span>
+                            <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs font-medium">₹</span>
                             <input
                               type="number"
                               min="0"
                               step="1000"
-                              placeholder="Monthly Salary"
+                              placeholder="Salary"
                               value={row.monthly_salary}
                               onChange={(e) =>
                                 handleUpdateRow(row.id, 'monthly_salary', Number(e.target.value) || 0)
                               }
-                              className="w-full pl-7 pr-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                              className="w-full pl-6 pr-2 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 tabular-nums focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                             />
                           </div>
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 flex justify-center">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveRow(row.id)}
+                            disabled={batchRows.length <= 1}
+                            className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors disabled:opacity-20 disabled:pointer-events-none cursor-pointer"
+                            title="Delete faculty row"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -801,153 +917,266 @@ export default function FacultyOnboardingStudioPage() {
           {/* TAB 2: SINGLE FACULTY DETAILED DOSSIER */}
           {activeTab === 'single' && (
             <form onSubmit={handleDeploySingle} className="space-y-6">
-              <div className="bg-white rounded-3xl border border-sky-100/90 shadow-[0_4px_20px_rgba(24,90,219,0.05)] p-6 sm:p-8 space-y-6">
+              <div className="bg-white rounded-3xl border border-sky-100/90 shadow-[0_4px_20px_rgba(24,90,219,0.05)] p-6 sm:p-8 space-y-7">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">
-                    Comprehensive Faculty Dossier
+                  <h3 className="text-base font-medium text-slate-900">
+                    Faculty Onboarding Dossier
                   </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Complete personal, appointment, and homeroom details for a single faculty member.
+                  </p>
                 </div>
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                  {/* Full Name */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Full Legal Name *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Faculty Name"
-                      value={singleStaff.full_name}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, full_name: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs font-semibold"
-                    />
+                {/* Section 1: Personal & Identity */}
+                <div className="space-y-3">
+                  <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
+                    1. Personal &amp; Identity
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Full Legal Name *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Faculty Name"
+                        value={singleStaff.full_name}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, full_name: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs font-medium"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Personal Gmail *</label>
+                      <input
+                        type="email"
+                        required
+                        placeholder="faculty.name@gmail.com"
+                        value={singleStaff.email}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, email: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Contact Phone *</label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="+91 98765 43210"
+                        value={singleStaff.phone}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, phone: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Date of Birth *</label>
+                      <input
+                        type="date"
+                        required
+                        value={singleStaff.dob}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, dob: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Gender *</label>
+                      <select
+                        required
+                        value={singleStaff.gender}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, gender: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        <option value="">Select gender</option>
+                        <option value="Female">Female</option>
+                        <option value="Male">Male</option>
+                        <option value="Other">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Blood Group</label>
+                      <select
+                        value={singleStaff.blood_group}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, blood_group: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        <option value="">Not specified</option>
+                        {['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => (
+                          <option key={bg} value={bg}>{bg}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Emergency Contact</label>
+                      <input
+                        type="text"
+                        placeholder="+91 91234 56789"
+                        value={singleStaff.emergency_contact}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, emergency_contact: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <label className="block font-medium text-slate-700 mb-1">Residential Address</label>
+                      <input
+                        type="text"
+                        placeholder="Street, Locality, City, PIN"
+                        value={singleStaff.address}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, address: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
                   </div>
+                </div>
 
-                  {/* Personal Gmail */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Personal Gmail Address *
-                    </label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="faculty.name@gmail.com"
-                      value={singleStaff.email}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, email: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
+                {/* Section 2: Appointment & Homeroom */}
+                <div className="space-y-3">
+                  <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
+                    2. Appointment &amp; Homeroom Allocation
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Staff Code (Optional)</label>
+                      <input
+                        type="text"
+                        placeholder="Auto-generated if blank"
+                        value={singleStaff.registration_number}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, registration_number: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Designation *</label>
+                      <input
+                        type="text"
+                        required
+                        list="designation-suggestions"
+                        placeholder="Senior Mathematics Teacher"
+                        value={singleStaff.designation}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Department *</label>
+                      <select
+                        value={singleStaff.department}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, department: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        {DEFAULT_DEPARTMENTS.map((dept) => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Staff Role *</label>
+                      <select
+                        value={singleStaff.staff_type}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, staff_type: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        <option value="Teacher">Teacher / Faculty</option>
+                        <option value="HOD">Head of Department (HOD)</option>
+                        <option value="Coordinator">Academic Coordinator</option>
+                        <option value="Office Administrator">Office Administrator</option>
+                        <option value="Librarian">Librarian</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Employment Type</label>
+                      <select
+                        value={singleStaff.employment_type}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, employment_type: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        <option value="Full-time">Full-time</option>
+                        <option value="Part-time">Part-time</option>
+                        <option value="Contract">Contract</option>
+                        <option value="Visiting">Visiting Faculty</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Joining Date *</label>
+                      <input
+                        type="date"
+                        required
+                        value={singleStaff.date_joined}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, date_joined: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Homeroom Class &amp; Section</label>
+                      <select
+                        value={singleStaff.homeroom_class_id}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, homeroom_class_id: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      >
+                        <option value="">No Homeroom Assigned</option>
+                        {availableClasses.map((cls) => {
+                          const label = cls.class_label || `${cls.class_grade} — ${cls.section}`;
+                          const room = cls.room_number ? ` (Room ${cls.room_number})` : '';
+                          const taken = Boolean(cls.homeroom_teacher_id);
+                          return (
+                            <option key={cls.id} value={cls.id} disabled={taken}>
+                              {label}
+                              {room}
+                              {taken ? ` — Assigned to ${cls.homeroom_teacher_name || 'Faculty'}` : ''}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Reporting To</label>
+                      <input
+                        type="text"
+                        placeholder="Principal / HOD"
+                        value={singleStaff.reporting_to}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, reporting_to: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Monthly Salary (INR) *</label>
+                      <input
+                        type="number"
+                        required
+                        min="0"
+                        value={singleStaff.monthly_salary}
+                        onChange={(e) =>
+                          setSingleStaff({ ...singleStaff, monthly_salary: Number(e.target.value) || 0 })
+                        }
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs tabular-nums"
+                      />
+                    </div>
                   </div>
+                </div>
 
-                  {/* Contact Phone */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Contact Phone *</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="+91 98765 43210"
-                      value={singleStaff.phone}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, phone: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
-                  </div>
-
-                  {/* Designation */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Designation</label>
-                    <input
-                      type="text"
-                      list="designation-suggestions"
-                      placeholder="Senior Mathematics Teacher"
-                      value={singleStaff.designation}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
-                  </div>
-
-                  {/* Department */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Department</label>
-                    <select
-                      value={singleStaff.department}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, department: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    >
-                      {DEFAULT_DEPARTMENTS.map((dept) => (
-                        <option key={dept} value={dept}>
-                          {dept}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Staff Type */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Staff Role</label>
-                    <select
-                      value={singleStaff.staff_type}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, staff_type: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    >
-                      <option value="Teacher">Teacher / Faculty</option>
-                      <option value="HOD">Head of Department (HOD)</option>
-                      <option value="Coordinator">Academic Coordinator</option>
-                      <option value="Office Administrator">Office Administrator</option>
-                      <option value="Librarian">Librarian</option>
-                    </select>
-                  </div>
-
-                  {/* Qualifications */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Qualifications</label>
-                    <input
-                      type="text"
-                      placeholder="M.Sc. Mathematics, B.Ed. (Gold Medalist)"
-                      value={singleStaff.qualifications}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, qualifications: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
-                  </div>
-
-                  {/* Experience */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">Experience</label>
-                    <input
-                      type="text"
-                      placeholder="8 years teaching CBSE senior secondary"
-                      value={singleStaff.experience_years}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, experience_years: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
-                  </div>
-
-                  {/* Monthly Salary */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Monthly Salary (INR)
-                    </label>
-                    <input
-                      type="number"
-                      value={singleStaff.monthly_salary}
-                      onChange={(e) =>
-                        setSingleStaff({ ...singleStaff, monthly_salary: Number(e.target.value) || 0 })
-                      }
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
-                  </div>
-
-                  {/* Emergency Contact */}
-                  <div>
-                    <label className="block font-bold text-slate-700 mb-1">
-                      Emergency Contact Phone
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="+91 91234 56789"
-                      value={singleStaff.emergency_contact}
-                      onChange={(e) => setSingleStaff({ ...singleStaff, emergency_contact: e.target.value })}
-                      className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                    />
+                {/* Section 3: Academic Background */}
+                <div className="space-y-3">
+                  <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
+                    3. Academic Background
+                  </h4>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Highest Qualifications</label>
+                      <input
+                        type="text"
+                        placeholder="M.Sc. Mathematics, B.Ed."
+                        value={singleStaff.qualifications}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, qualifications: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Years of Experience</label>
+                      <input
+                        type="text"
+                        placeholder="8 years teaching senior secondary"
+                        value={singleStaff.experience_years}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, experience_years: e.target.value })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -956,11 +1185,11 @@ export default function FacultyOnboardingStudioPage() {
                   <div className="flex items-center gap-3">
                     <Sparkles className="w-5 h-5 text-[#185adb] shrink-0" />
                     <div>
-                      <span className="text-xs font-bold text-slate-900 block">
-                        Target Account ID: {singleStaff.full_name ? `FAC-2026-${String(currentStaffCount + 1).padStart(3, '0')}@alphaeduhub.in` : 'FAC-2026-XXX@alphaeduhub.in'}
+                      <span className="text-xs font-medium text-slate-900 block">
+                        Login Code: {singleStaff.registration_number.trim() || `FAC-2026-${String(currentStaffCount + 1).padStart(3, '0')}`}
                       </span>
                       <span className="text-[11px] text-slate-500">
-                        Dispatch recipient: {singleStaff.email || 'Awaiting personal Gmail...'}
+                        Credentials will be emailed to: {singleStaff.email || 'Awaiting personal Gmail...'}
                       </span>
                     </div>
                   </div>
@@ -968,7 +1197,7 @@ export default function FacultyOnboardingStudioPage() {
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-6 py-2.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold shadow-md shadow-sky-500/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
+                    className="px-6 py-2.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium shadow-md shadow-sky-500/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     {isSubmitting ? (
                       <>

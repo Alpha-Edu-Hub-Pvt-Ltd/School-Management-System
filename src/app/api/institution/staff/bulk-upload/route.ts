@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -95,6 +97,38 @@ export async function POST(request: Request) {
         parseFloat(row.monthly_salary || row['Monthly Salary'] || row.salary || '0') || 0;
       const reportingTo =
         String(row.reporting_to || row['Reporting To'] || '').trim();
+      const dob = row.dob || row['DOB'] || row['Date of Birth'] || null;
+      const gender = row.gender || row['Gender'] || null;
+      const homeroomClassId =
+        row.homeroom_class_id && isValidUUID(String(row.homeroom_class_id))
+          ? String(row.homeroom_class_id)
+          : null;
+
+      let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
+      if (homeroomClassId) {
+        const clsRows = await query(
+          `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
+           FROM institutional_classes
+           WHERE id = $1 AND institution_id = $2
+           LIMIT 1;`,
+          [homeroomClassId, instId]
+        );
+        if (clsRows[0] && !clsRows[0].homeroom_teacher_id) {
+          homeroomClass = clsRows[0];
+        }
+      }
+
+      const personalDetails: Record<string, any> = {
+        ...(dob ? { dob } : {}),
+        ...(gender ? { gender } : {}),
+      };
+      const academicDuties: Record<string, any> = homeroomClass
+        ? {
+            homeroomClassId: homeroomClass.id,
+            homeroomClass: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
+            roomNumber: homeroomClass.room_number || null,
+          }
+        : {};
 
       const accountAccess: Record<string, any> = {
         login_username: loginUsername,
@@ -112,8 +146,8 @@ export async function POST(request: Request) {
           INSERT INTO institutional_staff (
             institution_id, staff_code, full_name, email, phone, designation,
             staff_type, department, employment_type, reporting_to, monthly_salary,
-            account_access, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'active')
+            personal_details, academic_duties, account_access, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, 'active')
           RETURNING id;
           `,
           [
@@ -128,12 +162,24 @@ export async function POST(request: Request) {
             employmentType,
             reportingTo,
             monthlySalary,
+            JSON.stringify(personalDetails),
+            JSON.stringify(academicDuties),
             JSON.stringify(accountAccess),
           ]
         );
 
         const insertedId = insertRes[0].id;
         insertedCount++;
+
+        if (homeroomClass) {
+          await query(
+            `UPDATE institutional_classes
+             SET homeroom_teacher_id = $1, updated_at = NOW()
+             WHERE id = $2 AND institution_id = $3 AND homeroom_teacher_id IS NULL;`,
+            [insertedId, homeroomClass.id, instId]
+          );
+          invalidateCache('api_institution_classes_');
+        }
 
         // Dispatch onboarding email via direct SMTP
         const emailRes = await sendFacultyOnboardingEmail({
