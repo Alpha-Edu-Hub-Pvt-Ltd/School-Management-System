@@ -56,7 +56,7 @@ export async function GET(request: Request) {
     const students = await query(
       `
       SELECT 
-        id, student_code, full_name, student_email, class_grade, section, roll_number,
+        id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
         to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
         parent_name, parent_phone, parent_email, emergency_contact, address,
         attendance_percentage, fee_status,
@@ -139,6 +139,7 @@ export async function POST(request: Request) {
     const {
       full_name,
       student_email,
+      class_id = null,
       class_grade = null,
       section = null,
       roll_number = null,
@@ -192,14 +193,31 @@ export async function POST(request: Request) {
       created_at: new Date().toISOString(),
     };
 
+    let resolvedClassId: string | null = class_id && isValidUUID(class_id) ? class_id : null;
+    let resolvedGrade = class_grade;
+    let resolvedSection = section;
+
+    if (resolvedClassId) {
+      const clsRows = await query(
+        `SELECT id, class_grade, section FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [resolvedClassId, instId]
+      );
+      if (clsRows[0]) {
+        resolvedGrade = clsRows[0].class_grade;
+        resolvedSection = clsRows[0].section;
+      } else {
+        resolvedClassId = null;
+      }
+    }
+
     const res = await query(
       `
       INSERT INTO institutional_students (
-        institution_id, student_code, full_name, student_email, class_grade, section, roll_number,
+        institution_id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
         dob, gender, blood_group, parent_name, parent_phone, parent_email, emergency_contact, address, fee_status,
         fee_amount_due, fee_amount_paid, fee_history, grievances, remarks,
         attendance_percentage, status, account_access, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', $19, NOW(), NOW())
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', $20, NOW(), NOW())
       RETURNING *;
       `,
       [
@@ -207,8 +225,9 @@ export async function POST(request: Request) {
         student_code,
         full_name,
         assignedEmail,
-        class_grade,
-        section,
+        resolvedClassId,
+        resolvedGrade,
+        resolvedSection,
         assignedRoll,
         dob,
         gender,
@@ -342,21 +361,41 @@ export async function PATCH(request: Request) {
     }
 
     if (action === 'bulk_class_change') {
-      const { class_grade, section } = body;
-      if (!class_grade) {
-        return NextResponse.json({ success: false, error: 'class_grade is required' }, { status: 400 });
+      let targetClassId: string | null = body.class_id && isValidUUID(body.class_id) ? body.class_id : null;
+      let targetGrade: string | null = body.class_grade || null;
+      let targetSection: string | null = body.section || null;
+
+      if (targetClassId) {
+        const clsRows = await query(
+          `SELECT id, class_grade, section FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          [targetClassId, instId]
+        );
+        if (clsRows.length === 0) {
+          return NextResponse.json({ success: false, error: 'Selected class not found for this institution' }, { status: 404 });
+        }
+        targetGrade = clsRows[0].class_grade;
+        targetSection = clsRows[0].section;
+      }
+
+      if (!targetGrade) {
+        return NextResponse.json({ success: false, error: 'class_id or class_grade is required' }, { status: 400 });
       }
       await query(
         `UPDATE institutional_students 
-         SET class_grade = $1, section = COALESCE($2, section), updated_at = NOW()
-         WHERE institution_id = $3 AND id = ANY($4::uuid[]);`,
-        [class_grade, section || null, instId, validIds]
+         SET class_id = COALESCE($1::uuid, class_id),
+             class_grade = $2,
+             section = COALESCE($3, section),
+             updated_at = NOW()
+         WHERE institution_id = $4 AND id = ANY($5::uuid[]);`,
+        [targetClassId, targetGrade, targetSection, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache('api_institution_classes');
       return NextResponse.json({ 
         success: true, 
-        message: `Successfully transferred ${validIds.length} students to ${class_grade}${section ? ` - ${section}` : ''}.` 
+        message: `Successfully transferred ${validIds.length} students to ${targetGrade}${targetSection ? ` - ${targetSection}` : ''}.` 
       });
     }
 
