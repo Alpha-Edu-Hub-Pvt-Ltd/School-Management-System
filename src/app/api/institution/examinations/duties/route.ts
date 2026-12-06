@@ -3,6 +3,8 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
+import { timeRangesOverlap } from '@/lib/examUtils';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,18 +102,19 @@ export async function POST(request: Request) {
     const staff = staffRows[0];
 
     // Check faculty double-booking on same date & overlapping time slot in a different room
-    const clashCheck = await query(
-      `SELECT id, room_number FROM institutional_exam_duties
-       WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3
-         AND start_time = $4 AND end_time = $5 AND room_number != $6
-       LIMIT 1;`,
-      [instId, staff.id, exam_date, start_time, end_time, room_number]
+    const existingStaffDuties = await query(
+      `SELECT id, room_number, start_time, end_time FROM institutional_exam_duties
+       WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3 AND room_number != $4;`,
+      [instId, staff.id, exam_date, room_number]
+    ).catch(fallbackOnOptionalError([]));
+    const clash = existingStaffDuties.find((d: any) =>
+      timeRangesOverlap(start_time, end_time, d.start_time, d.end_time)
     );
-    if (clashCheck.length > 0) {
+    if (clash) {
       return NextResponse.json(
         {
           success: false,
-          error: `Invigilator clash: ${staff.full_name} is already assigned to Room ${clashCheck[0].room_number} at ${start_time} - ${end_time} on ${exam_date}.`,
+          error: `Invigilator clash: ${staff.full_name} is already assigned to Room ${clash.room_number} at ${clash.start_time} - ${clash.end_time} on ${exam_date}.`,
         },
         { status: 409 }
       );
@@ -160,6 +163,17 @@ export async function POST(request: Request) {
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
+
+    void dispatchInstitutionalPush({
+      institutionId: instId,
+      title: `Exam Invigilation Duty: Room ${room_number}`,
+      body: `${role} on ${exam_date} (${start_time} - ${end_time}).`,
+      category: 'exam',
+      targetRoles: ['TEACHER'],
+      targetUserIds: [staff.id],
+      route: '/(teacher)/notices',
+      data: { examId: exam_id, dutyId: inserted[0]?.id },
+    });
 
     return NextResponse.json({
       success: true,
@@ -216,6 +230,17 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
 
+    void dispatchInstitutionalPush({
+      institutionId: instId,
+      title: `Exam Invigilation Duty: Room ${updated[0].room_number || 'TBD'}`,
+      body: `${updated[0].role || 'Room Invigilator'} on ${updated[0].exam_date || 'TBD'} (${updated[0].start_time || ''} - ${updated[0].end_time || ''}).`,
+      category: 'exam',
+      targetRoles: ['TEACHER'],
+      targetUserIds: [staff.id],
+      route: '/(teacher)/notices',
+      data: { examId: updated[0].exam_id, dutyId: updated[0].id },
+    });
+
     return NextResponse.json({
       success: true,
       duty: updated[0],
@@ -250,6 +275,19 @@ export async function DELETE(request: Request) {
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Duty ID is required' }, { status: 400 });
+    }
+
+    const dutyRows = await query(
+      `SELECT paper_id FROM institutional_exam_duties WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [id, instId]
+    ).catch(fallbackOnOptionalError([]));
+    if (dutyRows[0]?.paper_id) {
+      await query(
+        `UPDATE institutional_exam_papers
+         SET invigilator_id = NULL, invigilator_name = NULL, updated_at = NOW()
+         WHERE id = $1 AND institution_id = $2;`,
+        [dutyRows[0].paper_id, instId]
+      ).catch(() => {});
     }
 
     await query(`DELETE FROM institutional_exam_duties WHERE id = $1 AND institution_id = $2;`, [id, instId]);

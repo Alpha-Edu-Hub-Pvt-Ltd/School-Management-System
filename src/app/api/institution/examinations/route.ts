@@ -32,8 +32,9 @@ export async function GET(request: Request) {
     const yearParam = (url.searchParams.get('academic_year') || '').trim();
     const classParam = (url.searchParams.get('class_grade') || url.searchParams.get('class') || '').trim();
     const idParam = (url.searchParams.get('id') || '').trim();
+    const includeMarks = url.searchParams.get('include_marks') === 'true';
 
-    const cacheKey = `api_institution_exams_${instId}_${statusParam.toLowerCase()}_${phaseParam.toLowerCase()}_${yearParam.toLowerCase()}_${classParam.toLowerCase()}_${idParam}`;
+    const cacheKey = `api_institution_exams_${instId}_${statusParam.toLowerCase()}_${phaseParam.toLowerCase()}_${yearParam.toLowerCase()}_${classParam.toLowerCase()}_${idParam}_${includeMarks ? 'm' : 'n'}`;
     const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
@@ -184,10 +185,12 @@ export async function GET(request: Request) {
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT id, class_grade as assigned_grade, section as assigned_section, class_label, room_number, subjects
-         FROM institutional_classes
-         WHERE institution_id = $1 AND is_active = true
-         ORDER BY class_grade ASC, section ASC;`,
+        `SELECT c.id, c.class_grade as assigned_grade, c.section as assigned_section,
+                c.class_label, c.room_number, c.homeroom_teacher_id, c.subjects,
+                (SELECT COUNT(*)::int FROM institutional_students st WHERE st.class_id = c.id AND st.status = 'active') as student_count
+         FROM institutional_classes c
+         WHERE c.institution_id = $1 AND c.is_active = true
+         ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
@@ -227,18 +230,17 @@ export async function GET(request: Request) {
     ]);
 
     const classSet = new Set<string>();
-    (classRows as any[]).forEach((r) => r.class_grade && classSet.add(r.class_grade));
-    (classroomRows as any[]).forEach((r) => {
-      if (r.assigned_grade) {
-        const g = String(r.assigned_grade).startsWith('Class') ? r.assigned_grade : `Class ${r.assigned_grade}`;
-        classSet.add(g);
-      }
-    });
-    const dynamicClasses = Array.from(classSet).sort();
-
     const secSet = new Set<string>();
-    (secRows as any[]).forEach((r) => r.section && secSet.add(r.section));
-    (classroomRows as any[]).forEach((r) => r.assigned_section && secSet.add(r.assigned_section));
+    if ((classroomRows as any[]).length > 0) {
+      (classroomRows as any[]).forEach((r) => {
+        if (r.assigned_grade) classSet.add(String(r.assigned_grade).trim());
+        if (r.assigned_section) secSet.add(String(r.assigned_section).trim().toUpperCase());
+      });
+    } else {
+      (classRows as any[]).forEach((r) => r.class_grade && classSet.add(r.class_grade));
+      (secRows as any[]).forEach((r) => r.section && secSet.add(r.section));
+    }
+    const dynamicClasses = Array.from(classSet).sort();
     const dynamicSections = Array.from(secSet).sort();
 
     const dynamicSubjects = (subRows as any[]).map((r: any) => r.subject).filter(Boolean);
@@ -257,12 +259,23 @@ export async function GET(request: Request) {
       totalSeated: enrichedExams.reduce((acc: number, e: any) => acc + (e.total_seated_students_count || 0), 0),
     };
 
+    let examMarks: any[] = [];
+    if (includeMarks && idParam && isValidUUID(idParam)) {
+      examMarks = await query(
+        `SELECT * FROM institutional_exam_marks
+         WHERE exam_id = $1 AND institution_id = $2
+         ORDER BY class_grade ASC, section ASC, student_name ASC, subject ASC;`,
+        [idParam, instId]
+      ).catch(fallbackOnOptionalError([]));
+    }
+
     const payload = {
       success: true,
       institution: tenant,
       examinations: enrichedExams,
       totalCount: enrichedExams.length,
       duties: duties || [],
+      marks: examMarks,
       classConfigs: classroomRows || [],
       classSubjects: classSubjectRows || [],
       subjectsCatalog: subjectsCatalog || [],
@@ -297,10 +310,11 @@ export async function POST(request: Request) {
     const { instId } = auth;
     const body = await request.json();
 
-    const {
+    let {
       title,
       academic_year = '2026-2027',
       phase = 'Mid-Term Examination',
+      target_class_ids = [],
       target_grades = [],
       sections = [],
       section_mapping = {},
@@ -313,11 +327,39 @@ export async function POST(request: Request) {
       instructions = '',
       status = 'Scheduled',
       use_class_curricula = true,
+      auto_generate_papers = true,
       created_by = 'Institutional Admin',
     } = body;
 
     if (!title || !title.trim()) {
       return NextResponse.json({ success: false, error: 'Examination title is required' }, { status: 400 });
+    }
+
+    // Load canonical classes & their mapped subjects upfront so per-class subjects drive exam papers accurately
+    const instClasses = await query(
+      `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([]));
+
+    // If target_class_ids provided, derive exact target_grades, sections, and section_mapping from canonical classes
+    if (Array.isArray(target_class_ids) && target_class_ids.length > 0) {
+      const matched = instClasses.filter((c: any) => target_class_ids.includes(c.id));
+      if (matched.length > 0) {
+        const gradeSet = new Set<string>();
+        const secSet = new Set<string>();
+        const derivedMap: Record<string, string[]> = {};
+        for (const c of matched) {
+          const g = String(c.class_grade || '').trim();
+          const s = String(c.section || 'A').trim().toUpperCase();
+          gradeSet.add(g);
+          secSet.add(s);
+          if (!derivedMap[g]) derivedMap[g] = [];
+          if (!derivedMap[g].includes(s)) derivedMap[g].push(s);
+        }
+        target_grades = Array.from(gradeSet);
+        sections = Array.from(secSet);
+        section_mapping = derivedMap;
+      }
     }
 
     if (!Array.isArray(target_grades) || target_grades.length === 0) {
@@ -327,12 +369,6 @@ export async function POST(request: Request) {
     if (!Array.isArray(sections) || sections.length === 0) {
       return NextResponse.json({ success: false, error: 'At least one section must be selected' }, { status: 400 });
     }
-
-    // Load canonical classes & their mapped subjects upfront so per-class subjects drive exam papers accurately
-    const instClasses = await query(
-      `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
-      [instId]
-    ).catch(fallbackOnOptionalError([]));
     const classSubjectRowsAll = await query(
       `SELECT cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks, s.name as subject_name, s.code as subject_code
        FROM institutional_class_subjects cs
@@ -573,7 +609,7 @@ export async function POST(request: Request) {
           }
         }
       }
-    } else if (normalizedSubjects.length > 0 || perClassCurriculumMap.size > 0) {
+    } else if (auto_generate_papers !== false && (normalizedSubjects.length > 0 || perClassCurriculumMap.size > 0)) {
       // Auto-schedule per-class papers using each class's mapped curriculum when present, or the exam subjects list
       for (const grade of target_grades) {
         const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
@@ -707,6 +743,53 @@ export async function PATCH(request: Request) {
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
+    }
+
+    // Admin mark moderation action (respects is_locked)
+    if (body.action === 'moderate_mark') {
+      const { mark_id, marks_obtained, remarks, mark_status } = body;
+      if (!mark_id || !isValidUUID(mark_id)) {
+        return NextResponse.json({ success: false, error: 'Valid mark_id is required.' }, { status: 400 });
+      }
+      const lockCheck = await query(
+        `SELECT is_locked FROM institutional_examinations WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [id, instId]
+      );
+      if (lockCheck[0]?.is_locked) {
+        return NextResponse.json(
+          { success: false, error: 'Examination is locked. Unlock it before moderating marks.' },
+          { status: 423 }
+        );
+      }
+      const existingMark = await query(
+        `SELECT id, max_marks, passing_marks FROM institutional_exam_marks WHERE id = $1 AND exam_id = $2 AND institution_id = $3 LIMIT 1;`,
+        [mark_id, id, instId]
+      );
+      if (existingMark.length === 0) {
+        return NextResponse.json({ success: false, error: 'Mark record not found.' }, { status: 404 });
+      }
+      const maxM = Number(existingMark[0].max_marks) || 100;
+      const passM = Number(existingMark[0].passing_marks) || 33;
+      const nextObtained = marks_obtained !== undefined ? Math.max(0, Math.min(maxM, Number(marks_obtained))) : null;
+      const pct = nextObtained !== null ? Math.round((nextObtained / maxM) * 1000) / 10 : null;
+      const isPass = nextObtained !== null ? nextObtained >= passM : null;
+
+      const updatedMark = await query(
+        `UPDATE institutional_exam_marks
+         SET marks_obtained = COALESCE($1, marks_obtained),
+             percentage = COALESCE($2, percentage),
+             is_pass = COALESCE($3, is_pass),
+             remarks = COALESCE($4, remarks),
+             status = COALESCE($5, status),
+             updated_at = NOW()
+         WHERE id = $6 AND institution_id = $7
+         RETURNING *;`,
+        [nextObtained, pct, isPass, remarks !== undefined ? remarks : null, mark_status || null, mark_id, instId]
+      );
+
+      invalidateCache('api_institution_exams_');
+      invalidateCache('api_institution_results_');
+      return NextResponse.json({ success: true, mark: updatedMark[0], message: 'Student mark updated.' });
     }
 
     if (status && status !== 'Draft') {

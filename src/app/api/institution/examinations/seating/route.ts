@@ -83,6 +83,8 @@ export async function POST(request: Request) {
     const {
       exam_id,
       room_ids = [],
+      target_class_ids = [],
+      sections = [],
       pattern = 'alternate_class', // 'alternate_class' | 'alternate_section' | 'sequential'
     } = body;
 
@@ -119,19 +121,31 @@ export async function POST(request: Request) {
       );
     }
 
-    // Fetch active students using REAL Supabase columns (full_name, student_code)
+    // Fetch active students using REAL Supabase columns (full_name, student_code, class_id)
     const targetGrades: string[] = Array.isArray(exam.target_grades) ? exam.target_grades : [];
+    const examSections: string[] = Array.isArray(sections) && sections.length > 0
+      ? sections
+      : (Array.isArray(exam.sections) ? exam.sections : []);
     const allStudents = await query(
-      `SELECT id, full_name, student_code, roll_number, class_grade, section
+      `SELECT id, full_name, student_code, roll_number, class_id, class_grade, section
        FROM institutional_students
        WHERE institution_id = $1 AND status = 'active'
        ORDER BY class_grade ASC, section ASC, roll_number ASC, full_name ASC;`,
       [instId]
     );
 
-    const eligibleStudents = targetGrades.length > 0
-      ? allStudents.filter((s: any) => targetGrades.some((tg) => tg.toLowerCase() === String(s.class_grade || '').toLowerCase()))
-      : allStudents;
+    const eligibleStudents = allStudents.filter((s: any) => {
+      if (Array.isArray(target_class_ids) && target_class_ids.length > 0) {
+        return s.class_id && target_class_ids.includes(s.class_id);
+      }
+      const gradeMatch =
+        targetGrades.length === 0 ||
+        targetGrades.some((tg) => tg.toLowerCase() === String(s.class_grade || '').toLowerCase());
+      const secMatch =
+        examSections.length === 0 ||
+        examSections.some((ts) => ts.toUpperCase() === String(s.section || 'A').toUpperCase());
+      return gradeMatch && secMatch;
+    });
 
     if (eligibleStudents.length === 0) {
       return NextResponse.json(
@@ -247,15 +261,64 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
+    const body = await request.json();
+    const { id, room_number, desk_number, seat_label } = body;
+
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Seating ID is required.' }, { status: 400 });
+    }
+
+    let resolvedRoomId: string | null = null;
+    if (room_number) {
+      const rRows = await query(
+        `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
+        [instId, room_number]
+      ).catch(fallbackOnOptionalError([]));
+      if (rRows[0]) resolvedRoomId = rRows[0].id;
+    }
+
+    const updated = await query(
+      `UPDATE institutional_exam_seating
+       SET room_id = COALESCE($1, room_id),
+           room_number = COALESCE($2, room_number),
+           desk_number = COALESCE($3, desk_number),
+           seat_label = COALESCE($4, seat_label)
+       WHERE id = $5 AND institution_id = $6
+       RETURNING *;`,
+      [resolvedRoomId, room_number || null, desk_number ? Number(desk_number) : null, seat_label || null, id, instId]
+    );
+
+    if (updated.length === 0) {
+      return NextResponse.json({ success: false, error: 'Seat record not found.' }, { status: 404 });
+    }
+
+    invalidateCache('api_institution_exams_');
+    return NextResponse.json({ success: true, seat: updated[0], message: 'Seat updated.' });
+  } catch (error: any) {
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
+  }
+}
+
 export async function DELETE(request: Request) {
   try {
     const auth = await requireInstitutionTenant(request);
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const { searchParams } = new URL(request.url);
+    const id = searchParams.get('id');
     const examId = searchParams.get('exam_id');
+    if (id) {
+      await query(`DELETE FROM institutional_exam_seating WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+      invalidateCache('api_institution_exams_');
+      return NextResponse.json({ success: true, message: 'Student seat cleared.' });
+    }
     if (!examId) {
-      return NextResponse.json({ success: false, error: 'exam_id is required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'exam_id or id is required' }, { status: 400 });
     }
     await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [examId, instId]);
     invalidateCache('api_institution_exams_');
