@@ -62,7 +62,7 @@ export function TeacherDashboardTab({
             {greetingTime}, {teacherFirstName}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {teacher?.designation || 'Not specified'} • {stats.assignedClassesCount} Classes •{' '}
+            {teacher?.designation || '—'} • {stats.assignedClassesCount} Classes •{' '}
             {stats.totalStudentsCount} Students
           </p>
         </div>

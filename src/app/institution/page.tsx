@@ -225,9 +225,9 @@ export default function InstitutionalDashboard() {
   const staffCount = institutionData?.staff_count ?? liveStats.staffCount ?? 0;
   const classesCount = liveStats.classesCount ?? 0;
   const classContext = liveStats.classNames || (classesCount > 0 ? `${classesCount} Active Roster` : 'No Active Classes');
-  const todayAttendance = liveStats.todayAttendance || '0.0%';
+  const todayAttendance = liveStats.todayAttendance || '—';
   const attendanceContext = liveStats.attendanceContext || (studentsCount > 0 ? 'Verified Roll Call' : 'No Enrolled Cohort');
-  const feeCollected = liveStats.feeCollected || '₹0';
+  const feeCollected = liveStats.feeCollected || '—';
   const feeContext = liveStats.feeContext || (studentsCount > 0 ? 'Current Term' : 'No Billing Records');
   const maxStudents = institutionData?.max_student_capacity || 0;
   const maxStaff = institutionData?.max_staff_capacity || 0;
@@ -244,7 +244,7 @@ export default function InstitutionalDashboard() {
                 <span>Client Onboarding Engine</span>
               </div>
               <h2 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
-                Welcome to {institutionData?.name || 'Your New Campus'} • Institutional Launchpad
+                Welcome to {institutionData?.name || '—'} • Institutional Launchpad
               </h2>
             </div>
             <div className="flex items-center gap-2 shrink-0">

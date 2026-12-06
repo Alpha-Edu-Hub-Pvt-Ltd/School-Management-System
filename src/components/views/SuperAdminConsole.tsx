@@ -377,9 +377,9 @@ export default function SuperAdminDashboard() {
                   icon={Building}
                   iconBgColor="bg-sky-50"
                   iconTextColor="text-[#3e83f7]"
-                  value={data?.summary?.totalInstitutions ?? allInstitutions.length ?? 1}
+                  value={data?.summary?.totalInstitutions ?? allInstitutions.length ?? '—'}
                   label="Total Institutions"
-                  trend={data?.summary?.institutionsTrend || '1 active tenant'}
+                  trend={data?.summary?.institutionsTrend || '—'}
                 />
 
                 <StatCard
@@ -389,10 +389,10 @@ export default function SuperAdminDashboard() {
                   value={
                     data?.summary?.totalStudents != null
                       ? data.summary.totalStudents.toLocaleString()
-                      : '1'
+                      : '—'
                   }
                   label="Total Students"
-                  trend={data?.summary?.studentsTrend || '1 enrolled student'}
+                  trend={data?.summary?.studentsTrend || '—'}
                 />
 
                 <StatCard
@@ -402,19 +402,19 @@ export default function SuperAdminDashboard() {
                   value={
                     data?.summary?.totalStaff != null
                       ? data.summary.totalStaff.toLocaleString()
-                      : '1'
+                      : '—'
                   }
                   label="Total Staff"
-                  trend={data?.summary?.staffTrend || '1 active faculty'}
+                  trend={data?.summary?.staffTrend || '—'}
                 />
 
                 <StatCard
                   icon="₹"
                   iconBgColor="bg-amber-50"
                   iconTextColor="text-amber-600"
-                  value={data?.summary?.monthlyRevenueFormatted || '₹15.0k'}
+                  value={data?.summary?.monthlyRevenueFormatted || '—'}
                   label="Monthly Revenue"
-                  trend={data?.summary?.revenueTrend || 'Active MRR'}
+                  trend={data?.summary?.revenueTrend || '—'}
                 />
               </div>
 

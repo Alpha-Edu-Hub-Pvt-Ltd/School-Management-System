@@ -262,7 +262,7 @@ export const PlatformSupportView: React.FC = () => {
           </div>
           <h3 className="text-sm font-semibold text-slate-900">Institutional SLA Status</h3>
           <p className="text-xs text-slate-400 leading-relaxed">
-            Average ticket resolution time: <strong>42 minutes</strong>. 99.8% first-contact resolution.
+            Average ticket resolution time: <strong>—</strong>. First-contact resolution: <strong>—</strong>.
           </p>
           <span className="inline-block px-2.5 py-1 text-[11px] font-semibold text-emerald-600 bg-emerald-50 rounded-full">
             All SLAs within target
