@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -594,6 +595,9 @@ export async function POST(request: Request) {
             'normal',
           ]
         );
+        invalidateCache('api_institution_notices_');
+        invalidateCache('api_institution_data_');
+        invalidateCache('api_teacher_');
       }
       return NextResponse.json({ success: true, message: 'Broadcast published to database' });
     }

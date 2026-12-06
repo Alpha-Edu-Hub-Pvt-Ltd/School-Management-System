@@ -48,7 +48,7 @@ export async function POST(request: Request) {
       }
 
       const fullName = String(s.full_name || s.name || '').trim();
-      const studentEmail = String(s.student_email || s.email || s.gmail || '').trim();
+      const studentEmail = String(s.student_email || s.email || s.gmail || '').trim().toLowerCase();
       const parentName = String(s.parent_name || s.guardian_name || '').trim();
       const parentPhone = String(s.parent_phone || s.phone || '').trim();
 

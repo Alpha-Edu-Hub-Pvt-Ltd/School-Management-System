@@ -139,6 +139,8 @@ export async function POST(request: Request) {
       );
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
+
     let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
     if (homeroom_class_id && isValidUUID(homeroom_class_id)) {
       const clsRows = await query(
@@ -227,7 +229,7 @@ export async function POST(request: Request) {
         instId,
         staff_code,
         full_name,
-        email,
+        normalizedEmail,
         phone || '+91 98765 43210',
         designation,
         staff_type,
@@ -266,7 +268,7 @@ export async function POST(request: Request) {
     // Send credentials via SMTP directly to faculty's personal Gmail
     const emailResult = await sendFacultyOnboardingEmail({
       toName: full_name,
-      toEmail: email,
+      toEmail: normalizedEmail,
       username: login_username,
       password: rawPassword,
       registrationNumber: staff_code,

@@ -174,7 +174,7 @@ export async function POST(request: Request) {
     const yearPrefix = new Date().getFullYear().toString().slice(-2);
     const student_code = body.student_code ? String(body.student_code).trim() : `${yearPrefix}${nextNum}`;
     const assignedRoll = roll_number ? String(roll_number).trim() : null;
-    const cleanPersonalEmail = student_email.trim();
+    const cleanPersonalEmail = student_email.trim().toLowerCase();
     const assignedEmail = cleanPersonalEmail;
 
     // Generate secure random temporary credentials for student

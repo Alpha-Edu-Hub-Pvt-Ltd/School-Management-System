@@ -57,8 +57,8 @@ export async function dispatchInstitutionalPush(
     }
 
     if (params.targetUserIds && params.targetUserIds.length > 0) {
-      sqlParams.push(params.targetUserIds);
-      sql += ` AND user_id = ANY($${sqlParams.length}::text[])`;
+      sqlParams.push(params.targetUserIds.map(String));
+      sql += ` AND user_id::text = ANY($${sqlParams.length}::text[])`;
     }
 
     const rows = await query<PushTokenRow>(sql, sqlParams).catch(

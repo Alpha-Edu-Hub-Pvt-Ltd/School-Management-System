@@ -20,18 +20,25 @@ export async function POST(request: Request) {
       );
     }
 
-    if (
-      !actor.isSuperAdmin &&
-      !actor.isInstitutionAdmin &&
-      actor.role !== 'faculty'
-    ) {
+    const body = await request.json().catch(() => null);
+    const targetUserIds = Array.isArray(body?.targetUserIds)
+      ? body.targetUserIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+      : [];
+
+    const isAdminOrFaculty =
+      actor.isSuperAdmin || actor.isInstitutionAdmin || actor.role === 'faculty';
+    const isDirectUserMessage =
+      (actor.role === 'student' || actor.role === 'parent') &&
+      targetUserIds.length > 0 &&
+      targetUserIds.length <= 5;
+
+    if (!isAdminOrFaculty && !isDirectUserMessage) {
       return NextResponse.json(
         { success: false, error: 'Forbidden' },
         { status: 403 }
       );
     }
 
-    const body = await request.json().catch(() => null);
     const title = String(body?.title || '').trim();
     const messageBody = String(body?.body || '').trim();
     const category = ALLOWED_CATEGORIES.includes(body?.category)
@@ -53,8 +60,11 @@ export async function POST(request: Request) {
       title,
       body: messageBody,
       category,
-      targetRoles: Array.isArray(body?.targetRoles) ? body.targetRoles : undefined,
-      targetUserIds: Array.isArray(body?.targetUserIds) ? body.targetUserIds : undefined,
+      targetRoles:
+        isAdminOrFaculty && Array.isArray(body?.targetRoles)
+          ? body.targetRoles
+          : undefined,
+      targetUserIds: targetUserIds.length > 0 ? targetUserIds : undefined,
       route: typeof body?.route === 'string' ? body.route : undefined,
       data: body?.data && typeof body.data === 'object' ? body.data : undefined,
     });

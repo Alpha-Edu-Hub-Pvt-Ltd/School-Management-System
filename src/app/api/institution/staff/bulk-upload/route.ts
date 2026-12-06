@@ -52,7 +52,9 @@ export async function POST(request: Request) {
           row['Email'] ||
           row.gmail ||
           ''
-      ).trim();
+      )
+        .trim()
+        .toLowerCase();
 
       if (!fullName) {
         errors.push(`Row ${i + 1}: Missing faculty full name.`);
