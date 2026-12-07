@@ -34,6 +34,22 @@ export default function MasterTimetableModule() {
   const [periodSlots, setPeriodSlots] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({ totalClasses: 0, totalFaculty: 0, totalPeriods: 0, publishedCount: 0, draftCount: 0 });
   const [isPublished, setIsPublished] = useState(false);
+  const [hasStagedDraft, setHasStagedDraft] = useState(false);
+  const [showingDraft, setShowingDraft] = useState(false);
+  const [liveSlotsCount, setLiveSlotsCount] = useState(0);
+  const [draftMeta, setDraftMeta] = useState<any>(null);
+  const [viewMode, setViewMode] = useState<'auto' | 'draft' | 'live'>('auto');
+  const [timetableConfig, setTimetableConfig] = useState<{
+    working_days: string[];
+    saturday_periods_limit: number | null;
+    max_consecutive_periods: number;
+    lab_rooms: Array<{ keyword: string; room_number: string }>;
+  }>({
+    working_days: [...DAYS],
+    saturday_periods_limit: 4,
+    max_consecutive_periods: 3,
+    lab_rooms: [],
+  });
 
   // Filters
   const [selectedClassKey, setSelectedClassKey] = useState('');
@@ -78,6 +94,19 @@ export default function MasterTimetableModule() {
 
   const applyPayload = (data: any) => {
     setIsPublished(Boolean(data.isPublished));
+    setHasStagedDraft(Boolean(data.hasStagedDraft));
+    setShowingDraft(Boolean(data.showingDraft));
+    setLiveSlotsCount(Number(data.liveSlotsCount) || 0);
+    setDraftMeta(data.draftMeta || null);
+    if (data.timetableConfig) {
+      setTimetableConfig({
+        working_days: Array.isArray(data.timetableConfig.working_days) ? data.timetableConfig.working_days : [...DAYS],
+        saturday_periods_limit:
+          data.timetableConfig.saturday_periods_limit !== undefined ? data.timetableConfig.saturday_periods_limit : 4,
+        max_consecutive_periods: Number(data.timetableConfig.max_consecutive_periods) || 3,
+        lab_rooms: Array.isArray(data.timetableConfig.lab_rooms) ? data.timetableConfig.lab_rooms : [],
+      });
+    }
     setSlots(data.slots || []);
     setClassrooms(data.classrooms || []);
     setTeachers(data.teachers || []);
@@ -104,9 +133,10 @@ export default function MasterTimetableModule() {
     }
   };
 
-  const fetchData = async (force = false) => {
+  const fetchData = async (force = false, explicitView?: 'auto' | 'draft' | 'live') => {
+    const targetView = explicitView || viewMode;
     try {
-      if (!force && hasClientNavCache(cacheKey)) {
+      if (!force && targetView === 'auto' && hasClientNavCache(cacheKey)) {
         const cached = getClientNavCache<any>(cacheKey);
         if (cached) {
           applyPayload(cached);
@@ -115,11 +145,11 @@ export default function MasterTimetableModule() {
         }
       }
       setLoading(true);
-      const res = await fetch('/api/institution/timetable');
+      const res = await fetch(`/api/institution/timetable?view=${targetView}`);
       const json = await res.json();
       if (json.success) {
         applyPayload(json);
-        setClientNavCache(cacheKey, json);
+        if (targetView === 'auto') setClientNavCache(cacheKey, json);
       }
     } catch (err) {
       console.error(err);
@@ -205,7 +235,8 @@ export default function MasterTimetableModule() {
           subject_id: slotForm.subject_id || null,
           teacher_id: slotForm.teacher_id,
           teacher_name: selectedTeacher?.name || 'Faculty',
-          status: isPublished ? 'published' : 'draft',
+          status: showingDraft ? 'draft' : (isPublished ? 'published' : 'draft'),
+          target: showingDraft ? 'draft' : 'live',
         }),
       });
       const json = await res.json();
@@ -237,6 +268,7 @@ export default function MasterTimetableModule() {
           section: currentClassroom.assigned_section,
           day_of_week: editingCell.day,
           period_number: editingCell.period.slot_order,
+          target: showingDraft ? 'draft' : 'live',
         }),
       });
       const json = await res.json();
@@ -257,7 +289,53 @@ export default function MasterTimetableModule() {
       const res = await fetch('/api/institution/timetable', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'generate_draft' }),
+        body: JSON.stringify({
+          action: 'generate_draft',
+          workingDays: timetableConfig.working_days,
+          saturdayPeriodsLimit: timetableConfig.saturday_periods_limit,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setViewMode('draft');
+        notify(json.message);
+        invalidateClientNavCache('timetable_');
+        await fetchData(true, 'draft');
+      } else {
+        notify(json.error || 'Generation failed', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleDiscardDraft = async () => {
+    try {
+      setBusy('discard');
+      const res = await fetch('/api/institution/timetable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'discard_draft' }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setViewMode('auto');
+        notify(json.message);
+        invalidateClientNavCache('timetable_');
+        await fetchData(true, 'auto');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const handleSaveConfig = async () => {
+    try {
+      setBusy('config');
+      const res = await fetch('/api/institution/timetable', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'save_config', ...timetableConfig }),
       });
       const json = await res.json();
       if (json.success) {
@@ -265,7 +343,7 @@ export default function MasterTimetableModule() {
         invalidateClientNavCache('timetable_');
         await fetchData(true);
       } else {
-        notify(json.error || 'Generation failed', 'error');
+        notify(json.error || 'Failed to save configuration', 'error');
       }
     } finally {
       setBusy(null);
@@ -339,12 +417,41 @@ export default function MasterTimetableModule() {
 
       {/* Action Toolbar */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
-        <span className={cn(
-          'px-2.5 py-1 rounded-full text-[11px] font-medium border',
-          isPublished ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'
-        )}>
-          {isPublished ? 'Published' : stats.draftCount > 0 ? 'Draft Ready' : 'Unscheduled'}
-        </span>
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className={cn(
+            'px-2.5 py-1 rounded-full text-[11px] font-medium border',
+            showingDraft
+              ? 'bg-amber-50 text-amber-800 border-amber-200'
+              : isPublished
+              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+              : 'bg-slate-100 text-slate-600 border-slate-200'
+          )}>
+            {showingDraft
+              ? `Draft Staged (${slots.length} periods)`
+              : isPublished
+              ? `Live Published (${liveSlotsCount})`
+              : 'Unscheduled'}
+          </span>
+
+          {hasStagedDraft && (
+            <div className="flex items-center gap-1 bg-white p-0.5 rounded-xl border border-slate-200 text-[11px]">
+              <button
+                type="button"
+                onClick={() => { setViewMode('draft'); fetchData(true, 'draft'); }}
+                className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', showingDraft ? 'bg-amber-100 text-amber-900' : 'text-slate-600')}
+              >
+                Preview Draft
+              </button>
+              <button
+                type="button"
+                onClick={() => { setViewMode('live'); fetchData(true, 'live'); }}
+                className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', !showingDraft ? 'bg-emerald-100 text-emerald-900' : 'text-slate-600')}
+              >
+                View Live ({liveSlotsCount})
+              </button>
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -354,13 +461,23 @@ export default function MasterTimetableModule() {
           >
             <RefreshCw className="w-4 h-4" />
           </button>
+          {hasStagedDraft && (
+            <button
+              type="button"
+              onClick={handleDiscardDraft}
+              disabled={busy === 'discard'}
+              className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer"
+            >
+              Discard Draft
+            </button>
+          )}
           <button
             onClick={handleGenerateDraft}
             disabled={busy === 'generate'}
             className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
           >
             {busy === 'generate' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>Generate Draft</span>
+            <span>Generate Draft ({timetableConfig.working_days.length}d)</span>
           </button>
           <button
             onClick={handlePublish}
@@ -372,6 +489,24 @@ export default function MasterTimetableModule() {
           </button>
         </div>
       </div>
+
+      {/* Draft Shortfall & Substitution Alerts */}
+      {showingDraft && draftMeta && ((draftMeta.shortfalls?.length || 0) > 0 || (draftMeta.conflictDetails?.length || 0) > 0) && (
+        <div className="bg-amber-50/80 border border-amber-200 rounded-2xl p-3.5 space-y-1.5 text-xs text-amber-900">
+          <div className="font-semibold flex items-center gap-1.5">
+            <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              Draft Diagnostics: {draftMeta.shortfalls?.length || 0} capacity notice(s), {draftMeta.unqualifiedAssignments || 0} fallback assignment(s)
+            </span>
+          </div>
+          {Array.isArray(draftMeta.shortfalls) && draftMeta.shortfalls.slice(0, 3).map((msg: string, idx: number) => (
+            <div key={`sf-${idx}`} className="text-[11px] text-amber-800 pl-5">• {msg}</div>
+          ))}
+          {Array.isArray(draftMeta.conflictDetails) && draftMeta.conflictDetails.slice(0, 3).map((msg: string, idx: number) => (
+            <div key={`cd-${idx}`} className="text-[11px] text-amber-800 pl-5">• {msg}</div>
+          ))}
+        </div>
+      )}
 
       {/* Compact KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -475,42 +610,57 @@ export default function MasterTimetableModule() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {DAYS.map((day) => (
-                    <tr key={day}>
-                      <td className="py-2.5 px-3 font-bold text-slate-800 bg-slate-50/50 border-r border-slate-200">{day}</td>
-                      {periodSlots.map((p) => {
-                        if (p.is_break) {
+                  {DAYS.filter((d) => timetableConfig.working_days.includes(d)).map((day) => {
+                    const nonBreakSlots = periodSlots.filter((ps) => !ps.is_break);
+                    return (
+                      <tr key={day}>
+                        <td className="py-2.5 px-3 font-bold text-slate-800 bg-slate-50/50 border-r border-slate-200">{day}</td>
+                        {periodSlots.map((p) => {
+                          if (p.is_break) {
+                            return (
+                              <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-semibold text-amber-700 border-r border-slate-100">
+                                {p.break_name || 'Break'}
+                              </td>
+                            );
+                          }
+                          const nonBreakIdx = nonBreakSlots.findIndex((ps) => ps.slot_order === p.slot_order);
+                          const isSatHalfDayOff =
+                            day === 'Saturday' &&
+                            timetableConfig.saturday_periods_limit !== null &&
+                            nonBreakIdx >= timetableConfig.saturday_periods_limit;
+                          const slot = classSlotMap.get(`${day}-${p.slot_order}`);
+                          if (isSatHalfDayOff && !slot) {
+                            return (
+                              <td key={p.slot_order} className="py-2 px-2 border-r border-slate-100 last:border-r-0 bg-slate-50/60 text-center text-[10px] text-slate-400">
+                                Half-Day Off
+                              </td>
+                            );
+                          }
                           return (
-                            <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-semibold text-amber-700 border-r border-slate-100">
-                              {p.break_name || 'Break'}
+                            <td
+                              key={p.slot_order}
+                              onClick={() => openCellEditor(day, p, slot)}
+                              className="py-2 px-2 border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-sky-50/40 transition-colors"
+                            >
+                              {slot ? (
+                                <div className={cn('p-2 rounded-xl border', slot.status === 'published' ? 'bg-sky-50/70 border-sky-200' : 'bg-amber-50/50 border-amber-200')}>
+                                  <div className="font-bold text-slate-900 truncate">{slot.subject}</div>
+                                  <div className="text-[10px] text-slate-600 flex items-center justify-between mt-0.5">
+                                    <span className="truncate">{slot.teacher_name}</span>
+                                    <span className="font-mono font-semibold">R-{slot.room_number}</span>
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="p-2 rounded-xl border border-dashed border-slate-200 text-center text-[10px] text-slate-400 hover:border-sky-300 hover:text-[#185adb]">
+                                  + Assign
+                                </div>
+                              )}
                             </td>
                           );
-                        }
-                        const slot = classSlotMap.get(`${day}-${p.slot_order}`);
-                        return (
-                          <td
-                            key={p.slot_order}
-                            onClick={() => openCellEditor(day, p, slot)}
-                            className="py-2 px-2 border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-sky-50/40 transition-colors"
-                          >
-                            {slot ? (
-                              <div className={cn('p-2 rounded-xl border', slot.status === 'published' ? 'bg-sky-50/70 border-sky-200' : 'bg-amber-50/50 border-amber-200')}>
-                                <div className="font-bold text-slate-900 truncate">{slot.subject}</div>
-                                <div className="text-[10px] text-slate-600 flex items-center justify-between mt-0.5">
-                                  <span className="truncate">{slot.teacher_name}</span>
-                                  <span className="font-mono font-semibold">R-{slot.room_number}</span>
-                                </div>
-                              </div>
-                            ) : (
-                              <div className="p-2 rounded-xl border border-dashed border-slate-200 text-center text-[10px] text-slate-400 hover:border-sky-300 hover:text-[#185adb]">
-                                + Assign
-                              </div>
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  ))}
+                        })}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -560,7 +710,7 @@ export default function MasterTimetableModule() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {DAYS.map((day) => (
+                {DAYS.filter((d) => timetableConfig.working_days.includes(d)).map((day) => (
                   <tr key={day}>
                     <td className="py-2.5 px-3 font-bold text-slate-800 bg-slate-50/50 border-r border-slate-200">{day}</td>
                     {periodSlots.map((p) => {
@@ -604,7 +754,7 @@ export default function MasterTimetableModule() {
       {activeTab === 'campus' && (
         <div className="space-y-3">
           <div className="bg-white p-3 rounded-2xl border border-slate-200 flex items-center gap-1.5 overflow-x-auto">
-            {DAYS.map((day) => (
+            {DAYS.filter((d) => timetableConfig.working_days.includes(d)).map((day) => (
               <button
                 key={day}
                 onClick={() => setSelectedDay(day)}
@@ -668,10 +818,153 @@ export default function MasterTimetableModule() {
       )}
 
       {/* ========================================================= */}
-      {/* TAB 4: BELL TIMINGS                                       */}
+      {/* TAB 4: BELL TIMINGS & SCHEDULER RULES                     */}
       {/* ========================================================= */}
       {activeTab === 'bells' && (
-        <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4">
+        <div className="space-y-4">
+          {/* Working Days, Half-Day Saturday & Lab Rules */}
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">Working Days, Faculty Caps &amp; Shared Labs</h3>
+                <p className="text-[11px] text-slate-500">
+                  Configure which weekdays are active (including Half-Day Saturday), consecutive teaching limits, and dedicated lab rooms.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleSaveConfig}
+                disabled={busy === 'config'}
+                className="px-4 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{busy === 'config' ? 'Saving...' : 'Save Scheduler Rules'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1.5">Active Working Days</label>
+                <div className="flex flex-wrap gap-1.5">
+                  {DAYS.map((d) => {
+                    const active = timetableConfig.working_days.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => {
+                          const next = active
+                            ? timetableConfig.working_days.filter((x) => x !== d)
+                            : DAYS.filter((x) => x === d || timetableConfig.working_days.includes(x));
+                          if (next.length > 0) setTimetableConfig({ ...timetableConfig, working_days: next });
+                        }}
+                        className={cn(
+                          'px-2.5 py-1 rounded-lg border font-medium cursor-pointer',
+                          active ? 'bg-sky-50 text-[#185adb] border-sky-300' : 'bg-slate-50 text-slate-500 border-slate-200'
+                        )}
+                      >
+                        {d.slice(0, 3)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1.5">Saturday Schedule Mode</label>
+                <select
+                  value={timetableConfig.saturday_periods_limit === null ? 'full' : String(timetableConfig.saturday_periods_limit)}
+                  onChange={(e) =>
+                    setTimetableConfig({
+                      ...timetableConfig,
+                      saturday_periods_limit: e.target.value === 'full' ? null : Number(e.target.value),
+                    })
+                  }
+                  disabled={!timetableConfig.working_days.includes('Saturday')}
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl disabled:opacity-50"
+                >
+                  <option value="full">Full Day (All Periods)</option>
+                  <option value="3">Half-Day (First 3 Periods)</option>
+                  <option value="4">Half-Day (First 4 Periods)</option>
+                  <option value="5">Half-Day (First 5 Periods)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1.5">Max Consecutive Periods / Teacher</label>
+                <select
+                  value={timetableConfig.max_consecutive_periods}
+                  onChange={(e) =>
+                    setTimetableConfig({ ...timetableConfig, max_consecutive_periods: Number(e.target.value) })
+                  }
+                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value={2}>2 consecutive periods</option>
+                  <option value={3}>3 consecutive periods (Recommended)</option>
+                  <option value={4}>4 consecutive periods</option>
+                  <option value={6}>No cap</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-700">Dedicated Shared Lab / Activity Rooms</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTimetableConfig({
+                      ...timetableConfig,
+                      lab_rooms: [...timetableConfig.lab_rooms, { keyword: '', room_number: '' }],
+                    })
+                  }
+                  className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium cursor-pointer"
+                >
+                  + Add Lab Rule
+                </button>
+              </div>
+              {timetableConfig.lab_rooms.map((lr, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    placeholder="Subject keyword (e.g. Computer, Physics)"
+                    value={lr.keyword}
+                    onChange={(e) => {
+                      const next = [...timetableConfig.lab_rooms];
+                      next[idx] = { ...next[idx], keyword: e.target.value };
+                      setTimetableConfig({ ...timetableConfig, lab_rooms: next });
+                    }}
+                    className="flex-1 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Dedicated Room (e.g. COMP-LAB-1)"
+                    value={lr.room_number}
+                    onChange={(e) => {
+                      const next = [...timetableConfig.lab_rooms];
+                      next[idx] = { ...next[idx], room_number: e.target.value };
+                      setTimetableConfig({ ...timetableConfig, lab_rooms: next });
+                    }}
+                    className="w-44 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-mono"
+                  />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setTimetableConfig({
+                        ...timetableConfig,
+                        lab_rooms: timetableConfig.lab_rooms.filter((_, i) => i !== idx),
+                      })
+                    }
+                    className="p-1 text-red-500 hover:bg-red-50 rounded cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-bold text-slate-900">Bell Schedule ({periodSlots.length} slots)</span>
             <div className="flex items-center gap-2">
@@ -782,6 +1075,7 @@ export default function MasterTimetableModule() {
               </tbody>
             </table>
           </div>
+        </div>
         </div>
       )}
 
