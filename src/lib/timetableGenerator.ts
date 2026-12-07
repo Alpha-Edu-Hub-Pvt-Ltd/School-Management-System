@@ -30,11 +30,79 @@ export interface LabRoomMapping {
   room_number: string;
 }
 
+export interface TeacherConstraintRule {
+  teacherId?: string;
+  teacherName?: string;
+  unavailableDays?: string[];
+  unavailablePeriods?: number[];
+  maxPeriodsPerDay?: number;
+  maxConsecutivePeriods?: number;
+}
+
+export interface FixedSlotDirective {
+  classId?: string;
+  grade?: string;
+  section?: string;
+  day_of_week: string;
+  period_number: number;
+  subject: string;
+  teacher_id?: string;
+  teacher_name?: string;
+  room_number?: string;
+}
+
 export interface TimetableGeneratorOptions {
   workingDays?: string[];
   saturdayPeriodsLimit?: number | null;
   maxConsecutivePeriods?: number;
   labRooms?: LabRoomMapping[];
+  targetClassIds?: string[];
+  preservedSlots?: TimetableSlot[];
+  teacherConstraints?: TeacherConstraintRule[];
+  fixedSlots?: FixedSlotDirective[];
+}
+
+const DEPARTMENT_SUBJECT_ALIASES: Record<string, string[]> = {
+  science: ['science', 'physics', 'chemistry', 'biology', 'evs', 'environmental', 'botany', 'zoology', 'lab'],
+  physics: ['physics', 'science'],
+  chemistry: ['chemistry', 'science'],
+  biology: ['biology', 'science', 'botany', 'zoology'],
+  mathematics: ['math', 'mathematics', 'maths', 'algebra', 'geometry', 'calculus', 'statistics', 'trigonometry', 'arithmetic'],
+  english: ['english', 'literature', 'grammar', 'language', 'composition'],
+  hindi: ['hindi', 'sanskrit', 'language'],
+  languages: ['english', 'hindi', 'sanskrit', 'french', 'spanish', 'german', 'urdu', 'language', 'literature'],
+  social: ['social', 'history', 'geography', 'civics', 'political science', 'economics', 'sociology', 'humanities', 'sst'],
+  humanities: ['history', 'geography', 'civics', 'political science', 'sociology', 'psychology', 'humanities', 'social'],
+  commerce: ['commerce', 'accountancy', 'accounts', 'business studies', 'economics', 'finance', 'entrepreneurship'],
+  computer: ['computer', 'cs', 'it', 'informatics', 'coding', 'programming', 'ai', 'data science', 'technology'],
+  arts: ['art', 'music', 'dance', 'fine arts', 'drawing', 'painting', 'craft', 'drama'],
+  physical: ['physical education', 'pe', 'sports', 'pt', 'yoga', 'games', 'athletics', 'fitness'],
+  sports: ['physical education', 'pe', 'sports', 'pt', 'yoga', 'games', 'athletics'],
+};
+
+export function doesDepartmentMatchSubject(
+  department?: string | null,
+  subject?: string | null,
+  subjectCategory?: string | null
+): boolean {
+  const deptLower = String(department || '').trim().toLowerCase();
+  const subLower = String(subject || '').trim().toLowerCase();
+  const catLower = String(subjectCategory || '').trim().toLowerCase();
+  if (!deptLower || !subLower) return false;
+  if (deptLower.includes(subLower) || subLower.includes(deptLower)) return true;
+  if (catLower && (deptLower.includes(catLower) || catLower.includes(deptLower))) return true;
+
+  for (const [deptKey, keywords] of Object.entries(DEPARTMENT_SUBJECT_ALIASES)) {
+    const deptHit = deptLower.includes(deptKey) || keywords.some((kw) => deptLower.includes(kw));
+    if (!deptHit) continue;
+    if (keywords.some((kw) => subLower.includes(kw) || kw.includes(subLower))) {
+      return true;
+    }
+    if (catLower && keywords.some((kw) => catLower.includes(kw))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export const DEFAULT_GRADE_CURRICULUM: Record<string, SubjectRule[]> = {
@@ -204,16 +272,18 @@ export async function generateMasterTimetable(
     }
   });
 
-  const classrooms = rawClasses.map((c: any) => ({
-    id: c.id,
-    room_number: c.room_number || 'TBD',
-    name: c.class_label || `${c.class_grade} - ${c.section}`,
-    assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
-    assigned_section: c.section || 'A',
-    building_block: c.academic_year || 'Academic Block',
-    subjects: Array.isArray(c.subjects) ? c.subjects : [],
-    mappedSubjects: classSubjectByClassId.get(c.id) || [],
-  }));
+  const classrooms = rawClasses
+    .filter((c: any) => !Array.isArray(options?.targetClassIds) || options!.targetClassIds.length === 0 || options!.targetClassIds.includes(c.id))
+    .map((c: any) => ({
+      id: c.id,
+      room_number: c.room_number || 'TBD',
+      name: c.class_label || `${c.class_grade} - ${c.section}`,
+      assigned_grade: String(c.class_grade || '').replace(/^Class\s*/i, '').trim(),
+      assigned_section: c.section || 'A',
+      building_block: c.academic_year || 'Academic Block',
+      subjects: Array.isArray(c.subjects) ? c.subjects : [],
+      mappedSubjects: classSubjectByClassId.get(c.id) || [],
+    }));
 
   if (classrooms.length === 0) {
     return {
@@ -276,33 +346,86 @@ export async function generateMasterTimetable(
     } else if (t.academic_duties && Array.isArray(t.academic_duties.subjects)) {
       subjects = t.academic_duties.subjects;
     }
+    const classesTaught: string[] =
+      t.academic_duties && Array.isArray(t.academic_duties.classes_taught)
+        ? t.academic_duties.classes_taught.map((x: any) => String(x).trim().toLowerCase())
+        : [];
     return {
       id: t.id,
       name: t.full_name,
       designation: t.designation || 'Teacher',
       department: t.department || 'General',
       subjects,
+      classesTaught,
       subjectIds: staffSubjectIdsMap.get(t.id) || new Set<string>(),
       maxPeriods: staffMaxPeriodsMap.get(t.id) || 30,
     };
   });
 
-  function getQualifiedTeachers(subject: string, subjectId?: string | null) {
-    if (subjectId) {
-      const byId = teachers.filter((t) => t.subjectIds.has(subjectId));
-      if (byId.length > 0) return { qualified: byId, hasStrictMatch: true };
+  // Build per-teacher availability & daily cap lookup from explicit constraints
+  const teacherConstraintMap = new Map<string, {
+    unavailableDays: Set<string>;
+    unavailablePeriods: Set<number>;
+    maxPeriodsPerDay: number | null;
+    maxConsecutive: number;
+  }>();
+  (options?.teacherConstraints || []).forEach((rule) => {
+    const matchedTeacher = teachers.find(
+      (t) =>
+        (rule.teacherId && t.id === rule.teacherId) ||
+        (rule.teacherName && t.name.toLowerCase().includes(rule.teacherName.toLowerCase()))
+    );
+    if (!matchedTeacher) return;
+    teacherConstraintMap.set(matchedTeacher.id, {
+      unavailableDays: new Set((rule.unavailableDays || []).map((d) => String(d).trim().toLowerCase())),
+      unavailablePeriods: new Set((rule.unavailablePeriods || []).map((p) => Number(p))),
+      maxPeriodsPerDay: rule.maxPeriodsPerDay ? Math.max(1, Number(rule.maxPeriodsPerDay)) : null,
+      maxConsecutive: rule.maxConsecutivePeriods ? Math.max(1, Number(rule.maxConsecutivePeriods)) : maxConsecutive,
+    });
+  });
+
+  const isTeacherBlockedByConstraint = (teacherId: string, day: string, periodNumber: number): boolean => {
+    const rule = teacherConstraintMap.get(teacherId);
+    if (!rule) return false;
+    if (rule.unavailableDays.has(day.toLowerCase())) return true;
+    if (rule.unavailablePeriods.has(Number(periodNumber))) return true;
+    if (rule.maxPeriodsPerDay !== null) {
+      const usedToday = teacherDayPeriods.get(`${teacherId}::${day}`)?.size || 0;
+      if (usedToday >= rule.maxPeriodsPerDay) return true;
     }
+    return false;
+  };
+
+  function getQualifiedTeachers(subject: string, subjectId?: string | null, classKey?: string) {
     const sLower = subject.toLowerCase();
-    const matched = teachers.filter((t) => {
-      const deptLower = (t.department || '').toLowerCase();
+    const sCategory = subjectCategoryLookup.get(sLower) || '';
+    const ckLower = String(classKey || '').toLowerCase();
+
+    const bySubjectId = subjectId ? teachers.filter((t) => t.subjectIds.has(subjectId)) : [];
+    const bySubjectsOrDept = teachers.filter((t) => {
+      if (subjectId && t.subjectIds.has(subjectId)) return true;
       const matchSub = t.subjects.some((ts) => {
         const tsLower = ts.toLowerCase();
         return tsLower.includes(sLower) || sLower.includes(tsLower);
       });
-      const matchDept = deptLower && (deptLower.includes(sLower) || sLower.includes(deptLower));
+      const matchDept = doesDepartmentMatchSubject(t.department, subject, sCategory);
       return matchSub || matchDept;
     });
-    if (matched.length > 0) return { qualified: matched, hasStrictMatch: true };
+
+    const pool = bySubjectId.length > 0 ? bySubjectId : bySubjectsOrDept;
+    if (pool.length > 0) {
+      // Prioritize teachers who already teach this class & balance assigned subject count
+      const sorted = [...pool].sort((a, b) => {
+        const aTeachesCls = ckLower && a.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
+        const bTeachesCls = ckLower && b.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
+        if (aTeachesCls !== bTeachesCls) return bTeachesCls - aTeachesCls;
+        const aExactSub = a.subjectIds.has(subjectId || '') ? 1 : 0;
+        const bExactSub = b.subjectIds.has(subjectId || '') ? 1 : 0;
+        if (aExactSub !== bExactSub) return bExactSub - aExactSub;
+        return 0;
+      });
+      return { qualified: sorted, hasStrictMatch: true };
+    }
     return { qualified: teachers, hasStrictMatch: false };
   }
 
@@ -344,6 +467,8 @@ export async function generateMasterTimetable(
   const classSubjectTeacherMap: Record<string, any> = {};
   const classSubjectPools: Record<string, string[]> = {};
 
+  const teacherAssignedPairLoad = new Map<string, number>();
+
   classrooms.forEach((c) => {
     const classKey = `Class ${c.assigned_grade} - ${c.assigned_section}`;
     const rules = getClassRules(c);
@@ -362,11 +487,18 @@ export async function generateMasterTimetable(
       const assignedTeacher = mapped ? teachers.find((t) => t.id === mapped.teacher_id) : null;
       if (assignedTeacher) {
         classSubjectTeacherMap[pairKey] = assignedTeacher;
+        teacherAssignedPairLoad.set(assignedTeacher.id, (teacherAssignedPairLoad.get(assignedTeacher.id) || 0) + 1);
       } else {
         const subId = subjectIdLookup.get(`${c.id}::${rule.subject.toLowerCase()}`) || null;
-        const { qualified } = getQualifiedTeachers(rule.subject, subId);
-        const hash = (classKey + rule.subject).split('').reduce((a, b) => a + b.charCodeAt(0), 0);
-        classSubjectTeacherMap[pairKey] = qualified[hash % qualified.length];
+        const { qualified } = getQualifiedTeachers(rule.subject, subId, classKey);
+        const balanced = [...qualified].sort(
+          (a, b) => (teacherAssignedPairLoad.get(a.id) || 0) - (teacherAssignedPairLoad.get(b.id) || 0)
+        );
+        const picked = balanced[0] || qualified[0];
+        classSubjectTeacherMap[pairKey] = picked;
+        if (picked) {
+          teacherAssignedPairLoad.set(picked.id, (teacherAssignedPairLoad.get(picked.id) || 0) + 1);
+        }
       }
       for (let i = 0; i < rule.periodsPerWeek; i++) {
         pool.push(rule.subject);
@@ -411,11 +543,106 @@ export async function generateMasterTimetable(
     teacherHoursCount[t.id] = 0;
   });
 
+  // Seed occupancy & workload from preservedSlots (for classes not being regenerated)
+  const preOccupiedClassSlots = new Set<string>();
+  (options?.preservedSlots || []).forEach((ps) => {
+    if (ps.is_break) return;
+    const key = `${ps.day_of_week}-${ps.period_number}`;
+    if (ps.teacher_id && teacherOccupancy.has(key)) {
+      teacherOccupancy.get(key)!.add(ps.teacher_id);
+      const pIdx = activePeriods.findIndex((ap) => ap.number === Number(ps.period_number));
+      if (pIdx >= 0) {
+        if (!teacherDayPeriods.has(`${ps.teacher_id}::${ps.day_of_week}`)) {
+          teacherDayPeriods.set(`${ps.teacher_id}::${ps.day_of_week}`, new Set());
+        }
+        teacherDayPeriods.get(`${ps.teacher_id}::${ps.day_of_week}`)!.add(pIdx);
+      }
+      teacherPeriodsCount[ps.teacher_id] = (teacherPeriodsCount[ps.teacher_id] || 0) + 1;
+      teacherHoursCount[ps.teacher_id] =
+        (teacherHoursCount[ps.teacher_id] || 0) + slotDurationHours(ps.start_time, ps.end_time);
+    }
+    if (ps.room_number && ps.room_number !== 'TBD' && roomOccupancy.has(key)) {
+      roomOccupancy.get(key)!.add(ps.room_number);
+    }
+  });
+
+  // Apply explicit fixedSlots directives first (e.g. Admin asked AI for Sports on Friday P6)
+  const fixedSlotClassKeys = new Set<string>();
+  (options?.fixedSlots || []).forEach((fs) => {
+    const matchedClasses = classrooms.filter((cls) => {
+      if (fs.classId && cls.id === fs.classId) return true;
+      if (!fs.classId && !fs.grade && !fs.section) return true; // broadcast across selected classes
+      const gOk = !fs.grade || cls.assigned_grade.toLowerCase() === String(fs.grade).replace(/^Class\s*/i, '').trim().toLowerCase();
+      const sOk = !fs.section || cls.assigned_section.toUpperCase() === String(fs.section).trim().toUpperCase();
+      return gOk && sOk;
+    });
+    const periodObj = activePeriods.find((ap) => ap.number === Number(fs.period_number));
+    if (!periodObj || !activeWorkingDays.includes(fs.day_of_week)) return;
+    const pIdx = activePeriods.findIndex((ap) => ap.number === Number(fs.period_number));
+    const slotKey = `${fs.day_of_week}-${periodObj.number}`;
+
+    matchedClasses.forEach((cls) => {
+      const ck = `${cls.id}::${fs.day_of_week}::${periodObj.number}`;
+      if (preOccupiedClassSlots.has(ck)) return;
+      const classKey = `Class ${cls.assigned_grade} - ${cls.assigned_section}`;
+      const pairKey = `${classKey}__${fs.subject}`;
+      const subId = subjectIdLookup.get(`${cls.id}::${fs.subject.toLowerCase()}`) || null;
+      const pickedTeacher =
+        (fs.teacher_id && teachers.find((t) => t.id === fs.teacher_id)) ||
+        (fs.teacher_name && teachers.find((t) => t.name.toLowerCase().includes(fs.teacher_name!.toLowerCase()))) ||
+        classSubjectTeacherMap[pairKey] ||
+        getQualifiedTeachers(fs.subject, subId, classKey).qualified[0];
+      if (!pickedTeacher) return;
+
+      const roomCand = fs.room_number || resolveRoomForSubject(cls.room_number, fs.subject);
+      if (teacherOccupancy.get(slotKey)?.has(pickedTeacher.id)) return;
+      if (roomCand !== 'TBD' && roomCand !== cls.room_number && roomOccupancy.get(slotKey)?.has(roomCand)) return;
+
+      // Consume 1 period from classSubjectPools if present
+      const pool = classSubjectPools[cls.id] || [];
+      const poolIdx = pool.findIndex((p) => p.toLowerCase() === fs.subject.toLowerCase());
+      if (poolIdx !== -1) pool.splice(poolIdx, 1);
+
+      preOccupiedClassSlots.add(ck);
+      fixedSlotClassKeys.add(ck);
+      teacherOccupancy.get(slotKey)!.add(pickedTeacher.id);
+      if (!teacherDayPeriods.has(`${pickedTeacher.id}::${fs.day_of_week}`)) {
+        teacherDayPeriods.set(`${pickedTeacher.id}::${fs.day_of_week}`, new Set());
+      }
+      teacherDayPeriods.get(`${pickedTeacher.id}::${fs.day_of_week}`)!.add(pIdx);
+      if (roomCand !== 'TBD') roomOccupancy.get(slotKey)!.add(roomCand);
+      const daySubKey = `${cls.id}::${fs.day_of_week}::${fs.subject}`;
+      classDaySubjectCount.set(daySubKey, (classDaySubjectCount.get(daySubKey) || 0) + 1);
+      teacherPeriodsCount[pickedTeacher.id] = (teacherPeriodsCount[pickedTeacher.id] || 0) + 1;
+      teacherHoursCount[pickedTeacher.id] =
+        (teacherHoursCount[pickedTeacher.id] || 0) + slotDurationHours(periodObj.startTime, periodObj.endTime);
+
+      masterSlots.push({
+        class_id: cls.id || null,
+        class_name: classKey,
+        grade: cls.assigned_grade,
+        section: cls.assigned_section,
+        room_number: roomCand,
+        day_of_week: fs.day_of_week,
+        period_number: periodObj.number,
+        time_slot: `${periodObj.startTime} - ${periodObj.endTime}`,
+        start_time: periodObj.startTime,
+        end_time: periodObj.endTime,
+        subject: fs.subject,
+        subject_id: subId,
+        teacher_id: pickedTeacher.id,
+        teacher_name: pickedTeacher.name,
+        is_break: false,
+      });
+    });
+  });
+
   let conflicts = 0;
   let unqualifiedAssignments = 0;
   const conflictDetails: string[] = [];
 
   const wouldExceedConsecutive = (teacherId: string, day: string, periodIdx: number): boolean => {
+    const cap = teacherConstraintMap.get(teacherId)?.maxConsecutive ?? maxConsecutive;
     const pSet = teacherDayPeriods.get(`${teacherId}::${day}`);
     if (!pSet || pSet.size === 0) return false;
     let streak = 1;
@@ -427,7 +654,7 @@ export async function generateMasterTimetable(
       if (pSet.has(i)) streak++;
       else break;
     }
-    return streak > maxConsecutive;
+    return streak > cap;
   };
 
   // Helper to check if a slot index `slot` already in masterSlots can swap its (subject, teacher, room)
@@ -457,6 +684,8 @@ export async function generateMasterTimetable(
       const existingPeriodIdx = activePeriods.findIndex((ap) => ap.number === existingSlot.period_number);
 
       // Can `designatedTeacher` teach `candidateSubject` during `existingSlot` time?
+      if (fixedSlotClassKeys.has(`${cls.id}::${existingSlot.day_of_week}::${existingSlot.period_number}`)) continue;
+      if (isTeacherBlockedByConstraint(designatedTeacher.id, existingSlot.day_of_week, existingSlot.period_number)) continue;
       if (teacherOccupancy.get(existingSlotKey)!.has(designatedTeacher.id)) continue;
       if (wouldExceedConsecutive(designatedTeacher.id, existingSlot.day_of_week, existingPeriodIdx)) continue;
       if (
@@ -468,6 +697,7 @@ export async function generateMasterTimetable(
       }
 
       // Can `existingSlot.teacher_id` move to `(day, targetPeriod)` instead?
+      if (isTeacherBlockedByConstraint(existingSlot.teacher_id, day, targetPeriod.number)) continue;
       if (teacherOccupancy.get(targetSlotKey)!.has(existingSlot.teacher_id)) continue;
       if (wouldExceedConsecutive(existingSlot.teacher_id, day, targetPeriodIdx)) continue;
       const existingRoomForMove = resolveRoomForSubject(cls.room_number, existingSlot.subject);
@@ -503,6 +733,7 @@ export async function generateMasterTimetable(
       const busyRooms = roomOccupancy.get(slotKey)!;
 
       for (const cls of classrooms) {
+        if (fixedSlotClassKeys.has(`${cls.id}::${day}::${period.number}`)) continue;
         const pool = classSubjectPools[cls.id];
         if (!pool || pool.length === 0) continue;
 
@@ -536,6 +767,7 @@ export async function generateMasterTimetable(
             if (
               designated &&
               !busyTeachers.has(designated.id) &&
+              !isTeacherBlockedByConstraint(designated.id, day, period.number) &&
               (teacherPeriodsCount[designated.id] || 0) < (designated.maxPeriods || 30) &&
               !wouldExceedConsecutive(designated.id, day, pIdx)
             ) {
@@ -557,13 +789,14 @@ export async function generateMasterTimetable(
             if (roomCand !== 'TBD' && roomCand !== cls.room_number && busyRooms.has(roomCand)) continue;
 
             const subId = subjectIdLookup.get(`${cls.id}::${candidateSubject.toLowerCase()}`) || null;
-            const { qualified, hasStrictMatch } = getQualifiedTeachers(candidateSubject, subId);
+            const { qualified, hasStrictMatch } = getQualifiedTeachers(candidateSubject, subId, classKey);
             if (!hasStrictMatch) continue;
 
             const freeQualified = qualified
               .filter(
                 (t) =>
                   !busyTeachers.has(t.id) &&
+                  !isTeacherBlockedByConstraint(t.id, day, period.number) &&
                   (teacherPeriodsCount[t.id] || 0) < (t.maxPeriods || 30) &&
                   !wouldExceedConsecutive(t.id, day, pIdx)
               )
@@ -662,13 +895,19 @@ export async function generateMasterTimetable(
           if (chosenTeacher && chosenSubjectIndex === -1) continue;
         }
 
-        // Pass 4: Relaxation (any free teacher if all qualified busy; log unqualified fallback transparently)
+        // Pass 4: Relaxation (any free teacher respecting constraints first, then any free teacher; log unqualified fallback transparently)
         if (!chosenTeacher) {
           const allFree = teachers
-            .filter((t) => !busyTeachers.has(t.id))
+            .filter((t) => !busyTeachers.has(t.id) && !isTeacherBlockedByConstraint(t.id, day, period.number))
             .sort((a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0));
-          if (allFree.length > 0) {
-            chosenTeacher = allFree[0];
+          const fallbackFree =
+            allFree.length > 0
+              ? allFree
+              : teachers
+                  .filter((t) => !busyTeachers.has(t.id))
+                  .sort((a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0));
+          if (fallbackFree.length > 0) {
+            chosenTeacher = fallbackFree[0];
             chosenSubjectIndex = 0;
             wasQualified = false;
             unqualifiedAssignments++;
