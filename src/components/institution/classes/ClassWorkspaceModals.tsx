@@ -1,7 +1,11 @@
 'use client';
 
 import React from 'react';
-import { Check, Search, X } from 'lucide-react';
+import Link from 'next/link';
+import {
+  Check, Search, X, Activity, CalendarCheck2, FileCheck2,
+  Award, CreditCard, AlertTriangle, ExternalLink, MessageSquare, Clock
+} from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 export const STANDARD_GRADES = [
@@ -78,6 +82,10 @@ export interface ClassWorkspaceModalsProps {
   deleteTarget: any | null;
   setDeleteTarget: (cls: any | null) => void;
   handleConfirmDelete: () => void;
+
+  // Student Class Pulse Slide-Over
+  inspectedStudent: any | null;
+  setInspectedStudent: (stu: any | null) => void;
 }
 
 export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
@@ -120,6 +128,8 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
     deleteTarget,
     setDeleteTarget,
     handleConfirmDelete,
+    inspectedStudent,
+    setInspectedStudent,
   } = props;
 
   return (
@@ -512,6 +522,253 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
           </div>
         </div>
       )}
+
+      {/* SLIDE-OVER DRAWER: STUDENT CLASS PULSE */}
+      {inspectedStudent && currentClass && (() => {
+        const stu = inspectedStudent;
+        const att = stu.attendance_metrics || {};
+        const assign = stu.assignment_metrics || {};
+        const exam = stu.exam_metrics || {};
+        const leaves = stu.leave_metrics || {};
+        const disc = stu.discipline_metrics || {};
+        const clsAssignments: any[] = Array.isArray(currentClass.class_assignments) ? currentClass.class_assignments : [];
+        const submittedIds = new Set<string>(Array.isArray(assign.submitted_assignment_ids) ? assign.submitted_assignment_ids : []);
+        const attPct = att.percentage !== null && att.percentage !== undefined ? Number(att.percentage) : null;
+        const dueAmt = Number(stu.fee_amount_due || 0);
+        const recentRemarks: any[] = Array.isArray(stu.remarks) ? stu.remarks.slice(0, 3) : [];
+        const openGrievances: any[] = Array.isArray(stu.grievances)
+          ? stu.grievances.filter((g: any) => String(g.status || '').toLowerCase() !== 'resolved')
+          : [];
+
+        return (
+          <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-xs">
+            <div className="bg-white w-full max-w-lg h-full shadow-2xl border-l border-slate-200 flex flex-col">
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="p-1.5 rounded-lg bg-sky-50 text-[#185adb]">
+                      <Activity className="w-4 h-4" />
+                    </span>
+                    <h3 className="text-sm font-semibold text-slate-900 truncate">{stu.full_name}</h3>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                    {stu.student_code} • Roll #{stu.roll_number || '—'} • {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setInspectedStudent(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <div className="flex-1 overflow-y-auto p-5 space-y-5 text-xs">
+                {/* KPI Snapshot Grid */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                      <span>Attendance</span>
+                      <CalendarCheck2 className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className={cn(
+                          'text-lg font-bold',
+                          attPct === null ? 'text-slate-400' : attPct >= 85 ? 'text-emerald-600' : attPct >= 75 ? 'text-amber-600' : 'text-red-600'
+                        )}
+                      >
+                        {attPct !== null ? `${attPct}%` : '—'}
+                      </span>
+                      {Number(att.total_days || 0) > 0 && (
+                        <span className="text-[10px] text-slate-500">
+                          {att.present_days}P / {att.absent_days}A / {att.leave_days}L ({att.total_days}d)
+                        </span>
+                      )}
+                    </div>
+                    {att.last_date && (
+                      <div className="text-[10px] text-slate-500">
+                        Last ({att.last_date}): <span className="font-semibold text-slate-700">{att.last_status}</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                      <span>Assignments Attempted</span>
+                      <FileCheck2 className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-lg font-bold text-slate-900">
+                        {assign.attempted_count || 0}
+                        <span className="text-xs font-medium text-slate-400"> / {clsAssignments.length}</span>
+                      </span>
+                      {assign.avg_score_pct !== null && assign.avg_score_pct !== undefined && (
+                        <span className="text-[10px] font-semibold text-[#185adb]">
+                          {assign.avg_score_pct}% avg
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {assign.graded_count || 0} evaluated • {Math.max(0, clsAssignments.length - Number(assign.attempted_count || 0))} pending
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                      <span>Exam Average</span>
+                      <Award className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span className="text-lg font-bold text-slate-900">
+                        {exam.avg_percentage !== null && exam.avg_percentage !== undefined ? `${exam.avg_percentage}%` : '—'}
+                      </span>
+                      {Number(exam.papers_graded || 0) > 0 && (
+                        <span className="text-[10px] text-slate-500">
+                          {exam.papers_passed}/{exam.papers_graded} passed
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {exam.exams_count || 0} exam(s) recorded
+                    </div>
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 font-medium">
+                      <span>Fees & Standing</span>
+                      <CreditCard className="w-3.5 h-3.5 text-slate-400" />
+                    </div>
+                    <div className="flex items-baseline gap-2">
+                      <span
+                        className={cn(
+                          'text-sm font-bold uppercase',
+                          stu.fee_status === 'paid' && dueAmt <= 0 ? 'text-emerald-600' : 'text-amber-600'
+                        )}
+                      >
+                        {stu.fee_status === 'paid' && dueAmt <= 0 ? 'Paid' : dueAmt > 0 ? `₹${dueAmt.toLocaleString('en-IN')} Due` : stu.fee_status || 'Due'}
+                      </span>
+                    </div>
+                    <div className="text-[10px] text-slate-500">
+                      {leaves.pending_count || 0} pending leave • {disc.open_grievances || 0} open flag
+                    </div>
+                  </div>
+                </div>
+
+                {/* Guardian Contact */}
+                {(stu.parent_name || stu.parent_phone) && (
+                  <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between">
+                    <div>
+                      <span className="text-[10px] text-slate-400 uppercase font-medium block">Guardian</span>
+                      <span className="font-semibold text-slate-800">{stu.parent_name || '—'}</span>
+                    </div>
+                    <span className="font-mono text-slate-600">{stu.parent_phone || '—'}</span>
+                  </div>
+                )}
+
+                {/* Assignments Status Checklist */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-semibold text-slate-800">Class Assignments ({clsAssignments.length})</h4>
+                    <span className="text-[10px] text-slate-500">
+                      {assign.attempted_count || 0} attempted
+                    </span>
+                  </div>
+                  {clsAssignments.length === 0 ? (
+                    <div className="p-3 rounded-xl border border-dashed border-slate-200 text-center text-slate-400 text-[11px]">
+                      No assignments issued to this class yet.
+                    </div>
+                  ) : (
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {clsAssignments.slice(0, 12).map((a: any) => {
+                        const attempted = submittedIds.has(String(a.id));
+                        return (
+                          <div
+                            key={a.id}
+                            className="px-3 py-2 rounded-xl border border-slate-200/80 flex items-center justify-between gap-2 bg-white"
+                          >
+                            <div className="min-w-0">
+                              <div className="font-medium text-slate-800 truncate">{a.title}</div>
+                              <div className="text-[10px] text-slate-500">
+                                {a.subject} • Due {a.due_date ? String(a.due_date).slice(0, 10) : '—'}
+                              </div>
+                            </div>
+                            <span
+                              className={cn(
+                                'px-2 py-0.5 rounded-full text-[10px] font-semibold shrink-0',
+                                attempted
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-amber-50 text-amber-700 border border-amber-200'
+                              )}
+                            >
+                              {attempted ? 'Attempted' : 'Pending'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Open Grievances / Recent Faculty Remarks */}
+                {(openGrievances.length > 0 || recentRemarks.length > 0) && (
+                  <div className="space-y-2">
+                    <h4 className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+                      <MessageSquare className="w-3.5 h-3.5 text-slate-400" />
+                      <span>Alerts & Recent Remarks</span>
+                    </h4>
+                    {openGrievances.map((g: any, idx: number) => (
+                      <div key={g.id || idx} className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <div className="font-semibold">{g.title || g.category || 'Open Grievance'}</div>
+                          {g.description && <p className="text-[11px] text-amber-800/90 mt-0.5">{g.description}</p>}
+                        </div>
+                      </div>
+                    ))}
+                    {recentRemarks.map((r: any, idx: number) => (
+                      <div key={r.id || idx} className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700">
+                        <div className="flex items-center justify-between text-[10px] text-slate-400 mb-0.5">
+                          <span className="font-semibold text-slate-600">{r.author || r.teacher_name || 'Faculty'}</span>
+                          <span>{r.date ? String(r.date).slice(0, 10) : ''}</span>
+                        </div>
+                        <p className="text-[11px] text-slate-700">{r.note || r.remark || r.text || r.title}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {leaves.pending_count > 0 && (
+                  <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 flex items-center gap-2">
+                    <Clock className="w-3.5 h-3.5 text-[#185adb]" />
+                    <span className="font-medium">{leaves.pending_count} pending leave request(s) awaiting review.</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 border-t border-slate-100 flex items-center justify-between gap-3">
+                <button
+                  type="button"
+                  onClick={() => setInspectedStudent(null)}
+                  className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 font-medium cursor-pointer"
+                >
+                  Close
+                </button>
+                <Link
+                  href={`/institution/students/${stu.id}`}
+                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold inline-flex items-center gap-1.5"
+                >
+                  <span>Full Student Profile</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </>
   );
 }
