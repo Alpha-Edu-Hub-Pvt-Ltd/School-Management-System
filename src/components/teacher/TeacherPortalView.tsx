@@ -171,11 +171,18 @@ export default function TeacherLandingPage() {
   const [facultyEmail, setFacultyEmail] = useState('');
   const [facultyAddress, setFacultyAddress] = useState('');
   const [facultyEmergencyName, setFacultyEmergencyName] = useState('');
-  const [facultyEmergencyRelation, setFacultyEmergencyRelation] = useState('Spouse');
+  const [facultyEmergencyRelation, setFacultyEmergencyRelation] = useState('');
   const [facultyEmergencyPhone, setFacultyEmergencyPhone] = useState('');
-  const [facultyBloodGroup, setFacultyBloodGroup] = useState('O+');
+  const [facultyBloodGroup, setFacultyBloodGroup] = useState('');
+  const [facultyDob, setFacultyDob] = useState('');
+  const [facultyGender, setFacultyGender] = useState('');
+  const [facultyLanguages, setFacultyLanguages] = useState('');
   const [facultyQualifications, setFacultyQualifications] = useState('');
   const [facultyBio, setFacultyBio] = useState('');
+  const [facultyPrimarySubjects, setFacultyPrimarySubjects] = useState<string[]>([]);
+  const [facultySecondarySubjects, setFacultySecondarySubjects] = useState<string[]>([]);
+  const [facultyMaxPeriods, setFacultyMaxPeriods] = useState<number>(30);
+  const [facultyNotes, setFacultyNotes] = useState('');
   const [isSavingFacultyProfile, setIsSavingFacultyProfile] = useState(false);
   const [facultyProfileSaved, setFacultyProfileSaved] = useState(false);
   const [facultyProfileError, setFacultyProfileError] = useState<string | null>(null);
@@ -186,14 +193,40 @@ export default function TeacherLandingPage() {
       setFacultyPhone(data.teacher.phone || '');
       setFacultyEmail(data.teacher.email || '');
       const pd = data.teacher.personal_details || {};
+      const ad = data.teacher.academic_duties || {};
       setFacultyAltPhone(pd.alt_phone || '');
       setFacultyAddress(pd.address || '');
       setFacultyEmergencyName(pd.emergency_contact?.name || '');
       setFacultyEmergencyRelation(pd.emergency_contact?.relation || '');
       setFacultyEmergencyPhone(pd.emergency_contact?.phone || '');
       setFacultyBloodGroup(pd.blood_group || '');
+      setFacultyDob(pd.dob || pd.date_of_birth || '');
+      setFacultyGender(pd.gender || '');
+      setFacultyLanguages(
+        Array.isArray(pd.languages)
+          ? pd.languages.join(', ')
+          : typeof pd.languages === 'string'
+          ? pd.languages
+          : ''
+      );
       setFacultyQualifications(pd.qualifications || '');
       setFacultyBio(pd.bio || '');
+      setFacultyPrimarySubjects(
+        Array.isArray(data.teacher.primary_subjects)
+          ? data.teacher.primary_subjects
+          : Array.isArray(ad.primary_subjects)
+          ? ad.primary_subjects
+          : []
+      );
+      setFacultySecondarySubjects(
+        Array.isArray(data.teacher.secondary_subjects)
+          ? data.teacher.secondary_subjects
+          : Array.isArray(ad.secondary_subjects)
+          ? ad.secondary_subjects
+          : []
+      );
+      setFacultyMaxPeriods(Number(data.teacher.max_periods_per_week || ad.max_periods_per_week || 30));
+      setFacultyNotes(ad.notes || '');
     }
   }, [data?.teacher]);
 
@@ -205,6 +238,10 @@ export default function TeacherLandingPage() {
     setIsSavingFacultyProfile(true);
     setFacultyProfileError(null);
     try {
+      const langs = facultyLanguages
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       const res = await fetch('/api/teacher/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -213,7 +250,14 @@ export default function TeacherLandingPage() {
           full_name: facultyFullName,
           phone: facultyPhone,
           email: facultyEmail,
+          primary_subjects: facultyPrimarySubjects,
+          secondary_subjects: facultySecondarySubjects,
+          max_periods_per_week: facultyMaxPeriods,
+          notes: facultyNotes,
           personal_details: {
+            dob: facultyDob || null,
+            gender: facultyGender || null,
+            languages: langs,
             alt_phone: facultyAltPhone,
             address: facultyAddress,
             emergency_contact: {
@@ -221,7 +265,7 @@ export default function TeacherLandingPage() {
               relation: facultyEmergencyRelation,
               phone: facultyEmergencyPhone,
             },
-            blood_group: facultyBloodGroup,
+            blood_group: facultyBloodGroup || null,
             qualifications: facultyQualifications,
             bio: facultyBio,
           },
@@ -1735,6 +1779,20 @@ export default function TeacherLandingPage() {
                 setFacultyEmergencyPhone={setFacultyEmergencyPhone}
                 facultyBloodGroup={facultyBloodGroup}
                 setFacultyBloodGroup={setFacultyBloodGroup}
+                facultyDob={facultyDob}
+                setFacultyDob={setFacultyDob}
+                facultyGender={facultyGender}
+                setFacultyGender={setFacultyGender}
+                facultyLanguages={facultyLanguages}
+                setFacultyLanguages={setFacultyLanguages}
+                facultyPrimarySubjects={facultyPrimarySubjects}
+                setFacultyPrimarySubjects={setFacultyPrimarySubjects}
+                facultySecondarySubjects={facultySecondarySubjects}
+                setFacultySecondarySubjects={setFacultySecondarySubjects}
+                facultyMaxPeriods={facultyMaxPeriods}
+                setFacultyMaxPeriods={setFacultyMaxPeriods}
+                facultyNotes={facultyNotes}
+                setFacultyNotes={setFacultyNotes}
                 handleSaveFacultyProfile={handleSaveFacultyProfile}
                 isSavingFacultyProfile={isSavingFacultyProfile}
                 facultyProfileSaved={facultyProfileSaved}

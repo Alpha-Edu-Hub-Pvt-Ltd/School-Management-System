@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
+import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import {
+  getTeacherSubjectQualifications,
+  syncTeacherSubjectQualifications,
+} from '@/lib/teacherSubjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,9 +57,59 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
+    const [instRows, availableClasses, subjectsCatalog, qual] = await Promise.all([
+      query(
+        `SELECT id, name, slug, current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+        [staffMember.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
+         FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true
+         ORDER BY class_grade ASC, section ASC;`,
+        [staffMember.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, name, code, category FROM institutional_subjects WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
+        [staffMember.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+      getTeacherSubjectQualifications(staffMember.institution_id, staffMember.id, staffMember.academic_duties),
+    ]);
+
+    const assignedHomeroom = availableClasses.find((c: any) => c.homeroom_teacher_id === staffMember.id) || null;
+    const rawDuties =
+      typeof staffMember.academic_duties === 'string'
+        ? (() => {
+            try { return JSON.parse(staffMember.academic_duties); } catch { return {}; }
+          })()
+        : (staffMember.academic_duties || {});
+
+    const combinedSubjects = Array.from(new Set([...qual.primary_subjects, ...qual.secondary_subjects]));
+    const enrichedDuties = {
+      ...rawDuties,
+      primary_subjects: qual.primary_subjects,
+      secondary_subjects: qual.secondary_subjects,
+      subjectsTaught: combinedSubjects.length > 0 ? combinedSubjects : (rawDuties.subjectsTaught || []),
+      subjects: combinedSubjects.length > 0 ? combinedSubjects : (rawDuties.subjects || []),
+      max_periods_per_week: qual.max_periods_per_week,
+      homeroomClassId: assignedHomeroom?.id || rawDuties.homeroomClassId || null,
+      homeroomClass: assignedHomeroom
+        ? assignedHomeroom.class_label || `${assignedHomeroom.class_grade}-${assignedHomeroom.section}`
+        : rawDuties.homeroomClass || rawDuties.class_teacher_of || null,
+    };
+
     return NextResponse.json({
       success: true,
-      staff: sanitizeRecordAccountAccess(staffMember)
+      institution: instRows[0] || null,
+      availableClasses,
+      subjectsCatalog,
+      staff: sanitizeRecordAccountAccess({
+        ...staffMember,
+        academic_duties: enrichedDuties,
+        primary_subjects: qual.primary_subjects,
+        secondary_subjects: qual.secondary_subjects,
+        max_periods_per_week: qual.max_periods_per_week,
+      }),
     });
   } catch (error: any) {
     console.error('Error fetching staff member profile:', error);
@@ -86,18 +141,23 @@ export async function PUT(
       email,
       designation,
       department,
+      staff_type,
+      employment_type,
+      date_joined,
       reporting_to,
       monthly_salary,
       status,
       personal_details,
+      employment_details,
       academic_duties,
+      primary_subjects,
+      secondary_subjects,
+      max_periods_per_week,
+      homeroom_class_id,
       documents,
       account_access,
     } = body;
 
-    // Fetch existing staff to lock immutable identity fields and merge JSONB payloads cleanly
-    let existingPersonal: any = {};
-    let existingDuties: any = {};
     const existing = await query(
       `SELECT * FROM institutional_staff
        WHERE staff_code = $1 OR id::text = $1
@@ -110,58 +170,75 @@ export async function PUT(
       return NextResponse.json({ success: false, error: 'Staff record not found' }, { status: 404 });
     }
 
-    if (!auth.actor.isSuperAdmin && existing[0].institution_id !== auth.actor.tenantId) {
+    const current = existing[0];
+    if (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    const targetName = existing[0].full_name || full_name || name;
-    const immutablePhone = existing[0].phone || phone;
-    const immutableEmail = existing[0].email || email;
+    const targetName = (full_name ?? name ?? current.full_name)?.trim() || current.full_name;
+    const nextPhone = phone !== undefined ? String(phone).trim() : current.phone;
+    const nextEmail = email !== undefined ? String(email).trim().toLowerCase() : current.email;
 
-    if (existing.length > 0 && existing[0].personal_details) {
+    let existingPersonal: any = {};
+    if (current.personal_details) {
       try {
-        existingPersonal = typeof existing[0].personal_details === 'string'
-          ? JSON.parse(existing[0].personal_details)
-          : (existing[0].personal_details || {});
+        existingPersonal = typeof current.personal_details === 'string'
+          ? JSON.parse(current.personal_details)
+          : (current.personal_details || {});
       } catch {}
     }
 
-    if (existing.length > 0 && existing[0].academic_duties) {
+    let existingEmployment: any = {};
+    if (current.employment_details) {
       try {
-        existingDuties = typeof existing[0].academic_duties === 'string'
-          ? JSON.parse(existing[0].academic_duties)
-          : (existing[0].academic_duties || {});
+        existingEmployment = typeof current.employment_details === 'string'
+          ? JSON.parse(current.employment_details)
+          : (current.employment_details || {});
       } catch {}
     }
 
-    let mergedPersonal = existingPersonal;
+    let existingDuties: any = {};
+    if (current.academic_duties) {
+      try {
+        existingDuties = typeof current.academic_duties === 'string'
+          ? JSON.parse(current.academic_duties)
+          : (current.academic_duties || {});
+      } catch {}
+    }
+
     let existingDocuments: any[] = [];
-    let existingAccess: any = {};
-
-    if (Array.isArray(existing[0].documents)) {
-      existingDocuments = existing[0].documents;
-    } else if (typeof existing[0].documents === 'string') {
+    if (Array.isArray(current.documents)) {
+      existingDocuments = current.documents;
+    } else if (typeof current.documents === 'string') {
       try {
-        const parsedDocs = JSON.parse(existing[0].documents);
+        const parsedDocs = JSON.parse(current.documents);
         if (Array.isArray(parsedDocs)) existingDocuments = parsedDocs;
       } catch {}
     }
 
-    if (existing[0].account_access) {
+    let existingAccess: any = {};
+    if (current.account_access) {
       try {
         existingAccess =
-          typeof existing[0].account_access === 'string'
-            ? JSON.parse(existing[0].account_access)
-            : existing[0].account_access || {};
+          typeof current.account_access === 'string'
+            ? JSON.parse(current.account_access)
+            : current.account_access || {};
       } catch {}
     }
 
-    mergedPersonal = personal_details !== undefined
+    const mergedPersonal = personal_details !== undefined
       ? {
           ...existingPersonal,
           ...(typeof personal_details === 'object' && personal_details !== null ? personal_details : {}),
         }
       : existingPersonal;
+
+    const mergedEmployment = employment_details !== undefined
+      ? {
+          ...existingEmployment,
+          ...(typeof employment_details === 'object' && employment_details !== null ? employment_details : {}),
+        }
+      : existingEmployment;
 
     const finalDocuments = Array.isArray(documents) ? documents : existingDocuments;
 
@@ -176,30 +253,80 @@ export async function PUT(
       };
     }
 
-    let mergedDuties = existingDuties;
+    let mergedDuties = { ...existingDuties };
     if (academic_duties !== undefined && typeof academic_duties === 'object' && academic_duties !== null) {
-      const nextHomeroom = academic_duties.homeroomClass !== undefined
-        ? academic_duties.homeroomClass
-        : (academic_duties.class_teacher_of !== undefined ? academic_duties.class_teacher_of : existingDuties.homeroomClass);
-
-      const nextSubjects = Array.isArray(academic_duties.subjectsTaught)
-        ? academic_duties.subjectsTaught
-        : (Array.isArray(academic_duties.subjects) ? academic_duties.subjects : existingDuties.subjectsTaught || existingDuties.subjects || []);
-
       mergedDuties = {
-        ...existingDuties,
+        ...mergedDuties,
         ...academic_duties,
-        homeroomClass: nextHomeroom || null,
-        class_teacher_of: nextHomeroom || null,
-        subjectsTaught: nextSubjects,
-        subjects: nextSubjects,
       };
     }
 
-    const finalPersonalString = JSON.stringify(mergedPersonal);
-    const finalDutiesString = JSON.stringify(mergedDuties);
-    const finalDocumentsString = JSON.stringify(finalDocuments);
-    const finalAccessString = JSON.stringify(mergedAccess);
+    // Optional homeroom class allocation update
+    if (homeroom_class_id !== undefined) {
+      if (homeroom_class_id && isValidUUID(homeroom_class_id)) {
+        const clsRows = await query(
+          `SELECT id, class_grade, section, class_label, homeroom_teacher_id
+           FROM institutional_classes
+           WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          [homeroom_class_id, current.institution_id]
+        );
+        if (!clsRows[0]) {
+          return NextResponse.json({ success: false, error: 'Selected homeroom class not found.' }, { status: 404 });
+        }
+        if (clsRows[0].homeroom_teacher_id && clsRows[0].homeroom_teacher_id !== current.id) {
+          return NextResponse.json(
+            { success: false, error: `${clsRows[0].class_label || `${clsRows[0].class_grade}-${clsRows[0].section}`} already has another homeroom teacher assigned.` },
+            { status: 409 }
+          );
+        }
+        await query(
+          `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW()
+           WHERE institution_id = $1 AND homeroom_teacher_id = $2 AND id <> $3;`,
+          [current.institution_id, current.id, homeroom_class_id]
+        );
+        await query(
+          `UPDATE institutional_classes SET homeroom_teacher_id = $1, updated_at = NOW()
+           WHERE institution_id = $2 AND id = $3;`,
+          [current.id, current.institution_id, homeroom_class_id]
+        );
+        const hLabel = clsRows[0].class_label || `${clsRows[0].class_grade}-${clsRows[0].section}`;
+        mergedDuties.homeroomClassId = clsRows[0].id;
+        mergedDuties.homeroomClass = hLabel;
+        mergedDuties.class_teacher_of = hLabel;
+      } else {
+        await query(
+          `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW()
+           WHERE institution_id = $1 AND homeroom_teacher_id = $2;`,
+          [current.institution_id, current.id]
+        );
+        mergedDuties.homeroomClassId = null;
+        mergedDuties.homeroomClass = null;
+        mergedDuties.class_teacher_of = null;
+      }
+      invalidateCache('api_institution_classes_');
+    }
+
+    // Optional primary & secondary subjects matrix sync
+    const hasSubjectPayload =
+      primary_subjects !== undefined ||
+      secondary_subjects !== undefined ||
+      academic_duties?.primary_subjects !== undefined ||
+      academic_duties?.secondary_subjects !== undefined ||
+      max_periods_per_week !== undefined;
+
+    if (hasSubjectPayload) {
+      const synced = await syncTeacherSubjectQualifications(current.institution_id, current.id, {
+        primary_subjects: primary_subjects ?? academic_duties?.primary_subjects ?? mergedDuties.primary_subjects ?? [],
+        secondary_subjects: secondary_subjects ?? academic_duties?.secondary_subjects ?? mergedDuties.secondary_subjects ?? [],
+        max_periods_per_week: max_periods_per_week ?? academic_duties?.max_periods_per_week ?? mergedDuties.max_periods_per_week ?? 30,
+      });
+      const combined = Array.from(new Set([...synced.primary_subjects, ...synced.secondary_subjects]));
+      mergedDuties.primary_subjects = synced.primary_subjects;
+      mergedDuties.secondary_subjects = synced.secondary_subjects;
+      mergedDuties.subjectsTaught = combined;
+      mergedDuties.subjects = combined;
+      mergedDuties.max_periods_per_week = synced.max_periods_per_week;
+    }
 
     const updated = await query(
       `
@@ -210,32 +337,42 @@ export async function PUT(
         email = COALESCE($3, email),
         designation = COALESCE($4, designation),
         department = COALESCE($5, department),
-        reporting_to = COALESCE($6, reporting_to),
-        monthly_salary = COALESCE($7, monthly_salary),
-        status = COALESCE($8, status),
-        personal_details = $9,
-        academic_duties = $10::jsonb,
-        documents = $11::jsonb,
-        account_access = $12::jsonb,
+        staff_type = COALESCE($6, staff_type),
+        employment_type = COALESCE($7, employment_type),
+        date_joined = COALESCE($8::date, date_joined),
+        reporting_to = COALESCE($9, reporting_to),
+        monthly_salary = COALESCE($10, monthly_salary),
+        status = COALESCE($11, status),
+        personal_details = $12::jsonb,
+        employment_details = $13::jsonb,
+        academic_duties = $14::jsonb,
+        documents = $15::jsonb,
+        account_access = $16::jsonb,
         updated_at = NOW()
-      WHERE id = $13 AND institution_id = $14
-      RETURNING *;
+      WHERE id = $17 AND institution_id = $18
+      RETURNING *,
+        to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
+        to_char(date_joined, 'DD Month YYYY') as date_joined_formatted;
       `,
       [
         targetName ?? null,
-        immutablePhone ?? null,
-        immutableEmail ?? null,
+        nextPhone ?? null,
+        nextEmail ?? null,
         designation ?? null,
         department ?? null,
+        staff_type ?? null,
+        employment_type ?? null,
+        date_joined ? String(date_joined).slice(0, 10) : null,
         reporting_to ?? null,
-        monthly_salary ? parseFloat(monthly_salary.toString()) : null,
+        monthly_salary !== undefined && monthly_salary !== '' ? parseFloat(monthly_salary.toString()) : null,
         status ?? null,
-        finalPersonalString,
-        finalDutiesString,
-        finalDocumentsString,
-        finalAccessString,
-        existing[0].id,
-        existing[0].institution_id,
+        JSON.stringify(mergedPersonal),
+        JSON.stringify(mergedEmployment),
+        JSON.stringify(mergedDuties),
+        JSON.stringify(finalDocuments),
+        JSON.stringify(mergedAccess),
+        current.id,
+        current.institution_id,
       ]
     );
 
@@ -251,7 +388,6 @@ export async function PUT(
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
 
-    // Record audit log
     try {
       await query(
         `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
@@ -266,11 +402,18 @@ export async function PUT(
       );
     } catch {}
 
+    const qual = await getTeacherSubjectQualifications(current.institution_id, current.id, mergedDuties);
+
     return NextResponse.json({
       success: true,
       staff: sanitizeRecordAccountAccess({
         ...updated[0],
         personal_details: mergedPersonal,
+        employment_details: mergedEmployment,
+        academic_duties: mergedDuties,
+        primary_subjects: qual.primary_subjects,
+        secondary_subjects: qual.secondary_subjects,
+        max_periods_per_week: qual.max_periods_per_week,
       }),
     });
   } catch (error: any) {

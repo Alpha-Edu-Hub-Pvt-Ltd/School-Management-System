@@ -32,23 +32,27 @@ export function StaffHrAndPayrollTabs({
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Overall Percentage</span>
-                <span className="text-xl font-bold text-emerald-600 block mt-1">{attendance.overall_percentage || 97.4}%</span>
+                <span className="text-xl font-bold text-emerald-600 block mt-1">
+                  {attendance.overall_percentage !== undefined && attendance.overall_percentage !== null
+                    ? `${attendance.overall_percentage}%`
+                    : '—'}
+                </span>
                 <span className="text-[10px] text-slate-400 block mt-0.5">Academic Session</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Present Days</span>
-                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.present_days || 22}</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Total: {attendance.total_working_days || 23} working days</span>
+                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.present_days ?? 0}</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">Total: {attendance.total_working_days ?? 0} working days</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Late Arrivals</span>
-                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.late_arrivals || 0}</span>
-                <span className="text-[10px] text-emerald-600 block mt-0.5">Punctual faculty</span>
+                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.late_arrivals ?? 0}</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">Recorded check-ins</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-                <span className="text-[11px] text-slate-400 block">Leaves Taken</span>
-                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.absent_days || 1} Day</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Approved casual leave</span>
+                <span className="text-[11px] text-slate-400 block">Absent Days</span>
+                <span className="text-xl font-bold text-slate-900 block mt-1">{attendance.absent_days ?? 0}</span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">Session record</span>
               </div>
             </div>
 
@@ -77,7 +81,7 @@ export function StaffHrAndPayrollTabs({
                           <td className="py-2.5 px-3 font-semibold text-slate-800">{punch.date}</td>
                           <td className="py-2.5 px-3 font-mono text-emerald-700">{punch.check_in}</td>
                           <td className="py-2.5 px-3 font-mono text-slate-600">{punch.check_out}</td>
-                          <td className="py-2.5 px-3 font-mono text-slate-500">6h 50m</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-500">{punch.shift_hours || '—'}</td>
                           <td className="py-2.5 px-3 text-right">
                             <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
                               {punch.status}
@@ -133,17 +137,23 @@ export function StaffHrAndPayrollTabs({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Casual Leave (CL)</span>
-                <span className="text-2xl font-bold text-[#185adb] block mt-1">{leave.casual_leave_balance || 8} Days</span>
-                <span className="text-[10px] text-slate-400 block mt-0.5">Remaining from 12 total</span>
+                <span className="text-2xl font-bold text-[#185adb] block mt-1">
+                  {leave.casual_leave_balance !== undefined && leave.casual_leave_balance !== null ? `${leave.casual_leave_balance} Days` : '—'}
+                </span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">Annual casual allocation</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Medical Leave (ML)</span>
-                <span className="text-2xl font-bold text-emerald-600 block mt-1">{leave.medical_leave_balance || 10} Days</span>
+                <span className="text-2xl font-bold text-emerald-600 block mt-1">
+                  {leave.medical_leave_balance !== undefined && leave.medical_leave_balance !== null ? `${leave.medical_leave_balance} Days` : '—'}
+                </span>
                 <span className="text-[10px] text-slate-400 block mt-0.5">With doctor certificate</span>
               </div>
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
                 <span className="text-[11px] text-slate-400 block">Earned Leave (EL)</span>
-                <span className="text-2xl font-bold text-[#185adb] block mt-1">{leave.earned_leave_balance || 14} Days</span>
+                <span className="text-2xl font-bold text-[#185adb] block mt-1">
+                  {leave.earned_leave_balance !== undefined && leave.earned_leave_balance !== null ? `${leave.earned_leave_balance} Days` : '—'}
+                </span>
                 <span className="text-[10px] text-slate-400 block mt-0.5">Carried forward eligible</span>
               </div>
             </div>
@@ -221,23 +231,23 @@ export function StaffHrAndPayrollTabs({
                 <div className="space-y-2.5 text-xs">
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">Base Salary</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.base_salary || 32000).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.base_salary ?? staff.monthly_salary ?? 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">House Rent Allowance (HRA)</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.hra || 8000).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.hra || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">Travel / Conveyance</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.travel_allowance || 3000).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.travel_allowance || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">Special Teaching Allowance</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.special_allowance || 2000).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.special_allowance || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-2 font-bold text-sm text-slate-900 border-t border-slate-200">
                     <span>Total Gross Salary</span>
-                    <span>₹{Number(salary.monthly_gross || 45000).toLocaleString('en-IN')}</span>
+                    <span>₹{Number(salary.monthly_gross ?? staff.monthly_salary ?? 0).toLocaleString('en-IN')}</span>
                   </div>
                 </div>
               </div>
@@ -249,20 +259,22 @@ export function StaffHrAndPayrollTabs({
                 </h3>
                 <div className="space-y-2.5 text-xs">
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
-                    <span className="text-slate-500">Provident Fund (PF - 12%)</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.pf_deduction || 3840).toLocaleString('en-IN')}</span>
+                    <span className="text-slate-500">Provident Fund (PF)</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.pf_deduction || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">Professional Tax (PT)</span>
-                    <span className="font-semibold text-slate-800">₹{Number(salary.professional_tax || 200).toLocaleString('en-IN')}</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.professional_tax || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-1.5 border-b border-slate-100">
                     <span className="text-slate-500">Income Tax (TDS)</span>
-                    <span className="font-semibold text-slate-800">₹0</span>
+                    <span className="font-semibold text-slate-800">₹{Number(salary.tds_deduction || 0).toLocaleString('en-IN')}</span>
                   </div>
                   <div className="flex justify-between py-2 font-bold text-sm text-rose-600 border-t border-slate-200">
                     <span>Total Deductions</span>
-                    <span>₹4,040</span>
+                    <span>
+                      ₹{(Number(salary.pf_deduction || 0) + Number(salary.professional_tax || 0) + Number(salary.tds_deduction || 0)).toLocaleString('en-IN')}
+                    </span>
                   </div>
                 </div>
               </div>
@@ -272,23 +284,27 @@ export function StaffHrAndPayrollTabs({
                 <div>
                   <span className="text-[10px] uppercase font-bold tracking-wider text-sky-200 block">Monthly Net Take-Home</span>
                   <div className="text-xl font-bold mt-1">
-                    ₹{Number(salary.net_salary || 40960).toLocaleString('en-IN')}
+                    {salary.net_salary !== undefined && salary.net_salary !== null
+                      ? `₹${Number(salary.net_salary).toLocaleString('en-IN')}`
+                      : staff.monthly_salary
+                      ? `₹${Number(staff.monthly_salary).toLocaleString('en-IN')}`
+                      : 'Not configured'}
                   </div>
-                  <span className="text-xs text-sky-200 block mt-1">Disbursed on 1st of every month</span>
+                  <span className="text-xs text-sky-200 block mt-1">Monthly Institutional Payroll</span>
                 </div>
 
                 <div className="pt-4 border-t border-[#185adb]/40 space-y-1.5 text-xs">
                   <div className="flex justify-between text-sky-100">
                     <span>Payment Channel:</span>
-                    <span className="font-semibold">{salary.payment_method || 'Direct Bank Transfer'}</span>
+                    <span className="font-semibold">{salary.payment_method || 'Not specified'}</span>
                   </div>
                   <div className="flex justify-between text-sky-100">
                     <span>Account Number:</span>
-                    <span className="font-mono font-semibold">{salary.account_number || '•••• 4892'}</span>
+                    <span className="font-mono font-semibold">{salary.account_number || 'Not linked'}</span>
                   </div>
                   <div className="flex justify-between text-sky-100">
                     <span>Last Paid:</span>
-                    <span className="font-semibold">{salary.last_paid_date || '01 Nov 2026'}</span>
+                    <span className="font-semibold">{salary.last_paid_date || 'No payout yet'}</span>
                   </div>
                 </div>
               </div>

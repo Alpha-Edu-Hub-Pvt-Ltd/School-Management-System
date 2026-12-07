@@ -180,7 +180,8 @@ SUPPORTED ACTIONS & PARAMETERS:
 - "delete_staff": { "staff_code"?: string, "email"?: string, "staff_id"?: string }
 
 5. MASTER TIMETABLE ARCHITECT (DRAFT -> REVIEW/EDIT -> PUBLISH WORKFLOW):
-ALWAYS prefer the Master Timetable workflow for school/class schedules so teachers, classes, departments, rooms, and workloads stay clash-free across the week!
+ALWAYS prefer the Master Timetable workflow for school/class schedules so teachers, classes, departments, grade-level expertise, rooms, and workloads stay clash-free across the week!
+- NOTE ON GRADE-ROMAN SUBJECT DESIGNATIONS: Teacher qualifications follow "<Subject> <Roman>" format (e.g., "Science VI", "Physics XII", "Mathematics X") split into primary_subjects and secondary_subjects. A teacher qualified ONLY for "Science VI" must NEVER be assigned to Class 12 Science! Prioritize Primary subjects over Secondary subjects when solving or proposing slots.
 - NEVER jump straight to publishing when creating a timetable unless the admin explicitly says "publish immediately" — always create/update the STAGED DRAFT first so the admin can review and refine it!
 - "generate_draft_timetable": Creates a clash-free draft master timetable staged in institutional_timetable_drafts (preserving any live published schedule) using each class's mapped subjects, each faculty member's department & subject qualifications, bell timings, and custom parameters:
   {
@@ -1665,10 +1666,10 @@ export async function POST(request: Request) {
       ).catch(fallbackOnOptionalError([])),
 
       query(
-        `SELECT ss.staff_id, s.name as subject_name, ss.max_periods_per_week
+        `SELECT ss.staff_id, s.name as subject_name, ss.is_primary, ss.max_periods_per_week
          FROM institutional_staff_subjects ss
          JOIN institutional_subjects s ON s.id = ss.subject_id
-         WHERE ss.institution_id = $1 LIMIT 100;`,
+         WHERE ss.institution_id = $1 LIMIT 150;`,
         [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
@@ -1709,24 +1710,43 @@ export async function POST(request: Request) {
       ).catch(fallbackOnOptionalError([]))
     ]);
 
-    const staffSubNamesMap = new Map<string, { subjects: string[]; maxPeriods: number | null }>();
+    const staffSubNamesMap = new Map<string, { primary: string[]; secondary: string[]; maxPeriods: number | null }>();
     (staffSubjectsRows || []).forEach((r: any) => {
-      if (!staffSubNamesMap.has(r.staff_id)) staffSubNamesMap.set(r.staff_id, { subjects: [], maxPeriods: null });
+      if (!staffSubNamesMap.has(r.staff_id)) staffSubNamesMap.set(r.staff_id, { primary: [], secondary: [], maxPeriods: null });
       const entry = staffSubNamesMap.get(r.staff_id)!;
-      if (r.subject_name) entry.subjects.push(r.subject_name);
+      if (r.subject_name) {
+        if (r.is_primary === false) entry.secondary.push(r.subject_name);
+        else entry.primary.push(r.subject_name);
+      }
       if (r.max_periods_per_week) entry.maxPeriods = Number(r.max_periods_per_week);
     });
 
     const facultyRosterSummary = (facultyCatalogRows || []).map((t: any) => {
       const duties = typeof t.academic_duties === 'string' ? JSON.parse(t.academic_duties || '{}') : (t.academic_duties || {});
       const extra = staffSubNamesMap.get(t.id);
+      const primarySubjects = Array.from(
+        new Set([...(extra?.primary || []), ...(Array.isArray(duties.primary_subjects) ? duties.primary_subjects : [])])
+      );
+      const secondarySubjects = Array.from(
+        new Set([...(extra?.secondary || []), ...(Array.isArray(duties.secondary_subjects) ? duties.secondary_subjects : [])])
+      ).filter((s) => !primarySubjects.includes(s));
+      const legacySubjects = Array.from(
+        new Set([
+          ...primarySubjects,
+          ...secondarySubjects,
+          ...(Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : []),
+          ...(Array.isArray(duties.subjects) ? duties.subjects : []),
+        ])
+      );
       return {
         name: t.full_name,
         department: t.department || 'General',
         designation: t.designation || 'Teacher',
-        qualified_subjects: Array.from(new Set([...(extra?.subjects || []), ...(Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : []), ...(Array.isArray(duties.subjects) ? duties.subjects : [])])),
+        primary_subjects: primarySubjects,
+        secondary_subjects: secondarySubjects,
+        qualified_subjects: legacySubjects,
         classes_taught: Array.isArray(duties.classes_taught) ? duties.classes_taught : [],
-        max_periods_per_week: extra?.maxPeriods || 30,
+        max_periods_per_week: extra?.maxPeriods || Number(duties.max_periods_per_week) || 30,
       };
     });
 

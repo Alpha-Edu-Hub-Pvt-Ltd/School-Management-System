@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import {
+  getTeacherSubjectQualifications,
+  syncTeacherSubjectQualifications,
+} from '@/lib/teacherSubjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,15 +39,46 @@ export async function GET(request: Request) {
         : (teacher.leave_details || {});
     } catch {}
 
+    let academicDuties: any = {};
+    try {
+      academicDuties = typeof teacher.academic_duties === 'string'
+        ? JSON.parse(teacher.academic_duties)
+        : (teacher.academic_duties || {});
+    } catch {}
+
+    const [qual, subjectsCatalog, classesCatalog] = await Promise.all([
+      getTeacherSubjectQualifications(teacher.institution_id, teacher.id, academicDuties),
+      query(
+        `SELECT id, name, code, category FROM institutional_subjects WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
+        [teacher.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, class_grade, section, class_label FROM institutional_classes WHERE institution_id = $1 AND is_active = true ORDER BY class_grade ASC, section ASC;`,
+        [teacher.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
+
     const enrichedTeacher = {
       ...teacher,
       personal_details: personalDetails,
       leave_details: leaveDetails,
+      academic_duties: {
+        ...academicDuties,
+        primary_subjects: qual.primary_subjects,
+        secondary_subjects: qual.secondary_subjects,
+        subjectsTaught: Array.from(new Set([...qual.primary_subjects, ...qual.secondary_subjects])),
+        max_periods_per_week: qual.max_periods_per_week,
+      },
+      primary_subjects: qual.primary_subjects,
+      secondary_subjects: qual.secondary_subjects,
+      max_periods_per_week: qual.max_periods_per_week,
       address: personalDetails.address || personalDetails.residential_address || null,
       emergency_contact: personalDetails.emergency_contact?.phone || personalDetails.emergency_contact?.name || (typeof personalDetails.emergency_contact === 'string' ? personalDetails.emergency_contact : null),
       date_of_birth: personalDetails.dob || personalDetails.date_of_birth || null,
       academic_qualifications: personalDetails.qualifications || personalDetails.academic_qualifications || null,
       blood_group: personalDetails.blood_group || null,
+      gender: personalDetails.gender || null,
+      languages: Array.isArray(personalDetails.languages) ? personalDetails.languages : [],
       alt_phone: personalDetails.alt_phone || null,
       bio: personalDetails.bio || null,
       leave_balance: leaveDetails.casual_leave_balance !== undefined ? leaveDetails.casual_leave_balance : null,
@@ -52,6 +88,8 @@ export async function GET(request: Request) {
     return NextResponse.json({
       success: true,
       teacher: enrichedTeacher,
+      subjectsCatalog,
+      classesCatalog,
     });
   } catch (error: any) {
     console.error('Error fetching teacher profile:', error);
@@ -74,10 +112,17 @@ export async function PUT(request: Request) {
       designation,
       department,
       personal_details,
+      academic_duties,
+      primary_subjects,
+      secondary_subjects,
+      max_periods_per_week,
+      notes,
       address,
       emergency_contact,
       date_of_birth,
       dob,
+      gender,
+      languages,
       academic_qualifications,
       qualifications,
       blood_group,
@@ -106,10 +151,19 @@ export async function PUT(request: Request) {
         : (existing[0].personal_details || {});
     } catch {}
 
+    let existingDuties: any = {};
+    try {
+      existingDuties = typeof existing[0].academic_duties === 'string'
+        ? JSON.parse(existing[0].academic_duties)
+        : (existing[0].academic_duties || {});
+    } catch {}
+
     const directPersonalUpdates: any = {};
     if (address !== undefined) directPersonalUpdates.address = address;
     if (emergency_contact !== undefined) directPersonalUpdates.emergency_contact = emergency_contact;
     if (date_of_birth !== undefined || dob !== undefined) directPersonalUpdates.dob = date_of_birth || dob;
+    if (gender !== undefined) directPersonalUpdates.gender = gender;
+    if (languages !== undefined) directPersonalUpdates.languages = Array.isArray(languages) ? languages : [];
     if (academic_qualifications !== undefined || qualifications !== undefined) directPersonalUpdates.qualifications = academic_qualifications || qualifications;
     if (blood_group !== undefined) directPersonalUpdates.blood_group = blood_group;
     if (alt_phone !== undefined) directPersonalUpdates.alt_phone = alt_phone;
@@ -121,6 +175,35 @@ export async function PUT(request: Request) {
       ...directPersonalUpdates,
     };
 
+    let mergedDuties = {
+      ...existingDuties,
+      ...(typeof academic_duties === 'object' && academic_duties !== null ? academic_duties : {}),
+      ...(notes !== undefined ? { notes } : {}),
+    };
+
+    if (
+      primary_subjects !== undefined ||
+      secondary_subjects !== undefined ||
+      max_periods_per_week !== undefined ||
+      academic_duties?.primary_subjects !== undefined ||
+      academic_duties?.secondary_subjects !== undefined
+    ) {
+      const synced = await syncTeacherSubjectQualifications(existing[0].institution_id, existing[0].id, {
+        primary_subjects: primary_subjects ?? academic_duties?.primary_subjects ?? mergedDuties.primary_subjects ?? [],
+        secondary_subjects: secondary_subjects ?? academic_duties?.secondary_subjects ?? mergedDuties.secondary_subjects ?? [],
+        max_periods_per_week: max_periods_per_week ?? academic_duties?.max_periods_per_week ?? mergedDuties.max_periods_per_week ?? 30,
+      });
+      const combined = Array.from(new Set([...synced.primary_subjects, ...synced.secondary_subjects]));
+      mergedDuties = {
+        ...mergedDuties,
+        primary_subjects: synced.primary_subjects,
+        secondary_subjects: synced.secondary_subjects,
+        subjectsTaught: combined,
+        subjects: combined,
+        max_periods_per_week: synced.max_periods_per_week,
+      };
+    }
+
     const updated = await query(
       `
       UPDATE institutional_staff
@@ -130,9 +213,10 @@ export async function PUT(request: Request) {
         email = COALESCE($3, email),
         designation = COALESCE($4, designation),
         department = COALESCE($5, department),
-        personal_details = $6,
+        personal_details = $6::jsonb,
+        academic_duties = $7::jsonb,
         updated_at = NOW()
-      WHERE id::text = $7 OR staff_code = $7
+      WHERE id::text = $8 OR staff_code = $8
       RETURNING *;
       `,
       [
@@ -142,11 +226,15 @@ export async function PUT(request: Request) {
         designation ?? null,
         department ?? null,
         JSON.stringify(mergedPersonal),
-        targetId,
+        JSON.stringify(mergedDuties),
+        existing[0].id,
       ]
     );
 
-    // Record audit event
+    invalidateCache('api_teacher_');
+    invalidateCache('api_institution_staff_');
+    invalidateCache('api_institution_timetable_');
+
     try {
       await query(
         `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
@@ -156,7 +244,7 @@ export async function PUT(request: Request) {
           updated[0].email,
           `Faculty: ${updated[0].full_name}`,
           updated[0].id,
-          `Faculty personal dossier updated for ${updated[0].full_name}`,
+          `Faculty personal & subject profile updated for ${updated[0].full_name}`,
         ]
       );
     } catch {}
@@ -168,15 +256,23 @@ export async function PUT(request: Request) {
         : (updated[0].leave_details || {});
     } catch {}
 
+    const qual = await getTeacherSubjectQualifications(updated[0].institution_id, updated[0].id, mergedDuties);
+
     const enrichedUpdatedTeacher = {
       ...updated[0],
       personal_details: mergedPersonal,
       leave_details: updatedLeaveDetails,
+      academic_duties: mergedDuties,
+      primary_subjects: qual.primary_subjects,
+      secondary_subjects: qual.secondary_subjects,
+      max_periods_per_week: qual.max_periods_per_week,
       address: mergedPersonal.address || mergedPersonal.residential_address || null,
       emergency_contact: mergedPersonal.emergency_contact?.phone || mergedPersonal.emergency_contact?.name || (typeof mergedPersonal.emergency_contact === 'string' ? mergedPersonal.emergency_contact : null),
       date_of_birth: mergedPersonal.dob || mergedPersonal.date_of_birth || null,
       academic_qualifications: mergedPersonal.qualifications || mergedPersonal.academic_qualifications || null,
       blood_group: mergedPersonal.blood_group || null,
+      gender: mergedPersonal.gender || null,
+      languages: Array.isArray(mergedPersonal.languages) ? mergedPersonal.languages : [],
       alt_phone: mergedPersonal.alt_phone || null,
       bio: mergedPersonal.bio || null,
       leave_balance: updatedLeaveDetails.casual_leave_balance !== undefined ? updatedLeaveDetails.casual_leave_balance : null,

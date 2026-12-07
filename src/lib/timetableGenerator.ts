@@ -1,5 +1,6 @@
 import { query, fallbackOnOptionalError } from '@/lib/db';
 import { parseTimeToMinutes } from '@/lib/examUtils';
+import { gradeToRoman, parseSubjectRoman } from '@/lib/subjectGrades';
 
 export interface TimeSlotConfig {
   number: number;
@@ -253,9 +254,10 @@ export async function generateMasterTimetable(
       [targetInstId]
     ),
     query(
-      `SELECT staff_id, subject_id, max_periods_per_week
-       FROM institutional_staff_subjects
-       WHERE institution_id = $1;`,
+      `SELECT ss.staff_id, ss.subject_id, ss.is_primary, ss.max_periods_per_week, s.name as subject_name
+       FROM institutional_staff_subjects ss
+       LEFT JOIN institutional_subjects s ON s.id = ss.subject_id
+       WHERE ss.institution_id = $1;`,
       [targetInstId]
     ).catch(fallbackOnOptionalError([])),
   ]);
@@ -332,33 +334,56 @@ export async function generateMasterTimetable(
   const curriculumRules = customCurriculumRules || DEFAULT_GRADE_CURRICULUM;
 
   const staffSubjectIdsMap = new Map<string, Set<string>>();
+  const staffPrimaryNamesMap = new Map<string, string[]>();
+  const staffSecondaryNamesMap = new Map<string, string[]>();
   const staffMaxPeriodsMap = new Map<string, number>();
   staffSubjectRows.forEach((ss: any) => {
     if (!staffSubjectIdsMap.has(ss.staff_id)) staffSubjectIdsMap.set(ss.staff_id, new Set());
     if (ss.subject_id) staffSubjectIdsMap.get(ss.staff_id)!.add(ss.subject_id);
+    if (ss.subject_name) {
+      if (ss.is_primary === false) {
+        if (!staffSecondaryNamesMap.has(ss.staff_id)) staffSecondaryNamesMap.set(ss.staff_id, []);
+        staffSecondaryNamesMap.get(ss.staff_id)!.push(ss.subject_name);
+      } else {
+        if (!staffPrimaryNamesMap.has(ss.staff_id)) staffPrimaryNamesMap.set(ss.staff_id, []);
+        staffPrimaryNamesMap.get(ss.staff_id)!.push(ss.subject_name);
+      }
+    }
     if (ss.max_periods_per_week) staffMaxPeriodsMap.set(ss.staff_id, Number(ss.max_periods_per_week));
   });
 
   const teachers = staff.map((t: any) => {
-    let subjects: string[] = [];
-    if (t.academic_duties && Array.isArray(t.academic_duties.subjectsTaught)) {
-      subjects = t.academic_duties.subjectsTaught;
-    } else if (t.academic_duties && Array.isArray(t.academic_duties.subjects)) {
-      subjects = t.academic_duties.subjects;
-    }
+    const duties = t.academic_duties || {};
+    const dbPrimary = staffPrimaryNamesMap.get(t.id) || [];
+    const dbSecondary = staffSecondaryNamesMap.get(t.id) || [];
+    const fallbackPrimary: string[] = Array.isArray(duties.primary_subjects)
+      ? duties.primary_subjects
+      : Array.isArray(duties.subjectsTaught)
+      ? duties.subjectsTaught
+      : Array.isArray(duties.subjects)
+      ? duties.subjects
+      : [];
+    const fallbackSecondary: string[] = Array.isArray(duties.secondary_subjects) ? duties.secondary_subjects : [];
+
+    const primarySubjects = dbPrimary.length > 0 ? dbPrimary : fallbackPrimary;
+    const secondarySubjects = dbSecondary.length > 0 ? dbSecondary : fallbackSecondary;
+    const subjects = Array.from(new Set([...primarySubjects, ...secondarySubjects]));
+
     const classesTaught: string[] =
-      t.academic_duties && Array.isArray(t.academic_duties.classes_taught)
-        ? t.academic_duties.classes_taught.map((x: any) => String(x).trim().toLowerCase())
+      duties && Array.isArray(duties.classes_taught)
+        ? duties.classes_taught.map((x: any) => String(x).trim().toLowerCase())
         : [];
     return {
       id: t.id,
       name: t.full_name,
       designation: t.designation || 'Teacher',
       department: t.department || 'General',
+      primarySubjects,
+      secondarySubjects,
       subjects,
       classesTaught,
       subjectIds: staffSubjectIdsMap.get(t.id) || new Set<string>(),
-      maxPeriods: staffMaxPeriodsMap.get(t.id) || 30,
+      maxPeriods: staffMaxPeriodsMap.get(t.id) || Number(duties.max_periods_per_week) || 30,
     };
   });
 
@@ -396,37 +421,132 @@ export async function generateMasterTimetable(
     return false;
   };
 
-  function getQualifiedTeachers(subject: string, subjectId?: string | null, classKey?: string) {
+  const teacherAssignedPairLoad = new Map<string, number>();
+
+  /**
+   * Grade-level & Primary/Secondary subject qualifier:
+   * - If subject is "Science VI" or class grade is "6" ("VI"), prioritize teachers with "Science VI" (Primary -> Secondary).
+   * - A teacher who only teaches "Science VI" is strictly excluded from qualifying for Class 12 "Science" ("Science XII").
+   */
+  function getQualifiedTeachers(
+    subject: string,
+    subjectId?: string | null,
+    classKey?: string,
+    targetGrade?: string | null
+  ) {
+    const parsedTarget = parseSubjectRoman(subject);
+    const targetBase = (parsedTarget.baseSubject || subject).toLowerCase();
+    const effectiveRoman = parsedTarget.romanGrade || gradeToRoman(targetGrade) || null;
     const sLower = subject.toLowerCase();
-    const sCategory = subjectCategoryLookup.get(sLower) || '';
+    const sCategory = subjectCategoryLookup.get(sLower) || subjectCategoryLookup.get(targetBase) || '';
     const ckLower = String(classKey || '').toLowerCase();
 
-    const bySubjectId = subjectId ? teachers.filter((t) => t.subjectIds.has(subjectId)) : [];
-    const bySubjectsOrDept = teachers.filter((t) => {
-      if (subjectId && t.subjectIds.has(subjectId)) return true;
-      const matchSub = t.subjects.some((ts) => {
-        const tsLower = ts.toLowerCase();
-        return tsLower.includes(sLower) || sLower.includes(tsLower);
-      });
-      const matchDept = doesDepartmentMatchSubject(t.department, subject, sCategory);
-      return matchSub || matchDept;
-    });
+    const baseMatches = (teacherSubRaw: string): boolean => {
+      const p = parseSubjectRoman(teacherSubRaw);
+      const b = p.baseSubject.toLowerCase();
+      return b === targetBase || b.includes(targetBase) || targetBase.includes(b);
+    };
 
-    const pool = bySubjectId.length > 0 ? bySubjectId : bySubjectsOrDept;
-    if (pool.length > 0) {
-      // Prioritize teachers who already teach this class & balance assigned subject count
-      const sorted = [...pool].sort((a, b) => {
-        const aTeachesCls = ckLower && a.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
-        const bTeachesCls = ckLower && b.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
+    const scoreTeacher = (t: (typeof teachers)[number]): number => {
+      let best = 0;
+
+      // Evaluate explicit Primary then Secondary entries with grade-roman awareness
+      const checkList = (list: string[], isPrimary: boolean) => {
+        let hasMatchedSameBaseDifferentRoman = false;
+        let hasMatchedSameBaseExactRoman = false;
+        let hasMatchedSameBaseAnyGrade = false;
+
+        for (const item of list) {
+          if (!baseMatches(item)) continue;
+          const parsedItem = parseSubjectRoman(item);
+          if (effectiveRoman && parsedItem.romanGrade) {
+            if (parsedItem.romanGrade === effectiveRoman) {
+              hasMatchedSameBaseExactRoman = true;
+            } else {
+              hasMatchedSameBaseDifferentRoman = true;
+            }
+          } else if (!parsedItem.romanGrade) {
+            hasMatchedSameBaseAnyGrade = true;
+          } else {
+            hasMatchedSameBaseExactRoman = true;
+          }
+        }
+
+        if (hasMatchedSameBaseExactRoman) {
+          best = Math.max(best, isPrimary ? 100 : 80);
+        } else if (hasMatchedSameBaseAnyGrade && !hasMatchedSameBaseDifferentRoman) {
+          best = Math.max(best, isPrimary ? 60 : 40);
+        }
+      };
+
+      checkList(t.primarySubjects, true);
+      checkList(t.secondarySubjects, false);
+
+      // Direct subjectId link (when class uses the exact canonical subject UUID like "Science VI")
+      if (best === 0 && subjectId && t.subjectIds.has(subjectId)) {
+        best = 70;
+      }
+
+      // Check if teacher has ANY grade-locked qualifications on this base subject that exclude targetGrade
+      const hasMismatchedGradeLock =
+        Boolean(effectiveRoman) &&
+        best < 80 &&
+        t.subjects.some((item) => {
+          if (!baseMatches(item)) return false;
+          const p = parseSubjectRoman(item);
+          return p.romanGrade !== null && p.romanGrade !== effectiveRoman;
+        }) &&
+        !t.subjects.some((item) => {
+          if (!baseMatches(item)) return false;
+          const p = parseSubjectRoman(item);
+          return p.romanGrade === effectiveRoman;
+        });
+
+      if (hasMismatchedGradeLock) {
+        return 0;
+      }
+
+      // Department fallback ONLY if not grade-locked to another class level
+      if (best === 0 && doesDepartmentMatchSubject(t.department, parsedTarget.baseSubject || subject, sCategory)) {
+        // Also avoid assigning a junior-only teacher (all grade tags <= VIII) to Senior Secondary (XI/XII) if possible
+        const teacherGradeNums = t.subjects
+          .map((item) => parseSubjectRoman(item).gradeNumber)
+          .filter((n): n is number => n !== null);
+        const targetNum = parseSubjectRoman(`${targetBase} ${effectiveRoman || ''}`).gradeNumber;
+        if (
+          targetNum !== null &&
+          targetNum >= 11 &&
+          teacherGradeNums.length > 0 &&
+          Math.max(...teacherGradeNums) <= 8
+        ) {
+          return 0;
+        }
+        best = 20;
+      }
+
+      return best;
+    };
+
+    const scored = teachers
+      .map((t) => ({ teacher: t, score: scoreTeacher(t) }))
+      .filter((entry) => entry.score > 0);
+
+    if (scored.length > 0) {
+      scored.sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        const loadDiff = (teacherAssignedPairLoad.get(a.teacher.id) || 0) - (teacherAssignedPairLoad.get(b.teacher.id) || 0);
+        if (loadDiff !== 0) return loadDiff;
+        const aTeachesCls = ckLower && a.teacher.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
+        const bTeachesCls = ckLower && b.teacher.classesTaught.some((ct) => ckLower.includes(ct) || ct.includes(ckLower)) ? 1 : 0;
         if (aTeachesCls !== bTeachesCls) return bTeachesCls - aTeachesCls;
-        const aExactSub = a.subjectIds.has(subjectId || '') ? 1 : 0;
-        const bExactSub = b.subjectIds.has(subjectId || '') ? 1 : 0;
-        if (aExactSub !== bExactSub) return bExactSub - aExactSub;
         return 0;
       });
-      return { qualified: sorted, hasStrictMatch: true };
+      const maxScore = scored[0].score;
+      const topTier = scored.filter((s) => s.score === maxScore).map((s) => s.teacher);
+      return { qualified: scored.map((s) => s.teacher), topTier, hasStrictMatch: true };
     }
-    return { qualified: teachers, hasStrictMatch: false };
+
+    return { qualified: teachers, topTier: teachers, hasStrictMatch: false };
   }
 
   function resolveRoomForSubject(defaultRoom: string, subject: string): string {
@@ -467,8 +587,6 @@ export async function generateMasterTimetable(
   const classSubjectTeacherMap: Record<string, any> = {};
   const classSubjectPools: Record<string, string[]> = {};
 
-  const teacherAssignedPairLoad = new Map<string, number>();
-
   classrooms.forEach((c) => {
     const classKey = `Class ${c.assigned_grade} - ${c.assigned_section}`;
     const rules = getClassRules(c);
@@ -490,11 +608,8 @@ export async function generateMasterTimetable(
         teacherAssignedPairLoad.set(assignedTeacher.id, (teacherAssignedPairLoad.get(assignedTeacher.id) || 0) + 1);
       } else {
         const subId = subjectIdLookup.get(`${c.id}::${rule.subject.toLowerCase()}`) || null;
-        const { qualified } = getQualifiedTeachers(rule.subject, subId, classKey);
-        const balanced = [...qualified].sort(
-          (a, b) => (teacherAssignedPairLoad.get(a.id) || 0) - (teacherAssignedPairLoad.get(b.id) || 0)
-        );
-        const picked = balanced[0] || qualified[0];
+        const { topTier, qualified } = getQualifiedTeachers(rule.subject, subId, classKey, c.assigned_grade);
+        const picked = topTier[0] || qualified[0];
         classSubjectTeacherMap[pairKey] = picked;
         if (picked) {
           teacherAssignedPairLoad.set(picked.id, (teacherAssignedPairLoad.get(picked.id) || 0) + 1);
@@ -591,7 +706,7 @@ export async function generateMasterTimetable(
         (fs.teacher_id && teachers.find((t) => t.id === fs.teacher_id)) ||
         (fs.teacher_name && teachers.find((t) => t.name.toLowerCase().includes(fs.teacher_name!.toLowerCase()))) ||
         classSubjectTeacherMap[pairKey] ||
-        getQualifiedTeachers(fs.subject, subId, classKey).qualified[0];
+        getQualifiedTeachers(fs.subject, subId, classKey, cls.assigned_grade).qualified[0];
       if (!pickedTeacher) return;
 
       const roomCand = fs.room_number || resolveRoomForSubject(cls.room_number, fs.subject);
@@ -789,7 +904,7 @@ export async function generateMasterTimetable(
             if (roomCand !== 'TBD' && roomCand !== cls.room_number && busyRooms.has(roomCand)) continue;
 
             const subId = subjectIdLookup.get(`${cls.id}::${candidateSubject.toLowerCase()}`) || null;
-            const { qualified, hasStrictMatch } = getQualifiedTeachers(candidateSubject, subId, classKey);
+            const { qualified, hasStrictMatch } = getQualifiedTeachers(candidateSubject, subId, classKey, cls.assigned_grade);
             if (!hasStrictMatch) continue;
 
             const freeQualified = qualified

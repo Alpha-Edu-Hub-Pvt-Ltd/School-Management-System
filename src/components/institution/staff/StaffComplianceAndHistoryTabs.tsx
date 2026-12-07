@@ -232,17 +232,17 @@ export function StaffComplianceAndHistoryTabs({
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Assigned Security Role</span>
-                <span className="font-semibold text-[#185adb] text-sm mt-0.5 block">{account.assigned_role || 'Teacher & Class Coordinator'}</span>
+                <span className="font-semibold text-[#185adb] text-sm mt-0.5 block">{account.assigned_role || staff.staff_type || 'Faculty'}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Login Status</span>
-                <span className="font-semibold text-emerald-600 text-sm mt-0.5 block">{account.portal_status || 'Active'}</span>
+                <span className="font-semibold text-emerald-600 text-sm mt-0.5 block">{account.portal_status || (staff.status === 'active' ? 'Active' : staff.status || 'Not set')}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 text-[11px] block">Two-Factor Authentication</span>
-                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.two_factor_auth || 'Enabled'}</span>
+                <span className="font-semibold text-slate-800 text-sm mt-0.5 block">{account.two_factor_auth || 'Not configured'}</span>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-100">
