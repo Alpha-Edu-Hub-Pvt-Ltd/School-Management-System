@@ -65,6 +65,120 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
+
+    // Round-robin clash-free auto-assignment of faculty to uncovered papers in an exam
+    if (body.action === 'auto_assign') {
+      const { exam_id, default_role = 'Room Invigilator' } = body;
+      if (!exam_id || !isValidUUID(exam_id)) {
+        return NextResponse.json({ success: false, error: 'Valid exam_id is required.' }, { status: 400 });
+      }
+
+      const [uncoveredPapers, staffList, existingDuties] = await Promise.all([
+        query(
+          `SELECT id, room_id, room_number, exam_date, start_time, end_time, class_grade, section, subject
+           FROM institutional_exam_papers
+           WHERE institution_id = $1 AND exam_id = $2 AND invigilator_id IS NULL
+           ORDER BY exam_date ASC, start_time ASC, class_grade ASC;`,
+          [instId, exam_id]
+        ),
+        query(
+          `SELECT id, full_name, email FROM institutional_staff
+           WHERE institution_id = $1 AND status = 'active'
+           ORDER BY full_name ASC;`,
+          [instId]
+        ),
+        query(
+          `SELECT staff_id, exam_date, start_time, end_time
+           FROM institutional_exam_duties
+           WHERE institution_id = $1;`,
+          [instId]
+        ).catch(fallbackOnOptionalError([])),
+      ]);
+
+      if (staffList.length === 0) {
+        return NextResponse.json({ success: false, error: 'No active faculty available for duty assignment.' }, { status: 400 });
+      }
+      if (uncoveredPapers.length === 0) {
+        return NextResponse.json({ success: true, assignedCount: 0, message: 'All scheduled papers already have invigilators.' });
+      }
+
+      const occupied = [...existingDuties];
+      let pointer = 0;
+      let assignedCount = 0;
+      const notifiedStaffIds = new Set<string>();
+
+      for (const p of uncoveredPapers) {
+        const pDate = p.exam_date ? String(p.exam_date).slice(0, 10) : '';
+        let chosen: any = null;
+        for (let offset = 0; offset < staffList.length; offset++) {
+          const candidate = staffList[(pointer + offset) % staffList.length];
+          const busy = occupied.some(
+            (d) =>
+              d.staff_id === candidate.id &&
+              String(d.exam_date || '').slice(0, 10) === pDate &&
+              timeRangesOverlap(p.start_time, p.end_time, d.start_time, d.end_time)
+          );
+          if (!busy) {
+            chosen = candidate;
+            pointer = (pointer + offset + 1) % staffList.length;
+            break;
+          }
+        }
+        if (!chosen) continue;
+
+        await query(
+          `INSERT INTO institutional_exam_duties (
+             institution_id, exam_id, paper_id, staff_id, staff_name, staff_email,
+             role, room_id, room_number, exam_date, start_time, end_time, status
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Assigned');`,
+          [
+            instId,
+            exam_id,
+            p.id,
+            chosen.id,
+            chosen.full_name,
+            chosen.email || null,
+            default_role,
+            p.room_id || null,
+            p.room_number || 'TBD',
+            pDate || new Date().toISOString().slice(0, 10),
+            p.start_time || '09:00 AM',
+            p.end_time || '12:00 PM',
+          ]
+        );
+        await query(
+          `UPDATE institutional_exam_papers SET invigilator_id = $1, invigilator_name = $2, updated_at = NOW() WHERE id = $3 AND institution_id = $4;`,
+          [chosen.id, chosen.full_name, p.id, instId]
+        );
+        occupied.push({ staff_id: chosen.id, exam_date: pDate, start_time: p.start_time, end_time: p.end_time });
+        notifiedStaffIds.add(chosen.id);
+        assignedCount++;
+      }
+
+      invalidateCache('api_institution_exams_');
+      invalidateCache('api_teacher_');
+
+      if (notifiedStaffIds.size > 0) {
+        void dispatchInstitutionalPush({
+          institutionId: instId,
+          title: 'Exam Invigilation Duties Assigned',
+          body: `You have been scheduled for ${assignedCount > 1 ? 'invigilation duty' : 'an exam duty'}. Check your timetable & circular notices.`,
+          category: 'exam',
+          targetRoles: ['TEACHER'],
+          targetUserIds: Array.from(notifiedStaffIds),
+          route: '/(teacher)/notices',
+          data: { examId: exam_id },
+        });
+      }
+
+      return NextResponse.json({
+        success: true,
+        assignedCount,
+        uncoveredRemaining: uncoveredPapers.length - assignedCount,
+        message: `Auto-assigned ${assignedCount} invigilation ${assignedCount === 1 ? 'duty' : 'duties'} without time clashes.`,
+      });
+    }
+
     const {
       exam_id,
       paper_id = null,
