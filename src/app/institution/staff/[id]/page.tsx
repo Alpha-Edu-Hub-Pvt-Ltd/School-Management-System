@@ -35,6 +35,9 @@ export default function StaffProfilePage() {
   const staffId = params?.id as string;
 
   const [staff, setStaff] = useState<any>(null);
+  const [staffInstitution, setStaffInstitution] = useState<any>(null);
+  const [availableClasses, setAvailableClasses] = useState<any[]>([]);
+  const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
     | 'overview'
@@ -50,7 +53,6 @@ export default function StaffProfilePage() {
     | 'history'
   >('overview');
 
-  const [previewDesignation, setPreviewDesignation] = useState<string>('Teacher');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isMoreActionsOpen, setIsMoreActionsOpen] = useState(false);
   const [saveLoading, setSaveLoading] = useState(false);
@@ -72,16 +74,96 @@ export default function StaffProfilePage() {
     two_factor_auth: 'Enabled',
   });
 
-  // Edit form state
+  // Full Edit Dossier form state
   const [editForm, setEditForm] = useState({
     full_name: '',
     phone: '',
     email: '',
     designation: '',
     department: '',
+    staff_type: 'Teacher',
+    employment_type: 'Full-time',
+    date_joined: '',
     reporting_to: '',
     monthly_salary: '',
+    dob: '',
+    gender: '',
+    blood_group: '',
+    languages_text: '',
+    address: '',
+    bio: '',
+    emergency_name: '',
+    emergency_relation: '',
+    emergency_phone: '',
+    qualifications: '',
+    total_experience: '',
+    work_shift: '',
+    contract_duration: '',
+    probation_period: '',
+    homeroom_class_id: '',
+    max_periods_per_week: 30,
+    examination_duties: '',
+    notes: '',
+    primary_subjects: [] as string[],
+    secondary_subjects: [] as string[],
   });
+
+  const hydrateEditForm = (s: any) => {
+    const pd = s.personal_details || {};
+    const ed = s.employment_details || {};
+    const ad = s.academic_duties || {};
+    const ec = typeof pd.emergency_contact === 'object' ? pd.emergency_contact : {};
+    const langs = Array.isArray(pd.languages)
+      ? pd.languages.join(', ')
+      : typeof pd.languages === 'string'
+      ? pd.languages
+      : '';
+    const primarySubs = Array.isArray(s.primary_subjects)
+      ? s.primary_subjects
+      : Array.isArray(ad.primary_subjects)
+      ? ad.primary_subjects
+      : Array.isArray(ad.subjectsTaught)
+      ? ad.subjectsTaught
+      : [];
+    const secondarySubs = Array.isArray(s.secondary_subjects)
+      ? s.secondary_subjects
+      : Array.isArray(ad.secondary_subjects)
+      ? ad.secondary_subjects
+      : [];
+
+    setEditForm({
+      full_name: s.full_name || '',
+      phone: s.phone || '',
+      email: s.email || '',
+      designation: s.designation || '',
+      department: s.department || '',
+      staff_type: s.staff_type || 'Teacher',
+      employment_type: s.employment_type || 'Full-time',
+      date_joined: s.date_joined_iso || '',
+      reporting_to: s.reporting_to || '',
+      monthly_salary: s.monthly_salary !== undefined && s.monthly_salary !== null ? String(s.monthly_salary) : '',
+      dob: pd.dob || pd.date_of_birth || '',
+      gender: pd.gender || '',
+      blood_group: pd.blood_group || '',
+      languages_text: langs,
+      address: pd.address || '',
+      bio: pd.bio || '',
+      emergency_name: ec.name || '',
+      emergency_relation: ec.relation || '',
+      emergency_phone: ec.phone || (typeof pd.emergency_contact === 'string' ? pd.emergency_contact : ''),
+      qualifications: pd.qualifications || ed.qualifications || '',
+      total_experience: ed.total_experience || ed.experience_years || '',
+      work_shift: ed.work_shift || '',
+      contract_duration: ed.contract_duration || '',
+      probation_period: ed.probation_period || '',
+      homeroom_class_id: ad.homeroomClassId || '',
+      max_periods_per_week: Number(s.max_periods_per_week || ad.max_periods_per_week || 30),
+      examination_duties: ad.examination_duties || '',
+      notes: ad.notes || '',
+      primary_subjects: primarySubs,
+      secondary_subjects: secondarySubs,
+    });
+  };
 
   const cacheKey = `staff_${staffId}`;
 
@@ -89,18 +171,12 @@ export default function StaffProfilePage() {
     try {
       if (!force && hasClientNavCache(cacheKey)) {
         const cached = getClientNavCache<any>(cacheKey);
-        if (cached) {
-          setStaff(cached);
-          setPreviewDesignation(cached.staff_type || 'Teacher');
-          setEditForm({
-            full_name: cached.full_name || '',
-            phone: cached.phone || '',
-            email: cached.email || '',
-            designation: cached.designation || '',
-            department: cached.department || '',
-            reporting_to: cached.reporting_to || '',
-            monthly_salary: cached.monthly_salary || '',
-          });
+        if (cached && cached.staff) {
+          setStaff(cached.staff);
+          if (cached.institution) setStaffInstitution(cached.institution);
+          setAvailableClasses(cached.availableClasses || []);
+          setSubjectsCatalog(cached.subjectsCatalog || []);
+          hydrateEditForm(cached.staff);
           setLoading(false);
           return;
         }
@@ -110,17 +186,16 @@ export default function StaffProfilePage() {
       const data = await res.json();
       if (data.success && data.staff) {
         setStaff(data.staff);
-        setClientNavCache(cacheKey, data.staff);
-        setPreviewDesignation(data.staff.staff_type || 'Teacher');
-        setEditForm({
-          full_name: data.staff.full_name || '',
-          phone: data.staff.phone || '',
-          email: data.staff.email || '',
-          designation: data.staff.designation || '',
-          department: data.staff.department || '',
-          reporting_to: data.staff.reporting_to || '',
-          monthly_salary: data.staff.monthly_salary || '',
+        setStaffInstitution(data.institution || null);
+        setAvailableClasses(data.availableClasses || []);
+        setSubjectsCatalog(data.subjectsCatalog || []);
+        setClientNavCache(cacheKey, {
+          staff: data.staff,
+          institution: data.institution || null,
+          availableClasses: data.availableClasses || [],
+          subjectsCatalog: data.subjectsCatalog || [],
         });
+        hydrateEditForm(data.staff);
       }
     } catch (err) {
       console.error('Failed to load staff member:', err);
@@ -133,18 +208,12 @@ export default function StaffProfilePage() {
     if (staffId) {
       if (hasClientNavCache(cacheKey)) {
         const cached = getClientNavCache<any>(cacheKey);
-        if (cached) {
-          setStaff(cached);
-          setPreviewDesignation(cached.staff_type || 'Teacher');
-          setEditForm({
-            full_name: cached.full_name || '',
-            phone: cached.phone || '',
-            email: cached.email || '',
-            designation: cached.designation || '',
-            department: cached.department || '',
-            reporting_to: cached.reporting_to || '',
-            monthly_salary: cached.monthly_salary || '',
-          });
+        if (cached && cached.staff) {
+          setStaff(cached.staff);
+          if (cached.institution) setStaffInstitution(cached.institution);
+          setAvailableClasses(cached.availableClasses || []);
+          setSubjectsCatalog(cached.subjectsCatalog || []);
+          hydrateEditForm(cached.staff);
           setLoading(false);
           return;
         }
@@ -157,10 +226,58 @@ export default function StaffProfilePage() {
     e.preventDefault();
     setSaveLoading(true);
     try {
+      const langs = editForm.languages_text
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+
       const res = await fetch(`/api/institution/staff/${staffId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({
+          full_name: editForm.full_name,
+          phone: editForm.phone,
+          email: editForm.email,
+          designation: editForm.designation,
+          department: editForm.department,
+          staff_type: editForm.staff_type,
+          employment_type: editForm.employment_type,
+          date_joined: editForm.date_joined || null,
+          reporting_to: editForm.reporting_to,
+          monthly_salary: editForm.monthly_salary,
+          homeroom_class_id: editForm.homeroom_class_id || null,
+          primary_subjects: editForm.primary_subjects,
+          secondary_subjects: editForm.secondary_subjects,
+          max_periods_per_week: editForm.max_periods_per_week,
+          personal_details: {
+            dob: editForm.dob || null,
+            gender: editForm.gender || null,
+            blood_group: editForm.blood_group || null,
+            languages: langs,
+            address: editForm.address || null,
+            bio: editForm.bio || null,
+            qualifications: editForm.qualifications || null,
+            emergency_contact: {
+              name: editForm.emergency_name || null,
+              relation: editForm.emergency_relation || null,
+              phone: editForm.emergency_phone || null,
+            },
+          },
+          employment_details: {
+            qualifications: editForm.qualifications || null,
+            total_experience: editForm.total_experience || null,
+            work_shift: editForm.work_shift || null,
+            contract_duration: editForm.contract_duration || null,
+            probation_period: editForm.probation_period || null,
+          },
+          academic_duties: {
+            primary_subjects: editForm.primary_subjects,
+            secondary_subjects: editForm.secondary_subjects,
+            max_periods_per_week: editForm.max_periods_per_week,
+            examination_duties: editForm.examination_duties || null,
+            notes: editForm.notes || null,
+          },
+        }),
       });
       const data = await res.json();
       if (data.success && data.staff) {
@@ -168,15 +285,14 @@ export default function StaffProfilePage() {
           ...prev,
           ...data.staff,
         }));
-        setFeedbackMsg('Staff profile updated and saved to Supabase successfully.');
+        invalidateClientNavCache(cacheKey);
+        hydrateEditForm(data.staff);
+        setIsEditModalOpen(false);
+        setFeedbackMsg('Faculty profile updated and saved to database.');
+        fetchStaffProfile(true);
       } else {
-        setStaff((prev: any) => ({
-          ...prev,
-          ...editForm,
-        }));
-        setFeedbackMsg('Staff profile updated.');
+        setFeedbackMsg(data.error || 'Failed to update faculty profile.');
       }
-      setIsEditModalOpen(false);
       setTimeout(() => setFeedbackMsg(null), 4000);
     } catch (err: any) {
       console.error(err);
@@ -431,7 +547,7 @@ export default function StaffProfilePage() {
           <span>Back to Staff & Faculty Directory</span>
         </Link>
         <div className="text-[11px] text-slate-400 font-medium">
-          Institution ID: <span className="font-mono text-slate-600">GV-2026-LUD</span>
+          Institution: <span className="font-mono text-slate-600">{staffInstitution?.slug || institution?.slug || institution?.name || staff.institution_id}</span>
         </div>
       </div>
 
@@ -477,15 +593,15 @@ export default function StaffProfilePage() {
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Date joined</span>
-                  <span className="font-semibold text-slate-800">{staff.date_joined_formatted || '12 June 2023'}</span>
+                  <span className="font-semibold text-slate-800">{staff.date_joined_formatted || 'Not specified'}</span>
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Employment type</span>
-                  <span className="font-semibold text-slate-800">{staff.employment_type || 'Full-time'}</span>
+                  <span className="font-semibold text-slate-800">{staff.employment_type || 'Not specified'}</span>
                 </div>
                 <div>
                   <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Reporting to</span>
-                  <span className="font-semibold text-slate-800">{staff.reporting_to || 'Principal'}</span>
+                  <span className="font-semibold text-slate-800">{staff.reporting_to || 'Not specified'}</span>
                 </div>
               </div>
             </div>
@@ -607,15 +723,13 @@ export default function StaffProfilePage() {
         <StaffCoreProfileTabs
           activeTab={activeTab}
           staff={staff}
+          institution={staffInstitution || institution}
           personal={personal}
           employment={employment}
           academic={academic}
           attendance={attendance}
           leave={leave}
           salary={salary}
-          documents={documents}
-          previewDesignation={previewDesignation}
-          setPreviewDesignation={setPreviewDesignation}
         />
 
         <StaffHrAndPayrollTabs
@@ -655,6 +769,8 @@ export default function StaffProfilePage() {
         editForm={editForm}
         setEditForm={setEditForm}
         handleSaveProfile={handleSaveProfile}
+        availableClasses={availableClasses}
+        subjectsCatalog={subjectsCatalog}
         isLeaveModalOpen={isLeaveModalOpen}
         setIsLeaveModalOpen={setIsLeaveModalOpen}
         leaveModalForm={leaveModalForm}

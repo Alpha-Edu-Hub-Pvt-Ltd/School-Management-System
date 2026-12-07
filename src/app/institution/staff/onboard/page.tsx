@@ -29,6 +29,7 @@ import {
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
+import { TeacherSubjectMatrix } from '@/components/institution/staff/TeacherSubjectMatrix';
 
 interface ClassOption {
   id: string;
@@ -99,13 +100,15 @@ export default function FacultyOnboardingStudioPage() {
 
   const [activeTab, setActiveTab] = useState<'batch' | 'single'>('batch');
   const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
+  const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
 
   useEffect(() => {
     fetch('/api/institution/classes')
       .then((res) => res.json())
       .then((data) => {
-        if (data.success && Array.isArray(data.classes)) {
-          setAvailableClasses(data.classes);
+        if (data.success) {
+          if (Array.isArray(data.classes)) setAvailableClasses(data.classes);
+          if (Array.isArray(data.subjectsCatalog)) setSubjectsCatalog(data.subjectsCatalog);
         }
       })
       .catch(() => {});
@@ -120,11 +123,11 @@ export default function FacultyOnboardingStudioPage() {
       phone: '',
       dob: '',
       gender: '',
-      designation: 'Senior Mathematics Teacher',
+      designation: '',
       department: 'Mathematics',
       staff_type: 'Teacher',
       homeroom_class_id: '',
-      monthly_salary: 48000,
+      monthly_salary: 0,
     },
   ]);
 
@@ -139,16 +142,19 @@ export default function FacultyOnboardingStudioPage() {
     emergency_contact: '',
     address: '',
     registration_number: '',
-    designation: 'Senior Mathematics Teacher',
+    designation: '',
     department: 'Mathematics',
     staff_type: 'Teacher',
     employment_type: 'Full-time',
     date_joined: new Date().toISOString().slice(0, 10),
-    monthly_salary: 50000,
+    monthly_salary: 0,
     reporting_to: 'Principal',
     homeroom_class_id: '',
     qualifications: '',
     experience_years: '',
+    primary_subjects: [] as string[],
+    secondary_subjects: [] as string[],
+    max_periods_per_week: 30,
   });
 
   // Submission & Post-deployment State
@@ -175,11 +181,11 @@ export default function FacultyOnboardingStudioPage() {
         phone: '',
         dob: '',
         gender: '',
-        designation: 'Senior Mathematics Teacher',
+        designation: '',
         department: 'Mathematics',
         staff_type: 'Teacher',
         homeroom_class_id: '',
-        monthly_salary: 45000,
+        monthly_salary: 0,
       },
     ]);
   };
@@ -1156,7 +1162,7 @@ export default function FacultyOnboardingStudioPage() {
                   <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
                     3. Academic Background
                   </h4>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
                     <div>
                       <label className="block font-medium text-slate-700 mb-1">Highest Qualifications</label>
                       <input
@@ -1177,7 +1183,40 @@ export default function FacultyOnboardingStudioPage() {
                         className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
                       />
                     </div>
+                    <div>
+                      <label className="block font-medium text-slate-700 mb-1">Max Periods / Week</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="60"
+                        value={singleStaff.max_periods_per_week}
+                        onChange={(e) => setSingleStaff({ ...singleStaff, max_periods_per_week: Number(e.target.value) || 30 })}
+                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs tabular-nums"
+                      />
+                    </div>
                   </div>
+                </div>
+
+                {/* Section 4: Primary & Secondary Teaching Subject Matrix */}
+                <div className="space-y-3">
+                  <div>
+                    <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
+                      4. Primary &amp; Secondary Subject Qualifications (Subject + Class Roman)
+                    </h4>
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Check Primary (P) and Secondary (S) subjects per class grade (e.g. Science VI vs Physics XII) so timetables assign only level-qualified teachers.
+                    </p>
+                  </div>
+                  <TeacherSubjectMatrix
+                    primarySubjects={singleStaff.primary_subjects}
+                    secondarySubjects={singleStaff.secondary_subjects}
+                    onChange={(nextP, nextS) =>
+                      setSingleStaff({ ...singleStaff, primary_subjects: nextP, secondary_subjects: nextS })
+                    }
+                    classesCatalog={availableClasses}
+                    subjectsCatalog={subjectsCatalog}
+                    compact
+                  />
                 </div>
 
                 {/* Dynamic Credential Projection Banner */}

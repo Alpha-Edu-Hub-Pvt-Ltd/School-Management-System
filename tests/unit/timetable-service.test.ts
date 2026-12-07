@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 
 import { doesDepartmentMatchSubject } from '@/lib/timetableGenerator';
 import { validateSlotsNoClashes, calcRealWeeklyHours } from '@/lib/timetableService';
+import {
+  gradeToRoman,
+  parseSubjectRoman,
+  formatSubjectWithRoman,
+  extractActiveRomanGrades,
+} from '@/lib/subjectGrades';
 
 test('doesDepartmentMatchSubject maps school departments to related subjects', () => {
   assert.equal(doesDepartmentMatchSubject('Science', 'Physics'), true);
@@ -92,4 +98,33 @@ test('calcRealWeeklyHours totals exact slot durations in hours', () => {
     { start_time: '10:15 AM', end_time: '10:45 AM' },
   ]);
   assert.equal(hrs, '2.0 Hours');
+});
+
+test('subjectGrades handles Roman class designations cleanly and idempotently', () => {
+  assert.equal(gradeToRoman('Class 6'), 'VI');
+  assert.equal(gradeToRoman('12'), 'XII');
+  assert.equal(gradeToRoman('IX'), 'IX');
+
+  assert.deepEqual(parseSubjectRoman('Science VI'), {
+    baseSubject: 'Science',
+    romanGrade: 'VI',
+    gradeNumber: 6,
+  });
+  assert.deepEqual(parseSubjectRoman('Computer Science XII'), {
+    baseSubject: 'Computer Science',
+    romanGrade: 'XII',
+    gradeNumber: 12,
+  });
+  assert.deepEqual(parseSubjectRoman('Mathematics'), {
+    baseSubject: 'Mathematics',
+    romanGrade: null,
+    gradeNumber: null,
+  });
+
+  assert.equal(formatSubjectWithRoman('Science', 'Class 6'), 'Science VI');
+  assert.equal(formatSubjectWithRoman('Science VI', 'Class 6'), 'Science VI');
+  assert.deepEqual(
+    extractActiveRomanGrades([{ class_grade: 'Class 12' }, { class_grade: 'Class 6' }, { class_grade: 'Class 6' }]),
+    ['VI', 'XII']
+  );
 });

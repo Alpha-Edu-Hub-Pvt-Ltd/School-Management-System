@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
+import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,7 @@ export async function GET(request: Request) {
         );
 
     // 2. Fetch institution, infrastructure, students, schedules, notices concurrently
-    const [instRes, infraRes, studentsRes, schedulesRes, noticesRes] = await Promise.all([
+    const [instRes, infraRes, studentsRes, schedulesRes, noticesRes, subjectsCatalog, qual] = await Promise.all([
       query(`SELECT id, name, slug, domain, contact_email FROM institutions WHERE id = $1 LIMIT 1;`, [institutionId]),
       query(
         `SELECT id, room_number, class_label as name, 'classroom' as space_type, academic_year as building_block,
@@ -80,6 +81,11 @@ export async function GET(request: Request) {
          LIMIT 6;`,
         [institutionId]
       ),
+      query(
+        `SELECT id, name, code, category FROM institutional_subjects WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
+        [institutionId]
+      ).catch(fallbackOnOptionalError([])),
+      getTeacherSubjectQualifications(institutionId, teacher.id, teacher.academic_duties),
     ]);
 
     const institution = instRes[0] || { name: 'Alpha Edu Hub', code: 'EDU' };
@@ -408,8 +414,13 @@ export async function GET(request: Request) {
       date_of_birth: pd.dob || pd.date_of_birth || null,
       academic_qualifications: pd.qualifications || pd.academic_qualifications || null,
       blood_group: pd.blood_group || null,
+      gender: pd.gender || null,
+      languages: Array.isArray(pd.languages) ? pd.languages : [],
       alt_phone: pd.alt_phone || null,
       bio: pd.bio || null,
+      primary_subjects: qual.primary_subjects,
+      secondary_subjects: qual.secondary_subjects,
+      max_periods_per_week: qual.max_periods_per_week,
       leave_balance: ld.casual_leave_balance !== undefined ? ld.casual_leave_balance : null,
       salary_net: teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null,
     };
@@ -439,6 +450,7 @@ export async function GET(request: Request) {
       activeDay,
       students: studentsRes,
       allClassrooms: infraRes,
+      subjectsCatalog,
       notices: noticesRes,
       adminMessages,
       pendingWork,

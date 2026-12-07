@@ -10,6 +10,7 @@ import {
   formatTeacherUsername,
   sendFacultyOnboardingEmail,
 } from '@/lib/emailjs';
+import { syncTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,6 +131,9 @@ export async function POST(request: Request) {
       experience_years = null,
       date_joined = null,
       homeroom_class_id = null,
+      primary_subjects = [],
+      secondary_subjects = [],
+      max_periods_per_week = 30,
     } = body;
 
     if (!full_name?.trim() || !email?.trim() || !phone?.trim()) {
@@ -207,13 +211,16 @@ export async function POST(request: Request) {
       ...(experience_years ? { experience_years } : {}),
     };
 
-    const academicDuties: Record<string, any> = homeroomClass
-      ? {
-          homeroomClassId: homeroomClass.id,
-          homeroomClass: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
-          roomNumber: homeroomClass.room_number || null,
-        }
-      : {};
+    const academicDuties: Record<string, any> = {
+      ...(homeroomClass
+        ? {
+            homeroomClassId: homeroomClass.id,
+            homeroomClass: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
+            class_teacher_of: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
+            roomNumber: homeroomClass.room_number || null,
+          }
+        : {}),
+    };
 
     const res = await query(
       `
@@ -230,7 +237,7 @@ export async function POST(request: Request) {
         staff_code,
         full_name,
         normalizedEmail,
-        phone || '+91 98765 43210',
+        phone.trim(),
         designation,
         staff_type,
         department,
@@ -246,6 +253,28 @@ export async function POST(request: Request) {
     );
 
     const insertedStaff = res[0];
+
+    if ((Array.isArray(primary_subjects) && primary_subjects.length > 0) || (Array.isArray(secondary_subjects) && secondary_subjects.length > 0)) {
+      const synced = await syncTeacherSubjectQualifications(instId, insertedStaff.id, {
+        primary_subjects,
+        secondary_subjects,
+        max_periods_per_week,
+      });
+      const combinedSubjects = Array.from(new Set([...synced.primary_subjects, ...synced.secondary_subjects]));
+      const nextDuties = {
+        ...academicDuties,
+        primary_subjects: synced.primary_subjects,
+        secondary_subjects: synced.secondary_subjects,
+        subjectsTaught: combinedSubjects,
+        subjects: combinedSubjects,
+        max_periods_per_week: synced.max_periods_per_week,
+      };
+      await query(
+        `UPDATE institutional_staff SET academic_duties = $1::jsonb WHERE id = $2 AND institution_id = $3;`,
+        [JSON.stringify(nextDuties), insertedStaff.id, instId]
+      ).catch(() => {});
+      insertedStaff.academic_duties = nextDuties;
+    }
 
     if (homeroomClass) {
       await query(

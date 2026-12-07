@@ -20,6 +20,7 @@ import {
   User,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { TeacherSubjectMatrix } from '@/components/institution/staff/TeacherSubjectMatrix';
 
 export type FacultyProfileTab = 'personal' | 'academic' | 'security' | 'employment';
 
@@ -57,6 +58,20 @@ interface TeacherProfileTabProps {
   setFacultyEmergencyPhone: (v: string) => void;
   facultyBloodGroup: string;
   setFacultyBloodGroup: (v: string) => void;
+  facultyDob: string;
+  setFacultyDob: (v: string) => void;
+  facultyGender: string;
+  setFacultyGender: (v: string) => void;
+  facultyLanguages: string;
+  setFacultyLanguages: (v: string) => void;
+  facultyPrimarySubjects: string[];
+  setFacultyPrimarySubjects: (v: string[]) => void;
+  facultySecondarySubjects: string[];
+  setFacultySecondarySubjects: (v: string[]) => void;
+  facultyMaxPeriods: number;
+  setFacultyMaxPeriods: (v: number) => void;
+  facultyNotes: string;
+  setFacultyNotes: (v: string) => void;
 
   handleSaveFacultyProfile: (e?: React.FormEvent) => void;
   isSavingFacultyProfile: boolean;
@@ -113,6 +128,20 @@ export function TeacherProfileTab({
   setFacultyEmergencyPhone,
   facultyBloodGroup,
   setFacultyBloodGroup,
+  facultyDob,
+  setFacultyDob,
+  facultyGender,
+  setFacultyGender,
+  facultyLanguages,
+  setFacultyLanguages,
+  facultyPrimarySubjects,
+  setFacultyPrimarySubjects,
+  facultySecondarySubjects,
+  setFacultySecondarySubjects,
+  facultyMaxPeriods,
+  setFacultyMaxPeriods,
+  facultyNotes,
+  setFacultyNotes,
   handleSaveFacultyProfile,
   isSavingFacultyProfile,
   facultyProfileSaved,
@@ -465,6 +494,41 @@ export function TeacherProfileTab({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Date of Birth</label>
+                    <input
+                      type="date"
+                      value={facultyDob}
+                      onChange={(e) => setFacultyDob(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Gender</label>
+                    <select
+                      value={facultyGender}
+                      onChange={(e) => setFacultyGender(e.target.value)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    >
+                      <option value="">Not specified</option>
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Other">Other</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Languages Spoken</label>
+                    <input
+                      type="text"
+                      value={facultyLanguages}
+                      onChange={(e) => setFacultyLanguages(e.target.value)}
+                      placeholder="English, Hindi"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    />
+                  </div>
+                </div>
+
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">
                     Teaching Philosophy / Brief Bio
@@ -602,6 +666,7 @@ export function TeacherProfileTab({
                       onChange={(e) => setFacultyBloodGroup(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
                     >
+                      <option value="">Not specified</option>
                       {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
                         <option key={bg} value={bg}>
                           {bg}
@@ -614,16 +679,42 @@ export function TeacherProfileTab({
             </div>
 
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs flex flex-col justify-between">
-              <div>
+              <div className="space-y-4">
                 <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
                   <Sparkles className="w-4 h-4 text-purple-600" />
-                  <h3 className="font-bold text-sm text-slate-900">Save Verified Dossier</h3>
+                  <h3 className="font-bold text-sm text-slate-900">Workload &amp; Teaching Notes</h3>
                 </div>
 
-                <p className="mt-4 text-xs text-slate-500 leading-relaxed">
-                  Changes made to your personal details, emergency contacts, and contact numbers
-                  will be reflected across institutional circulars, school emergency rosters, and
-                  your faculty badge.
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Preferred Max Periods / Week
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="60"
+                      value={facultyMaxPeriods}
+                      onChange={(e) => setFacultyMaxPeriods(Number(e.target.value) || 30)}
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">
+                      Teaching Notes / Lab Focus
+                    </label>
+                    <input
+                      type="text"
+                      value={facultyNotes}
+                      onChange={(e) => setFacultyNotes(e.target.value)}
+                      placeholder="e.g. Junior Science practicals"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    />
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Changes to your personal details, emergency contacts, and subject qualifications sync immediately to institutional records and AI timetable scheduling.
                 </p>
               </div>
 
@@ -650,6 +741,32 @@ export function TeacherProfileTab({
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* Primary & Secondary Grade-Level Subjects Matrix */}
+          <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-bold text-sm text-slate-900">
+                  Primary &amp; Secondary Subject Expertise (Class Level Roman Matrix)
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Check Primary (P) and Secondary (S) subjects by class level (e.g. Science VI vs Physics XII) so only level-appropriate subjects are scheduled.
+                </p>
+              </div>
+            </div>
+
+            <TeacherSubjectMatrix
+              primarySubjects={facultyPrimarySubjects}
+              secondarySubjects={facultySecondarySubjects}
+              onChange={(nextP, nextS) => {
+                setFacultyPrimarySubjects(nextP);
+                setFacultySecondarySubjects(nextS);
+              }}
+              classesCatalog={data?.allClassrooms || classes}
+              subjectsCatalog={data?.subjectsCatalog || []}
+              accent="purple"
+            />
           </div>
         </form>
       )}
