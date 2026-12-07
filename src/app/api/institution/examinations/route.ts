@@ -319,6 +319,7 @@ export async function POST(request: Request) {
       sections = [],
       section_mapping = {},
       subjects = [],
+      per_class_subjects = null,
       papers = [],
       weightage = 100,
       grading_scale_name = 'CBSE 9-Point Scale',
@@ -434,14 +435,46 @@ export async function POST(request: Request) {
       }
     }
 
-    // If no flat subjects typed (or using per-class curricula), synthesize per-class mapped subjects
+    // Synthesize per-class subjects: explicit per_class_subjects[class_id] takes top priority,
+    // then mapped institutional_class_subjects when use_class_curricula is enabled.
     const perClassCurriculumMap = new Map<string, any[]>();
-    if (use_class_curricula) {
-      for (const grade of target_grades) {
-        const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
-        for (const sec of gradeSections) {
-          const cObj = resolveExamClassObj(grade, sec);
-          if (!cObj) continue;
+    for (const grade of target_grades) {
+      const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
+      for (const sec of gradeSections) {
+        const cObj = resolveExamClassObj(grade, sec);
+        if (!cObj) continue;
+
+        const explicitList =
+          per_class_subjects && typeof per_class_subjects === 'object' && Array.isArray(per_class_subjects[cObj.id])
+            ? per_class_subjects[cObj.id]
+            : null;
+
+        if (explicitList) {
+          const cleanExplicit: any[] = [];
+          for (const item of explicitList) {
+            const nm = String(item?.name || '').trim();
+            if (!nm) continue;
+            const resolved = await ensureCanonicalSubject(instId, {
+              subject_id: item?.subject_id || null,
+              name: nm,
+              code: item?.code || nm.slice(0, 4).toUpperCase(),
+              max_marks: Number(item?.max_marks) || 100,
+              passing_marks: item?.passing_marks !== undefined && item?.passing_marks !== '' ? Number(item.passing_marks) : 33,
+            });
+            cleanExplicit.push({
+              subject_id: resolved?.id || item?.subject_id || null,
+              name: resolved?.name || nm,
+              code: resolved?.code || String(item?.code || nm.slice(0, 4).toUpperCase()),
+              max_marks: Number(item?.max_marks) || 100,
+              passing_marks: item?.passing_marks !== undefined && item?.passing_marks !== '' ? Number(item.passing_marks) : 33,
+              exam_mode: item?.exam_mode || 'Written',
+            });
+          }
+          perClassCurriculumMap.set(`${grade}::${sec}`, cleanExplicit);
+          continue;
+        }
+
+        if (use_class_curricula) {
           const mapped = classSubjectsByClassId.get(cObj.id) || [];
           if (mapped.length > 0) {
             perClassCurriculumMap.set(`${grade}::${sec}`, mapped.map((m: any) => ({
@@ -654,7 +687,7 @@ export async function POST(request: Request) {
                 180,
                 Number(sub.max_marks) || 100,
                 sub.passing_marks !== undefined ? Number(sub.passing_marks) : 33,
-                'Written',
+                sub.exam_mode || 'Written',
                 status === 'Published' ? 'Published' : 'Scheduled',
               ]
             ).catch(fallbackOnOptionalError([]));

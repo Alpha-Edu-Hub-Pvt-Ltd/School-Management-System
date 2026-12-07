@@ -825,13 +825,13 @@ export default function ExaminationsModule() {
           >
             <RefreshCw className={cn('w-4 h-4', refreshing && 'animate-spin text-emerald-600')} />
           </button>
-          <button
-            onClick={openNewExamModal}
+          <Link
+            href="/institution/examinations/studio"
             className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>New Exam</span>
-          </button>
+            <span>Create &amp; Schedule Exam</span>
+          </Link>
       </div>
 
       {/* Compact KPI Strip */}
@@ -910,6 +910,12 @@ export default function ExaminationsModule() {
             </div>
 
             <div className="flex items-center gap-2 flex-wrap">
+              <Link
+                href={`/institution/examinations/studio?examId=${currentExam.id}&step=2`}
+                className="px-3 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium cursor-pointer"
+              >
+                Open 5-Step Studio
+              </Link>
               <button
                 type="button"
                 onClick={handlePopulateCurriculaPapers}
@@ -1113,14 +1119,20 @@ export default function ExaminationsModule() {
                     </div>
 
                     <div className="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-1.5 flex-wrap">
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => openEditExamModal(ex)}
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <Link
+                          href={`/institution/examinations/studio?examId=${ex.id}&step=1`}
                           className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-600 cursor-pointer"
-                          title="Edit exam, subjects & instructions"
+                          title="Configure exam, class subjects & studio"
                         >
                           <Pencil className="w-3.5 h-3.5" />
-                        </button>
+                        </Link>
+                        <Link
+                          href={`/institution/examinations/studio?examId=${ex.id}&step=3`}
+                          className="px-2 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[11px] font-semibold text-[#185adb] cursor-pointer"
+                        >
+                          Studio
+                        </Link>
                         <button
                           onClick={() => { setSelectedExamId(ex.id); setActiveTab('datesheet'); }}
                           className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold text-slate-700 cursor-pointer"

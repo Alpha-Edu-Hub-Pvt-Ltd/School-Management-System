@@ -71,6 +71,7 @@ export async function POST(request: Request) {
     const body = await request.json();
 
     const {
+      action,
       name,
       room_number,
       building = 'Main Academic Block',
@@ -82,6 +83,38 @@ export async function POST(request: Request) {
       col_count = 4,
       arrangement_type = 'alternate_class',
     } = body;
+
+    if (action === 'import_classrooms') {
+      const classRows = await query(
+        `SELECT DISTINCT room_number, class_label FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true AND room_number IS NOT NULL AND TRIM(room_number) != '';`,
+        [instId]
+      ).catch(fallbackOnOptionalError([]));
+      const existing = await query(
+        `SELECT LOWER(room_number) as rn FROM institutional_exam_rooms WHERE institution_id = $1;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([]));
+      const existingSet = new Set(existing.map((r: any) => r.rn));
+      let importedCount = 0;
+      for (const cls of classRows) {
+        const rn = String(cls.room_number).trim();
+        if (!rn || existingSet.has(rn.toLowerCase())) continue;
+        await query(
+          `INSERT INTO institutional_exam_rooms (
+             institution_id, name, room_number, building, floor,
+             capacity, bench_count, students_per_bench, row_count, col_count, arrangement_type, status
+           ) VALUES ($1, $2, $3, 'Campus Block', 'Floor 1', 30, 15, 2, 5, 3, 'alternate_class', 'active');`,
+          [instId, `Room ${rn}${cls.class_label ? ` (${cls.class_label})` : ''}`, rn]
+        ).catch(() => {});
+        existingSet.add(rn.toLowerCase());
+        importedCount++;
+      }
+      return NextResponse.json({
+        success: true,
+        importedCount,
+        message: importedCount > 0 ? `Imported ${importedCount} classroom(s) as examination halls.` : 'All campus classrooms are already configured as exam halls.',
+      });
+    }
 
     if (!room_number || !name) {
       return NextResponse.json({ success: false, error: 'Room name and number are required' }, { status: 400 });
@@ -116,6 +149,71 @@ export async function POST(request: Request) {
     });
   } catch (error: any) {
     console.error('Error creating examination room:', error);
+    return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const auth = await requireInstitutionTenant(request);
+    if (!auth.ok) return auth.response;
+    const { instId } = auth;
+    const body = await request.json();
+    const {
+      id,
+      name,
+      room_number,
+      building,
+      floor,
+      capacity,
+      bench_count,
+      students_per_bench,
+      row_count,
+      col_count,
+      arrangement_type,
+    } = body;
+
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Room ID is required' }, { status: 400 });
+    }
+
+    const updated = await query(
+      `UPDATE institutional_exam_rooms
+       SET name = COALESCE($1, name),
+           room_number = COALESCE($2, room_number),
+           building = COALESCE($3, building),
+           floor = COALESCE($4, floor),
+           capacity = COALESCE($5, capacity),
+           bench_count = COALESCE($6, bench_count),
+           students_per_bench = COALESCE($7, students_per_bench),
+           row_count = COALESCE($8, row_count),
+           col_count = COALESCE($9, col_count),
+           arrangement_type = COALESCE($10, arrangement_type),
+           updated_at = NOW()
+       WHERE id = $11 AND institution_id = $12
+       RETURNING *;`,
+      [
+        name ? String(name).trim() : null,
+        room_number ? String(room_number).trim() : null,
+        building ?? null,
+        floor ?? null,
+        capacity ? Number(capacity) : null,
+        bench_count ? Number(bench_count) : null,
+        students_per_bench ? Number(students_per_bench) : null,
+        row_count ? Number(row_count) : null,
+        col_count ? Number(col_count) : null,
+        arrangement_type ?? null,
+        id,
+        instId,
+      ]
+    );
+
+    if (updated.length === 0) {
+      return NextResponse.json({ success: false, error: 'Room not found' }, { status: 404 });
+    }
+
+    return NextResponse.json({ success: true, room: updated[0], message: 'Examination room updated.' });
+  } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }
 }

@@ -117,6 +117,63 @@ export async function POST(request: Request) {
       });
     }
 
+    // Auto-space paper dates per class cleanly within the exam start_date..end_date window
+    if (body.action === 'auto_space') {
+      const { exam_id, gap_days = 2 } = body;
+      if (!exam_id) {
+        return NextResponse.json({ success: false, error: 'exam_id is required' }, { status: 400 });
+      }
+      const examRows = await query(
+        `SELECT start_date, end_date FROM institutional_examinations WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [exam_id, instId]
+      );
+      if (examRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
+      }
+      const startBase = examRows[0].start_date ? new Date(examRows[0].start_date) : new Date();
+      const endLimit = examRows[0].end_date ? new Date(examRows[0].end_date) : null;
+
+      const papers = await query(
+        `SELECT id, class_grade, section, subject FROM institutional_exam_papers
+         WHERE exam_id = $1 AND institution_id = $2
+         ORDER BY class_grade ASC, section ASC, subject ASC;`,
+        [exam_id, instId]
+      );
+
+      const byClass = new Map<string, any[]>();
+      for (const p of papers) {
+        const key = `${p.class_grade}::${p.section || 'A'}`;
+        if (!byClass.has(key)) byClass.set(key, []);
+        byClass.get(key)!.push(p);
+      }
+
+      let updatedCount = 0;
+      const entries = Array.from(byClass.entries());
+      for (let cIdx = 0; cIdx < entries.length; cIdx++) {
+        const [, list] = entries[cIdx];
+        for (let i = 0; i < list.length; i++) {
+          const d = new Date(startBase);
+          d.setDate(startBase.getDate() + i * Math.max(1, Number(gap_days) || 2));
+          if (endLimit && d > endLimit) {
+            d.setTime(endLimit.getTime());
+          }
+          const dateStr = d.toISOString().slice(0, 10);
+          await query(
+            `UPDATE institutional_exam_papers SET exam_date = $1, updated_at = NOW() WHERE id = $2 AND institution_id = $3;`,
+            [dateStr, list[i].id, instId]
+          );
+          updatedCount++;
+        }
+      }
+
+      invalidateCache('api_institution_exams_');
+      return NextResponse.json({
+        success: true,
+        updatedCount,
+        message: `Auto-spaced datesheet across ${updatedCount} paper(s).`,
+      });
+    }
+
     const {
       exam_id,
       class_grade,
@@ -188,8 +245,27 @@ export async function POST(request: Request) {
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
-    // Detect room double-booking on same date + overlapping time
-    if (room_number) {
+    // Prevent same class+section overlapping exam slot on the same day
+    const classSlotPapers = await query(
+      `SELECT id, subject, start_time, end_time FROM institutional_exam_papers
+       WHERE institution_id = $1 AND exam_id = $2 AND class_grade = $3 AND section = $4 AND exam_date = $5;`,
+      [instId, exam_id, class_grade, section, exam_date]
+    );
+    const classTimeClash = classSlotPapers.find((cp: any) =>
+      timeRangesOverlap(start_time, end_time, cp.start_time, cp.end_time)
+    );
+    if (classTimeClash) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `${class_grade}-${section} already has ${classTimeClash.subject} at ${classTimeClash.start_time} - ${classTimeClash.end_time} on ${exam_date}.`,
+        },
+        { status: 409 }
+      );
+    }
+
+    // Check strict room clash only if allow_shared_hall is explicitly false (shared halls support multi-class alternate seating)
+    if (room_number && body.allow_shared_hall === false) {
       const roomPapers = await query(
         `SELECT id, class_grade, section, subject, start_time, end_time
          FROM institutional_exam_papers
