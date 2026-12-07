@@ -162,6 +162,28 @@ export default function MasterTimetableModule() {
     fetchData();
   }, [institution?.id]);
 
+  // Sync live when Alpha AI Copilot drafts, edits, or publishes a timetable
+  useEffect(() => {
+    const onPlatformChange = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      const actionCode = String(detail?.action || '');
+      if (actionCode.startsWith('TIMETABLE_') || actionCode === 'BATCH_OPERATIONS_COMPLETED') {
+        invalidateClientNavCache(cacheKey);
+        if (actionCode === 'TIMETABLE_DRAFT_GENERATED' || actionCode === 'TIMETABLE_DRAFT_UPDATED') {
+          setViewMode('draft');
+          fetchData(true, 'draft');
+        } else if (actionCode === 'TIMETABLE_PUBLISHED') {
+          setViewMode('live');
+          fetchData(true, 'live');
+        } else {
+          fetchData(true);
+        }
+      }
+    };
+    window.addEventListener('platform-data-changed', onPlatformChange);
+    return () => window.removeEventListener('platform-data-changed', onPlatformChange);
+  }, [institution?.id, cacheKey]);
+
   const currentClassroom = useMemo(() => {
     const [g, s] = selectedClassKey.split('::');
     return classrooms.find(

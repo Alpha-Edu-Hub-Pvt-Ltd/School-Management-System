@@ -4,6 +4,11 @@ import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { resolveTenant } from '@/lib/tenant';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
+import {
+  generateAndStageDraftTimetable,
+  editStagedDraftTimetable,
+  publishStagedDraftTimetable,
+} from '@/lib/timetableService';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,6 +62,7 @@ const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     'add_student', 'bulk_enrol_students', 'update_student', 'delete_student',
     'add_staff', 'update_staff', 'delete_staff',
     'mark_attendance', 'bulk_mark_attendance',
+    'generate_draft_timetable', 'edit_draft_timetable', 'publish_draft_timetable',
     'design_timetable', 'add_schedule', 'update_schedule', 'delete_schedule', 'clear_schedule',
     'configure_academic_sections', 'batch_add_spaces', 'add_space', 'update_space', 'delete_space',
     'create_notice', 'update_notice', 'delete_notice',
@@ -173,12 +179,46 @@ SUPPORTED ACTIONS & PARAMETERS:
 - "update_staff": { "staff_code"?: string, "email"?: string, "full_name"?: string, "staff_id"?: string, "designation"?: string, "department"?: string, "monthly_salary"?: number, "status"?: "active"|"on_leave"|"inactive" }
 - "delete_staff": { "staff_code"?: string, "email"?: string, "staff_id"?: string }
 
-5. TIMETABLE & SCHEDULING:
-- "design_timetable": { "clear_existing"?: boolean, "events": [ { "time_slot": "09:00 AM", "title": "Morning Assembly", "subtitle": "All Students", "event_type": "school"|"class"|"meeting"|"exam" } ] }
-- "add_schedule": { "time_slot": "10:00 AM", "title": "Mathematics - Class 10 A", "subtitle": "Room 204", "event_type": "class"|"school"|"meeting"|"exam" }
-- "update_schedule": { "schedule_id"?: string, "title"?: string, "time_slot"?: string, "subtitle"?: string }
-- "delete_schedule": { "schedule_id"?: string, "title"?: string }
-- "clear_schedule": {}
+5. MASTER TIMETABLE ARCHITECT (DRAFT -> REVIEW/EDIT -> PUBLISH WORKFLOW):
+ALWAYS prefer the Master Timetable workflow for school/class schedules so teachers, classes, departments, rooms, and workloads stay clash-free across the week!
+- NEVER jump straight to publishing when creating a timetable unless the admin explicitly says "publish immediately" — always create/update the STAGED DRAFT first so the admin can review and refine it!
+- "generate_draft_timetable": Creates a clash-free draft master timetable staged in institutional_timetable_drafts (preserving any live published schedule) using each class's mapped subjects, each faculty member's department & subject qualifications, bell timings, and custom parameters:
+  {
+    "working_days"?: ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"],
+    "saturday_periods_limit"?: 4,
+    "max_consecutive_periods"?: 3,
+    "target_classes"?: ["Class 10-A"],
+    "lab_rooms"?: [ { "keyword": "Computer", "room_number": "Lab 1" } ],
+    "custom_class_subjects"?: { "Class 10 - A": [ { "subject": "Mathematics", "periodsPerWeek": 6 } ] },
+    "teacher_constraints"?: [ { "teacher_name": "Priya", "unavailable_days": ["Saturday"], "unavailable_periods": [1], "max_periods_per_day": 4, "max_consecutive_periods": 2 } ],
+    "fixed_slots"?: [ { "class_label"?: "Class 10-A", "grade"?: "10", "section"?: "A", "day_of_week": "Friday", "period_number": 6, "subject": "Physical Education", "teacher_name"?: "...", "room_number"?: "..." } ],
+    "persist_config"?: true
+  }
+- "edit_draft_timetable": Applies targeted edits, teacher reassignments, clears, or period swaps to the staged draft (automatically clones the live timetable into a draft if none is staged yet), rejecting any faculty or room clash:
+  {
+    "operations": [
+      {
+        "op": "set" | "clear" | "swap",
+        "class_label"?: "Class 10-A",
+        "grade"?: "10",
+        "section"?: "A",
+        "day_of_week": "Monday",
+        "period_number": 2,
+        "subject"?: "Physics",
+        "teacher_name"?: "...",
+        "room_number"?: "...",
+        "swap_with"?: { "day_of_week": "Tuesday", "period_number": 3 }
+      }
+    ]
+  }
+- "publish_draft_timetable": Validates zero clashes and atomically publishes the reviewed draft live to institutional_timetable_master and syncs all faculty timetables:
+  {}
+- Legacy Campus Event Feed (only for quick assembly/event bulletin items if not a class timetable):
+  - "design_timetable": { "clear_existing"?: boolean, "events": [ { "time_slot": "09:00 AM", "title": "Morning Assembly", "subtitle": "All Students", "event_type": "school"|"class"|"meeting"|"exam" } ] }
+  - "add_schedule": { "time_slot": "10:00 AM", "title": "Mathematics - Class 10 A", "subtitle": "Room 204", "event_type": "class"|"school"|"meeting"|"exam" }
+  - "update_schedule": { "schedule_id"?: string, "title"?: string, "time_slot"?: string, "subtitle"?: string }
+  - "delete_schedule": { "schedule_id"?: string, "title"?: string }
+  - "clear_schedule": {}
 
 6. CAMPUS INFRASTRUCTURE:
 - "configure_academic_sections": { "grades": [ { "grade": "8", "sections": ["A", "B", "C"], "starting_room": 101, "standard_capacity": 40, "exam_capacity": 20, "has_smartboard": true } ] }
@@ -899,6 +939,165 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
     // =========================================================
     // ACTION GROUP 5: TIMETABLE & MASTER SCHEDULES
     // =========================================================
+    if (actionName === 'generate_draft_timetable') {
+      const {
+        working_days,
+        saturday_periods_limit,
+        max_consecutive_periods,
+        target_classes,
+        lab_rooms,
+        custom_class_subjects,
+        teacher_constraints,
+        fixed_slots,
+        persist_config = false,
+      } = params || {};
+
+      const mappedConstraints = Array.isArray(teacher_constraints)
+        ? teacher_constraints.map((tc: any) => ({
+            teacherId: tc.teacher_id || tc.teacherId,
+            teacherName: tc.teacher_name || tc.teacherName,
+            unavailableDays: tc.unavailable_days || tc.unavailableDays,
+            unavailablePeriods: tc.unavailable_periods || tc.unavailablePeriods,
+            maxPeriodsPerDay: tc.max_periods_per_day ?? tc.maxPeriodsPerDay,
+            maxConsecutivePeriods: tc.max_consecutive_periods ?? tc.maxConsecutivePeriods,
+          }))
+        : undefined;
+
+      const mappedFixedSlots = Array.isArray(fixed_slots)
+        ? fixed_slots.map((fs: any) => ({
+            classId: fs.class_id || fs.classId,
+            grade: fs.grade || fs.class_grade,
+            section: fs.section,
+            day_of_week: fs.day_of_week,
+            period_number: Number(fs.period_number),
+            subject: fs.subject,
+            teacher_id: fs.teacher_id,
+            teacher_name: fs.teacher_name,
+            room_number: fs.room_number,
+          }))
+        : undefined;
+
+      const staged = await generateAndStageDraftTimetable(inst.id, {
+        curriculumRules: custom_class_subjects,
+        workingDays: working_days,
+        saturdayPeriodsLimit: saturday_periods_limit,
+        maxConsecutivePeriods: max_consecutive_periods,
+        labRooms: lab_rooms,
+        targetClasses: Array.isArray(target_classes) ? target_classes : undefined,
+        teacherConstraints: mappedConstraints,
+        fixedSlots: mappedFixedSlots,
+        persistConfig: Boolean(persist_config),
+      });
+
+      if (!staged.success) {
+        return {
+          success: false,
+          action: 'TIMETABLE_DRAFT_FAILED',
+          error: staged.error,
+        };
+      }
+
+      await query(
+        `INSERT INTO audit_logs (actor_name, actor_email, action, entity, details, severity) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          'Alpha AI Copilot',
+          'ai@alphaeduhub.com',
+          'AI_TIMETABLE_DRAFT_GENERATED',
+          `Institution: ${inst.name}`,
+          `Staged ${staged.totalDraftSlots} draft slots across ${staged.workingDays.length} days (shortfalls: ${staged.shortfalls.length}, fallbacks: ${staged.unqualifiedAssignments})`,
+          'info',
+        ]
+      ).catch(fallbackOnOptionalError([]));
+
+      return {
+        success: true,
+        action: 'TIMETABLE_DRAFT_GENERATED',
+        message: `Staged ${staged.totalDraftSlots} draft periods across ${staged.workingDays.length} working days (${staged.conflicts} hard clashes, ${staged.unqualifiedAssignments} fallback assignments). Open Master Timetable -> Draft Preview to inspect/edit, ask me to tweak any period, or say "publish draft timetable" when ready.`,
+        details: {
+          generatedCount: staged.generatedCount,
+          totalDraftSlots: staged.totalDraftSlots,
+          workingDays: staged.workingDays,
+          conflicts: staged.conflicts,
+          unqualifiedAssignments: staged.unqualifiedAssignments,
+          shortfalls: staged.shortfalls,
+          conflictDetails: staged.conflictDetails.slice(0, 8),
+          teacherWorkloads: Object.values(staged.teacherWorkloads || {}),
+        },
+      };
+    }
+
+    if (actionName === 'edit_draft_timetable') {
+      const operations = Array.isArray(params?.operations)
+        ? params.operations
+        : params?.day_of_week && params?.period_number
+        ? [params]
+        : [];
+
+      const edited = await editStagedDraftTimetable(inst.id, operations);
+      if (!edited.success) {
+        return {
+          success: false,
+          action: 'TIMETABLE_DRAFT_EDIT_REJECTED',
+          error: edited.error,
+        };
+      }
+
+      await query(
+        `INSERT INTO audit_logs (actor_name, actor_email, action, entity, details, severity) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          'Alpha AI Copilot',
+          'ai@alphaeduhub.com',
+          'AI_TIMETABLE_DRAFT_EDITED',
+          `Institution: ${inst.name}`,
+          edited.message,
+          'info',
+        ]
+      ).catch(fallbackOnOptionalError([]));
+
+      return {
+        success: true,
+        action: 'TIMETABLE_DRAFT_UPDATED',
+        message: `${edited.message} Say "publish draft timetable" when ready to push live.`,
+        details: {
+          applied: edited.applied,
+          totalDraftSlots: edited.totalDraftSlots,
+        },
+      };
+    }
+
+    if (actionName === 'publish_draft_timetable') {
+      const pub = await publishStagedDraftTimetable(inst.id);
+      if (!pub.success) {
+        return {
+          success: false,
+          action: 'TIMETABLE_PUBLISH_FAILED',
+          error: pub.error,
+        };
+      }
+
+      await query(
+        `INSERT INTO audit_logs (actor_name, actor_email, action, entity, details, severity) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [
+          'Alpha AI Copilot',
+          'ai@alphaeduhub.com',
+          'AI_TIMETABLE_PUBLISHED',
+          `Institution: ${inst.name}`,
+          pub.message,
+          'info',
+        ]
+      ).catch(fallbackOnOptionalError([]));
+
+      return {
+        success: true,
+        action: 'TIMETABLE_PUBLISHED',
+        message: pub.message,
+        details: {
+          publishedCount: pub.publishedCount,
+          updatedTeachersCount: pub.updatedTeachersCount,
+        },
+      };
+    }
+
     if (actionName === 'design_timetable') {
       const { clear_existing = false, events = [] } = params;
       if (clear_existing) {
@@ -1362,6 +1561,8 @@ export async function POST(request: Request) {
       : (actor.tenantId || callerTenant?.id || null);
     const filterInstId = callerInstId;
 
+    const safeInstUuid = filterInstId || '00000000-0000-0000-0000-000000000000';
+
     // Concurrently gather live database context (resilient error-isolated queries)
     const [
       institutions,
@@ -1372,11 +1573,18 @@ export async function POST(request: Request) {
       studentBreakdown,
       staffBreakdown,
       infraSpaces,
+      classSubjectsRows,
+      facultyCatalogRows,
+      staffSubjectsRows,
+      periodSlotsRows,
+      timetableConfigRows,
+      timetableDraftRows,
+      liveMasterCountRows,
       plans
     ] = await Promise.all([
       (userRole === 'superadmin'
         ? query(`SELECT id, name, status, plan_id, student_count, staff_count, max_student_capacity, max_staff_capacity, monthly_fee FROM institutions ORDER BY created_at DESC LIMIT 10;`)
-        : query(`SELECT id, name, status, plan_id, student_count, staff_count, max_student_capacity, max_staff_capacity FROM institutions WHERE id = $1;`, [filterInstId || '00000000-0000-0000-0000-000000000000'])
+        : query(`SELECT id, name, status, plan_id, student_count, staff_count, max_student_capacity, max_staff_capacity FROM institutions WHERE id = $1;`, [safeInstUuid])
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1384,7 +1592,7 @@ export async function POST(request: Request) {
          FROM institutional_examinations
          WHERE institution_id = $1
          ORDER BY created_at DESC LIMIT 6;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1393,7 +1601,7 @@ export async function POST(request: Request) {
          JOIN institutional_examinations e ON e.id = m.exam_id
          WHERE m.institution_id = $1
          ORDER BY m.updated_at DESC LIMIT 12;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1401,7 +1609,7 @@ export async function POST(request: Request) {
          FROM institutional_schedules s
          WHERE s.institution_id = $1
          ORDER BY s.created_at ASC LIMIT 10;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1409,7 +1617,7 @@ export async function POST(request: Request) {
          FROM institutional_notices n
          WHERE n.institution_id = $1
          ORDER BY n.created_at DESC LIMIT 6;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1418,7 +1626,7 @@ export async function POST(request: Request) {
          FROM institutional_students
          WHERE institution_id = $1
          GROUP BY class_grade LIMIT 8;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
@@ -1426,15 +1634,73 @@ export async function POST(request: Request) {
          FROM institutional_staff
          WHERE institution_id = $1
          GROUP BY department LIMIT 8;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       query(
-        `SELECT room_number, class_label as name, 'classroom' as space_type, max_capacity as standard_capacity, max_capacity as exam_capacity, class_grade as assigned_grade, section as assigned_section, false as has_smartboard
+        `SELECT id, room_number, class_label as name, 'classroom' as space_type, max_capacity as standard_capacity, max_capacity as exam_capacity, class_grade as assigned_grade, section as assigned_section, subjects
          FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true
-         ORDER BY room_number ASC LIMIT 15;`,
-        [filterInstId || '00000000-0000-0000-0000-000000000000']
+         ORDER BY class_grade ASC, section ASC LIMIT 30;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT c.class_label, c.class_grade, c.section, s.name as subject_name, s.category, cs.periods_per_week, st.full_name as assigned_teacher
+         FROM institutional_class_subjects cs
+         JOIN institutional_classes c ON c.id = cs.class_id
+         JOIN institutional_subjects s ON s.id = cs.subject_id
+         LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
+         WHERE cs.institution_id = $1
+         ORDER BY c.class_grade ASC, c.section ASC, s.name ASC LIMIT 80;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT id, staff_code, full_name, department, designation, academic_duties
+         FROM institutional_staff
+         WHERE institution_id = $1 AND staff_type = 'Teacher' AND status = 'active'
+         ORDER BY full_name ASC LIMIT 50;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT ss.staff_id, s.name as subject_name, ss.max_periods_per_week
+         FROM institutional_staff_subjects ss
+         JOIN institutional_subjects s ON s.id = ss.subject_id
+         WHERE ss.institution_id = $1 LIMIT 100;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT slot_order, label, start_time, end_time, is_break, break_name
+         FROM institutional_period_slots
+         WHERE institution_id = $1
+         ORDER BY slot_order ASC LIMIT 20;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT working_days, saturday_periods_limit, max_consecutive_periods, lab_rooms
+         FROM institutional_timetable_configs
+         WHERE institution_id = $1 LIMIT 1;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT updated_at, jsonb_array_length(COALESCE(payload->'slots', '[]'::jsonb))::int as draft_slots_count,
+                payload->'workingDays' as draft_working_days, payload->'shortfalls' as draft_shortfalls
+         FROM institutional_timetable_drafts
+         WHERE institution_id = $1 LIMIT 1;`,
+        [safeInstUuid]
+      ).catch(fallbackOnOptionalError([])),
+
+      query(
+        `SELECT COUNT(*)::int as live_slots_count, status
+         FROM institutional_timetable_master
+         WHERE institution_id = $1 AND is_break = false
+         GROUP BY status;`,
+        [safeInstUuid]
       ).catch(fallbackOnOptionalError([])),
 
       (userRole === 'superadmin'
@@ -1442,6 +1708,27 @@ export async function POST(request: Request) {
         : Promise.resolve([])
       ).catch(fallbackOnOptionalError([]))
     ]);
+
+    const staffSubNamesMap = new Map<string, { subjects: string[]; maxPeriods: number | null }>();
+    (staffSubjectsRows || []).forEach((r: any) => {
+      if (!staffSubNamesMap.has(r.staff_id)) staffSubNamesMap.set(r.staff_id, { subjects: [], maxPeriods: null });
+      const entry = staffSubNamesMap.get(r.staff_id)!;
+      if (r.subject_name) entry.subjects.push(r.subject_name);
+      if (r.max_periods_per_week) entry.maxPeriods = Number(r.max_periods_per_week);
+    });
+
+    const facultyRosterSummary = (facultyCatalogRows || []).map((t: any) => {
+      const duties = typeof t.academic_duties === 'string' ? JSON.parse(t.academic_duties || '{}') : (t.academic_duties || {});
+      const extra = staffSubNamesMap.get(t.id);
+      return {
+        name: t.full_name,
+        department: t.department || 'General',
+        designation: t.designation || 'Teacher',
+        qualified_subjects: Array.from(new Set([...(extra?.subjects || []), ...(Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : []), ...(Array.isArray(duties.subjects) ? duties.subjects : [])])),
+        classes_taught: Array.isArray(duties.classes_taught) ? duties.classes_taught : [],
+        max_periods_per_week: extra?.maxPeriods || 30,
+      };
+    });
 
     const liveContext = `
 ACTIVE CALLER SESSION CONTEXT:
@@ -1465,10 +1752,22 @@ ${JSON.stringify(studentBreakdown, null, 2)}
 Staff Distribution by Department:
 ${JSON.stringify(staffBreakdown, null, 2)}
 
-Campus Physical Facilities & Rooms (${infraSpaces.length}):
+Active Teaching Faculty, Departments & Subject Qualifications (${facultyRosterSummary.length}):
+${JSON.stringify(facultyRosterSummary, null, 2)}
+
+Campus Classes & Rooms (${infraSpaces.length}):
 ${JSON.stringify(infraSpaces, null, 2)}
 
-Active Timetable Periods (${schedules.length}):
+Class Subject Curriculum Mappings (${classSubjectsRows.length}):
+${JSON.stringify(classSubjectsRows, null, 2)}
+
+Bell Schedule Period Slots (${periodSlotsRows.length}):
+${JSON.stringify(periodSlotsRows, null, 2)}
+
+Master Timetable Rules Config, Staged Draft & Live Status:
+${JSON.stringify({ config: timetableConfigRows[0] || null, stagedDraft: timetableDraftRows[0] || null, liveMaster: liveMasterCountRows || [] }, null, 2)}
+
+Campus Daily Event Feed (${schedules.length}):
 ${JSON.stringify(schedules, null, 2)}
 
 Active Circulars & Notices (${notices.length}):
@@ -1508,6 +1807,36 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
     const groqData = await groqRes.json();
     let replyContent = groqData.choices?.[0]?.message?.content || 'No response generated.';
 
+    const extractFirstJsonSubstring = (raw: string, startIndex: number): string => {
+      const openChar = raw[startIndex];
+      const closeChar = openChar === '[' ? ']' : '}';
+      let depth = 0;
+      let inString = false;
+      let escape = false;
+      for (let i = startIndex; i < raw.length; i++) {
+        const ch = raw[i];
+        if (escape) {
+          escape = false;
+          continue;
+        }
+        if (ch === '\\' && inString) {
+          escape = true;
+          continue;
+        }
+        if (ch === '"') {
+          inString = !inString;
+          continue;
+        }
+        if (inString) continue;
+        if (ch === openChar) depth++;
+        else if (ch === closeChar) {
+          depth--;
+          if (depth === 0) return raw.slice(startIndex, i + 1);
+        }
+      }
+      return raw.slice(startIndex);
+    };
+
     // Execute parsed actions on Supabase PostgreSQL
     let actionResult = null;
     if (replyContent.includes('ACTION_JSON:')) {
@@ -1527,7 +1856,7 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
         }
 
         if (startIdx !== -1) {
-          const jsonStr = jsonSegment.slice(startIdx);
+          const jsonStr = extractFirstJsonSubstring(jsonSegment, startIdx);
           try {
             const parsed = JSON.parse(jsonStr);
             if (Array.isArray(parsed)) {
@@ -1558,12 +1887,33 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
       if (executedList.length === 1) {
         actionResult = executedList[0];
       } else if (executedList.length > 1) {
+        const allOk = executedList.every((r) => r?.success);
         actionResult = {
-          success: true,
+          success: allOk,
           action: 'BATCH_OPERATIONS_COMPLETED',
-          message: `Executed ${executedList.length} database operations successfully.`,
+          message: `Executed ${executedList.length} database operations (${executedList.filter((r) => r?.success).length} succeeded).`,
           details: executedList,
         };
+      }
+
+      // Append ground-truth server diagnostics for timetable operations so admin gets verified counts/warnings
+      if (actionResult?.success && actionResult.action === 'TIMETABLE_DRAFT_GENERATED' && actionResult.details) {
+        const d = actionResult.details;
+        const lines: string[] = [
+          `\n\n**Verified Draft Engine Diagnostics:**`,
+          `- **Staged Periods:** ${d.totalDraftSlots} across ${(d.workingDays || []).join(', ')}`,
+          `- **Hard Clashes:** ${d.conflicts} • **Fallback Assignments:** ${d.unqualifiedAssignments}`,
+        ];
+        if (Array.isArray(d.shortfalls) && d.shortfalls.length > 0) {
+          lines.push(`- **Capacity Notices:** ${d.shortfalls.join(' | ')}`);
+        }
+        if (Array.isArray(d.conflictDetails) && d.conflictDetails.length > 0) {
+          lines.push(`- **Solver Notes:** ${d.conflictDetails.slice(0, 4).join(' | ')}`);
+        }
+        lines.push(`- **Next Step:** Review in **Master Timetable -> Draft Preview**, ask me to tweak/swap any period, or say **"Publish draft timetable"** to push live.`);
+        replyContent = `${replyContent}${lines.join('\n')}`;
+      } else if (actionResult && !actionResult.success && actionResult.error) {
+        replyContent = `${replyContent}\n\n**Execution Blocked:** ${actionResult.error}`;
       }
     }
 
