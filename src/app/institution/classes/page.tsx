@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   BookOpen, Plus, Check, X, Loader2, RefreshCw, Trash2, CheckCircle2,
   AlertCircle, ArrowUpRight, ExternalLink, Search, Copy, UserPlus,
-  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard
+  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard, Activity
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -53,10 +53,16 @@ export default function ClassesDirectoryPage() {
   const [addSearch, setAddSearch] = useState('');
   const [selectedAddIds, setSelectedAddIds] = useState<Record<string, boolean>>({});
 
-  // Transfer Active Students Modal
+  // Transfer Active Students Modal (Hidden behind toolbar toggle until toggled)
+  const [transferMode, setTransferMode] = useState(false);
   const [selectedRosterIds, setSelectedRosterIds] = useState<Record<string, boolean>>({});
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [transferTargetClassId, setTransferTargetClassId] = useState('');
+
+  // Roster Search, Quick Filter & Child Pulse Drawer
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [rosterFilter, setRosterFilter] = useState<'all' | 'low_att' | 'pending_tasks' | 'fee_due' | 'alerts'>('all');
+  const [inspectedStudent, setInspectedStudent] = useState<any | null>(null);
 
   // Academics State (Homeroom + Subjects Chip Editor + Room + Fee Plan)
   const [academicsForm, setAcademicsForm] = useState({
@@ -120,6 +126,7 @@ export default function ClassesDirectoryPage() {
         setIsAddDrawerOpen(false);
         setIsTransferOpen(false);
         setEditingCell(null);
+        setInspectedStudent(null);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -214,6 +221,9 @@ export default function ClassesDirectoryPage() {
     if (!currentClass) return;
     setInlineError(null);
     setSelectedRosterIds({});
+    setRosterSearch('');
+    setRosterFilter('all');
+    setInspectedStudent(null);
     const fs = currentClass.fee_structure;
     setFeeForm({
       tuition_fee: Number(fs?.tuition_fee || 0),
@@ -242,6 +252,12 @@ export default function ClassesDirectoryPage() {
     });
   }, [currentClass?.id, classes.length]);
 
+  const studentById = useMemo(() => {
+    const map = new Map<string, any>();
+    students.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [students]);
+
   const classEnrollments = useMemo(() => {
     if (!currentClass) return [];
     const fromTable = enrollments.filter((e) => e.class_id === currentClass.id);
@@ -257,13 +273,93 @@ export default function ClassesDirectoryPage() {
         status: 'ACTIVE',
         _directOnly: true,
       }));
-    return [...fromTable, ...fallbackDirect];
-  }, [enrollments, students, currentClass]);
+    return [...fromTable, ...fallbackDirect].map((e) => ({
+      ...e,
+      student: studentById.get(e.student_id) || null,
+    }));
+  }, [enrollments, students, studentById, currentClass]);
 
   const activeRoster = useMemo(
     () => classEnrollments.filter((e) => e.status === 'ACTIVE'),
     [classEnrollments]
   );
+
+  const classAssignmentsCount = Number(currentClass?.assignments_count || 0);
+
+  const rosterSummary = useMemo(() => {
+    let attSum = 0;
+    let attCount = 0;
+    let lowAttCount = 0;
+    let attemptedTotal = 0;
+    let examSum = 0;
+    let examCount = 0;
+    let feeDueCount = 0;
+    let alertsCount = 0;
+
+    activeRoster.forEach((en) => {
+      const stu = en.student;
+      if (!stu) return;
+      const attPct = stu.attendance_metrics?.percentage;
+      if (attPct !== null && attPct !== undefined && !Number.isNaN(Number(attPct))) {
+        attSum += Number(attPct);
+        attCount += 1;
+        if (Number(attPct) < 75) lowAttCount += 1;
+      }
+      attemptedTotal += Number(stu.assignment_metrics?.attempted_count || 0);
+      const exPct = stu.exam_metrics?.avg_percentage;
+      if (exPct !== null && exPct !== undefined && !Number.isNaN(Number(exPct))) {
+        examSum += Number(exPct);
+        examCount += 1;
+      }
+      if (stu.fee_status !== 'paid' || Number(stu.fee_amount_due || 0) > 0) feeDueCount += 1;
+      if ((stu.discipline_metrics?.open_grievances || 0) > 0 || (stu.leave_metrics?.pending_count || 0) > 0) {
+        alertsCount += 1;
+      }
+    });
+
+    const expectedAttempts = classAssignmentsCount * activeRoster.length;
+    return {
+      avgAttPct: attCount > 0 ? Math.round((attSum / attCount) * 10) / 10 : null,
+      lowAttCount,
+      attemptedTotal,
+      expectedAttempts,
+      attemptRatePct: expectedAttempts > 0 ? Math.min(100, Math.round((attemptedTotal / expectedAttempts) * 100)) : null,
+      avgExamPct: examCount > 0 ? Math.round((examSum / examCount) * 10) / 10 : null,
+      feeDueCount,
+      alertsCount,
+    };
+  }, [activeRoster, classAssignmentsCount]);
+
+  const filteredActiveRoster = useMemo(() => {
+    const q = rosterSearch.trim().toLowerCase();
+    return activeRoster.filter((en) => {
+      const stu = en.student;
+      if (q) {
+        const hit =
+          String(en.student_name || '').toLowerCase().includes(q) ||
+          String(en.student_code || '').toLowerCase().includes(q) ||
+          String(en.roll_number || '').toLowerCase().includes(q);
+        if (!hit) return false;
+      }
+      if (rosterFilter === 'low_att') {
+        const pct = stu?.attendance_metrics?.percentage;
+        return pct !== null && pct !== undefined && Number(pct) < 75;
+      }
+      if (rosterFilter === 'pending_tasks') {
+        return classAssignmentsCount > 0 && Number(stu?.assignment_metrics?.attempted_count || 0) < classAssignmentsCount;
+      }
+      if (rosterFilter === 'fee_due') {
+        return stu && (stu.fee_status !== 'paid' || Number(stu.fee_amount_due || 0) > 0);
+      }
+      if (rosterFilter === 'alerts') {
+        return Boolean(
+          (stu?.discipline_metrics?.open_grievances || 0) > 0 ||
+          (stu?.leave_metrics?.pending_count || 0) > 0
+        );
+      }
+      return true;
+    });
+  }, [activeRoster, rosterSearch, rosterFilter, classAssignmentsCount]);
 
   // Default all active roster students checked for Promote checklist
   useEffect(() => {
@@ -903,6 +999,27 @@ export default function ClassesDirectoryPage() {
 
         <div className="flex items-center gap-2">
           <button
+            type="button"
+            onClick={() => {
+              const next = !transferMode;
+              setTransferMode(next);
+              if (!next) {
+                setSelectedRosterIds({});
+                setIsTransferOpen(false);
+              }
+            }}
+            className={cn(
+              'p-2 rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
+              transferMode
+                ? 'bg-sky-50 border-[#185adb] text-[#185adb]'
+                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-500'
+            )}
+            title={transferMode ? 'Exit Transfer Mode' : 'Toggle Student Transfer Mode'}
+            aria-pressed={transferMode}
+          >
+            <ArrowRightLeft className="w-4 h-4" />
+          </button>
+          <button
             onClick={fetchData}
             className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
             title="Refresh"
@@ -1217,7 +1334,7 @@ export default function ClassesDirectoryPage() {
                             <span>{busy === 'autoroll' ? 'Sorting...' : 'Auto Roll #'}</span>
                           </button>
 
-                          {selectedTransferIds.length > 0 && (
+                          {transferMode && selectedTransferIds.length > 0 && (
                             <button
                               type="button"
                               onClick={() => {
@@ -1249,66 +1366,307 @@ export default function ClassesDirectoryPage() {
                     </div>
                   </div>
 
+                  {/* Class Child Monitoring Health Strip & Filter Bar */}
+                  {rosterSubTab === 'active' && activeRoster.length > 0 && (
+                    <div className="px-3.5 py-3 bg-slate-50/70 border-b border-slate-100 space-y-2.5">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
+                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Class Attendance</span>
+                          <div className="flex items-baseline gap-1.5 mt-0.5">
+                            <span className="text-sm font-bold text-slate-900">
+                              {rosterSummary.avgAttPct !== null ? `${rosterSummary.avgAttPct}%` : '—'}
+                            </span>
+                            {rosterSummary.lowAttCount > 0 && (
+                              <span className="text-[10px] font-semibold text-red-600">
+                                {rosterSummary.lowAttCount} &lt;75%
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
+                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Assignments Attempted</span>
+                          <div className="flex items-baseline gap-1.5 mt-0.5">
+                            <span className="text-sm font-bold text-slate-900">
+                              {classAssignmentsCount > 0
+                                ? `${rosterSummary.attemptedTotal}/${rosterSummary.expectedAttempts}`
+                                : `${rosterSummary.attemptedTotal}`}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              ({classAssignmentsCount} issued{rosterSummary.attemptRatePct !== null ? ` • ${rosterSummary.attemptRatePct}%` : ''})
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
+                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Exam Average</span>
+                          <div className="flex items-baseline gap-1.5 mt-0.5">
+                            <span className="text-sm font-bold text-slate-900">
+                              {rosterSummary.avgExamPct !== null ? `${rosterSummary.avgExamPct}%` : '—'}
+                            </span>
+                            <span className="text-[10px] text-slate-400">class mean</span>
+                          </div>
+                        </div>
+
+                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
+                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Fees &amp; Alerts</span>
+                          <div className="flex items-center gap-2 mt-0.5">
+                            <span className={cn('text-xs font-bold', rosterSummary.feeDueCount > 0 ? 'text-amber-600' : 'text-emerald-600')}>
+                              {rosterSummary.feeDueCount > 0 ? `${rosterSummary.feeDueCount} Due` : 'Fees Clear'}
+                            </span>
+                            <span className="text-slate-300">•</span>
+                            <span className={cn('text-xs font-semibold', rosterSummary.alertsCount > 0 ? 'text-red-600' : 'text-slate-500')}>
+                              {rosterSummary.alertsCount} Flag{rosterSummary.alertsCount === 1 ? '' : 's'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="relative w-full sm:w-56">
+                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={rosterSearch}
+                            onChange={(e) => setRosterSearch(e.target.value)}
+                            placeholder="Filter student, roll #, code..."
+                            className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] focus:outline-none focus:border-[#185adb]"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-1 flex-wrap text-[11px]">
+                          {[
+                            { id: 'all', label: 'All' },
+                            { id: 'low_att', label: 'Low Att <75%' },
+                            { id: 'pending_tasks', label: 'Pending Tasks' },
+                            { id: 'fee_due', label: 'Fee Due' },
+                            { id: 'alerts', label: 'Flags / Leaves' },
+                          ].map((f) => (
+                            <button
+                              key={f.id}
+                              type="button"
+                              onClick={() => setRosterFilter(f.id as any)}
+                              className={cn(
+                                'px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer border',
+                                rosterFilter === f.id
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                              )}
+                            >
+                              {f.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Sub-tab tables */}
                   {rosterSubTab === 'active' && (
                     activeRoster.length === 0 ? (
                       <div className="py-12 text-center text-xs text-slate-500">No Active Students</div>
+                    ) : filteredActiveRoster.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-500">
+                        No students match the current filter.
+                      </div>
                     ) : (
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
-                          <tr>
-                            <th className="px-3.5 py-2.5 w-10">
-                              <input
-                                type="checkbox"
-                                checked={activeRoster.length > 0 && activeRoster.every((r) => selectedRosterIds[r.student_id])}
-                                onChange={(e) => {
-                                  const next: Record<string, boolean> = {};
-                                  if (e.target.checked) activeRoster.forEach((r) => { next[r.student_id] = true; });
-                                  setSelectedRosterIds(next);
-                                }}
-                              />
-                            </th>
-                            <th className="px-3.5 py-2.5">Roll #</th>
-                            <th className="px-3.5 py-2.5">Student</th>
-                            <th className="px-3.5 py-2.5">Code</th>
-                            <th className="px-3.5 py-2.5 text-right">Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {activeRoster.map((en) => (
-                            <tr key={en.id} className="hover:bg-slate-50/50">
-                              <td className="px-3.5 py-2.5">
-                                <input
-                                  type="checkbox"
-                                  checked={Boolean(selectedRosterIds[en.student_id])}
-                                  onChange={(e) => setSelectedRosterIds({ ...selectedRosterIds, [en.student_id]: e.target.checked })}
-                                />
-                              </td>
-                              <td className="px-3.5 py-2.5 font-mono font-semibold text-slate-700">{en.roll_number || '—'}</td>
-                              <td className="px-3.5 py-2.5 font-semibold text-slate-900">
-                                <Link href={`/institution/students/${en.student_id}`} className="hover:text-[#185adb]">
-                                  {en.student_name}
-                                </Link>
-                              </td>
-                              <td className="px-3.5 py-2.5 font-mono text-slate-500">{en.student_code}</td>
-                              <td className="px-3.5 py-2.5 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const alt = classes.find((c) => c.id !== currentClass.id);
-                                    setSelectedRosterIds({ [en.student_id]: true });
-                                    setTransferTargetClassId(alt?.id || '');
-                                    setIsTransferOpen(true);
-                                  }}
-                                  className="px-2 py-1 rounded-lg text-[11px] font-medium text-[#185adb] hover:bg-sky-50 cursor-pointer"
-                                >
-                                  Transfer
-                                </button>
-                              </td>
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                            <tr>
+                              {transferMode && (
+                                <th className="px-3 py-2.5 w-9">
+                                  <input
+                                    type="checkbox"
+                                    checked={filteredActiveRoster.length > 0 && filteredActiveRoster.every((r) => selectedRosterIds[r.student_id])}
+                                    onChange={(e) => {
+                                      const next: Record<string, boolean> = { ...selectedRosterIds };
+                                      filteredActiveRoster.forEach((r) => {
+                                        if (e.target.checked) next[r.student_id] = true;
+                                        else delete next[r.student_id];
+                                      });
+                                      setSelectedRosterIds(next);
+                                    }}
+                                  />
+                                </th>
+                              )}
+                              <th className="px-3 py-2.5">Roll</th>
+                              <th className="px-3 py-2.5">Student</th>
+                              <th className="px-3 py-2.5">Attendance</th>
+                              <th className="px-3 py-2.5">Assignments</th>
+                              <th className="px-3 py-2.5">Exams</th>
+                              <th className="px-3 py-2.5">Fees</th>
+                              <th className="px-3 py-2.5">Flags &amp; Notes</th>
+                              <th className="px-3 py-2.5 text-right">Pulse</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {filteredActiveRoster.map((en) => {
+                              const stu = en.student || {};
+                              const att = stu.attendance_metrics || {};
+                              const assign = stu.assignment_metrics || {};
+                              const exam = stu.exam_metrics || {};
+                              const leaves = stu.leave_metrics || {};
+                              const disc = stu.discipline_metrics || {};
+                              const attPct = att.percentage !== null && att.percentage !== undefined ? Number(att.percentage) : null;
+                              const attempted = Number(assign.attempted_count || 0);
+                              const assignPct = classAssignmentsCount > 0 ? Math.min(100, Math.round((attempted / classAssignmentsCount) * 100)) : 0;
+                              const dueAmt = Number(stu.fee_amount_due || 0);
+                              const feePaid = stu.fee_status === 'paid' && dueAmt <= 0;
+
+                              return (
+                                <tr key={en.id} className="hover:bg-slate-50/60">
+                                  {transferMode && (
+                                    <td className="px-3 py-2.5">
+                                      <input
+                                        type="checkbox"
+                                        checked={Boolean(selectedRosterIds[en.student_id])}
+                                        onChange={(e) => setSelectedRosterIds({ ...selectedRosterIds, [en.student_id]: e.target.checked })}
+                                      />
+                                    </td>
+                                  )}
+                                  <td className="px-3 py-2.5 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                                    {en.roll_number || '—'}
+                                  </td>
+                                  <td className="px-3 py-2.5">
+                                    <Link href={`/institution/students/${en.student_id}`} className="font-semibold text-slate-900 hover:text-[#185adb] block">
+                                      {en.student_name}
+                                    </Link>
+                                    <span className="text-[10px] font-mono text-slate-400">{en.student_code}</span>
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <div className="flex items-center gap-1.5">
+                                      <span
+                                        className={cn(
+                                          'px-2 py-0.5 rounded-full text-[11px] font-semibold',
+                                          attPct === null
+                                            ? 'bg-slate-100 text-slate-500'
+                                            : attPct >= 85
+                                            ? 'bg-emerald-50 text-emerald-700'
+                                            : attPct >= 75
+                                            ? 'bg-amber-50 text-amber-700'
+                                            : 'bg-red-50 text-red-700'
+                                        )}
+                                      >
+                                        {attPct !== null ? `${attPct}%` : '—'}
+                                      </span>
+                                      {Number(att.total_days || 0) > 0 && (
+                                        <span className="text-[10px] text-slate-500 font-mono">
+                                          {att.present_days}/{att.total_days}d
+                                        </span>
+                                      )}
+                                    </div>
+                                    {att.last_status && (
+                                      <div className="text-[10px] text-slate-400 mt-0.5">
+                                        Last: <span className={cn('font-medium', att.last_status === 'ABSENT' ? 'text-red-600' : 'text-slate-600')}>{att.last_status}</span>
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <div className="flex items-center gap-1.5">
+                                      <span className="font-semibold text-slate-800 font-mono">
+                                        {attempted}{classAssignmentsCount > 0 ? `/${classAssignmentsCount}` : ''}
+                                      </span>
+                                      {assign.avg_score_pct !== null && assign.avg_score_pct !== undefined && (
+                                        <span className="text-[10px] font-medium text-[#185adb]">
+                                          ({assign.avg_score_pct}%)
+                                        </span>
+                                      )}
+                                    </div>
+                                    {classAssignmentsCount > 0 && (
+                                      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+                                        <div
+                                          className={cn(
+                                            'h-full rounded-full',
+                                            assignPct >= 80 ? 'bg-emerald-500' : assignPct >= 50 ? 'bg-sky-500' : 'bg-amber-500'
+                                          )}
+                                          style={{ width: `${assignPct}%` }}
+                                        />
+                                      </div>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    {exam.avg_percentage !== null && exam.avg_percentage !== undefined ? (
+                                      <div>
+                                        <span className="font-semibold text-slate-800">{exam.avg_percentage}%</span>
+                                        <span className="text-[10px] text-slate-400 block">
+                                          {exam.papers_passed}/{exam.papers_graded} pass
+                                        </span>
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <span
+                                      className={cn(
+                                        'px-2 py-0.5 rounded-full text-[10px] font-semibold',
+                                        feePaid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                                      )}
+                                    >
+                                      {feePaid ? 'Paid' : dueAmt > 0 ? `Due ₹${dueAmt.toLocaleString('en-IN')}` : (stu.fee_status || 'Due')}
+                                    </span>
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <div className="flex items-center gap-1 flex-wrap">
+                                      {(disc.open_grievances || 0) > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-semibold">
+                                          {disc.open_grievances} Flag
+                                        </span>
+                                      )}
+                                      {(leaves.pending_count || 0) > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#185adb] text-[10px] font-semibold">
+                                          {leaves.pending_count} Leave
+                                        </span>
+                                      )}
+                                      {(disc.remarks_count || 0) > 0 && (
+                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
+                                          {disc.remarks_count} Note{disc.remarks_count === 1 ? '' : 's'}
+                                        </span>
+                                      )}
+                                      {(disc.open_grievances || 0) === 0 && (leaves.pending_count || 0) === 0 && (disc.remarks_count || 0) === 0 && (
+                                        <span className="text-[10px] text-slate-400">Normal</span>
+                                      )}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => setInspectedStudent({
+                                          ...stu,
+                                          id: en.student_id,
+                                          full_name: stu.full_name || en.student_name,
+                                          student_code: stu.student_code || en.student_code,
+                                          roll_number: stu.roll_number || en.roll_number,
+                                        })}
+                                        className="p-1.5 rounded-lg text-slate-500 hover:text-[#185adb] hover:bg-sky-50 cursor-pointer"
+                                        title="View Child Class Pulse"
+                                      >
+                                        <Activity className="w-3.5 h-3.5" />
+                                      </button>
+                                      {transferMode && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            const alt = classes.find((c) => c.id !== currentClass.id);
+                                            setSelectedRosterIds({ [en.student_id]: true });
+                                            setTransferTargetClassId(alt?.id || '');
+                                            setIsTransferOpen(true);
+                                          }}
+                                          className="px-2 py-1 rounded-lg text-[11px] font-medium text-[#185adb] hover:bg-sky-50 cursor-pointer"
+                                        >
+                                          Transfer
+                                        </button>
+                                      )}
+                                    </div>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
                     )
                   )}
 
@@ -1446,6 +1804,8 @@ export default function ClassesDirectoryPage() {
         deleteTarget={deleteTarget}
         setDeleteTarget={setDeleteTarget}
         handleConfirmDelete={handleConfirmDelete}
+        inspectedStudent={inspectedStudent}
+        setInspectedStudent={setInspectedStudent}
       />
     </div>
   );

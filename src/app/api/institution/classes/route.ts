@@ -18,6 +18,25 @@ function normalizeCanonicalGrade(raw: string): string {
   return cleaned;
 }
 
+function normalizeGradeBare(raw: string | null | undefined): string {
+  return String(raw || '')
+    .replace(/^Class\s*/i, '')
+    .trim()
+    .toLowerCase();
+}
+
+function matchesClassAssignment(assignment: any, cls: any): boolean {
+  if (assignment.class_id && cls.id && assignment.class_id === cls.id) return true;
+  if (!assignment.class_id) {
+    const ag = normalizeGradeBare(assignment.class_grade);
+    const cg = normalizeGradeBare(cls.class_grade);
+    const as = String(assignment.section || '').trim().toUpperCase();
+    const cs = String(cls.section || '').trim().toUpperCase();
+    if (ag && cg && ag === cg && (!as || as === cs)) return true;
+  }
+  return false;
+}
+
 export async function GET(request: Request) {
   try {
     const auth = await requireInstitutionTenant(request);
@@ -35,7 +54,25 @@ export async function GET(request: Request) {
       });
     }
 
-    const [instRow, classes, students, teachers, enrollments, invitations, feeStructures, periodSlots, timetableSlots, subjectsCatalog, classSubjects, staffSubjectsRows] = await Promise.all([
+    const [
+      instRow,
+      classes,
+      students,
+      teachers,
+      enrollments,
+      invitations,
+      feeStructures,
+      periodSlots,
+      timetableSlots,
+      subjectsCatalog,
+      classSubjects,
+      staffSubjectsRows,
+      attendanceRows,
+      assignmentsRows,
+      submissionRows,
+      examMarksRows,
+      studentLeavesRows,
+    ] = await Promise.all([
       query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       query(
         `SELECT c.*,
@@ -50,7 +87,12 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, student_code, full_name, student_email, parent_name, parent_phone,
-                class_id, class_grade, section, roll_number, status, fee_status, fee_amount_due, fee_amount_paid
+                class_id, class_grade, section, roll_number, status, gender,
+                attendance_percentage, fee_status,
+                COALESCE(fee_amount_due, 0) as fee_amount_due,
+                COALESCE(fee_amount_paid, 0) as fee_amount_paid,
+                COALESCE(grievances, '[]'::jsonb) as grievances,
+                COALESCE(remarks, '[]'::jsonb) as remarks
          FROM institutional_students
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
@@ -121,7 +163,194 @@ export async function GET(request: Request) {
          WHERE institution_id = $1;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT COALESCE(student_id::text, '') AS student_id_text,
+                COALESCE(student_code, '') AS student_code,
+                date::text AS date_text,
+                UPPER(COALESCE(status, '')) AS status,
+                created_at
+         FROM institutional_attendance_records
+         WHERE institution_id = $1
+         ORDER BY date DESC, created_at DESC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, class_id, class_grade, section, title, subject, assignment_type,
+                assigned_date, due_date, max_marks, status, academic_year
+         FROM institutional_assignments
+         WHERE institution_id = $1
+         ORDER BY COALESCE(due_date, created_at::date) DESC NULLS LAST, created_at DESC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT s.assignment_id,
+                COALESCE(s.student_id, '') AS student_id_text,
+                COALESCE(s.student_code, '') AS student_code,
+                s.status,
+                s.obtained_marks,
+                s.max_marks,
+                s.submitted_at,
+                s.graded_at
+         FROM institutional_assignment_submissions s
+         WHERE s.institution_id = $1
+         ORDER BY s.submitted_at DESC NULLS LAST;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT COALESCE(student_id::text, '') AS student_id_text,
+                COALESCE(student_code, '') AS student_code,
+                exam_id,
+                percentage,
+                is_pass
+         FROM institutional_exam_marks
+         WHERE institution_id = $1 AND COALESCE(is_absent, false) = false;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT COALESCE(applicant_id::text, '') AS applicant_id_text,
+                COALESCE(applicant_code, '') AS applicant_code,
+                LOWER(COALESCE(status, '')) AS status
+         FROM institutional_leave_applications
+         WHERE institution_id = $1 AND LOWER(COALESCE(applicant_type, '')) = 'student';`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
     ]);
+
+    const activeAcademicYear = instRow[0]?.current_academic_year || '2026-2027';
+
+    // Lookup helpers so telemetry merges cleanly by either student.id OR student.student_code
+    const studentByCode = new Map<string, string>();
+    (students || []).forEach((s: any) => {
+      if (s.student_code) studentByCode.set(String(s.student_code).trim().toUpperCase(), s.id);
+    });
+    const resolveStuKey = (idText?: string, codeText?: string): string | null => {
+      if (idText && students.some((s: any) => s.id === idText)) return idText;
+      const c = String(codeText || '').trim().toUpperCase();
+      return c ? studentByCode.get(c) || null : null;
+    };
+
+    // 1. Attendance per student
+    const attendanceMap = new Map<string, { total: number; present: number; absent: number; leave: number; lastDate: string | null; lastStatus: string | null; seenDates: Set<string> }>();
+    (attendanceRows || []).forEach((ar: any) => {
+      const sid = resolveStuKey(ar.student_id_text, ar.student_code);
+      if (!sid) return;
+      if (!attendanceMap.has(sid)) {
+        attendanceMap.set(sid, { total: 0, present: 0, absent: 0, leave: 0, lastDate: ar.date_text || null, lastStatus: ar.status || null, seenDates: new Set() });
+      }
+      const bucket = attendanceMap.get(sid)!;
+      const dedupKey = ar.date_text || `${bucket.total}`;
+      if (bucket.seenDates.has(dedupKey)) return;
+      bucket.seenDates.add(dedupKey);
+      if (['PRESENT', 'LATE'].includes(ar.status)) {
+        bucket.total += 1;
+        bucket.present += 1;
+      } else if (ar.status === 'ABSENT') {
+        bucket.total += 1;
+        bucket.absent += 1;
+      } else if (ar.status === 'LEAVE') {
+        bucket.total += 1;
+        bucket.leave += 1;
+      }
+    });
+
+    // 2. Assignment submissions per student (deduped per assignment_id)
+    const activeAssignments = (assignmentsRows || []).filter(
+      (a: any) => !a.academic_year || a.academic_year === activeAcademicYear
+    );
+    const submissionsByStudent = new Map<string, Map<string, any>>();
+    (submissionRows || []).forEach((sub: any) => {
+      const sid = resolveStuKey(sub.student_id_text, sub.student_code);
+      if (!sid || !sub.assignment_id) return;
+      if (!submissionsByStudent.has(sid)) submissionsByStudent.set(sid, new Map());
+      const stuSubs = submissionsByStudent.get(sid)!;
+      if (!stuSubs.has(sub.assignment_id)) stuSubs.set(sub.assignment_id, sub);
+    });
+
+    // 3. Exam marks per student
+    const examsMap = new Map<string, { examIds: Set<string>; graded: number; passed: number; pctSum: number; pctCount: number }>();
+    (examMarksRows || []).forEach((em: any) => {
+      const sid = resolveStuKey(em.student_id_text, em.student_code);
+      if (!sid) return;
+      if (!examsMap.has(sid)) examsMap.set(sid, { examIds: new Set(), graded: 0, passed: 0, pctSum: 0, pctCount: 0 });
+      const bucket = examsMap.get(sid)!;
+      if (em.exam_id) bucket.examIds.add(String(em.exam_id));
+      bucket.graded += 1;
+      if (em.is_pass) bucket.passed += 1;
+      if (em.percentage !== null && em.percentage !== undefined && !Number.isNaN(Number(em.percentage))) {
+        bucket.pctSum += Number(em.percentage);
+        bucket.pctCount += 1;
+      }
+    });
+
+    // 4. Leave requests per student
+    const leavesMap = new Map<string, { pending: number; approved: number }>();
+    (studentLeavesRows || []).forEach((lv: any) => {
+      const sid = resolveStuKey(lv.applicant_id_text, lv.applicant_code);
+      if (!sid) return;
+      if (!leavesMap.has(sid)) leavesMap.set(sid, { pending: 0, approved: 0 });
+      const bucket = leavesMap.get(sid)!;
+      if (lv.status === 'pending') bucket.pending += 1;
+      else if (lv.status === 'approved') bucket.approved += 1;
+    });
+
+    const enrichedStudents = (students || []).map((st: any) => {
+      const att = attendanceMap.get(st.id);
+      const computedAttPct = att && att.total > 0
+        ? Math.round((att.present / att.total) * 1000) / 10
+        : (st.attendance_percentage !== null && st.attendance_percentage !== undefined && st.attendance_percentage !== ''
+            ? Math.round(Number(st.attendance_percentage) * 10) / 10
+            : null);
+
+      const stuSubMap = submissionsByStudent.get(st.id);
+      const stuSubs = stuSubMap ? Array.from(stuSubMap.values()) : [];
+      const gradedSubs = stuSubs.filter((x: any) => String(x.status || '').toLowerCase() === 'graded' || x.graded_at);
+      const scoredSubs = stuSubs.filter((x: any) => x.obtained_marks !== null && x.obtained_marks !== undefined && Number(x.max_marks || 0) > 0);
+      const avgAssignPct = scoredSubs.length > 0
+        ? Math.round(
+            (scoredSubs.reduce((acc: number, x: any) => acc + (Number(x.obtained_marks) / Number(x.max_marks)) * 100, 0) / scoredSubs.length) * 10
+          ) / 10
+        : null;
+
+      const ex = examsMap.get(st.id);
+      const lv = leavesMap.get(st.id);
+      const grievanceList = Array.isArray(st.grievances) ? st.grievances : [];
+      const remarkList = Array.isArray(st.remarks) ? st.remarks : [];
+
+      return {
+        ...st,
+        attendance_metrics: {
+          present_days: att?.present || 0,
+          absent_days: att?.absent || 0,
+          leave_days: att?.leave || 0,
+          total_days: att?.total || 0,
+          percentage: computedAttPct,
+          last_date: att?.lastDate || null,
+          last_status: att?.lastStatus || null,
+        },
+        assignment_metrics: {
+          attempted_count: stuSubs.length,
+          graded_count: gradedSubs.length,
+          avg_score_pct: avgAssignPct,
+          last_submitted_at: stuSubs[0]?.submitted_at || null,
+          submitted_assignment_ids: stuSubs.map((x: any) => String(x.assignment_id)),
+        },
+        exam_metrics: {
+          exams_count: ex ? ex.examIds.size : 0,
+          papers_graded: ex?.graded || 0,
+          papers_passed: ex?.passed || 0,
+          avg_percentage: ex && ex.pctCount > 0 ? Math.round((ex.pctSum / ex.pctCount) * 10) / 10 : null,
+        },
+        leave_metrics: {
+          pending_count: lv?.pending || 0,
+          approved_count: lv?.approved || 0,
+        },
+        discipline_metrics: {
+          open_grievances: grievanceList.filter((g: any) => String(g.status || '').toLowerCase() !== 'resolved').length,
+          total_grievances: grievanceList.length,
+          remarks_count: remarkList.length,
+        },
+      };
+    });
 
     const staffSubMap = new Map<string, string[]>();
     const staffMaxMap = new Map<string, number>();
@@ -151,7 +380,7 @@ export async function GET(request: Request) {
       clsEnrollments.forEach((e: any) => {
         if (e.status === 'ACTIVE' && e.student_id) activeStudentIds.add(e.student_id);
       });
-      students.forEach((s: any) => {
+      enrichedStudents.forEach((s: any) => {
         if (s.class_id === cls.id && s.id) activeStudentIds.add(s.id);
       });
 
@@ -161,6 +390,8 @@ export async function GET(request: Request) {
         ? clsSubjects.map((cs: any) => cs.subject_name)
         : legacyNames;
 
+      const clsAssignments = activeAssignments.filter((a: any) => matchesClassAssignment(a, cls));
+
       return {
         ...cls,
         subjects: mergedNames,
@@ -169,14 +400,24 @@ export async function GET(request: Request) {
         active_count: activeStudentIds.size,
         invited_count: clsInvites.filter((i: any) => i.status === 'PENDING').length,
         archived_count: clsEnrollments.filter((e: any) => e.status === 'ARCHIVED').length,
+        assignments_count: clsAssignments.length,
+        class_assignments: clsAssignments.map((a: any) => ({
+          id: a.id,
+          title: a.title,
+          subject: a.subject,
+          assignment_type: a.assignment_type,
+          due_date: a.due_date,
+          max_marks: a.max_marks,
+          status: a.status,
+        })),
       };
     });
 
     return NextResponse.json({
       success: true,
-      currentAcademicYear: instRow[0]?.current_academic_year || '2026-2027',
+      currentAcademicYear: activeAcademicYear,
       classes: enrichedClasses,
-      students,
+      students: enrichedStudents,
       teachers: enrichedTeachers,
       enrollments,
       invitations,
