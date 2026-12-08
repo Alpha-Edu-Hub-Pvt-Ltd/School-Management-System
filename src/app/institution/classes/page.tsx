@@ -1009,13 +1009,36 @@ export default function ClassesDirectoryPage() {
 
       {/* Skeleton Loading State */}
       {loading && classes.length === 0 ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-pulse">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-4 space-y-3">
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="h-32 bg-white rounded-2xl border border-slate-200" />
+            {[1, 2].map((i) => (
+              <div key={i} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="h-3.5 w-20 skel-bar" />
+                  <div className="h-5 w-16 skel-bar rounded-full" />
+                </div>
+                <div className="h-12 w-full rounded-xl border border-slate-200/80 px-3 flex items-center justify-between">
+                  <div className="h-3.5 w-24 skel-bar" />
+                  <div className="h-4 w-14 skel-bar" />
+                </div>
+              </div>
             ))}
           </div>
-          <div className="lg:col-span-8 h-96 bg-white rounded-2xl border border-slate-200" />
+          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <div className="h-4 w-36 skel-bar" />
+              <div className="h-7 w-24 skel-bar rounded-xl" />
+            </div>
+            <div className="divide-y divide-slate-100">
+              {[1, 2, 3, 4].map((r) => (
+                <div key={r} className="px-5 py-3.5 flex items-center gap-5">
+                  <div className="h-3.5 w-16 skel-bar" />
+                  <div className="h-3.5 w-36 skel-bar" />
+                  <div className="h-3.5 w-20 skel-bar ml-auto" />
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       ) : classes.length === 0 ? (
         /* ONE-GO INITIAL SCHOOL CLASS SETUP (Pre-Primary to Class 12 + Sections + Rooms) */

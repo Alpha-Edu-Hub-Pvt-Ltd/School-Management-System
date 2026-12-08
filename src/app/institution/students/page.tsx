@@ -655,18 +655,18 @@ export default function StudentsModule() {
 
             <tbody className="divide-y divide-slate-100 font-normal">
               {loading ? (
-                Array.from({ length: 6 }).map((_, idx) => (
-                  <tr key={`stu-skel-${idx}`} className="animate-pulse">
-                    <td className="py-3 px-3 text-center border-r border-slate-100"><div className="h-3.5 w-3.5 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-3 px-2.5 text-center border-r border-slate-100"><div className="h-3.5 w-4 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-5 w-20 bg-slate-100 rounded-md" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-28 bg-slate-200/70 rounded" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-5 w-16 bg-slate-100 rounded-md" /></td>
-                    <td className="py-3 px-2.5 border-r border-slate-100"><div className="h-3.5 w-6 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-28 bg-slate-100 rounded" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-32 bg-slate-100 rounded" /></td>
-                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-12 bg-slate-100 rounded mx-auto" /></td>
-                    <td className="py-3 px-3"><div className="h-5 w-14 bg-slate-100 rounded-full" /></td>
+                Array.from({ length: 5 }).map((_, idx) => (
+                  <tr key={`stu-skel-${idx}`}>
+                    <td className="py-3.5 px-3 text-center border-r border-slate-100"><div className="h-3.5 w-3.5 skel-bar mx-auto" /></td>
+                    <td className="py-3.5 px-2.5 text-center border-r border-slate-100"><div className="h-3 w-4 skel-bar mx-auto" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-4 w-20 skel-bar" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-4 w-28 skel-bar" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-4 w-16 skel-bar" /></td>
+                    <td className="py-3.5 px-2.5 border-r border-slate-100"><div className="h-3.5 w-6 skel-bar mx-auto" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-3.5 w-28 skel-bar" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-3.5 w-32 skel-bar" /></td>
+                    <td className="py-3.5 px-3 border-r border-slate-100"><div className="h-4 w-12 skel-bar mx-auto" /></td>
+                    <td className="py-3.5 px-3"><div className="h-4 w-14 skel-bar rounded-full" /></td>
                   </tr>
                 ))
               ) : filteredStudents.length === 0 ? (
