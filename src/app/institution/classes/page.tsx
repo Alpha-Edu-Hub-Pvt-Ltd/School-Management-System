@@ -3,20 +3,26 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
-  BookOpen, Plus, Check, X, Loader2, RefreshCw, Trash2, CheckCircle2,
-  AlertCircle, ArrowUpRight, ExternalLink, Search, Copy, UserPlus,
+  Plus, X, Loader2, RefreshCw, Trash2, CheckCircle2,
+  AlertCircle, ExternalLink, Search, Copy, UserPlus,
   ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard, Activity
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { ClassWorkspaceModals, STANDARD_GRADES } from '@/components/institution/classes/ClassWorkspaceModals';
-import { ClassAcademicsTab, ClassTimetableTab, ClassPromoteTab } from '@/components/institution/classes/ClassAcademicsAndTimetableTabs';
+import { ClassWorkspaceModals } from '@/components/institution/classes/ClassWorkspaceModals';
+import { ClassAcademicsTab, ClassTimetableTab } from '@/components/institution/classes/ClassAcademicsAndTimetableTabs';
+import { ClassSetupPanel, BatchConfigurePayload } from '@/components/institution/classes/ClassSetupPanel';
+import { ClassActivityAndExportsTab } from '@/components/institution/classes/ClassActivityAndExportsTab';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
 function extractGradeNumber(grade: string): number {
-  const m = String(grade || '').match(/(\d+)/);
-  return m ? parseInt(m[1], 10) : -1;
+  const lower = String(grade || '').trim().toLowerCase();
+  if (lower === 'nursery') return -2;
+  if (lower === 'lkg') return -1;
+  if (lower === 'ukg') return 0;
+  const m = lower.match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : -10;
 }
 
 export default function ClassesDirectoryPage() {
@@ -32,10 +38,15 @@ export default function ClassesDirectoryPage() {
   const [timetableSlots, setTimetableSlots] = useState<any[]>([]);
   const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
   const [classSubjects, setClassSubjects] = useState<any[]>([]);
+  const [examinations, setExaminations] = useState<any[]>([]);
+  const [studentExamMarks, setStudentExamMarks] = useState<any[]>([]);
+  const [studentLeaves, setStudentLeaves] = useState<any[]>([]);
+  const [attendanceRecords, setAttendanceRecords] = useState<any[]>([]);
+  const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
   const [activeSessionYear, setActiveSessionYear] = useState('2026-2027');
-  const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'promote'>('roster');
+  const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'activity'>('roster');
   const [rosterSubTab, setRosterSubTab] = useState<'active' | 'invited' | 'archived'>('active');
 
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -45,7 +56,6 @@ export default function ClassesDirectoryPage() {
 
   // Modals & Drawers
   const [isGradeSetupOpen, setIsGradeSetupOpen] = useState(false);
-  const [selectedSetupGrades, setSelectedSetupGrades] = useState<Record<string, boolean>>({});
   const [deleteTarget, setDeleteTarget] = useState<any | null>(null);
 
   // Add Students Drawer
@@ -64,11 +74,12 @@ export default function ClassesDirectoryPage() {
   const [rosterFilter, setRosterFilter] = useState<'all' | 'low_att' | 'pending_tasks' | 'fee_due' | 'alerts'>('all');
   const [inspectedStudent, setInspectedStudent] = useState<any | null>(null);
 
-  // Academics State (Homeroom + Subjects Chip Editor + Room + Fee Plan)
+  // Academics State (Homeroom + Subjects Chip Editor + Room + Capacity + Fee Plan)
   const [academicsForm, setAcademicsForm] = useState({
     class_label: '',
     room_number: '',
     academic_year: '',
+    max_capacity: 40,
     homeroom_teacher_id: '',
     subjects: [] as string[],
   });
@@ -98,14 +109,6 @@ export default function ClassesDirectoryPage() {
     room_number: '',
     status: 'draft' as 'draft' | 'published',
   });
-
-  // Promote Tab State
-  const [promoteForm, setPromoteForm] = useState({
-    target_class_id: '',
-    target_academic_year: `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`,
-    reset_fees: true,
-  });
-  const [promoteCheckedIds, setPromoteCheckedIds] = useState<Record<string, boolean>>({});
 
   const notify = (text: string, type: 'success' | 'error' = 'success') => {
     if (type === 'error') {
@@ -150,6 +153,11 @@ export default function ClassesDirectoryPage() {
         setTimetableSlots(json.timetableSlots || []);
         setSubjectsCatalog(json.subjectsCatalog || []);
         setClassSubjects(json.classSubjects || []);
+        setExaminations(json.examinations || []);
+        setStudentExamMarks(json.studentExamMarks || []);
+        setStudentLeaves(json.studentLeaves || []);
+        setAttendanceRecords(json.attendanceRecords || []);
+        setAuditLogs(json.auditLogs || []);
         if (list.length > 0 && (!selectedClassId || !list.some((c: any) => c.id === selectedClassId))) {
           setSelectedClassId(list[0].id);
         }
@@ -236,19 +244,9 @@ export default function ClassesDirectoryPage() {
       class_label: currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`,
       room_number: currentClass.room_number || '',
       academic_year: currentClass.academic_year || activeSessionYear,
+      max_capacity: Number(currentClass.max_capacity || 40),
       homeroom_teacher_id: currentClass.homeroom_teacher_id || '',
       subjects: Array.isArray(currentClass.subjects) ? currentClass.subjects : [],
-    });
-
-    const other = classes.find((c) => c.id !== currentClass.id);
-    const yrParts = String(activeSessionYear || '2026-2027').split('-').map((n) => parseInt(n, 10));
-    const nextYear = yrParts.length === 2 && !isNaN(yrParts[0]) && !isNaN(yrParts[1])
-      ? `${yrParts[0] + 1}-${yrParts[1] + 1}`
-      : `${new Date().getFullYear() + 1}-${new Date().getFullYear() + 2}`;
-    setPromoteForm({
-      target_class_id: other?.id || currentClass.id,
-      target_academic_year: nextYear,
-      reset_fees: true,
     });
   }, [currentClass?.id, classes.length]);
 
@@ -361,16 +359,14 @@ export default function ClassesDirectoryPage() {
     });
   }, [activeRoster, rosterSearch, rosterFilter, classAssignmentsCount]);
 
-  // Default all active roster students checked for Promote checklist
-  useEffect(() => {
-    const next: Record<string, boolean> = {};
-    activeRoster.forEach((e) => { next[e.student_id] = true; });
-    setPromoteCheckedIds(next);
-  }, [currentClass?.id, activeRoster.length]);
-
   const archivedRoster = useMemo(
     () => classEnrollments.filter((e) => e.status === 'ARCHIVED'),
     [classEnrollments]
+  );
+
+  const activeRosterStudents = useMemo(
+    () => activeRoster.map((en) => en.student).filter(Boolean),
+    [activeRoster]
   );
 
   const pendingStudentInvites = useMemo(
@@ -458,10 +454,8 @@ export default function ClassesDirectoryPage() {
   }, [editingCell, currentClass, timetableSlots]);
 
   // API Handlers
-  const handleConfigureGrades = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const chosen = STANDARD_GRADES.filter((g) => selectedSetupGrades[g] && !existingGradesSet.has(g.toLowerCase()));
-    if (chosen.length === 0) {
+  const handleConfigureGrades = async (payload: BatchConfigurePayload) => {
+    if (!payload.grades || payload.grades.length === 0) {
       notify('Select at least one grade', 'error');
       return;
     }
@@ -470,12 +464,11 @@ export default function ClassesDirectoryPage() {
       const res = await fetch('/api/institution/classes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'configure_grades', grades: chosen }),
+        body: JSON.stringify({ action: 'configure_grades', ...payload }),
       });
       const json = await res.json();
       if (json.success) {
         setIsGradeSetupOpen(false);
-        setSelectedSetupGrades({});
         if (json.classes?.[0]?.id) setSelectedClassId(json.classes[0].id);
         notify(json.message);
         await fetchData();
@@ -652,6 +645,7 @@ export default function ClassesDirectoryPage() {
           class_label: academicsForm.class_label,
           room_number: academicsForm.room_number,
           academic_year: academicsForm.academic_year,
+          max_capacity: academicsForm.max_capacity,
           subjects: academicsForm.subjects,
         }),
       }).then((r) => r.json());
@@ -890,40 +884,6 @@ export default function ClassesDirectoryPage() {
     }
   };
 
-  const handlePromoteSelected = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentClass || !promoteForm.target_class_id || !promoteForm.target_academic_year.trim()) return;
-    const selectedIds = activeRoster.filter((r) => promoteCheckedIds[r.student_id]).map((r) => r.student_id);
-    if (selectedIds.length === 0) {
-      notify('Select at least one student', 'error');
-      return;
-    }
-    try {
-      setBusy('promote');
-      const res = await fetch('/api/institution/classes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'promote_batch',
-          source_class_id: currentClass.id,
-          target_class_id: promoteForm.target_class_id,
-          target_academic_year: promoteForm.target_academic_year.trim(),
-          student_ids: selectedIds,
-          reset_fees: promoteForm.reset_fees,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        notify(json.message);
-        await fetchData();
-      } else {
-        notify(json.error || 'Promotion failed', 'error');
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
     try {
@@ -944,11 +904,6 @@ export default function ClassesDirectoryPage() {
   };
 
   const openGradeSetupModal = () => {
-    const initial: Record<string, boolean> = {};
-    STANDARD_GRADES.forEach((g) => {
-      initial[g] = !existingGradesSet.has(g.toLowerCase());
-    });
-    setSelectedSetupGrades(initial);
     setIsGradeSetupOpen(true);
   };
 
@@ -998,27 +953,29 @@ export default function ClassesDirectoryPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              const next = !transferMode;
-              setTransferMode(next);
-              if (!next) {
-                setSelectedRosterIds({});
-                setIsTransferOpen(false);
-              }
-            }}
-            className={cn(
-              'p-2 rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
-              transferMode
-                ? 'bg-sky-50 border-[#185adb] text-[#185adb]'
-                : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-500'
-            )}
-            title={transferMode ? 'Exit Transfer Mode' : 'Toggle Student Transfer Mode'}
-            aria-pressed={transferMode}
-          >
-            <ArrowRightLeft className="w-4 h-4" />
-          </button>
+          {classes.length > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !transferMode;
+                setTransferMode(next);
+                if (!next) {
+                  setSelectedRosterIds({});
+                  setIsTransferOpen(false);
+                }
+              }}
+              className={cn(
+                'p-2 rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
+                transferMode
+                  ? 'bg-sky-50 border-[#185adb] text-[#185adb]'
+                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-500'
+              )}
+              title={transferMode ? 'Exit Transfer Mode' : 'Toggle Student Transfer Mode'}
+              aria-pressed={transferMode}
+            >
+              <ArrowRightLeft className="w-4 h-4" />
+            </button>
+          )}
           <button
             onClick={fetchData}
             className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
@@ -1026,13 +983,15 @@ export default function ClassesDirectoryPage() {
           >
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
-          <button
-            onClick={openGradeSetupModal}
-            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Configure Grades</span>
-          </button>
+          {classes.length > 0 && (
+            <button
+              onClick={openGradeSetupModal}
+              className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Add Grades / Sections</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1060,74 +1019,14 @@ export default function ClassesDirectoryPage() {
           <div className="lg:col-span-8 h-96 bg-white rounded-2xl border border-slate-200" />
         </div>
       ) : classes.length === 0 ? (
-        /* ONE-GO INITIAL GRADE SETUP (Class 5 - Class 12) */
-        <form
+        /* ONE-GO INITIAL SCHOOL CLASS SETUP (Pre-Primary to Class 12 + Sections + Rooms) */
+        <ClassSetupPanel
+          mode="onboarding"
+          existingGradeSet={existingGradesSet}
+          sessionYear={activeSessionYear}
+          busy={busy === 'configure'}
           onSubmit={handleConfigureGrades}
-          className="bg-white rounded-2xl p-6 border border-slate-200 max-w-2xl mx-auto space-y-5"
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 text-[#185adb] flex items-center justify-center">
-                <BookOpen className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="text-sm font-semibold text-slate-900">Configure Grades</h2>
-                <span className="text-[11px] text-slate-500">Creates Section A per grade</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                const allChecked = STANDARD_GRADES.every((g) => selectedSetupGrades[g]);
-                const next: Record<string, boolean> = {};
-                STANDARD_GRADES.forEach((g) => { next[g] = !allChecked; });
-                setSelectedSetupGrades(next);
-              }}
-              className="text-xs font-medium text-[#185adb] hover:underline cursor-pointer"
-            >
-              Toggle All
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {STANDARD_GRADES.map((grade) => {
-              const checked = Boolean(selectedSetupGrades[grade]);
-              return (
-                <button
-                  key={grade}
-                  type="button"
-                  onClick={() => setSelectedSetupGrades((prev) => ({ ...prev, [grade]: !prev[grade] }))}
-                  className={cn(
-                    'px-3.5 py-3 rounded-xl border text-left transition-all flex items-center justify-between cursor-pointer',
-                    checked
-                      ? 'bg-sky-50/80 border-[#185adb] text-[#185adb]'
-                      : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-white'
-                  )}
-                >
-                  <span className="text-xs font-semibold">{grade}</span>
-                  <div
-                    className={cn(
-                      'w-4 h-4 rounded-md border flex items-center justify-center',
-                      checked ? 'bg-[#185adb] border-[#185adb] text-white' : 'border-slate-300 bg-white'
-                    )}
-                  >
-                    {checked && <Check className="w-3 h-3" />}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex justify-end pt-2 border-t border-slate-100">
-            <button
-              type="submit"
-              disabled={busy === 'configure'}
-              className="px-5 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
-            >
-              {busy === 'configure' ? 'Creating...' : 'Create Grades'}
-            </button>
-          </div>
-        </form>
+        />
       ) : (
         /* GRADE-GROUPED LIST + 4-TAB CLASS COMMAND CENTER */
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
@@ -1277,13 +1176,13 @@ export default function ClassesDirectoryPage() {
                 </button>
               </div>
 
-              {/* 4 Concise Workspace Tabs */}
+              {/* 4 Reorganized Logical Workspace Tabs */}
               <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 overflow-x-auto">
                 {[
-                  { id: 'roster', label: 'Roster' },
-                  { id: 'academics', label: 'Academics' },
+                  { id: 'roster', label: 'Students & Roster' },
+                  { id: 'academics', label: 'Academics & Setup' },
                   { id: 'timetable', label: 'Timetable' },
-                  { id: 'promote', label: 'Promote' },
+                  { id: 'activity', label: 'Activity & Exports' },
                 ].map((t) => (
                   <button
                     key={t.id}
@@ -1749,17 +1648,19 @@ export default function ClassesDirectoryPage() {
                 />
               )}
 
-              {/* TAB 4: PROMOTE (Year-End Batch Rollover) */}
-              {mainTab === 'promote' && (
-                <ClassPromoteTab
-                  activeRoster={activeRoster}
-                  promoteCheckedIds={promoteCheckedIds}
-                  setPromoteCheckedIds={setPromoteCheckedIds}
-                  promoteForm={promoteForm}
-                  setPromoteForm={setPromoteForm}
-                  classes={classes}
-                  busy={busy}
-                  handlePromoteSelected={handlePromoteSelected}
+              {/* TAB 4: ACTIVITY LOGS & EXCEL / PDF EXPORTS */}
+              {mainTab === 'activity' && (
+                <ClassActivityAndExportsTab
+                  currentClass={currentClass}
+                  institutionName={institution?.name}
+                  activeRosterStudents={activeRosterStudents}
+                  examinations={examinations}
+                  studentExamMarks={studentExamMarks}
+                  studentLeaves={studentLeaves}
+                  attendanceRecords={attendanceRecords}
+                  auditLogs={auditLogs}
+                  onRefresh={fetchData}
+                  notify={notify}
                 />
               )}
             </div>
@@ -1801,8 +1702,7 @@ export default function ClassesDirectoryPage() {
         isGradeSetupOpen={isGradeSetupOpen}
         setIsGradeSetupOpen={setIsGradeSetupOpen}
         existingGradesSet={existingGradesSet}
-        selectedSetupGrades={selectedSetupGrades}
-        setSelectedSetupGrades={setSelectedSetupGrades}
+        activeSessionYear={activeSessionYear}
         handleConfigureGrades={handleConfigureGrades}
         deleteTarget={deleteTarget}
         setDeleteTarget={setDeleteTarget}
