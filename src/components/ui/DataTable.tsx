@@ -178,17 +178,17 @@ export default function DataTable<T extends Record<string, unknown>>({
             {isLoading ? (
               skeletonRows.map((_, i) => (
                 <tr key={i}>
-                  {columns.map((col) => (
+                  {columns.map((col, colIdx) => (
                     <td key={col.key} className="px-4 py-3.5">
                       <div
-                        className="h-4 bg-slate-100 rounded animate-pulse"
-                        style={{ width: `${60 + Math.random() * 30}%` }}
+                        className="h-3.5 skel-bar"
+                        style={{ width: `${55 + ((i * 13 + colIdx * 17) % 35)}%` }}
                       />
                     </td>
                   ))}
                   {actions && (
                     <td className="px-4 py-3.5">
-                      <div className="h-4 bg-slate-100 rounded animate-pulse w-14 ml-auto" />
+                      <div className="h-3.5 skel-bar w-14 ml-auto" />
                     </td>
                   )}
                 </tr>
