@@ -9,6 +9,7 @@ import {
   formatSubjectWithRoman,
   extractActiveRomanGrades,
 } from '@/lib/subjectGrades';
+import { evaluateTimetablePreflight } from '@/lib/timetablePreflight';
 
 test('doesDepartmentMatchSubject maps school departments to related subjects', () => {
   assert.equal(doesDepartmentMatchSubject('Science', 'Physics'), true);
@@ -127,4 +128,145 @@ test('subjectGrades handles Roman class designations cleanly and idempotently', 
     extractActiveRomanGrades([{ class_grade: 'Class 12' }, { class_grade: 'Class 6' }, { class_grade: 'Class 6' }]),
     ['VI', 'XII']
   );
+});
+
+test('evaluateTimetablePreflight passes cleanly when classes, students, Roman teachers, and curricula align', () => {
+  const report = evaluateTimetablePreflight({
+    classes: [
+      {
+        id: 'c1',
+        class_grade: 'Class 6',
+        section: 'A',
+        class_label: 'Class 6 - A',
+        room_number: '101',
+        homeroom_teacher_id: 't1',
+      },
+    ],
+    students: [
+      { id: 's1', full_name: 'Riya', class_id: 'c1', class_grade: 'Class 6', section: 'A' },
+    ],
+    teachers: [
+      {
+        id: 't1',
+        full_name: 'Ms. Priya',
+        department: 'Science',
+        primary_subjects: ['Science VI'],
+        secondary_subjects: [],
+        subject_ids: ['sub1'],
+        max_periods_per_week: 30,
+      },
+    ],
+    classSubjects: [
+      {
+        class_id: 'c1',
+        subject_id: 'sub1',
+        subject_name: 'Science',
+        periods_per_week: 6,
+      },
+    ],
+    periodSlots: [
+      { slot_order: 1, label: 'P1', is_break: false },
+      { slot_order: 2, label: 'P2', is_break: false },
+      { slot_order: 3, label: 'P3', is_break: false },
+      { slot_order: 4, label: 'Break', is_break: true },
+      { slot_order: 5, label: 'P4', is_break: false },
+    ],
+    config: {
+      working_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+      saturday_periods_limit: 4,
+      max_consecutive_periods: 3,
+      lab_rooms: [],
+    },
+  });
+
+  assert.equal(report.status, 'ready');
+  assert.equal(report.canGenerate, true);
+  assert.equal(report.summary.ghostSectionsCount, 0);
+  assert.equal(report.summary.zeroStudentClasses, 0);
+  assert.equal(report.summary.uncoveredSubjectPairs, 0);
+  assert.equal(report.checks.every((c) => c.status === 'pass'), true);
+});
+
+test('evaluateTimetablePreflight flags ghost sections, empty sections, missing subjects, and Class VI vs Class XII isolation', () => {
+  const report = evaluateTimetablePreflight({
+    classes: [
+      {
+        id: 'c12',
+        class_grade: 'Class 12',
+        section: 'A',
+        class_label: 'Class 12 - A',
+        room_number: '201',
+        homeroom_teacher_id: 't_sci6',
+      },
+      {
+        id: 'c10_empty',
+        class_grade: 'Class 10',
+        section: 'Z',
+        class_label: 'Class 10 - Z',
+        room_number: '202',
+        homeroom_teacher_id: null,
+      },
+    ],
+    students: [
+      { id: 's1', class_id: 'c12', class_grade: 'Class 12', section: 'A' },
+      { id: 's2', class_id: null, class_grade: 'Class 9', section: 'D' }, // ghost section not in classes
+    ],
+    teachers: [
+      {
+        id: 't_sci6',
+        full_name: 'Mr. Junior Sci',
+        department: 'Science',
+        primary_subjects: ['Science VI'],
+        secondary_subjects: [],
+        subject_ids: [],
+        max_periods_per_week: 10,
+      },
+      {
+        id: 't_empty',
+        full_name: 'Ms. Unconfigured',
+        department: '',
+        primary_subjects: [],
+        secondary_subjects: [],
+        subject_ids: [],
+        max_periods_per_week: 30,
+      },
+    ],
+    classSubjects: [
+      {
+        class_id: 'c12',
+        subject_id: 'sub_phys12',
+        subject_name: 'Physics',
+        periods_per_week: 18,
+      },
+    ],
+    periodSlots: [
+      { slot_order: 1, label: 'P1', is_break: false },
+      { slot_order: 2, label: 'P2', is_break: false },
+    ],
+    config: {
+      working_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'],
+      saturday_periods_limit: 2,
+      max_consecutive_periods: 3,
+      lab_rooms: [],
+    },
+  });
+
+  assert.equal(report.status, 'warning');
+  assert.equal(report.canGenerate, true);
+  assert.equal(report.summary.ghostSectionsCount, 1);
+  assert.equal(report.summary.zeroStudentClasses, 1);
+  // Junior Science VI teacher must NOT match Senior Class 12 Physics
+  assert.ok(report.summary.uncoveredSubjectPairs >= 1);
+  const coverageCheck = report.checks.find((c) => c.id === 'subject_teacher_coverage');
+  assert.equal(coverageCheck?.status, 'warn');
+  assert.ok(coverageCheck?.issues.some((i) => i.label === 'Class 12 - A • Physics'));
+
+  const ghostCheck = report.checks.find((c) => c.id === 'no_ghost_sections');
+  assert.equal(ghostCheck?.status, 'warn');
+  assert.ok(ghostCheck?.issues.some((i) => i.label.includes('9-D')));
+  assert.ok(ghostCheck?.issues.some((i) => i.label.includes('Class 10 - Z')));
+
+  const teacherCheck = report.checks.find((c) => c.id === 'teacher_subjects');
+  assert.equal(teacherCheck?.status, 'warn');
+  assert.ok(teacherCheck?.issues.some((i) => i.label === 'Ms. Unconfigured'));
 });

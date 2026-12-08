@@ -13,6 +13,7 @@ import {
   syncTeachersAcademicDuties,
   generateAndStageDraftTimetable,
   publishStagedDraftTimetable,
+  computeTimetablePreflight,
 } from '@/lib/timetableService';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
           max_consecutive_periods: 3,
           lab_rooms: [],
         },
+        preflight: null,
         stats: { totalClasses: 0, totalFaculty: 0, totalPeriods: 0, conflicts: 0, draftCount: 0, publishedCount: 0 },
       });
     }
@@ -48,6 +50,12 @@ export async function GET(request: Request) {
     await ensureTimetableAuxTables();
 
     const url = new URL(request.url);
+    const preflightOnly = url.searchParams.get('preflightOnly') === '1' || url.searchParams.get('preflightOnly') === 'true';
+    if (preflightOnly) {
+      const preflight = await computeTimetablePreflight(instId);
+      return NextResponse.json({ success: true, preflight });
+    }
+
     const viewParam = url.searchParams.get('view') || 'auto'; // 'auto' | 'draft' | 'live'
 
     const cacheKey = `api_institution_timetable_${instId}_${viewParam}`;
@@ -56,7 +64,7 @@ export async function GET(request: Request) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
     }
 
-    const [liveSlots, draftRows, configRows, classrooms, teachers, customPeriods, subjectsCatalog, classSubjects, staffSubjectsRows] = await Promise.all([
+    const [liveSlots, draftRows, configRows, classrooms, teachers, customPeriods, subjectsCatalog, classSubjects, staffSubjectsRows, preflight] = await Promise.all([
       query(
         `SELECT id, institution_id, academic_year, status, class_name, grade, section,
                 room_number, day_of_week, period_number, time_slot, start_time, end_time,
@@ -119,6 +127,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
+      computeTimetablePreflight(instId),
     ]);
 
     const configRow = configRows[0] || {
@@ -239,6 +248,7 @@ export async function GET(request: Request) {
       },
       timetableDays: workingDays.length > 0 ? workingDays : TIMETABLE_DAYS,
       timetablePeriods: activePeriods,
+      preflight,
     };
 
     setCached(cacheKey, payload, 20);

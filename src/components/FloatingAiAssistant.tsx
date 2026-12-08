@@ -20,9 +20,12 @@ import {
   BarChart3,
   ArrowLeft,
   ExternalLink,
+  Info,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FormattedMessage } from './ai/FormattedMessage';
+import { TimetablePreflightModal } from '@/components/institution/timetable/TimetablePreflightModal';
+import type { TimetablePreflightReport } from '@/lib/timetablePreflight';
 
 /**
  * 4-pointed radiant curved diamond sparkle star matching the reference UI
@@ -55,6 +58,9 @@ export const FloatingAiAssistant: React.FC = () => {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [preflightOpen, setPreflightOpen] = useState(false);
+  const [preflightLoading, setPreflightLoading] = useState(false);
+  const [preflightReport, setPreflightReport] = useState<TimetablePreflightReport | null>(null);
 
   // Directly scroll the message container without shifting parent modal/ancestors
   const chatScrollContainerRef = useRef<HTMLDivElement>(null);
@@ -109,6 +115,22 @@ export const FloatingAiAssistant: React.FC = () => {
   const handleResetChat = () => {
     setMessages([]);
     setInput('');
+  };
+
+  const handleOpenPreflight = async (keepClosedIfAlreadyOpen = false) => {
+    if (!keepClosedIfAlreadyOpen) setPreflightOpen(true);
+    try {
+      setPreflightLoading(true);
+      const res = await fetch('/api/institution/timetable?preflightOnly=1', { cache: 'no-store' });
+      const data = await res.json();
+      if (data.success && data.preflight) {
+        setPreflightReport(data.preflight);
+      }
+    } catch (err) {
+      console.error('Preflight fetch error:', err);
+    } finally {
+      setPreflightLoading(false);
+    }
   };
 
   const handleSend = async (userText?: string) => {
@@ -307,6 +329,26 @@ export const FloatingAiAssistant: React.FC = () => {
 
             {/* Window Controls (Header Action Buttons) */}
             <div className="flex items-center gap-1.5 flex-shrink-0">
+              {!isSuperAdmin && !isTeacher && !isStudent && (
+                <button
+                  type="button"
+                  onClick={() => handleOpenPreflight(false)}
+                  title="Timetable Preflight Checklist (i): verify classes, ghost sections & teacher subjects"
+                  aria-label="Timetable Preflight Checklist"
+                  className={cn(
+                    'relative w-7 h-7 rounded-lg border shadow-2xs flex items-center justify-center transition-all cursor-pointer',
+                    preflightReport?.status === 'blocked'
+                      ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                      : preflightReport?.status === 'warning'
+                      ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                      : preflightReport?.status === 'ready'
+                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                      : 'bg-white/80 hover:bg-white border-slate-200/60 text-slate-600 hover:text-[#185adb]'
+                  )}
+                >
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+              )}
               {chatStarted && (
                 <button
                   onClick={handleResetChat}
@@ -395,23 +437,49 @@ export const FloatingAiAssistant: React.FC = () => {
                     {capabilities.map((item) => {
                       const Icon = item.icon;
                       return (
-                        <button
+                        <div
                           key={item.id}
-                          onClick={() => handleSend(item.prompt)}
-                          className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-sky-50/60 transition-all text-left group"
+                          className="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-sky-50/60 transition-all group"
                         >
-                          <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] group-hover:bg-sky-100/80 flex items-center justify-center flex-shrink-0 transition-colors">
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div className="min-w-0 flex-1">
-                            <div className="text-xs font-bold text-slate-900 group-hover:text-slate-900 transition-colors">
-                              {item.title}
+                          <button
+                            type="button"
+                            onClick={() => handleSend(item.prompt)}
+                            className="flex-1 min-w-0 flex items-center gap-3 text-left cursor-pointer"
+                          >
+                            <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] group-hover:bg-sky-100/80 flex items-center justify-center flex-shrink-0 transition-colors">
+                              <Icon className="w-4 h-4" />
                             </div>
-                            <div className="text-[10px] text-slate-500 group-hover:text-slate-600 transition-colors line-clamp-1">
-                              {item.subtitle}
+                            <div className="min-w-0 flex-1">
+                              <div className="text-xs font-bold text-slate-900 group-hover:text-slate-900 transition-colors">
+                                {item.title}
+                              </div>
+                              <div className="text-[10px] text-slate-500 group-hover:text-slate-600 transition-colors line-clamp-1">
+                                {item.subtitle}
+                              </div>
                             </div>
-                          </div>
-                        </button>
+                          </button>
+
+                          {item.id === 'timetable' && !isSuperAdmin && !isTeacher && !isStudent && (
+                            <button
+                              type="button"
+                              onClick={() => handleOpenPreflight(false)}
+                              title="Inspect all preflight parameters before drafting with AI"
+                              aria-label="Inspect AI timetable preflight parameters"
+                              className={cn(
+                                'w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 transition-colors cursor-pointer',
+                                preflightReport?.status === 'blocked'
+                                  ? 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                                  : preflightReport?.status === 'warning'
+                                  ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                  : preflightReport?.status === 'ready'
+                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                  : 'bg-white border-sky-200 text-[#185adb] hover:bg-sky-50'
+                              )}
+                            >
+                              <Info className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
@@ -618,6 +686,22 @@ export const FloatingAiAssistant: React.FC = () => {
           </div>
         </div>
       )}
+
+      <TimetablePreflightModal
+        open={preflightOpen}
+        onClose={() => setPreflightOpen(false)}
+        preflight={preflightReport}
+        loading={preflightLoading}
+        onRefresh={() => handleOpenPreflight(true)}
+        generating={loading}
+        generateLabel="Ask Copilot to Draft Timetable"
+        onGenerateDraft={() => {
+          const timetableCap = capabilities.find((c) => c.id === 'timetable');
+          if (timetableCap) {
+            handleSend(timetableCap.prompt);
+          }
+        }}
+      />
     </div>
   );
 };
