@@ -262,7 +262,7 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
     ]);
 
-    const activeAcademicYear = instRow[0]?.current_academic_year || '2026-2027';
+    const activeAcademicYear = instRow[0]?.current_academic_year || '';
 
     // Lookup helpers so telemetry merges cleanly by either student.id OR student.student_code
     const studentByCode = new Map<string, string>();
@@ -538,7 +538,7 @@ export async function POST(request: Request) {
         grades = [],
         sections = ['A'],
         room_start = null,
-        max_capacity = 40,
+        max_capacity = null,
         seed_core_subjects = false,
       } = body;
       if (!Array.isArray(grades) || grades.length === 0) {
@@ -558,7 +558,7 @@ export async function POST(request: Request) {
         query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
         query(`SELECT class_grade, section, room_number FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`, [instId]).catch(fallbackOnOptionalError([])),
       ]);
-      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+      const sessionYear = instRows[0]?.current_academic_year || null;
       const usedPairs = new Set(
         existingClasses.map((c: any) => `${String(c.class_grade || '').trim().toLowerCase()}::${String(c.section || '').trim().toUpperCase()}`)
       );
@@ -588,7 +588,10 @@ export async function POST(request: Request) {
         return assigned;
       };
 
-      const capNum = Math.max(5, Math.min(200, Number(max_capacity) || 40));
+      const capNum =
+        max_capacity !== null && max_capacity !== undefined && String(max_capacity).trim() !== ''
+          ? Math.max(5, Math.min(200, Number(max_capacity)))
+          : null;
       const created: any[] = [];
 
       for (const rawGrade of grades) {
@@ -685,7 +688,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: `All sections A–Z exist for ${normGrade}` }, { status: 400 });
       }
 
-      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+      const sessionYear = instRows[0]?.current_academic_year || null;
       const label = `${normGrade}-${nextSection}`;
 
       const inserted = await query(
@@ -1418,9 +1421,10 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
     }
 
+    const hasCapUpdate = max_capacity !== undefined;
     const parsedCapacity =
-      max_capacity !== undefined && max_capacity !== null && String(max_capacity).trim() !== ''
-        ? Math.max(5, Math.min(200, Number(max_capacity) || 40))
+      hasCapUpdate && max_capacity !== null && String(max_capacity).trim() !== ''
+        ? Math.max(5, Math.min(200, Number(max_capacity)))
         : null;
 
     const hasRoomUpdate = room_number !== undefined;
@@ -1452,16 +1456,17 @@ export async function PATCH(request: Request) {
        SET class_label = COALESCE($1, class_label),
            room_number = CASE WHEN $2::boolean THEN NULLIF($3, '') ELSE room_number END,
            academic_year = COALESCE($4, academic_year),
-           max_capacity = COALESCE($5, max_capacity),
-           subjects = COALESCE($6::jsonb, subjects),
+           max_capacity = CASE WHEN $5::boolean THEN $6::integer ELSE max_capacity END,
+           subjects = COALESCE($7::jsonb, subjects),
            updated_at = NOW()
-       WHERE id = $7 AND institution_id = $8
+       WHERE id = $8 AND institution_id = $9
        RETURNING *;`,
       [
         class_label || null,
         hasRoomUpdate,
         roomClean || '',
         academic_year || null,
+        hasCapUpdate,
         parsedCapacity,
         Array.isArray(subjects) ? JSON.stringify(subjects) : null,
         id,

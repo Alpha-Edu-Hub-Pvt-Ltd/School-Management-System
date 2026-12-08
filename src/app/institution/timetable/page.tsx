@@ -1262,12 +1262,12 @@ export default function MasterTimetableModule() {
                           scheduledSubjectCounts.get(`id:${cs.subject_id}`) ??
                           scheduledSubjectCounts.get(`name:${String(cs.subject_name || '').trim().toLowerCase()}`) ??
                           0;
-                        const targetCount = Number(cs.periods_per_week) || 5;
+                        const targetCount = cs.periods_per_week !== null && cs.periods_per_week !== undefined ? Number(cs.periods_per_week) : null;
                         const selected =
                           slotForm.subject_id === cs.subject_id ||
                           String(slotForm.subject || '').trim().toLowerCase() ===
                             String(cs.subject_name || '').trim().toLowerCase();
-                        const quotaMet = scheduledCount >= targetCount;
+                        const quotaMet = targetCount !== null && scheduledCount >= targetCount;
 
                         return (
                           <button
@@ -1309,7 +1309,7 @@ export default function MasterTimetableModule() {
                                   : 'bg-white text-slate-500 border border-slate-200/70'
                               )}
                             >
-                              {scheduledCount}/{targetCount}
+                              {scheduledCount}/{targetCount ?? '—'}
                             </span>
                           </button>
                         );

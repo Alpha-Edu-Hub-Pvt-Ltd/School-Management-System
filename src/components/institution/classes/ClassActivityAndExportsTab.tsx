@@ -209,10 +209,10 @@ export function ClassActivityAndExportsTab({
       items.push({
         id: `lv-${lv.id}`,
         type: 'Leave',
-        title: `${lv.applicant_name} requested ${lv.leave_type || 'Leave'}`,
-        detail: `${lv.days_count || 1}d • ${lv.reason || 'No reason noted'}`,
+        title: `${lv.applicant_name || '—'} requested ${lv.leave_type || 'Leave'}`,
+        detail: `${lv.days_count ?? '—'}d • ${lv.reason || '—'}`,
         date: lv.applied_at || lv.start_date || '',
-        badge: String(lv.status || 'pending').toUpperCase(),
+        badge: lv.status ? String(lv.status).toUpperCase() : '—',
       });
     });
 
@@ -220,10 +220,10 @@ export function ClassActivityAndExportsTab({
       items.push({
         id: `asg-${a.id}`,
         type: 'Assignment',
-        title: `${a.subject || 'Subject'}: ${a.title}`,
-        detail: `${a.submitted_count || 0}/${activeRosterStudents.length} submitted • Due ${a.due_date ? String(a.due_date).slice(0, 10) : 'TBD'}`,
+        title: `${a.subject || '—'}: ${a.title || '—'}`,
+        detail: `${a.submitted_count || 0}/${activeRosterStudents.length} submitted • Due ${a.due_date ? String(a.due_date).slice(0, 10) : '—'}`,
         date: a.assigned_date || a.due_date || '',
-        badge: String(a.status || 'ACTIVE').toUpperCase(),
+        badge: a.status ? String(a.status).toUpperCase() : '—',
       });
     });
 
@@ -243,10 +243,10 @@ export function ClassActivityAndExportsTab({
       items.push({
         id: `aud-${al.id}`,
         type: 'Audit',
-        title: al.action || 'Action',
-        detail: al.details || '',
+        title: al.action || '—',
+        detail: al.details || '—',
         date: al.created_at || '',
-        badge: al.actor_name || 'Admin',
+        badge: al.actor_name || '—',
       });
     });
 
@@ -518,7 +518,7 @@ export function ClassActivityAndExportsTab({
                           </span>
                         </div>
                         <div className="text-[11px] text-slate-500 mt-0.5">
-                          {lv.leave_type} • {String(lv.start_date || '').slice(0, 10)} → {String(lv.end_date || '').slice(0, 10)} ({lv.days_count || 1}d)
+                          {lv.leave_type || '—'} • {String(lv.start_date || '').slice(0, 10) || '—'} → {String(lv.end_date || '').slice(0, 10) || '—'} ({lv.days_count ?? '—'}d)
                         </div>
                         {lv.reason && <div className="text-[11px] text-slate-600 mt-0.5 line-clamp-1">{lv.reason}</div>}
                       </div>
@@ -574,11 +574,11 @@ export function ClassActivityAndExportsTab({
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-semibold text-slate-900 truncate">{a.title}</span>
                           <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#185adb] text-[10px] font-semibold shrink-0">
-                            {a.subject || a.assignment_type || 'Task'}
+                            {a.subject || a.assignment_type || '—'}
                           </span>
                         </div>
                         <div className="flex items-center justify-between text-[11px] text-slate-500">
-                          <span>Due {a.due_date ? String(a.due_date).slice(0, 10) : 'TBD'} • Max {a.max_marks || 100}m</span>
+                          <span>Due {a.due_date ? String(a.due_date).slice(0, 10) : '—'} • Max {a.max_marks ?? '—'}</span>
                           <span className="font-mono font-semibold text-slate-700">
                             {submitted}/{activeRosterStudents.length} ({pct}%)
                           </span>
@@ -648,12 +648,12 @@ export function ClassActivityAndExportsTab({
                       <div className="min-w-0">
                         <div className="font-semibold text-slate-900 truncate">{ex.title}</div>
                         <div className="text-[10px] text-slate-500">
-                          {ex.gradedRows} graded entries • Status: {ex.status || 'Draft'}
+                          {ex.gradedRows} graded entries • Status: {ex.status || '—'}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <div className="font-mono font-bold text-slate-900">
-                          {ex.avgPct !== null ? `${ex.avgPct}% avg` : 'Pending'}
+                          {ex.avgPct !== null ? `${ex.avgPct}% avg` : '—'}
                         </div>
                         {ex.passRate !== null && (
                           <div className="text-[10px] text-emerald-700 font-medium">{ex.passRate}% pass rate</div>
