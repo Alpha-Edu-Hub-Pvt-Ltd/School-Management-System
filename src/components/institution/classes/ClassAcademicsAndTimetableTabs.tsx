@@ -4,8 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import {
   BookOpen,
+  Building2,
   Plus,
-  X,
   Trash2,
   Clock,
   Send,
@@ -55,7 +55,7 @@ interface ClassAcademicsTabProps {
   setCurriculumForm: React.Dispatch<React.SetStateAction<any>>;
 }
 
-/** Homeroom assignment, subject tags, class fee structure, and curriculum mapper tab. */
+/** Classroom details, canonical curriculum mapping, and annual fee structure tab. */
 export function ClassAcademicsTab({
   currentClass,
   classes = [],
@@ -63,9 +63,6 @@ export function ClassAcademicsTab({
   teacherHomeroomMap,
   academicsForm,
   setAcademicsForm,
-  subjectDraft,
-  setSubjectDraft,
-  addSubjectChip,
   handleSaveAcademics,
   busy,
   feeForm,
@@ -92,169 +89,302 @@ export function ClassAcademicsTab({
 
   return (
     <div className="space-y-4">
-      <form onSubmit={handleSaveAcademics} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Class Label</label>
-            <input
-              type="text"
-              value={academicsForm.class_label}
-              onChange={(e) => setAcademicsForm({ ...academicsForm, class_label: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-            />
+      {/* 1. CLASSROOM & HOMEROOM */}
+      <form onSubmit={handleSaveAcademics} className="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
+        <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Building2 className="w-4 h-4 text-[#185adb]" />
+            <span className="text-sm font-semibold text-slate-900">Classroom &amp; Homeroom</span>
           </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">
-              Permanent Room No. <span className="text-[10px] font-normal text-slate-400">(Full Year)</span>
-            </label>
-            <input
-              type="text"
-              value={academicsForm.room_number}
-              onChange={(e) => setAcademicsForm({ ...academicsForm, room_number: e.target.value })}
-              placeholder="—"
-              className={cn(
-                'w-full px-3 py-2 bg-slate-50 border rounded-xl font-mono',
-                duplicateRoomOwner ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'
-              )}
-            />
-            {duplicateRoomOwner ? (
-              <p className="mt-1 text-[10px] font-medium text-rose-600">
-                Room {roomTrimmed} is already assigned to{' '}
-                {duplicateRoomOwner.class_label || `${duplicateRoomOwner.class_grade}-${duplicateRoomOwner.section}`}.
-              </p>
-            ) : (
-              <p className="mt-1 text-[10px] text-slate-500">
-                Decided once per class for the full year and auto-applied to every period.
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Academic Session</label>
-            <input
-              type="text"
-              value={academicsForm.academic_year}
-              onChange={(e) => setAcademicsForm({ ...academicsForm, academic_year: e.target.value })}
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-            />
-          </div>
-          <div>
-            <label className="block font-semibold text-slate-700 mb-1">Max Seat Capacity</label>
-            <input
-              type="number"
-              min={5}
-              max={200}
-              value={academicsForm.max_capacity ?? ''}
-              placeholder="—"
-              onChange={(e) =>
-                setAcademicsForm({
-                  ...academicsForm,
-                  max_capacity: e.target.value === '' ? '' : Number(e.target.value),
-                })
-              }
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-            />
-          </div>
+          <button
+            type="submit"
+            disabled={busy === 'academics' || Boolean(duplicateRoomOwner)}
+            className="px-4 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold disabled:opacity-50 cursor-pointer"
+          >
+            {busy === 'academics' ? 'Saving...' : 'Save Details'}
+          </button>
         </div>
 
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Homeroom Teacher</label>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={academicsForm.homeroom_teacher_id}
-              onChange={(e) => setAcademicsForm({ ...academicsForm, homeroom_teacher_id: e.target.value })}
-              className="flex-1 min-w-[200px] px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-            >
-              <option value="">Unassigned</option>
-              {teachers.map((t) => {
-                const occupied = teacherHomeroomMap.get(t.id);
-                const busyOther = occupied && occupied.id !== currentClass.id;
-                return (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name} ({t.staff_code})
-                    {busyOther ? ` • Assigned: ${occupied.class_label || `${occupied.class_grade}-${occupied.section}`}` : ''}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
-          <p className="mt-1 text-[11px] text-slate-500">
-            Select a faculty member and click Save Academics to assign them directly as homeroom teacher.
-          </p>
-        </div>
-
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1.5">Subjects</label>
-          <div className="flex flex-wrap items-center gap-1.5 p-2.5 bg-slate-50 border border-slate-200 rounded-xl">
-            {academicsForm.subjects.map((sub) => (
-              <span
-                key={sub}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-slate-800 font-medium"
-              >
-                <span>{sub}</span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setAcademicsForm((prev: any) => ({
-                      ...prev,
-                      subjects: prev.subjects.filter((s: string) => s !== sub),
-                    }))
-                  }
-                  className="text-slate-400 hover:text-red-500 cursor-pointer"
-                >
-                  <X className="w-3 h-3" />
-                </button>
-              </span>
-            ))}
-            <div className="flex items-center gap-1.5">
+        <div className="p-5 space-y-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1 whitespace-nowrap">Class Label</label>
               <input
                 type="text"
-                value={subjectDraft}
-                onChange={(e) => setSubjectDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    addSubjectChip();
-                  }
-                }}
-                placeholder="Add subject..."
-                className="px-2 py-1 bg-transparent text-xs outline-none min-w-[120px]"
+                value={academicsForm.class_label}
+                onChange={(e) => setAcademicsForm({ ...academicsForm, class_label: e.target.value })}
+                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl"
               />
-              {subjectDraft.trim() && (
-                <button
-                  type="button"
-                  onClick={addSubjectChip}
-                  className="px-2 py-0.5 rounded-md bg-[#185adb] text-white text-[11px] font-semibold cursor-pointer"
-                >
-                  Add
-                </button>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1 whitespace-nowrap">Room No.</label>
+              <input
+                type="text"
+                value={academicsForm.room_number}
+                onChange={(e) => setAcademicsForm({ ...academicsForm, room_number: e.target.value })}
+                placeholder="—"
+                className={cn(
+                  'w-full h-9 px-3 bg-slate-50 border rounded-xl font-mono',
+                  duplicateRoomOwner ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'
+                )}
+              />
+              {duplicateRoomOwner && (
+                <p className="mt-1 text-[10px] font-medium text-rose-600">
+                  Used by {duplicateRoomOwner.class_label || `${duplicateRoomOwner.class_grade}-${duplicateRoomOwner.section}`}
+                </p>
               )}
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1 whitespace-nowrap">Academic Session</label>
+              <input
+                type="text"
+                value={academicsForm.academic_year}
+                onChange={(e) => setAcademicsForm({ ...academicsForm, academic_year: e.target.value })}
+                placeholder="—"
+                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-start">
+            <div className="sm:col-span-2">
+              <label className="block font-semibold text-slate-700 mb-1 whitespace-nowrap">Homeroom Teacher</label>
+              <select
+                value={academicsForm.homeroom_teacher_id}
+                onChange={(e) => setAcademicsForm({ ...academicsForm, homeroom_teacher_id: e.target.value })}
+                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+              >
+                <option value="">Unassigned</option>
+                {teachers.map((t) => {
+                  const occupied = teacherHomeroomMap.get(t.id);
+                  const busyOther = occupied && occupied.id !== currentClass.id;
+                  return (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name} ({t.staff_code})
+                      {busyOther ? ` • ${occupied.class_label || `${occupied.class_grade}-${occupied.section}`}` : ''}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1 whitespace-nowrap">Max Capacity</label>
+              <input
+                type="number"
+                min={5}
+                max={200}
+                value={academicsForm.max_capacity ?? ''}
+                placeholder="—"
+                onChange={(e) =>
+                  setAcademicsForm({
+                    ...academicsForm,
+                    max_capacity: e.target.value === '' ? '' : Number(e.target.value),
+                  })
+                }
+                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
             </div>
           </div>
         </div>
-
-        <div className="flex justify-end pt-2 border-t border-slate-100">
-          <button
-            type="submit"
-            disabled={busy === 'academics'}
-            className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50 cursor-pointer"
-          >
-            {busy === 'academics' ? 'Saving...' : 'Save Academics'}
-          </button>
-        </div>
       </form>
 
-      <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-        <div className="flex items-center justify-between">
+      {/* 2. SUBJECTS & CURRICULUM */}
+      <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
+        <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-[#185adb]" />
-            <span className="text-sm font-semibold text-slate-900">Class Fee Plan</span>
+            <BookOpen className="w-4 h-4 text-[#185adb]" />
+            <span className="text-sm font-semibold text-slate-900">
+              Subjects &amp; Curriculum ({currentClassSubjects.length})
+            </span>
           </div>
-          <span className="text-sm font-semibold text-emerald-700">
-            ₹{totalFeePreview.toLocaleString('en-IN')} / yr
-          </span>
+          {subjectsCatalog.length < 5 && (
+            <button
+              type="button"
+              onClick={handleSeedStandardSubjects}
+              disabled={busy === 'seed_sub'}
+              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
+            >
+              {busy === 'seed_sub' ? 'Loading...' : 'Load Standard Subjects'}
+            </button>
+          )}
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+        <div className="p-5 space-y-4">
+          {currentClassSubjects.length > 0 ? (
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                  <tr>
+                    <th className="px-3 py-2">Subject</th>
+                    <th className="px-3 py-2">Faculty</th>
+                    <th className="px-3 py-2">Periods / Wk</th>
+                    <th className="px-3 py-2">Pass / Max</th>
+                    <th className="px-3 py-2 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {currentClassSubjects.map((cs) => (
+                    <tr key={cs.id}>
+                      <td className="px-3 py-2 font-semibold text-slate-900">
+                        {cs.subject_name}{' '}
+                        {cs.subject_code && (
+                          <span className="text-[10px] font-mono text-slate-400">({cs.subject_code})</span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-slate-600">{cs.resolved_teacher_name || cs.teacher_name || 'Unassigned'}</td>
+                      <td className="px-3 py-2 font-mono">{cs.periods_per_week ?? '—'}/wk</td>
+                      <td className="px-3 py-2 font-mono">{cs.passing_marks ?? '—'} / {cs.max_marks ?? '—'}</td>
+                      <td className="px-3 py-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveClassSubject(cs.id)}
+                          className="text-red-500 hover:bg-red-50 p-1 rounded cursor-pointer"
+                          title="Remove subject"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="py-4 text-center text-slate-400 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
+              No subjects mapped to this class yet. Add one below.
+            </div>
+          )}
+
+          <form onSubmit={handleMapClassSubject} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-slate-100">
+            <div className="sm:col-span-3">
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Subject</label>
+              {subjectsCatalog.length > 0 ? (
+                <select
+                  value={curriculumForm.subject_id}
+                  onChange={(e) => {
+                    const picked = subjectsCatalog.find((s) => s.id === e.target.value);
+                    setCurriculumForm({
+                      ...curriculumForm,
+                      subject_id: e.target.value,
+                      subject_name: picked ? '' : curriculumForm.subject_name,
+                      max_marks: picked ? Number(picked.default_max_marks) || 100 : curriculumForm.max_marks,
+                      passing_marks: picked ? Number(picked.default_passing_marks) || 33 : curriculumForm.passing_marks,
+                    });
+                  }}
+                  className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                >
+                  <option value="">Custom Subject...</option>
+                  {subjectsCatalog.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="text"
+                  placeholder="Subject name"
+                  value={curriculumForm.subject_name}
+                  onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
+                  className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              )}
+            </div>
+            {subjectsCatalog.length > 0 && !curriculumForm.subject_id && (
+              <div className="sm:col-span-2">
+                <label className="block text-[10px] font-semibold text-slate-500 mb-1">Custom Name</label>
+                <input
+                  type="text"
+                  placeholder="Subject name"
+                  value={curriculumForm.subject_name}
+                  onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
+                  className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+                />
+              </div>
+            )}
+            <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-3' : 'sm:col-span-4')}>
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Faculty</label>
+              <select
+                value={curriculumForm.teacher_id}
+                onChange={(e) => setCurriculumForm({ ...curriculumForm, teacher_id: e.target.value })}
+                className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl"
+              >
+                <option value="">Any Faculty</option>
+                {(() => {
+                  const matched = curriculumForm.subject_id
+                    ? teachers.filter((t) => Array.isArray(t.subject_ids) && t.subject_ids.includes(curriculumForm.subject_id))
+                    : [];
+                  const list = matched.length > 0 ? matched : teachers;
+                  return list.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name}{matched.length > 0 ? ' ✓' : ''}
+                    </option>
+                  ));
+                })()}
+              </select>
+            </div>
+            <div className="sm:col-span-1">
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Max</label>
+              <input
+                type="number"
+                value={curriculumForm.max_marks}
+                onChange={(e) => setCurriculumForm({ ...curriculumForm, max_marks: Number(e.target.value) })}
+                className="w-full h-9 px-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+            </div>
+            <div className="sm:col-span-1">
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Pass</label>
+              <input
+                type="number"
+                value={curriculumForm.passing_marks}
+                onChange={(e) => setCurriculumForm({ ...curriculumForm, passing_marks: Number(e.target.value) })}
+                className="w-full h-9 px-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+            </div>
+            <div className="sm:col-span-1">
+              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Wkly</label>
+              <input
+                type="number"
+                min={1}
+                max={15}
+                value={curriculumForm.periods_per_week}
+                onChange={(e) => setCurriculumForm({ ...curriculumForm, periods_per_week: Number(e.target.value) })}
+                className="w-full h-9 px-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              />
+            </div>
+            <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-1' : 'sm:col-span-2')}>
+              <button
+                type="submit"
+                disabled={busy === 'map_sub'}
+                className="w-full h-9 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Add
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      {/* 3. ANNUAL FEE PLAN */}
+      <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
+        <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-[#185adb]" />
+            <span className="text-sm font-semibold text-slate-900">Annual Fee Plan</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="text-xs font-semibold text-emerald-700">
+              ₹{totalFeePreview.toLocaleString('en-IN')} / yr
+            </span>
+            <button
+              type="submit"
+              disabled={busy === 'fees'}
+              className="px-4 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold disabled:opacity-50 cursor-pointer"
+            >
+              {busy === 'fees' ? 'Saving...' : 'Save Fee Plan'}
+            </button>
+          </div>
+        </div>
+
+        <div className="p-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
           {[
             { key: 'tuition_fee', label: 'Tuition' },
             { key: 'development_fee', label: 'Development' },
@@ -263,191 +393,18 @@ export function ClassAcademicsTab({
             { key: 'sports_activity_fee', label: 'Sports' },
           ].map((f) => (
             <div key={f.key}>
-              <label className="block font-medium text-slate-600 mb-1">{f.label}</label>
+              <label className="block font-medium text-slate-600 mb-1 whitespace-nowrap">{f.label}</label>
               <input
                 type="number"
                 min={0}
                 value={feeForm[f.key] ?? 0}
                 onChange={(e) => setFeeForm({ ...feeForm, [f.key]: Number(e.target.value) })}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
               />
             </div>
           ))}
         </div>
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            disabled={busy === 'fees'}
-            className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold disabled:opacity-50 cursor-pointer"
-          >
-            {busy === 'fees' ? 'Saving...' : 'Save Fee Plan'}
-          </button>
-        </div>
       </form>
-
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <BookOpen className="w-4 h-4 text-[#185adb]" />
-            <span className="text-sm font-semibold text-slate-900">Class Curriculum ({currentClassSubjects.length})</span>
-          </div>
-          {subjectsCatalog.length < 5 && (
-            <button
-              type="button"
-              onClick={handleSeedStandardSubjects}
-              disabled={busy === 'seed_sub'}
-              className="px-3 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold cursor-pointer"
-            >
-              {busy === 'seed_sub' ? 'Loading...' : 'Load Standard'}
-            </button>
-          )}
-        </div>
-
-        {currentClassSubjects.length > 0 && (
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
-                <tr>
-                  <th className="px-3 py-2">Subject</th>
-                  <th className="px-3 py-2">Faculty</th>
-                  <th className="px-3 py-2">Wkly</th>
-                  <th className="px-3 py-2">Pass / Max</th>
-                  <th className="px-3 py-2 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {currentClassSubjects.map((cs) => (
-                  <tr key={cs.id}>
-                    <td className="px-3 py-2 font-semibold text-slate-900">
-                      {cs.subject_name} <span className="text-[10px] font-mono text-slate-400">({cs.subject_code})</span>
-                    </td>
-                    <td className="px-3 py-2 text-slate-600">{cs.resolved_teacher_name || cs.teacher_name || 'Unassigned'}</td>
-                    <td className="px-3 py-2 font-mono">{cs.periods_per_week || 5}/wk</td>
-                    <td className="px-3 py-2 font-mono">{cs.passing_marks} / {cs.max_marks}</td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveClassSubject(cs.id)}
-                        className="text-red-500 hover:bg-red-50 p-1 rounded cursor-pointer"
-                        title="Remove subject"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        <form onSubmit={handleMapClassSubject} className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end pt-2 border-t border-slate-100">
-          <div className="sm:col-span-3">
-            <label className="block text-[10px] font-semibold text-slate-500 mb-1">Subject</label>
-            {subjectsCatalog.length > 0 ? (
-              <select
-                value={curriculumForm.subject_id}
-                onChange={(e) => {
-                  const picked = subjectsCatalog.find((s) => s.id === e.target.value);
-                  setCurriculumForm({
-                    ...curriculumForm,
-                    subject_id: e.target.value,
-                    subject_name: picked ? '' : curriculumForm.subject_name,
-                    max_marks: picked ? Number(picked.default_max_marks) || 100 : curriculumForm.max_marks,
-                    passing_marks: picked ? Number(picked.default_passing_marks) || 33 : curriculumForm.passing_marks,
-                  });
-                }}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-              >
-                <option value="">Custom Subject...</option>
-                {subjectsCatalog.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name} ({s.code})</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                type="text"
-                placeholder="e.g. Mathematics"
-                value={curriculumForm.subject_name}
-                onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-              />
-            )}
-          </div>
-          {subjectsCatalog.length > 0 && !curriculumForm.subject_id && (
-            <div className="sm:col-span-2">
-              <label className="block text-[10px] font-semibold text-slate-500 mb-1">Custom Name</label>
-              <input
-                type="text"
-                placeholder="New subject"
-                value={curriculumForm.subject_name}
-                onChange={(e) => setCurriculumForm({ ...curriculumForm, subject_name: e.target.value })}
-                className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-              />
-            </div>
-          )}
-          <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-3' : 'sm:col-span-4')}>
-            <label className="block text-[10px] font-semibold text-slate-500 mb-1">Faculty</label>
-            <select
-              value={curriculumForm.teacher_id}
-              onChange={(e) => setCurriculumForm({ ...curriculumForm, teacher_id: e.target.value })}
-              className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-            >
-              <option value="">Any Faculty</option>
-              {(() => {
-                const matched = curriculumForm.subject_id
-                  ? teachers.filter((t) => Array.isArray(t.subject_ids) && t.subject_ids.includes(curriculumForm.subject_id))
-                  : [];
-                const list = matched.length > 0 ? matched : teachers;
-                return list.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.full_name}{matched.length > 0 ? ' ✓' : ''}
-                  </option>
-                ));
-              })()}
-            </select>
-          </div>
-          <div className="sm:col-span-1">
-            <label className="block text-[10px] font-semibold text-slate-500 mb-1">Max</label>
-            <input
-              type="number"
-              value={curriculumForm.max_marks}
-              onChange={(e) => setCurriculumForm({ ...curriculumForm, max_marks: Number(e.target.value) })}
-              className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-            />
-          </div>
-          <div className="sm:col-span-1">
-            <label className="block text-[10px] font-semibold text-slate-500 mb-1">Pass</label>
-            <input
-              type="number"
-              value={curriculumForm.passing_marks}
-              onChange={(e) => setCurriculumForm({ ...curriculumForm, passing_marks: Number(e.target.value) })}
-              className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-            />
-          </div>
-          <div className="sm:col-span-1">
-            <label className="block text-[10px] font-semibold text-slate-500 mb-1">Wkly</label>
-            <input
-              type="number"
-              min={1}
-              max={15}
-              value={curriculumForm.periods_per_week}
-              onChange={(e) => setCurriculumForm({ ...curriculumForm, periods_per_week: Number(e.target.value) })}
-              className="w-full px-2 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-            />
-          </div>
-          <div className={cn(subjectsCatalog.length > 0 && !curriculumForm.subject_id ? 'sm:col-span-1' : 'sm:col-span-2')}>
-            <button
-              type="submit"
-              disabled={busy === 'map_sub'}
-              className="w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold cursor-pointer disabled:opacity-50"
-            >
-              Map
-            </button>
-          </div>
-        </form>
-      </div>
     </div>
   );
 }
