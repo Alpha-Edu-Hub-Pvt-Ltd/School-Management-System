@@ -646,7 +646,6 @@ export default function ClassesDirectoryPage() {
           room_number: academicsForm.room_number,
           academic_year: academicsForm.academic_year,
           max_capacity: academicsForm.max_capacity === '' ? null : Number(academicsForm.max_capacity),
-          subjects: academicsForm.subjects,
         }),
       }).then((r) => r.json());
 
