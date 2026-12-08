@@ -57,6 +57,7 @@ export interface ClassWorkspaceModalsProps {
   >;
   currentClassSubjects: any[];
   academicsSubjects: string[];
+  classTimetableSlots?: any[];
   slotOccupancy: { busyTeachers: Map<string, string>; busyRooms: Map<string, string> };
   distinctRooms: string[];
   handleSaveSlot: (e: React.FormEvent) => void;
@@ -109,8 +110,8 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
     setSlotForm,
     currentClassSubjects,
     academicsSubjects,
+    classTimetableSlots = [],
     slotOccupancy,
-    distinctRooms,
     handleSaveSlot,
     handleClearSlot,
     isTransferOpen,
@@ -223,58 +224,163 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
       {/* MODAL: TIMETABLE SLOT EDITOR */}
       {editingCell && currentClass && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">Assign Period</h3>
-                <span className="text-[11px] text-slate-500">
-                  {editingCell.day} • {editingCell.period.label}
-                </span>
+                <h3 className="text-sm font-semibold text-slate-900">Assign Subject &amp; Faculty</h3>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-slate-500">
+                  <span>
+                    {editingCell.day} • {editingCell.period.label} ({editingCell.period.start_time} – {editingCell.period.end_time})
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
+                    {currentClass.room_number ? `Room ${currentClass.room_number} (Year-long)` : 'Room set in Academics'}
+                  </span>
+                </div>
               </div>
               <button onClick={() => setEditingCell(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveSlot} className="p-5 space-y-3.5 text-xs">
+            <form onSubmit={handleSaveSlot} className="p-5 space-y-4 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Subject *</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-semibold text-slate-700">Subject *</label>
+                  {currentClassSubjects.length > 0 && (
+                    <span className="text-[10px] text-slate-400">
+                      Scheduled / Target weekly periods
+                    </span>
+                  )}
+                </div>
+
                 {currentClassSubjects.length > 0 ? (
-                  <select
-                    required
-                    value={slotForm.subject_id || slotForm.subject}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const mapped = currentClassSubjects.find((cs) => cs.subject_id === val || cs.subject_name === val);
-                      if (mapped) {
-                        setSlotForm((prev) => ({
-                          ...prev,
-                          subject_id: mapped.subject_id,
-                          subject: mapped.subject_name,
-                          teacher_id: mapped.teacher_id && !slotOccupancy.busyTeachers.has(mapped.teacher_id) ? mapped.teacher_id : prev.teacher_id,
-                        }));
-                      } else {
-                        setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
-                      }
-                    }}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                  >
-                    <option value="">Select Class Subject</option>
-                    {currentClassSubjects.map((cs) => (
-                      <option key={cs.id} value={cs.subject_id}>
-                        {cs.subject_name} ({cs.subject_code})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentClassSubjects.map((cs) => {
+                        const scheduledCount = classTimetableSlots.filter(
+                          (s) =>
+                            !s.is_break &&
+                            ((s.subject_id && s.subject_id === cs.subject_id) ||
+                              String(s.subject || '').toLowerCase() === String(cs.subject_name || '').toLowerCase())
+                        ).length;
+                        const targetCount = Number(cs.periods_per_week) || 5;
+                        const selected =
+                          slotForm.subject_id === cs.subject_id ||
+                          String(slotForm.subject || '').toLowerCase() === String(cs.subject_name || '').toLowerCase();
+                        const quotaMet = scheduledCount >= targetCount;
+
+                        return (
+                          <button
+                            key={cs.id || cs.subject_id}
+                            type="button"
+                            onClick={() => {
+                              const matchedTeachers = teachers.filter(
+                                (t) =>
+                                  (Array.isArray(t.subject_ids) && t.subject_ids.includes(cs.subject_id)) ||
+                                  (Array.isArray(t.subjects) &&
+                                    t.subjects.some((sn: string) => sn.toLowerCase().includes(String(cs.subject_name || '').toLowerCase())))
+                              );
+                              const freeMatched = matchedTeachers.find((t) => !slotOccupancy.busyTeachers.has(t.id));
+                              const nextTeacherId =
+                                cs.teacher_id && !slotOccupancy.busyTeachers.has(cs.teacher_id)
+                                  ? cs.teacher_id
+                                  : freeMatched?.id || slotForm.teacher_id;
+
+                              setSlotForm((prev) => ({
+                                ...prev,
+                                subject_id: cs.subject_id,
+                                subject: cs.subject_name,
+                                teacher_id: nextTeacherId,
+                              }));
+                            }}
+                            className={cn(
+                              'px-2.5 py-1.5 rounded-xl border text-left transition-all flex items-center gap-1.5 cursor-pointer',
+                              selected
+                                ? 'bg-[#185adb] text-white border-[#185adb] shadow-xs'
+                                : quotaMet
+                                ? 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:border-emerald-300'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-300 hover:bg-sky-50/60'
+                            )}
+                          >
+                            <span className="font-semibold">{cs.subject_name}</span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono px-1.5 py-0.2 rounded-md',
+                                selected
+                                  ? 'bg-white/20 text-white'
+                                  : quotaMet
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-white text-slate-500 border border-slate-200/70'
+                              )}
+                            >
+                              {scheduledCount}/{targetCount}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <select
+                      required
+                      value={slotForm.subject_id || slotForm.subject}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const mapped = currentClassSubjects.find((cs) => cs.subject_id === val || cs.subject_name === val);
+                        if (mapped) {
+                          setSlotForm((prev) => ({
+                            ...prev,
+                            subject_id: mapped.subject_id,
+                            subject: mapped.subject_name,
+                            teacher_id:
+                              mapped.teacher_id && !slotOccupancy.busyTeachers.has(mapped.teacher_id)
+                                ? mapped.teacher_id
+                                : prev.teacher_id,
+                          }));
+                        } else {
+                          setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
+                    >
+                      <option value="">Or pick class subject...</option>
+                      {currentClassSubjects.map((cs) => (
+                        <option key={cs.id} value={cs.subject_id}>
+                          {cs.subject_name} ({cs.subject_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
-                  <>
+                  <div className="space-y-2">
+                    {academicsSubjects.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {academicsSubjects.map((sub) => {
+                          const active = String(slotForm.subject || '').toLowerCase() === sub.toLowerCase();
+                          return (
+                            <button
+                              key={sub}
+                              type="button"
+                              onClick={() => setSlotForm((prev) => ({ ...prev, subject: sub, subject_id: '' }))}
+                              className={cn(
+                                'px-2.5 py-1 rounded-xl border font-medium cursor-pointer transition-colors',
+                                active
+                                  ? 'bg-[#185adb] text-white border-[#185adb]'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-300'
+                              )}
+                            >
+                              {sub}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <input
                       type="text"
                       required
                       list="class-subjects-list"
                       value={slotForm.subject}
                       onChange={(e) => setSlotForm({ ...slotForm, subject: e.target.value, subject_id: '' })}
-                      placeholder="Mathematics"
+                      placeholder="Type or pick subject (e.g. Mathematics)"
                       className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                     />
                     <datalist id="class-subjects-list">
@@ -282,7 +388,7 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
                         <option key={sub} value={sub} />
                       ))}
                     </datalist>
-                  </>
+                  </div>
                 )}
               </div>
 
@@ -296,9 +402,17 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
                 >
                   <option value="">Select Faculty</option>
                   {(() => {
-                    const matched = slotForm.subject_id
-                      ? teachers.filter((t) => Array.isArray(t.subject_ids) && t.subject_ids.includes(slotForm.subject_id))
-                      : [];
+                    const subLower = String(slotForm.subject || '').toLowerCase();
+                    const matched =
+                      slotForm.subject_id || subLower
+                        ? teachers.filter(
+                            (t) =>
+                              (slotForm.subject_id && Array.isArray(t.subject_ids) && t.subject_ids.includes(slotForm.subject_id)) ||
+                              (subLower &&
+                                Array.isArray(t.subjects) &&
+                                t.subjects.some((sn: string) => sn.toLowerCase().includes(subLower) || subLower.includes(sn.toLowerCase())))
+                          )
+                        : [];
                     const list = matched.length > 0 ? matched : teachers;
                     return list.map((t) => {
                       const bookedIn = slotOccupancy.busyTeachers.get(t.id);
@@ -310,34 +424,6 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
                     });
                   })()}
                 </select>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Room</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <input
-                    type="text"
-                    value={slotForm.room_number}
-                    onChange={(e) => setSlotForm({ ...slotForm, room_number: e.target.value })}
-                    placeholder="Room #"
-                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                  <select
-                    value={slotForm.room_number}
-                    onChange={(e) => setSlotForm({ ...slotForm, room_number: e.target.value })}
-                    className="px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  >
-                    <option value="">Pick Room</option>
-                    {distinctRooms.map((r) => {
-                      const bookedIn = slotOccupancy.busyRooms.get(r);
-                      return (
-                        <option key={r} value={r} disabled={Boolean(bookedIn)}>
-                          {r}{bookedIn ? ` (Booked: ${bookedIn})` : ''}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
               </div>
 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">

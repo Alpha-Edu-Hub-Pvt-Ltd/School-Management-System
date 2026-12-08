@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Calendar, Clock, CheckCircle2, AlertCircle, Sparkles, Send, Download,
   Users, Building, Layers, RefreshCw, X, Loader2, Trash2, Plus, Edit3, Check, Info
@@ -10,6 +11,7 @@ import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { TimetablePreflightModal } from '@/components/institution/timetable/TimetablePreflightModal';
 import type { TimetablePreflightReport } from '@/lib/timetablePreflight';
+import { gradeToRoman, parseSubjectRoman } from '@/lib/subjectGrades';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -67,28 +69,89 @@ export default function MasterTimetableModule() {
 
   // Cell assignment modal
   const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
-  const [slotForm, setSlotForm] = useState({ subject: '', subject_id: '', teacher_id: '', room_number: '' });
+  const [slotForm, setSlotForm] = useState({ subject: '', subject_id: '', teacher_id: '' });
   const [showAllTeachers, setShowAllTeachers] = useState(false);
+
+  const currentClassroom = useMemo(() => {
+    const [g, s] = selectedClassKey.split('::');
+    return classrooms.find(
+      (c) => String(c.assigned_grade).replace(/^Class\s*/i, '') === g && c.assigned_section === s
+    ) || classrooms[0] || null;
+  }, [classrooms, selectedClassKey]);
+
+  const currentTeacher = useMemo(
+    () => teachers.find((t) => t.id === selectedTeacherId) || teachers[0] || null,
+    [teachers, selectedTeacherId]
+  );
+
+  const busyTeachersInEditingSlot = useMemo(() => {
+    const busyMap = new Map<string, string>();
+    if (!editingCell || !currentClassroom) return busyMap;
+    const gClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim().toLowerCase();
+    const secClean = String(currentClassroom.assigned_section || '').trim().toUpperCase();
+    slots.forEach((s) => {
+      if (s.is_break || !s.teacher_id) return;
+      if (s.day_of_week !== editingCell.day || Number(s.period_number) !== Number(editingCell.period.slot_order)) return;
+      const sg = String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+      const ss = String(s.section || '').trim().toUpperCase();
+      if (sg === gClean && ss === secClean) return;
+      busyMap.set(s.teacher_id, s.class_name || `Class ${sg}-${ss}`);
+    });
+    return busyMap;
+  }, [slots, editingCell, currentClassroom]);
+
+  const scheduledSubjectCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    if (!currentClassroom) return counts;
+    const gClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim().toLowerCase();
+    const secClean = String(currentClassroom.assigned_section || '').trim().toUpperCase();
+    slots.forEach((s) => {
+      if (s.is_break) return;
+      const sg = String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
+      const ss = String(s.section || '').trim().toUpperCase();
+      if (sg !== gClean || ss !== secClean) return;
+      if (s.subject_id) {
+        counts.set(`id:${s.subject_id}`, (counts.get(`id:${s.subject_id}`) || 0) + 1);
+      }
+      const subName = String(s.subject || '').trim().toLowerCase();
+      if (subName) {
+        counts.set(`name:${subName}`, (counts.get(`name:${subName}`) || 0) + 1);
+      }
+    });
+    return counts;
+  }, [slots, currentClassroom]);
+
+  const isTeacherQualifiedForModal = React.useCallback(
+    (t: any, subjectName: string, subjectId?: string) => {
+      if (subjectId && Array.isArray(t.subjectIds) && t.subjectIds.includes(subjectId)) return true;
+      const parsedTarget = parseSubjectRoman(subjectName);
+      const targetBase = (parsedTarget.baseSubject || subjectName).trim().toLowerCase();
+      if (!targetBase) return false;
+      const classRoman = parsedTarget.romanGrade || gradeToRoman(currentClassroom?.assigned_grade);
+      const teacherSubs: string[] = Array.isArray(t.subjects) ? t.subjects : [];
+      return teacherSubs.some((rawSub) => {
+        const parsed = parseSubjectRoman(rawSub);
+        const base = parsed.baseSubject.trim().toLowerCase();
+        if (!(base === targetBase || base.includes(targetBase) || targetBase.includes(base))) return false;
+        if (classRoman && parsed.romanGrade) return parsed.romanGrade === classRoman;
+        return true;
+      });
+    },
+    [currentClassroom?.assigned_grade]
+  );
 
   const filteredModalTeachers = useMemo(() => {
     if (showAllTeachers || (!slotForm.subject_id && !slotForm.subject.trim())) {
       return { list: teachers, filtered: false };
     }
-    const subLower = slotForm.subject.trim().toLowerCase();
-    const matched = teachers.filter((t) => {
-      if (slotForm.subject_id && Array.isArray(t.subjectIds) && t.subjectIds.includes(slotForm.subject_id)) {
-        return true;
-      }
-      if (subLower && Array.isArray(t.subjects)) {
-        return t.subjects.some((s: string) => s.toLowerCase() === subLower);
-      }
-      return false;
-    });
+    const matched = teachers.filter((t) =>
+      isTeacherQualifiedForModal(t, slotForm.subject, slotForm.subject_id)
+    );
     if (matched.length === 0) {
       return { list: teachers, filtered: false };
     }
     return { list: matched, filtered: true };
-  }, [teachers, showAllTeachers, slotForm.subject_id, slotForm.subject]);
+  }, [teachers, showAllTeachers, slotForm.subject_id, slotForm.subject, isTeacherQualifiedForModal]);
 
   const cacheKey = `timetable_v2_${institution?.id || 'default'}`;
 
@@ -192,18 +255,6 @@ export default function MasterTimetableModule() {
     return () => window.removeEventListener('platform-data-changed', onPlatformChange);
   }, [institution?.id, cacheKey]);
 
-  const currentClassroom = useMemo(() => {
-    const [g, s] = selectedClassKey.split('::');
-    return classrooms.find(
-      (c) => String(c.assigned_grade).replace(/^Class\s*/i, '') === g && c.assigned_section === s
-    ) || classrooms[0] || null;
-  }, [classrooms, selectedClassKey]);
-
-  const currentTeacher = useMemo(
-    () => teachers.find((t) => t.id === selectedTeacherId) || teachers[0] || null,
-    [teachers, selectedTeacherId]
-  );
-
   // Map slots for selected class
   const classSlotMap = useMemo(() => {
     const map = new Map<string, any>();
@@ -237,7 +288,6 @@ export default function MasterTimetableModule() {
       subject: existing?.subject || firstMapped?.subject_name || '',
       subject_id: existing?.subject_id || firstMapped?.subject_id || '',
       teacher_id: existing?.teacher_id || firstMapped?.teacher_id || teachers[0]?.id || '',
-      room_number: existing?.room_number || currentClassroom.room_number || '',
     });
   };
 
@@ -256,7 +306,7 @@ export default function MasterTimetableModule() {
           grade: gradeClean,
           section: currentClassroom.assigned_section,
           class_name: `Class ${gradeClean} - ${currentClassroom.assigned_section}`,
-          room_number: slotForm.room_number || currentClassroom.room_number,
+          room_number: currentClassroom.room_number || 'TBD',
           day_of_week: editingCell.day,
           period_number: editingCell.period.slot_order,
           start_time: editingCell.period.start_time,
@@ -658,9 +708,21 @@ export default function MasterTimetableModule() {
               )}
             </div>
             {currentClassroom && (
-              <span className="text-[11px] font-semibold text-slate-500">
-                Room {currentClassroom.room_number} • Click any cell to assign/edit
-              </span>
+              <div className="flex items-center gap-2 text-[11px] font-semibold text-slate-500">
+                {currentClassroom.room_number && currentClassroom.room_number !== 'TBD' ? (
+                  <span className="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 font-mono">
+                    Room {currentClassroom.room_number} (Full Year)
+                  </span>
+                ) : (
+                  <Link
+                    href="/institution/classes"
+                    className="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100"
+                  >
+                    Set Room in Classes → Academics
+                  </Link>
+                )}
+                <span>• Click any cell to assign subject &amp; faculty</span>
+              </div>
             )}
           </div>
 
@@ -721,9 +783,8 @@ export default function MasterTimetableModule() {
                               {slot ? (
                                 <div className={cn('p-2 rounded-xl border', slot.status === 'published' ? 'bg-sky-50/70 border-sky-200' : 'bg-amber-50/50 border-amber-200')}>
                                   <div className="font-bold text-slate-900 truncate">{slot.subject}</div>
-                                  <div className="text-[10px] text-slate-600 flex items-center justify-between mt-0.5">
-                                    <span className="truncate">{slot.teacher_name}</span>
-                                    <span className="font-mono font-semibold">R-{slot.room_number}</span>
+                                  <div className="text-[10px] text-slate-600 truncate mt-0.5">
+                                    {slot.teacher_name}
                                   </div>
                                 </div>
                               ) : (
@@ -1160,55 +1221,166 @@ export default function MasterTimetableModule() {
       {/* ========================================================= */}
       {editingCell && currentClassroom && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-md shadow-2xl border border-slate-200">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
                   Class {String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '')}-{currentClassroom.assigned_section} • {editingCell.day}
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  {editingCell.period.label} ({editingCell.period.start_time} – {editingCell.period.end_time})
-                </p>
+                <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-slate-500">
+                  <span>
+                    {editingCell.period.label} ({editingCell.period.start_time} – {editingCell.period.end_time})
+                  </span>
+                  <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-[10px] font-semibold">
+                    {currentClassroom.room_number && currentClassroom.room_number !== 'TBD'
+                      ? `Room ${currentClassroom.room_number} (Year-long)`
+                      : 'Room assigned under Classes → Academics'}
+                  </span>
+                </div>
               </div>
-              <button onClick={() => setEditingCell(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
+              <button onClick={() => setEditingCell(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveSlot} className="p-5 space-y-3 text-xs">
+            <form onSubmit={handleSaveSlot} className="p-5 space-y-4 text-xs">
               <div>
-                <label className="block font-bold text-slate-700 mb-1">Subject *</label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-bold text-slate-700">Subject *</label>
+                  {Array.isArray(currentClassroom.classSubjects) && currentClassroom.classSubjects.length > 0 && (
+                    <span className="text-[10px] text-slate-400">
+                      Quick-pick (Scheduled / Target p/wk)
+                    </span>
+                  )}
+                </div>
+
                 {Array.isArray(currentClassroom.classSubjects) && currentClassroom.classSubjects.length > 0 ? (
-                  <select
-                    required
-                    value={slotForm.subject_id || slotForm.subject}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      const mapped = currentClassroom.classSubjects.find(
-                        (cs: any) => cs.subject_id === val || cs.subject_name === val
-                      );
-                      if (mapped) {
-                        setSlotForm((prev) => ({
-                          ...prev,
-                          subject_id: mapped.subject_id,
-                          subject: mapped.subject_name,
-                          teacher_id: mapped.teacher_id || prev.teacher_id,
-                        }));
-                      } else {
-                        setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
-                      }
-                    }}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                  >
-                    <option value="">Select class subject...</option>
-                    {currentClassroom.classSubjects.map((cs: any) => (
-                      <option key={cs.id} value={cs.subject_id}>
-                        {cs.subject_name} ({cs.subject_code})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap gap-1.5">
+                      {currentClassroom.classSubjects.map((cs: any) => {
+                        const scheduledCount =
+                          scheduledSubjectCounts.get(`id:${cs.subject_id}`) ??
+                          scheduledSubjectCounts.get(`name:${String(cs.subject_name || '').trim().toLowerCase()}`) ??
+                          0;
+                        const targetCount = Number(cs.periods_per_week) || 5;
+                        const selected =
+                          slotForm.subject_id === cs.subject_id ||
+                          String(slotForm.subject || '').trim().toLowerCase() ===
+                            String(cs.subject_name || '').trim().toLowerCase();
+                        const quotaMet = scheduledCount >= targetCount;
+
+                        return (
+                          <button
+                            key={cs.id || cs.subject_id}
+                            type="button"
+                            onClick={() => {
+                              const qualifiedFree = teachers.find(
+                                (t) =>
+                                  !busyTeachersInEditingSlot.has(t.id) &&
+                                  isTeacherQualifiedForModal(t, cs.subject_name, cs.subject_id)
+                              );
+                              const mappedFree =
+                                cs.teacher_id && !busyTeachersInEditingSlot.has(cs.teacher_id)
+                                  ? cs.teacher_id
+                                  : qualifiedFree?.id || cs.teacher_id || slotForm.teacher_id;
+                              setSlotForm({
+                                subject_id: cs.subject_id,
+                                subject: cs.subject_name,
+                                teacher_id: mappedFree,
+                              });
+                            }}
+                            className={cn(
+                              'px-2.5 py-1.5 rounded-xl border text-left transition-all flex items-center gap-1.5 cursor-pointer',
+                              selected
+                                ? 'bg-[#185adb] text-white border-[#185adb] shadow-xs'
+                                : quotaMet
+                                ? 'bg-emerald-50/70 text-emerald-800 border-emerald-200 hover:border-emerald-300'
+                                : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-300 hover:bg-sky-50/60'
+                            )}
+                          >
+                            <span className="font-semibold">{cs.subject_name}</span>
+                            <span
+                              className={cn(
+                                'text-[10px] font-mono px-1.5 py-0.2 rounded-md',
+                                selected
+                                  ? 'bg-white/20 text-white'
+                                  : quotaMet
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-white text-slate-500 border border-slate-200/70'
+                              )}
+                            >
+                              {scheduledCount}/{targetCount}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <select
+                      required
+                      value={slotForm.subject_id || slotForm.subject}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const mapped = currentClassroom.classSubjects.find(
+                          (cs: any) => cs.subject_id === val || cs.subject_name === val
+                        );
+                        if (mapped) {
+                          setSlotForm((prev) => ({
+                            ...prev,
+                            subject_id: mapped.subject_id,
+                            subject: mapped.subject_name,
+                            teacher_id: mapped.teacher_id || prev.teacher_id,
+                          }));
+                        } else {
+                          setSlotForm((prev) => ({ ...prev, subject_id: '', subject: val }));
+                        }
+                      }}
+                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
+                    >
+                      <option value="">Select class subject...</option>
+                      {currentClassroom.classSubjects.map((cs: any) => (
+                        <option key={cs.id} value={cs.subject_id}>
+                          {cs.subject_name} ({cs.subject_code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 ) : (
-                  <>
+                  <div className="space-y-2">
+                    {Array.isArray(currentClassroom.subjects) && currentClassroom.subjects.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {currentClassroom.subjects.map((subName: string) => {
+                          const active = String(slotForm.subject || '').toLowerCase() === String(subName).toLowerCase();
+                          return (
+                            <button
+                              key={subName}
+                              type="button"
+                              onClick={() => {
+                                const qualifiedFree = teachers.find(
+                                  (t) =>
+                                    !busyTeachersInEditingSlot.has(t.id) &&
+                                    isTeacherQualifiedForModal(t, subName)
+                                );
+                                setSlotForm((prev) => ({
+                                  ...prev,
+                                  subject: subName,
+                                  subject_id: '',
+                                  teacher_id: qualifiedFree?.id || prev.teacher_id,
+                                }));
+                              }}
+                              className={cn(
+                                'px-2.5 py-1 rounded-xl border font-semibold cursor-pointer transition-colors',
+                                active
+                                  ? 'bg-[#185adb] text-white border-[#185adb]'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-300'
+                              )}
+                            >
+                              {subName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     <input
                       type="text"
                       required
@@ -1223,7 +1395,7 @@ export default function MasterTimetableModule() {
                         <option key={s.id} value={s.name} />
                       ))}
                     </datalist>
-                  </>
+                  </div>
                 )}
               </div>
 
@@ -1232,13 +1404,13 @@ export default function MasterTimetableModule() {
                   <label className="font-bold text-slate-700">
                     Faculty Member *{' '}
                     <span className="font-normal text-[10px] text-slate-500">
-                      {filteredModalTeachers.filtered ? '(Qualified for subject)' : '(All teachers)'}
+                      {filteredModalTeachers.filtered ? '(Level-qualified for subject)' : '(All teachers)'}
                     </span>
                   </label>
                   <button
                     type="button"
                     onClick={() => setShowAllTeachers((prev) => !prev)}
-                    className="text-[11px] font-semibold text-[#185adb] hover:underline"
+                    className="text-[11px] font-semibold text-[#185adb] hover:underline cursor-pointer"
                   >
                     {showAllTeachers ? 'Only Qualified' : 'Show All'}
                   </button>
@@ -1254,24 +1426,14 @@ export default function MasterTimetableModule() {
                     const maxP = t.maxPeriodsPerWeek || 30;
                     const load = t.periodsPerWeek || 0;
                     const overload = load >= maxP ? ' ⚠ Cap' : '';
+                    const busyIn = busyTeachersInEditingSlot.get(t.id);
                     return (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({load}/{maxP}p{overload})
+                      <option key={t.id} value={t.id} disabled={Boolean(busyIn)}>
+                        {t.name} ({load}/{maxP}p{overload}){busyIn ? ` — Booked: ${busyIn}` : ''}
                       </option>
                     );
                   })}
                 </select>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Room Number</label>
-                <input
-                  type="text"
-                  value={slotForm.room_number}
-                  onChange={(e) => setSlotForm({ ...slotForm, room_number: e.target.value })}
-                  placeholder="e.g. 101"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                />
               </div>
 
               <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
