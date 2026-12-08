@@ -3,11 +3,13 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import {
   Calendar, Clock, CheckCircle2, AlertCircle, Sparkles, Send, Download,
-  Users, Building, Layers, RefreshCw, X, Loader2, Trash2, Plus, Edit3, Check
+  Users, Building, Layers, RefreshCw, X, Loader2, Trash2, Plus, Edit3, Check, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
+import { TimetablePreflightModal } from '@/components/institution/timetable/TimetablePreflightModal';
+import type { TimetablePreflightReport } from '@/lib/timetablePreflight';
 
 const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -59,6 +61,9 @@ export default function MasterTimetableModule() {
   // Action states
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [preflight, setPreflight] = useState<TimetablePreflightReport | null>(null);
+  const [preflightOpen, setPreflightOpen] = useState(false);
+  const [preflightLoading, setPreflightLoading] = useState(false);
 
   // Cell assignment modal
   const [editingCell, setEditingCell] = useState<{ day: string; period: any; existing?: any } | null>(null);
@@ -98,6 +103,9 @@ export default function MasterTimetableModule() {
     setShowingDraft(Boolean(data.showingDraft));
     setLiveSlotsCount(Number(data.liveSlotsCount) || 0);
     setDraftMeta(data.draftMeta || null);
+    if (data.preflight !== undefined) {
+      setPreflight(data.preflight || null);
+    }
     if (data.timetableConfig) {
       setTimetableConfig({
         working_days: Array.isArray(data.timetableConfig.working_days) ? data.timetableConfig.working_days : [...DAYS],
@@ -305,6 +313,22 @@ export default function MasterTimetableModule() {
     }
   };
 
+  const refreshPreflight = async (openModal = false) => {
+    if (openModal) setPreflightOpen(true);
+    try {
+      setPreflightLoading(true);
+      const res = await fetch('/api/institution/timetable?preflightOnly=1', { cache: 'no-store' });
+      const json = await res.json();
+      if (json.success && json.preflight) {
+        setPreflight(json.preflight);
+      }
+    } catch (err) {
+      console.error('Failed to run timetable preflight check:', err);
+    } finally {
+      setPreflightLoading(false);
+    }
+  };
+
   const handleGenerateDraft = async () => {
     try {
       setBusy('generate');
@@ -494,9 +518,39 @@ export default function MasterTimetableModule() {
             </button>
           )}
           <button
+            type="button"
+            onClick={() => refreshPreflight(true)}
+            title="AI Draft Preflight Checklist (classes, ghost sections, teacher subjects & capacity)"
+            aria-label="Check AI timetable preflight parameters"
+            className={cn(
+              'relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer',
+              preflight?.status === 'blocked'
+                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                : preflight?.status === 'warning'
+                ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
+                : preflight?.status === 'ready'
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+            )}
+          >
+            <Info className="w-4 h-4" />
+            {preflight && (
+              <span
+                className={cn(
+                  'absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-white',
+                  preflight.status === 'blocked'
+                    ? 'bg-rose-500'
+                    : preflight.status === 'warning'
+                    ? 'bg-amber-500'
+                    : 'bg-emerald-500'
+                )}
+              />
+            )}
+          </button>
+          <button
             onClick={handleGenerateDraft}
             disabled={busy === 'generate'}
-            className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
+            className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
           >
             {busy === 'generate' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
             <span>Generate Draft ({timetableConfig.working_days.length}d)</span>
@@ -1249,6 +1303,23 @@ export default function MasterTimetableModule() {
           </div>
         </div>
       )}
+
+      <TimetablePreflightModal
+        open={preflightOpen}
+        onClose={() => setPreflightOpen(false)}
+        preflight={preflight}
+        loading={preflightLoading}
+        onRefresh={() => refreshPreflight(false)}
+        onGenerateDraft={handleGenerateDraft}
+        generating={busy === 'generate'}
+        onSelectFixHref={(href) => {
+          if (href === '/institution/timetable') {
+            setActiveTab('bells');
+            return true;
+          }
+          return false;
+        }}
+      />
     </div>
   );
 }

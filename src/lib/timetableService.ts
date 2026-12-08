@@ -12,6 +12,10 @@ import {
   TIMETABLE_PERIODS,
   TimetableSlot,
 } from '@/lib/timetableGenerator';
+import {
+  evaluateTimetablePreflight,
+  TimetablePreflightReport,
+} from '@/lib/timetablePreflight';
 
 let timetableAuxEnsured = false;
 
@@ -670,4 +674,143 @@ export async function publishStagedDraftTimetable(instId: string) {
     updatedTeachersCount,
     message: `Published ${allSlots.length} periods across ${updatedTeachersCount} faculty members.`,
   };
+}
+
+export async function computeTimetablePreflight(instId: string): Promise<TimetablePreflightReport> {
+  await ensureTimetableAuxTables();
+
+  const [
+    classesRows,
+    studentsRows,
+    staffRows,
+    staffSubjectRows,
+    classSubjectRows,
+    periodRows,
+    configRows,
+  ] = await Promise.all([
+    query(
+      `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id, subjects
+       FROM institutional_classes
+       WHERE institution_id = $1 AND is_active = true
+       ORDER BY class_grade ASC, section ASC;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT id, full_name, student_code, class_id, class_grade, section
+       FROM institutional_students
+       WHERE institution_id = $1 AND status = 'active';`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT id, staff_code, full_name, designation, department, academic_duties
+       FROM institutional_staff
+       WHERE institution_id = $1 AND staff_type = 'Teacher' AND status = 'active'
+       ORDER BY full_name ASC;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT ss.staff_id, ss.subject_id, ss.is_primary, ss.max_periods_per_week, s.name as subject_name
+       FROM institutional_staff_subjects ss
+       LEFT JOIN institutional_subjects s ON s.id = ss.subject_id
+       WHERE ss.institution_id = $1;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT cs.class_id, cs.subject_id, cs.teacher_id, cs.periods_per_week,
+              s.name as subject_name, s.category as subject_category
+       FROM institutional_class_subjects cs
+       JOIN institutional_subjects s ON s.id = cs.subject_id
+       WHERE cs.institution_id = $1;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT slot_order, label, is_break
+       FROM institutional_period_slots
+       WHERE institution_id = $1
+       ORDER BY slot_order ASC;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+    query(
+      `SELECT working_days, saturday_periods_limit, max_consecutive_periods, lab_rooms
+       FROM institutional_timetable_configs
+       WHERE institution_id = $1
+       LIMIT 1;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([])),
+  ]);
+
+  const staffSubIdsMap = new Map<string, string[]>();
+  const staffPrimaryMap = new Map<string, string[]>();
+  const staffSecondaryMap = new Map<string, string[]>();
+  const staffMaxMap = new Map<string, number>();
+
+  for (const row of staffSubjectRows) {
+    if (!staffSubIdsMap.has(row.staff_id)) staffSubIdsMap.set(row.staff_id, []);
+    if (row.subject_id) staffSubIdsMap.get(row.staff_id)!.push(row.subject_id);
+    if (row.subject_name) {
+      if (row.is_primary === false) {
+        if (!staffSecondaryMap.has(row.staff_id)) staffSecondaryMap.set(row.staff_id, []);
+        staffSecondaryMap.get(row.staff_id)!.push(row.subject_name);
+      } else {
+        if (!staffPrimaryMap.has(row.staff_id)) staffPrimaryMap.set(row.staff_id, []);
+        staffPrimaryMap.get(row.staff_id)!.push(row.subject_name);
+      }
+    }
+    if (row.max_periods_per_week) {
+      staffMaxMap.set(row.staff_id, Number(row.max_periods_per_week));
+    }
+  }
+
+  const parsedTeachers = staffRows.map((t: any) => {
+    const duties =
+      typeof t.academic_duties === 'string'
+        ? (() => {
+            try {
+              return JSON.parse(t.academic_duties);
+            } catch {
+              return {};
+            }
+          })()
+        : t.academic_duties || {};
+
+    const dbPrimary = staffPrimaryMap.get(t.id) || [];
+    const dbSecondary = staffSecondaryMap.get(t.id) || [];
+    const fallbackPrimary: string[] = Array.isArray(duties.primary_subjects)
+      ? duties.primary_subjects
+      : Array.isArray(duties.subjectsTaught)
+      ? duties.subjectsTaught
+      : Array.isArray(duties.subjects)
+      ? duties.subjects
+      : [];
+    const fallbackSecondary: string[] = Array.isArray(duties.secondary_subjects)
+      ? duties.secondary_subjects
+      : [];
+
+    return {
+      id: t.id,
+      full_name: t.full_name,
+      staff_code: t.staff_code,
+      department: t.department,
+      designation: t.designation,
+      primary_subjects: dbPrimary.length > 0 ? dbPrimary : fallbackPrimary,
+      secondary_subjects: dbSecondary.length > 0 ? dbSecondary : fallbackSecondary,
+      subject_ids: staffSubIdsMap.get(t.id) || [],
+      max_periods_per_week: staffMaxMap.get(t.id) || Number(duties.max_periods_per_week) || 30,
+    };
+  });
+
+  const cfg = configRows[0] || {};
+  return evaluateTimetablePreflight({
+    classes: classesRows,
+    students: studentsRows,
+    teachers: parsedTeachers,
+    classSubjects: classSubjectRows,
+    periodSlots: periodRows,
+    config: {
+      working_days: Array.isArray(cfg.working_days) ? cfg.working_days : undefined,
+      saturday_periods_limit: cfg.saturday_periods_limit,
+      max_consecutive_periods: cfg.max_consecutive_periods,
+      lab_rooms: Array.isArray(cfg.lab_rooms) ? cfg.lab_rooms : [],
+    },
+  });
 }
