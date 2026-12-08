@@ -237,16 +237,16 @@ export function buildClassExportMatrix(input: BuildClassExportInput): ClassExpor
         const att = stu.attendance_metrics;
         pushVal(
           'Present / Total Days',
-          att && att.total_days > 0 ? `${att.present_days}/${att.total_days}` : '0/0'
+          att && att.total_days > 0 ? `${att.present_days}/${att.total_days}` : '—'
         );
       }
       if (columns.assignments_attempted) {
         const attempted = stu.assignment_metrics?.attempted_count || 0;
-        pushVal('Assignments Attempted', assignmentsCount > 0 ? `${attempted}/${assignmentsCount}` : attempted);
+        pushVal('Assignments Attempted', assignmentsCount > 0 ? `${attempted}/${assignmentsCount}` : attempted || '—');
       }
       if (columns.fee_status) {
         const due = Number(stu.fee_amount_due || 0);
-        const status = String(stu.fee_status || 'unknown').toUpperCase();
+        const status = stu.fee_status ? String(stu.fee_status).toUpperCase() : '—';
         pushVal('Fee Status', due > 0 ? `${status} (Due ₹${due.toLocaleString('en-IN')})` : status);
       }
 
@@ -310,7 +310,7 @@ export function downloadClassExportXlsx(params: {
     .slice(0, 31);
   XLSX.utils.book_append_sheet(wb, ws, safeSheetName || 'Class Sheet');
 
-  const safeFile = `${(institutionName || 'Campus').replace(/\s+/g, '_')}_${String(classLabel || 'Class').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const safeFile = `${institutionName ? `${institutionName.replace(/\s+/g, '_')}_` : ''}${String(classLabel || 'Class').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
   XLSX.writeFile(wb, safeFile);
 }
 
@@ -329,7 +329,7 @@ export function downloadClassExportPdf(params: {
   subtitle?: string;
 }) {
   if (typeof document === 'undefined') return;
-  const { exportData, classLabel, institutionName = 'School Campus', subtitle = '' } = params;
+  const { exportData, classLabel, institutionName = '', subtitle = '' } = params;
   const landscape = exportData.headers.length > 6;
 
   const html = `<!doctype html>
@@ -354,8 +354,8 @@ export function downloadClassExportPdf(params: {
 <body>
   <div class="header">
     <div>
-      <h1 class="title">${escapeHtml(institutionName)} — ${escapeHtml(classLabel)}</h1>
-      <div class="sub">${escapeHtml(subtitle || `${exportData.matrix.length} Students • Custom Export Report`)}</div>
+      <h1 class="title">${institutionName ? `${escapeHtml(institutionName)} — ` : ''}${escapeHtml(classLabel)}</h1>
+      <div class="sub">${escapeHtml(subtitle || `${exportData.matrix.length} Students • Class Report`)}</div>
     </div>
     <div class="meta">
       Generated: ${escapeHtml(new Date().toLocaleString())}<br/>
@@ -377,7 +377,7 @@ export function downloadClassExportPdf(params: {
     </tbody>
   </table>
   <div class="footer">
-    <span>Alpha Edu Hub • Academic Records</span>
+    <span>Academic Records</span>
     <span>Total Rows: ${exportData.matrix.length}</span>
   </div>
 </body>

@@ -19,7 +19,7 @@ export interface BatchConfigurePayload {
   grades: string[];
   sections: string[];
   room_start: string | null;
-  max_capacity: number;
+  max_capacity: number | null;
   seed_core_subjects: boolean;
 }
 
@@ -35,7 +35,7 @@ interface ClassSetupPanelProps {
 export function ClassSetupPanel({
   mode = 'onboarding',
   existingGradeSet = new Set(),
-  sessionYear = '2026-2027',
+  sessionYear = '',
   busy = false,
   onSubmit,
   onCancel,
@@ -79,7 +79,7 @@ export function ClassSetupPanel({
       grades: [...chosenGrades],
       sections: ['A'],
       room_start: null,
-      max_capacity: 40,
+      max_capacity: null,
       seed_core_subjects: false,
     });
   };
@@ -105,7 +105,10 @@ export function ClassSetupPanel({
                 : 'Add Grades (5th – 12th Standard)'}
             </h2>
             <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-              Select the standards active for <span className="font-medium text-slate-700">{sessionYear}</span>. Each selected grade initializes with Section A—you can add extra sections, permanent rooms, and subjects right after.
+              {sessionYear
+                ? <>Select the standards active for <span className="font-medium text-slate-700">{sessionYear}</span>. </>
+                : <>Select the standards active on your campus. </>}
+              Each selected grade initializes with Section A—you can add extra sections, permanent rooms, and subjects right after.
             </p>
           </div>
         </div>

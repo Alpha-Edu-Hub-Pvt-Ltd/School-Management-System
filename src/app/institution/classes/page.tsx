@@ -45,7 +45,7 @@ export default function ClassesDirectoryPage() {
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
   const [selectedClassId, setSelectedClassId] = useState('');
-  const [activeSessionYear, setActiveSessionYear] = useState('2026-2027');
+  const [activeSessionYear, setActiveSessionYear] = useState('');
   const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'activity'>('roster');
   const [rosterSubTab, setRosterSubTab] = useState<'active' | 'invited' | 'archived'>('active');
 
@@ -79,7 +79,7 @@ export default function ClassesDirectoryPage() {
     class_label: '',
     room_number: '',
     academic_year: '',
-    max_capacity: 40,
+    max_capacity: '' as string | number,
     homeroom_teacher_id: '',
     subjects: [] as string[],
   });
@@ -244,7 +244,7 @@ export default function ClassesDirectoryPage() {
       class_label: currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`,
       room_number: currentClass.room_number || '',
       academic_year: currentClass.academic_year || activeSessionYear,
-      max_capacity: Number(currentClass.max_capacity || 40),
+      max_capacity: currentClass.max_capacity ?? '',
       homeroom_teacher_id: currentClass.homeroom_teacher_id || '',
       subjects: Array.isArray(currentClass.subjects) ? currentClass.subjects : [],
     });
@@ -645,7 +645,7 @@ export default function ClassesDirectoryPage() {
           class_label: academicsForm.class_label,
           room_number: academicsForm.room_number,
           academic_year: academicsForm.academic_year,
-          max_capacity: academicsForm.max_capacity,
+          max_capacity: academicsForm.max_capacity === '' ? null : Number(academicsForm.max_capacity),
           subjects: academicsForm.subjects,
         }),
       }).then((r) => r.json());
@@ -948,7 +948,7 @@ export default function ClassesDirectoryPage() {
             {classes.length} Sections
           </span>
           <span className="px-2.5 py-1 rounded-full bg-sky-50 text-[#185adb] border border-sky-200 text-xs font-medium">
-            {activeSessionYear}
+            {activeSessionYear || '—'}
           </span>
         </div>
 

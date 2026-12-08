@@ -123,7 +123,7 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
     isGradeSetupOpen,
     setIsGradeSetupOpen,
     existingGradesSet,
-    activeSessionYear = '2026-2027',
+    activeSessionYear = '',
     handleConfigureGrades,
     deleteTarget,
     setDeleteTarget,
@@ -262,11 +262,11 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
                             ((s.subject_id && s.subject_id === cs.subject_id) ||
                               String(s.subject || '').toLowerCase() === String(cs.subject_name || '').toLowerCase())
                         ).length;
-                        const targetCount = Number(cs.periods_per_week) || 5;
+                        const targetCount = cs.periods_per_week !== null && cs.periods_per_week !== undefined ? Number(cs.periods_per_week) : null;
                         const selected =
                           slotForm.subject_id === cs.subject_id ||
                           String(slotForm.subject || '').toLowerCase() === String(cs.subject_name || '').toLowerCase();
-                        const quotaMet = scheduledCount >= targetCount;
+                        const quotaMet = targetCount !== null && scheduledCount >= targetCount;
 
                         return (
                           <button
@@ -312,7 +312,7 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
                                   : 'bg-white text-slate-500 border border-slate-200/70'
                               )}
                             >
-                              {scheduledCount}/{targetCount}
+                              {scheduledCount}/{targetCount ?? '—'}
                             </span>
                           </button>
                         );

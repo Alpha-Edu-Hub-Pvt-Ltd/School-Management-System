@@ -24,7 +24,7 @@ interface ClassAcademicsTabProps {
     class_label: string;
     room_number: string;
     academic_year: string;
-    max_capacity?: number;
+    max_capacity?: number | string | null;
     homeroom_teacher_id: string;
     subjects: string[];
   };
@@ -111,7 +111,7 @@ export function ClassAcademicsTab({
               type="text"
               value={academicsForm.room_number}
               onChange={(e) => setAcademicsForm({ ...academicsForm, room_number: e.target.value })}
-              placeholder="e.g. 101"
+              placeholder="—"
               className={cn(
                 'w-full px-3 py-2 bg-slate-50 border rounded-xl font-mono',
                 duplicateRoomOwner ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'
@@ -143,8 +143,14 @@ export function ClassAcademicsTab({
               type="number"
               min={5}
               max={200}
-              value={academicsForm.max_capacity ?? 40}
-              onChange={(e) => setAcademicsForm({ ...academicsForm, max_capacity: Number(e.target.value) })}
+              value={academicsForm.max_capacity ?? ''}
+              placeholder="—"
+              onChange={(e) =>
+                setAcademicsForm({
+                  ...academicsForm,
+                  max_capacity: e.target.value === '' ? '' : Number(e.target.value),
+                })
+              }
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
             />
           </div>
