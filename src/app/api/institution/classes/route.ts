@@ -5,12 +5,17 @@ import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
+import { DEFAULT_GRADE_CURRICULUM } from '@/lib/timetableGenerator';
 
 export const dynamic = 'force-dynamic';
 
-/** Normalize user-supplied grade ("10", "10th", "class 10") -> canonical "Class 10". */
+/** Normalize user-supplied grade ("10", "10th", "class 10", "nursery", "lkg") -> canonical label. */
 function normalizeCanonicalGrade(raw: string): string {
   const cleaned = String(raw || '').trim();
+  const lower = cleaned.toLowerCase();
+  if (lower === 'nursery' || lower === 'nur') return 'Nursery';
+  if (lower === 'lkg' || lower === 'l.k.g') return 'LKG';
+  if (lower === 'ukg' || lower === 'u.k.g') return 'UKG';
   const numMatch = cleaned.match(/^(?:class\s*)?(\d+)(?:st|nd|rd|th)?$/i);
   if (numMatch) {
     return `Class ${numMatch[1]}`;
@@ -72,6 +77,8 @@ export async function GET(request: Request) {
       submissionRows,
       examMarksRows,
       studentLeavesRows,
+      examinationsRows,
+      auditLogsRows,
     ] = await Promise.all([
       query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
       query(
@@ -197,22 +204,61 @@ export async function GET(request: Request) {
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT COALESCE(student_id::text, '') AS student_id_text,
+        `SELECT id,
+                COALESCE(student_id::text, '') AS student_id_text,
                 COALESCE(student_code, '') AS student_code,
                 exam_id,
+                subject,
+                subject_id,
+                obtained_marks,
+                max_marks,
+                passing_marks,
                 percentage,
-                is_pass
+                grade,
+                is_pass,
+                COALESCE(is_absent, false) AS is_absent,
+                status,
+                updated_at
          FROM institutional_exam_marks
-         WHERE institution_id = $1 AND COALESCE(is_absent, false) = false;`,
+         WHERE institution_id = $1;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT COALESCE(applicant_id::text, '') AS applicant_id_text,
+        `SELECT id,
+                COALESCE(applicant_id::text, '') AS applicant_id_text,
                 COALESCE(applicant_code, '') AS applicant_code,
-                LOWER(COALESCE(status, '')) AS status
+                applicant_name,
+                leave_type,
+                start_date,
+                end_date,
+                days_count,
+                reason,
+                LOWER(COALESCE(status, 'pending')) AS status,
+                applied_at,
+                reviewed_by,
+                remarks
          FROM institutional_leave_applications
-         WHERE institution_id = $1 AND LOWER(COALESCE(applicant_type, '')) = 'student';`,
+         WHERE institution_id = $1 AND LOWER(COALESCE(applicant_type, '')) = 'student'
+         ORDER BY
+           CASE WHEN LOWER(COALESCE(status, 'pending')) = 'pending' THEN 0 ELSE 1 END,
+           applied_at DESC;`,
         [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, title, academic_year, term, phase, target_grades, sections, subjects,
+                status, start_date, end_date, published_at, COALESCE(is_locked, false) AS is_locked
+         FROM institutional_examinations
+         WHERE institution_id = $1
+         ORDER BY created_at DESC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, actor_name, action, entity, entity_id, details, severity, created_at
+         FROM audit_logs
+         WHERE details LIKE $1
+         ORDER BY created_at DESC
+         LIMIT 60;`,
+        [`[${instId}]%`]
       ).catch(fallbackOnOptionalError([])),
     ]);
 
@@ -266,11 +312,14 @@ export async function GET(request: Request) {
       if (!stuSubs.has(sub.assignment_id)) stuSubs.set(sub.assignment_id, sub);
     });
 
-    // 3. Exam marks per student
+    // 3. Exam marks per student (exclude absent from avg percentage, preserve full details for export)
     const examsMap = new Map<string, { examIds: Set<string>; graded: number; passed: number; pctSum: number; pctCount: number }>();
+    const resolvedExamMarks: any[] = [];
     (examMarksRows || []).forEach((em: any) => {
       const sid = resolveStuKey(em.student_id_text, em.student_code);
       if (!sid) return;
+      resolvedExamMarks.push({ ...em, student_id: sid });
+      if (em.is_absent) return;
       if (!examsMap.has(sid)) examsMap.set(sid, { examIds: new Set(), graded: 0, passed: 0, pctSum: 0, pctCount: 0 });
       const bucket = examsMap.get(sid)!;
       if (em.exam_id) bucket.examIds.add(String(em.exam_id));
@@ -284,13 +333,38 @@ export async function GET(request: Request) {
 
     // 4. Leave requests per student
     const leavesMap = new Map<string, { pending: number; approved: number }>();
+    const resolvedStudentLeaves: any[] = [];
     (studentLeavesRows || []).forEach((lv: any) => {
       const sid = resolveStuKey(lv.applicant_id_text, lv.applicant_code);
       if (!sid) return;
+      resolvedStudentLeaves.push({ ...lv, student_id: sid });
       if (!leavesMap.has(sid)) leavesMap.set(sid, { pending: 0, approved: 0 });
       const bucket = leavesMap.get(sid)!;
       if (lv.status === 'pending') bucket.pending += 1;
       else if (lv.status === 'approved') bucket.approved += 1;
+    });
+
+    // Assignment submission stats
+    const submissionCountByAssign = new Map<string, { total: number; graded: number }>();
+    (submissionRows || []).forEach((sub: any) => {
+      if (!sub.assignment_id) return;
+      const aid = String(sub.assignment_id);
+      if (!submissionCountByAssign.has(aid)) submissionCountByAssign.set(aid, { total: 0, graded: 0 });
+      const b = submissionCountByAssign.get(aid)!;
+      b.total += 1;
+      if (String(sub.status || '').toLowerCase() === 'graded' || sub.graded_at) b.graded += 1;
+    });
+
+    // Resolved recent daily attendance entries
+    const resolvedAttendanceRecords: any[] = [];
+    (attendanceRows || []).forEach((ar: any) => {
+      const sid = resolveStuKey(ar.student_id_text, ar.student_code);
+      if (!sid || !ar.date_text) return;
+      resolvedAttendanceRecords.push({
+        student_id: sid,
+        date: ar.date_text,
+        status: ar.status,
+      });
     });
 
     const enrichedStudents = (students || []).map((st: any) => {
@@ -401,15 +475,21 @@ export async function GET(request: Request) {
         invited_count: clsInvites.filter((i: any) => i.status === 'PENDING').length,
         archived_count: clsEnrollments.filter((e: any) => e.status === 'ARCHIVED').length,
         assignments_count: clsAssignments.length,
-        class_assignments: clsAssignments.map((a: any) => ({
-          id: a.id,
-          title: a.title,
-          subject: a.subject,
-          assignment_type: a.assignment_type,
-          due_date: a.due_date,
-          max_marks: a.max_marks,
-          status: a.status,
-        })),
+        class_assignments: clsAssignments.map((a: any) => {
+          const stats = submissionCountByAssign.get(String(a.id)) || { total: 0, graded: 0 };
+          return {
+            id: a.id,
+            title: a.title,
+            subject: a.subject,
+            assignment_type: a.assignment_type,
+            assigned_date: a.assigned_date,
+            due_date: a.due_date,
+            max_marks: a.max_marks,
+            status: a.status,
+            submitted_count: stats.total,
+            graded_count: stats.graded,
+          };
+        }),
       };
     });
 
@@ -425,6 +505,14 @@ export async function GET(request: Request) {
       timetableSlots,
       subjectsCatalog,
       classSubjects,
+      examinations: examinationsRows || [],
+      studentExamMarks: resolvedExamMarks,
+      studentLeaves: resolvedStudentLeaves,
+      attendanceRecords: resolvedAttendanceRecords.slice(0, 2500),
+      auditLogs: (auditLogsRows || []).map((al: any) => ({
+        ...al,
+        details: String(al.details || '').replace(`[${instId}] `, ''),
+      })),
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);
@@ -444,46 +532,132 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = body.action || 'create_class';
 
-    // 1A. ONE-GO INITIAL GRADE SETUP (Creates Section A per chosen grade in institutional_classes)
+    // 1A. ONE-GO BATCH GRADE & SECTION SETUP (Multi-grade + Sections + Auto-Rooms + Core Curriculum)
     if (action === 'configure_grades') {
-      const { grades = [] } = body;
+      const {
+        grades = [],
+        sections = ['A'],
+        room_start = null,
+        max_capacity = 40,
+        seed_core_subjects = false,
+      } = body;
       if (!Array.isArray(grades) || grades.length === 0) {
         return NextResponse.json({ success: false, error: 'Select at least one grade' }, { status: 400 });
       }
 
-      const instRows = await query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([]));
-      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+      const targetSections = Array.from(
+        new Set(
+          (Array.isArray(sections) && sections.length > 0 ? sections : ['A'])
+            .map((s: any) => String(s || '').trim().toUpperCase())
+            .filter(Boolean)
+        )
+      );
+      if (targetSections.length === 0) targetSections.push('A');
 
+      const [instRows, existingClasses] = await Promise.all([
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
+        query(`SELECT class_grade, section, room_number FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`, [instId]).catch(fallbackOnOptionalError([])),
+      ]);
+      const sessionYear = instRows[0]?.current_academic_year || '2026-2027';
+      const usedPairs = new Set(
+        existingClasses.map((c: any) => `${String(c.class_grade || '').trim().toLowerCase()}::${String(c.section || '').trim().toUpperCase()}`)
+      );
+      const usedRooms = new Set(
+        existingClasses
+          .map((c: any) => String(c.room_number || '').trim().toLowerCase())
+          .filter(Boolean)
+      );
+
+      let nextRoomNum =
+        room_start !== null && room_start !== undefined && String(room_start).trim() !== ''
+          ? parseInt(String(room_start).replace(/\D/g, ''), 10)
+          : NaN;
+      const roomPrefix =
+        room_start !== null && room_start !== undefined
+          ? String(room_start).replace(/\d+.*$/, '').trim()
+          : '';
+
+      const pickNextAvailableRoom = (): string | null => {
+        if (Number.isNaN(nextRoomNum)) return null;
+        while (usedRooms.has(`${roomPrefix}${nextRoomNum}`.toLowerCase())) {
+          nextRoomNum += 1;
+        }
+        const assigned = `${roomPrefix}${nextRoomNum}`;
+        usedRooms.add(assigned.toLowerCase());
+        nextRoomNum += 1;
+        return assigned;
+      };
+
+      const capNum = Math.max(5, Math.min(200, Number(max_capacity) || 40));
       const created: any[] = [];
+
       for (const rawGrade of grades) {
         const normGrade = normalizeCanonicalGrade(rawGrade);
         if (!normGrade) continue;
+        const gradeKeyNum = normGrade.replace(/^Class\s*/i, '').trim();
+        const defaultRules =
+          DEFAULT_GRADE_CURRICULUM[gradeKeyNum] ||
+          (gradeKeyNum === 'Nursery' || gradeKeyNum === 'LKG' || gradeKeyNum === 'UKG'
+            ? [
+                { subject: 'English', periodsPerWeek: 6 },
+                { subject: 'Mathematics', periodsPerWeek: 5 },
+                { subject: 'General Awareness', periodsPerWeek: 4 },
+                { subject: 'Art & Activity', periodsPerWeek: 4 },
+              ]
+            : DEFAULT_GRADE_CURRICULUM['8']);
 
-        const existingForGrade = await query(
-          `SELECT id FROM institutional_classes WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2) LIMIT 1;`,
-          [instId, normGrade]
-        );
-        if (existingForGrade.length > 0) continue;
+        for (const sec of targetSections) {
+          const pairKey = `${normGrade.toLowerCase()}::${sec}`;
+          if (usedPairs.has(pairKey)) continue;
+          usedPairs.add(pairKey);
 
-        const label = `${normGrade}-A`;
-        const ins = await query(
-          `INSERT INTO institutional_classes (
-            institution_id, class_grade, section, class_label, academic_year, subjects
-          )
-          VALUES ($1, $2, 'A', $3, $4, '[]'::jsonb)
-          ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section))) DO NOTHING
-          RETURNING *;`,
-          [instId, normGrade, label, sessionYear]
-        );
-        if (ins.length > 0) created.push(ins[0]);
+          const label = `${normGrade}-${sec}`;
+          const roomVal = pickNextAvailableRoom();
+          const defaultSubNames = seed_core_subjects ? defaultRules.map((r) => r.subject) : [];
+
+          const ins = await query(
+            `INSERT INTO institutional_classes (
+              institution_id, class_grade, section, class_label, academic_year, room_number, max_capacity, subjects
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+            ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section))) DO NOTHING
+            RETURNING *;`,
+            [instId, normGrade, sec, label, sessionYear, roomVal, capNum, JSON.stringify(defaultSubNames)]
+          );
+
+          if (ins.length > 0) {
+            created.push(ins[0]);
+            if (seed_core_subjects) {
+              for (const rule of defaultRules) {
+                const sub = await ensureCanonicalSubject(instId, { name: rule.subject }).catch(() => null);
+                if (sub?.id) {
+                  await query(
+                    `INSERT INTO institutional_class_subjects (
+                       institution_id, class_id, subject_id, max_marks, passing_marks, periods_per_week
+                     ) VALUES ($1, $2, $3, $4, $5, $6)
+                     ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
+                    [instId, ins[0].id, sub.id, sub.default_max_marks || 100, sub.default_passing_marks || 33, rule.periodsPerWeek]
+                  ).catch(() => {});
+                }
+              }
+            }
+          }
+        }
       }
+
+      await logInstitutionAudit({
+        institutionId: instId,
+        action: 'BATCH_CLASSES_CONFIGURED',
+        entity: 'institutional_classes',
+        details: `Created ${created.length} class section(s) across ${grades.length} grade(s)`,
+      });
 
       invalidateCache('api_institution_');
       return NextResponse.json({
         success: true,
         createdCount: created.length,
         classes: created,
-        message: `Configured ${created.length} grade(s)`,
+        message: `Configured ${created.length} classroom${created.length === 1 ? '' : 's'}`,
       });
     }
 
@@ -1238,11 +1412,16 @@ export async function PATCH(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const body = await request.json();
-    const { id, class_label, room_number, academic_year, subjects } = body;
+    const { id, class_label, room_number, academic_year, max_capacity, subjects } = body;
 
     if (!id || !isValidUUID(id)) {
       return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
     }
+
+    const parsedCapacity =
+      max_capacity !== undefined && max_capacity !== null && String(max_capacity).trim() !== ''
+        ? Math.max(5, Math.min(200, Number(max_capacity) || 40))
+        : null;
 
     const hasRoomUpdate = room_number !== undefined;
     const roomClean = hasRoomUpdate ? String(room_number || '').trim() : null;
@@ -1273,15 +1452,17 @@ export async function PATCH(request: Request) {
        SET class_label = COALESCE($1, class_label),
            room_number = CASE WHEN $2::boolean THEN NULLIF($3, '') ELSE room_number END,
            academic_year = COALESCE($4, academic_year),
-           subjects = COALESCE($5::jsonb, subjects),
+           max_capacity = COALESCE($5, max_capacity),
+           subjects = COALESCE($6::jsonb, subjects),
            updated_at = NOW()
-       WHERE id = $6 AND institution_id = $7
+       WHERE id = $7 AND institution_id = $8
        RETURNING *;`,
       [
         class_label || null,
         hasRoomUpdate,
         roomClean || '',
         academic_year || null,
+        parsedCapacity,
         Array.isArray(subjects) ? JSON.stringify(subjects) : null,
         id,
         instId,

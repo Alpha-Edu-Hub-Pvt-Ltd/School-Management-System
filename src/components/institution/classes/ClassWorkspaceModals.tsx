@@ -3,10 +3,11 @@
 import React from 'react';
 import Link from 'next/link';
 import {
-  Check, Search, X, Activity, CalendarCheck2, FileCheck2,
+  Search, X, Activity, CalendarCheck2, FileCheck2,
   Award, CreditCard, AlertTriangle, ExternalLink, MessageSquare, Clock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { ClassSetupPanel, BatchConfigurePayload } from '@/components/institution/classes/ClassSetupPanel';
 
 export const STANDARD_GRADES = [
   'Class 5',
@@ -75,9 +76,8 @@ export interface ClassWorkspaceModalsProps {
   isGradeSetupOpen: boolean;
   setIsGradeSetupOpen: (open: boolean) => void;
   existingGradesSet: Set<string>;
-  selectedSetupGrades: Record<string, boolean>;
-  setSelectedSetupGrades: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
-  handleConfigureGrades: (e: React.FormEvent) => void;
+  activeSessionYear?: string;
+  handleConfigureGrades: (payload: BatchConfigurePayload) => void | Promise<void>;
 
   // Delete Confirmation Modal
   deleteTarget: any | null;
@@ -123,8 +123,7 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
     isGradeSetupOpen,
     setIsGradeSetupOpen,
     existingGradesSet,
-    selectedSetupGrades,
-    setSelectedSetupGrades,
+    activeSessionYear = '2026-2027',
     handleConfigureGrades,
     deleteTarget,
     setDeleteTarget,
@@ -506,66 +505,18 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
         </div>
       )}
 
-      {/* MODAL: CONFIGURE GRADES */}
+      {/* MODAL: CONFIGURE GRADES & SECTIONS */}
       {isGradeSetupOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl w-full max-w-lg shadow-2xl border border-slate-200">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Configure Grades</h3>
-              <button onClick={() => setIsGradeSetupOpen(false)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleConfigureGrades} className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                {STANDARD_GRADES.map((grade) => {
-                  const alreadyExists = existingGradesSet.has(grade.toLowerCase());
-                  const checked = alreadyExists || Boolean(selectedSetupGrades[grade]);
-                  return (
-                    <button
-                      key={grade}
-                      type="button"
-                      disabled={alreadyExists}
-                      onClick={() => setSelectedSetupGrades((prev) => ({ ...prev, [grade]: !prev[grade] }))}
-                      className={cn(
-                        'px-3 py-2.5 rounded-xl border text-left flex items-center justify-between transition-all',
-                        alreadyExists
-                          ? 'bg-emerald-50/60 border-emerald-200 text-emerald-700 cursor-not-allowed'
-                          : checked
-                          ? 'bg-sky-50/80 border-[#185adb] text-[#185adb] cursor-pointer'
-                          : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white cursor-pointer'
-                      )}
-                    >
-                      <span className="font-semibold">{grade}</span>
-                      <div
-                        className={cn(
-                          'w-4 h-4 rounded-md border flex items-center justify-center',
-                          alreadyExists
-                            ? 'bg-emerald-600 border-emerald-600 text-white'
-                            : checked
-                            ? 'bg-[#185adb] border-[#185adb] text-white'
-                            : 'border-slate-300 bg-white'
-                        )}
-                      >
-                        {checked && <Check className="w-3 h-3" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onClick={() => setIsGradeSetupOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy === 'configure'}
-                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {busy === 'configure' ? 'Adding...' : 'Add Grades'}
-                </button>
-              </div>
-            </form>
+        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl">
+            <ClassSetupPanel
+              mode="modal"
+              existingGradeSet={existingGradesSet}
+              sessionYear={activeSessionYear}
+              busy={busy === 'configure'}
+              onSubmit={handleConfigureGrades}
+              onCancel={() => setIsGradeSetupOpen(false)}
+            />
           </div>
         </div>
       )}

@@ -7,7 +7,6 @@ import {
   Plus,
   X,
   Trash2,
-  ArrowUpRight,
   Clock,
   Send,
   CreditCard,
@@ -25,6 +24,7 @@ interface ClassAcademicsTabProps {
     class_label: string;
     room_number: string;
     academic_year: string;
+    max_capacity?: number;
     homeroom_teacher_id: string;
     subjects: string[];
   };
@@ -93,9 +93,9 @@ export function ClassAcademicsTab({
   return (
     <div className="space-y-4">
       <form onSubmit={handleSaveAcademics} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Label</label>
+            <label className="block font-semibold text-slate-700 mb-1">Class Label</label>
             <input
               type="text"
               value={academicsForm.class_label}
@@ -124,16 +124,27 @@ export function ClassAcademicsTab({
               </p>
             ) : (
               <p className="mt-1 text-[10px] text-slate-500">
-                Decided once per class for the full year and auto-applied to every timetable period.
+                Decided once per class for the full year and auto-applied to every period.
               </p>
             )}
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Session</label>
+            <label className="block font-semibold text-slate-700 mb-1">Academic Session</label>
             <input
               type="text"
               value={academicsForm.academic_year}
               onChange={(e) => setAcademicsForm({ ...academicsForm, academic_year: e.target.value })}
+              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+            />
+          </div>
+          <div>
+            <label className="block font-semibold text-slate-700 mb-1">Max Seat Capacity</label>
+            <input
+              type="number"
+              min={5}
+              max={200}
+              value={academicsForm.max_capacity ?? 40}
+              onChange={(e) => setAcademicsForm({ ...academicsForm, max_capacity: Number(e.target.value) })}
               className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
             />
           </div>
@@ -610,140 +621,5 @@ export function ClassTimetableTab({
         </div>
       )}
     </div>
-  );
-}
-
-interface ClassPromoteTabProps {
-  activeRoster: any[];
-  promoteCheckedIds: Record<string, boolean>;
-  setPromoteCheckedIds: (val: Record<string, boolean>) => void;
-  promoteForm: {
-    target_class_id: string;
-    target_academic_year: string;
-    reset_fees: boolean;
-  };
-  setPromoteForm: React.Dispatch<React.SetStateAction<any>>;
-  classes: any[];
-  busy: string | null;
-  handlePromoteSelected: (e: React.FormEvent) => void;
-}
-
-/** Year-end batch student promotion tab for moving cohorts to the next class/session. */
-export function ClassPromoteTab({
-  activeRoster,
-  promoteCheckedIds,
-  setPromoteCheckedIds,
-  promoteForm,
-  setPromoteForm,
-  classes,
-  busy,
-  handlePromoteSelected,
-}: ClassPromoteTabProps) {
-  return (
-    <form onSubmit={handlePromoteSelected} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
-      <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-        <div className="flex items-center gap-2">
-          <ArrowUpRight className="w-4 h-4 text-emerald-600" />
-          <span className="text-sm font-semibold text-slate-900">Promote Batch</span>
-        </div>
-        <span className="text-xs font-medium text-slate-500">
-          {activeRoster.filter((r) => promoteCheckedIds[r.student_id]).length} / {activeRoster.length} Selected
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">Target Class *</label>
-          <select
-            required
-            value={promoteForm.target_class_id}
-            onChange={(e) => setPromoteForm({ ...promoteForm, target_class_id: e.target.value })}
-            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-          >
-            {classes.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.class_label || `${c.class_grade}-${c.section}`}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div>
-          <label className="block font-semibold text-slate-700 mb-1">New Session *</label>
-          <input
-            type="text"
-            required
-            value={promoteForm.target_academic_year}
-            onChange={(e) => setPromoteForm({ ...promoteForm, target_academic_year: e.target.value })}
-            placeholder="2027-2028"
-            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-          />
-        </div>
-      </div>
-
-      <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[260px] overflow-y-auto">
-        {activeRoster.length === 0 ? (
-          <div className="py-8 text-center text-slate-400">No Active Students</div>
-        ) : (
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase sticky top-0">
-              <tr>
-                <th className="px-3 py-2 w-10">
-                  <input
-                    type="checkbox"
-                    checked={activeRoster.length > 0 && activeRoster.every((r) => promoteCheckedIds[r.student_id])}
-                    onChange={(e) => {
-                      const next: Record<string, boolean> = {};
-                      if (e.target.checked) activeRoster.forEach((r) => { next[r.student_id] = true; });
-                      setPromoteCheckedIds(next);
-                    }}
-                  />
-                </th>
-                <th className="px-3 py-2">Roll</th>
-                <th className="px-3 py-2">Student</th>
-                <th className="px-3 py-2">Code</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {activeRoster.map((en) => (
-                <tr key={en.id}>
-                  <td className="px-3 py-2">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(promoteCheckedIds[en.student_id])}
-                      onChange={(e) =>
-                        setPromoteCheckedIds({ ...promoteCheckedIds, [en.student_id]: e.target.checked })
-                      }
-                    />
-                  </td>
-                  <td className="px-3 py-2 font-mono">{en.roll_number || '—'}</td>
-                  <td className="px-3 py-2 font-semibold text-slate-900">{en.student_name}</td>
-                  <td className="px-3 py-2 font-mono text-slate-500">{en.student_code}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
-
-      <div className="flex items-center justify-between pt-2 border-t border-slate-100 flex-wrap gap-3">
-        <label className="flex items-center gap-2 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={promoteForm.reset_fees}
-            onChange={(e) => setPromoteForm({ ...promoteForm, reset_fees: e.target.checked })}
-            className="rounded border-slate-300"
-          />
-          <span className="font-medium text-slate-700">Apply Target Fees</span>
-        </label>
-
-        <button
-          type="submit"
-          disabled={busy === 'promote' || activeRoster.length === 0}
-          className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold disabled:opacity-40 cursor-pointer"
-        >
-          {busy === 'promote' ? 'Promoting...' : 'Promote Selected'}
-        </button>
-      </div>
-    </form>
   );
 }
