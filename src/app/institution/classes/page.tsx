@@ -751,7 +751,7 @@ export default function ClassesDirectoryPage() {
           subject_id: slotForm.subject_id || null,
           teacher_id: slotForm.teacher_id,
           teacher_name: t?.full_name || 'Faculty',
-          room_number: slotForm.room_number || currentClass.room_number || 'TBD',
+          room_number: currentClass.room_number || 'TBD',
           status: slotForm.status,
         }),
       });
@@ -1707,6 +1707,7 @@ export default function ClassesDirectoryPage() {
               {mainTab === 'academics' && (
                 <ClassAcademicsTab
                   currentClass={currentClass}
+                  classes={classes}
                   teachers={teachers}
                   teacherHomeroomMap={teacherHomeroomMap}
                   academicsForm={academicsForm}
@@ -1744,6 +1745,7 @@ export default function ClassesDirectoryPage() {
                   currentClass={currentClass}
                   setSlotForm={setSlotForm}
                   setEditingCell={setEditingCell}
+                  onOpenAcademics={() => setMainTab('academics')}
                 />
               )}
 
@@ -1785,6 +1787,7 @@ export default function ClassesDirectoryPage() {
         setSlotForm={setSlotForm}
         currentClassSubjects={currentClassSubjects}
         academicsSubjects={academicsForm.subjects}
+        classTimetableSlots={classTimetableSlots}
         slotOccupancy={slotOccupancy}
         distinctRooms={distinctRooms}
         handleSaveSlot={handleSaveSlot}

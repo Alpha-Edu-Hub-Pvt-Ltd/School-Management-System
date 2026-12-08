@@ -347,13 +347,12 @@ export async function POST(request: Request) {
 
       const normClassName = class_name || `Class ${String(grade).replace(/^Class\s*/i, '')} - ${section}`;
       const normGrade = String(grade).replace(/^Class\s*/i, '').trim();
-      const cleanRoom = (room_number || 'TBD').trim();
       const timeRange = `${start_time || '08:30 AM'} - ${end_time || '09:15 AM'}`;
 
       const [draftRowRes, classRow, instRow] = await Promise.all([
         query(`SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
         query(
-          `SELECT id FROM institutional_classes
+          `SELECT id, room_number FROM institutional_classes
            WHERE institution_id = $1
              AND (LOWER(TRIM(class_grade)) = LOWER($2) OR LOWER(TRIM(class_grade)) = LOWER($3))
              AND UPPER(TRIM(section)) = UPPER(TRIM($4))
@@ -364,6 +363,11 @@ export async function POST(request: Request) {
       ]);
 
       const resolvedClassId = classRow[0]?.id || null;
+      const canonicalClassRoom = classRow[0]?.room_number ? String(classRow[0].room_number).trim() : '';
+      const cleanRoom =
+        canonicalClassRoom && canonicalClassRoom.toUpperCase() !== 'TBD'
+          ? canonicalClassRoom
+          : String(room_number || 'TBD').trim() || 'TBD';
       const academicYear = instRow[0]?.current_academic_year || '2026 - 27';
       const hasDraft = Boolean(draftRowRes[0]?.payload?.slots);
 

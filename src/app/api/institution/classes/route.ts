@@ -1089,7 +1089,7 @@ export async function POST(request: Request) {
       const canonicalSubjectId = resolvedSub?.id || null;
 
       const clsRows = await query(
-        `SELECT id, class_grade, section, class_label, academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        `SELECT id, class_grade, section, class_label, room_number, academic_year FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
         [class_id, instId]
       );
       if (clsRows.length === 0) {
@@ -1098,7 +1098,11 @@ export async function POST(request: Request) {
       const cls = clsRows[0];
       const normGrade = String(cls.class_grade).replace(/^Class\s*/i, '').trim();
       const normClassName = cls.class_label || `Class ${normGrade} - ${cls.section}`;
-      const roomClean = String(room_number || 'TBD').trim();
+      const canonicalRoom = cls.room_number ? String(cls.room_number).trim() : '';
+      const roomClean =
+        canonicalRoom && canonicalRoom.toUpperCase() !== 'TBD'
+          ? canonicalRoom
+          : String(room_number || 'TBD').trim() || 'TBD';
 
       const tClash = await query(
         `SELECT class_name, subject FROM institutional_timetable_master
@@ -1240,24 +1244,85 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
     }
 
+    const hasRoomUpdate = room_number !== undefined;
+    const roomClean = hasRoomUpdate ? String(room_number || '').trim() : null;
+
+    if (hasRoomUpdate && roomClean && roomClean.toUpperCase() !== 'TBD') {
+      const roomConflict = await query(
+        `SELECT class_label, class_grade, section FROM institutional_classes
+         WHERE institution_id = $1 AND is_active = true AND id <> $2
+           AND LOWER(TRIM(COALESCE(room_number, ''))) = LOWER($3)
+         LIMIT 1;`,
+        [instId, id, roomClean]
+      );
+      if (roomConflict.length > 0) {
+        const conflictName =
+          roomConflict[0].class_label || `${roomConflict[0].class_grade} - ${roomConflict[0].section}`;
+        return NextResponse.json(
+          {
+            success: false,
+            error: `Room ${roomClean} is already permanently assigned to ${conflictName}. Choose a unique classroom per class.`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const updated = await query(
       `UPDATE institutional_classes
        SET class_label = COALESCE($1, class_label),
-           room_number = COALESCE($2, room_number),
-           academic_year = COALESCE($3, academic_year),
-           subjects = COALESCE($4::jsonb, subjects),
+           room_number = CASE WHEN $2::boolean THEN NULLIF($3, '') ELSE room_number END,
+           academic_year = COALESCE($4, academic_year),
+           subjects = COALESCE($5::jsonb, subjects),
            updated_at = NOW()
-       WHERE id = $5 AND institution_id = $6
+       WHERE id = $6 AND institution_id = $7
        RETURNING *;`,
       [
         class_label || null,
-        room_number !== undefined ? room_number : null,
+        hasRoomUpdate,
+        roomClean || '',
         academic_year || null,
         Array.isArray(subjects) ? JSON.stringify(subjects) : null,
         id,
         instId,
       ]
     );
+
+    if (hasRoomUpdate && updated.length > 0) {
+      const effectiveRoom = roomClean || 'TBD';
+      const updatedCls = updated[0];
+      const normGrade = String(updatedCls.class_grade || '').replace(/^Class\s*/i, '').trim();
+      const normSec = String(updatedCls.section || '').trim();
+
+      // Cascade the permanent year-long classroom number to published & draft timetables
+      await query(
+        `UPDATE institutional_timetable_master
+         SET room_number = $1, updated_at = NOW()
+         WHERE institution_id = $2 AND is_break = false
+           AND (class_id = $3 OR (LOWER(TRIM(grade)) = LOWER($4) AND UPPER(TRIM(section)) = UPPER($5)));`,
+        [effectiveRoom, instId, id, normGrade, normSec]
+      ).catch(() => {});
+
+      const draftRows = await query(
+        `SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([]));
+      if (Array.isArray(draftRows[0]?.payload?.slots)) {
+        const syncedSlots = draftRows[0].payload.slots.map((s: any) => {
+          const matchesClass =
+            s.class_id === id ||
+            (String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase() === normGrade.toLowerCase() &&
+              String(s.section || '').trim().toUpperCase() === normSec.toUpperCase());
+          return matchesClass ? { ...s, room_number: effectiveRoom } : s;
+        });
+        await query(
+          `UPDATE institutional_timetable_drafts SET payload = $1::jsonb, updated_at = NOW() WHERE institution_id = $2;`,
+          [JSON.stringify({ ...draftRows[0].payload, slots: syncedSlots }), instId]
+        ).catch(() => {});
+      }
+      invalidateCache(`api_institution_timetable_${instId}`);
+      invalidateCache('api_teacher_');
+    }
 
     if (Array.isArray(subjects)) {
       const keptSubjectIds: string[] = [];

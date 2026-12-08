@@ -18,6 +18,7 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
 
 interface ClassAcademicsTabProps {
   currentClass: any;
+  classes?: any[];
   teachers: any[];
   teacherHomeroomMap: Map<string, any>;
   academicsForm: {
@@ -57,6 +58,7 @@ interface ClassAcademicsTabProps {
 /** Homeroom assignment, subject tags, class fee structure, and curriculum mapper tab. */
 export function ClassAcademicsTab({
   currentClass,
+  classes = [],
   teachers,
   teacherHomeroomMap,
   academicsForm,
@@ -78,6 +80,16 @@ export function ClassAcademicsTab({
   curriculumForm,
   setCurriculumForm,
 }: ClassAcademicsTabProps) {
+  const roomTrimmed = String(academicsForm.room_number || '').trim();
+  const duplicateRoomOwner =
+    roomTrimmed && roomTrimmed.toUpperCase() !== 'TBD'
+      ? classes.find(
+          (c) =>
+            c.id !== currentClass?.id &&
+            String(c.room_number || '').trim().toLowerCase() === roomTrimmed.toLowerCase()
+        )
+      : null;
+
   return (
     <div className="space-y-4">
       <form onSubmit={handleSaveAcademics} className="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
@@ -92,14 +104,29 @@ export function ClassAcademicsTab({
             />
           </div>
           <div>
-            <label className="block font-semibold text-slate-700 mb-1">Room</label>
+            <label className="block font-semibold text-slate-700 mb-1">
+              Permanent Room No. <span className="text-[10px] font-normal text-slate-400">(Full Year)</span>
+            </label>
             <input
               type="text"
               value={academicsForm.room_number}
               onChange={(e) => setAcademicsForm({ ...academicsForm, room_number: e.target.value })}
               placeholder="e.g. 101"
-              className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+              className={cn(
+                'w-full px-3 py-2 bg-slate-50 border rounded-xl font-mono',
+                duplicateRoomOwner ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200'
+              )}
             />
+            {duplicateRoomOwner ? (
+              <p className="mt-1 text-[10px] font-medium text-rose-600">
+                Room {roomTrimmed} is already assigned to{' '}
+                {duplicateRoomOwner.class_label || `${duplicateRoomOwner.class_grade}-${duplicateRoomOwner.section}`}.
+              </p>
+            ) : (
+              <p className="mt-1 text-[10px] text-slate-500">
+                Decided once per class for the full year and auto-applied to every timetable period.
+              </p>
+            )}
           </div>
           <div>
             <label className="block font-semibold text-slate-700 mb-1">Session</label>
@@ -419,6 +446,7 @@ interface ClassTimetableTabProps {
   currentClass: any;
   setSlotForm: (val: any) => void;
   setEditingCell: (val: any) => void;
+  onOpenAcademics?: () => void;
 }
 
 /** Interactive Mon-Sat class timetable grid editor and publisher tab. */
@@ -433,11 +461,12 @@ export function ClassTimetableTab({
   currentClass,
   setSlotForm,
   setEditingCell,
+  onOpenAcademics,
 }: ClassTimetableTabProps) {
   return (
     <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
       <div className="p-4 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <Clock className="w-4 h-4 text-[#185adb]" />
           <span className="text-xs font-semibold text-slate-900">Weekly Grid</span>
           <span
@@ -450,6 +479,21 @@ export function ClassTimetableTab({
           >
             {classTimetableStatus === 'published' ? 'Published' : classTimetableStatus === 'draft' ? 'Draft' : 'Empty'}
           </span>
+          {currentClass?.room_number ? (
+            <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              Room {currentClass.room_number} (Full Year)
+            </span>
+          ) : (
+            onOpenAcademics && (
+              <button
+                type="button"
+                onClick={onOpenAcademics}
+                className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-100 cursor-pointer"
+              >
+                + Set Permanent Room in Academics
+              </button>
+            )
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -550,9 +594,6 @@ export function ClassTimetableTab({
                               <div className="space-y-0.5">
                                 <div className="font-semibold text-slate-900 truncate">{existing.subject}</div>
                                 <div className="text-[10px] text-slate-600 truncate">{existing.teacher_name}</div>
-                                {existing.room_number && existing.room_number !== 'TBD' && (
-                                  <div className="text-[9px] font-mono text-slate-400">Room {existing.room_number}</div>
-                                )}
                               </div>
                             ) : (
                               <Plus className="w-3.5 h-3.5" />
