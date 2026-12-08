@@ -508,7 +508,7 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
       {/* MODAL: CONFIGURE GRADES & SECTIONS */}
       {isGradeSetupOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-3xl shadow-2xl">
+          <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl">
             <ClassSetupPanel
               mode="modal"
               existingGradeSet={existingGradesSet}
