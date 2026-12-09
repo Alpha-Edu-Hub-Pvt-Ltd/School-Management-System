@@ -236,7 +236,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const studentIds = [...new Set(marks.map((item) => item.student_id))];
+    const studentIds = Array.from(new Set(marks.map((item) => item.student_id)));
     const students = await query(
       `SELECT id, student_code, full_name, class_grade, section, roll_number
        FROM institutional_students WHERE institution_id = $1 AND id = ANY($2::uuid[]);`,
