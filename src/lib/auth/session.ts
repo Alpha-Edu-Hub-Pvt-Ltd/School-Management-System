@@ -1,40 +1,8 @@
-import { UserRole, UserSession } from './rbac';
+import { UserSession } from './rbac';
 export type { UserSession };
 
 import { requireSigningSecret } from './signing-secret';
 export const SESSION_COOKIE_NAME = 'alpha_session';
-
-// Standard Pre-Provisioned Identities for Testing & Role Verification
-export const PRESET_USERS: Record<UserRole, UserSession> = {
-  super_admin: {
-    userId: 'super-admin-root',
-    name: 'Super Admin',
-    email: 'superadmin@alphaeduhub.com',
-    role: 'super_admin',
-    issuedAt: Date.now(),
-    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-  },
-  institution_admin: {
-    userId: 'admin-default',
-    name: 'Institution Administrator',
-    email: 'admin@institution.edu',
-    role: 'institution_admin',
-    institutionId: '',
-    institutionName: 'Educational Institution',
-    issuedAt: Date.now(),
-    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-  },
-  faculty: {
-    userId: 'faculty-default',
-    name: 'Faculty Member',
-    email: 'faculty@institution.edu',
-    role: 'faculty',
-    institutionId: '',
-    institutionName: 'Educational Institution',
-    issuedAt: Date.now(),
-    expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-  },
-};
 
 /**
  * Universal HMAC-SHA256 signature generator using Web Crypto API.
@@ -96,17 +64,4 @@ export async function verifySessionToken(token: string | undefined): Promise<Use
   } catch (err) {
     return null;
   }
-}
-
-/**
- * Helper to get default initial session if cookie is not yet set.
- */
-export function getDefaultSessionForPath(pathname: string): UserSession {
-  if (pathname.startsWith('/teacher')) {
-    return PRESET_USERS.faculty;
-  }
-  if (pathname.startsWith('/institution')) {
-    return PRESET_USERS.institution_admin;
-  }
-  return PRESET_USERS.super_admin;
 }

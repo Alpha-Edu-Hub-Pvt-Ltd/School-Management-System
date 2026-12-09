@@ -9,6 +9,7 @@ type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
 
 export interface VerifiedActor {
   userId: string;
+  name: string;
   email: string;
   role: 'super_admin' | 'institution_admin' | 'faculty' | 'student' | 'parent';
   isSuperAdmin: boolean;
@@ -68,6 +69,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
 
       return {
         userId: payload.sub,
+        name: [payload.firstName, payload.lastName].filter(Boolean).join(' '),
         email: payload.email || '',
         role: mappedRole,
         isSuperAdmin: normalized === 'SUPER_ADMIN',
@@ -83,6 +85,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
     if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
       return {
         userId: instSession.userId,
+        name: instSession.name,
         email: instSession.email || '',
         role: instSession.role,
         isSuperAdmin: instSession.role === 'super_admin',
