@@ -15,7 +15,7 @@ export async function createSessionToken(
   expiresIn: string = '7d'
 ): Promise<string> {
   const key = getJwtSecretKey();
-  return new SignJWT({ ...payload })
+  return new SignJWT({ ...payload, issuedAtMs: Date.now() })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(expiresIn)
@@ -50,6 +50,7 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
       firstName: payload.firstName as string | undefined,
       lastName: payload.lastName as string | undefined,
       mustChangePassword: Boolean(payload.mustChangePassword),
+      issuedAtMs: typeof payload.issuedAtMs === 'number' ? payload.issuedAtMs : undefined,
       iat: payload.iat,
       exp: payload.exp,
     };
