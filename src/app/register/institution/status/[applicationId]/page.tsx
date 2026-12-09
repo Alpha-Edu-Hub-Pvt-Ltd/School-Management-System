@@ -20,38 +20,36 @@ export default async function ApplicationStatusPage({ params }: StatusPageProps)
   let appRecord: ApplicationRecord | null = null;
   const lookupKey = (params.applicationId || '').trim();
 
-  // 1. Fetch from institutions table in Supabase PostgreSQL by UUID or application reference number
+  if (!/^(?:APP-[A-Z0-9-]{6,80}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(lookupKey)) {
+    notFound();
+  }
+
   try {
-    const rows = await query<any>(
-      `SELECT * FROM institutions 
-       WHERE id::text = $1 
-          OR (notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%')
-       LIMIT 1`,
+    const rows = await query(
+      `WITH applications AS (
+         SELECT id, name, status, created_at, updated_at,
+                CASE WHEN notes IS JSON OBJECT THEN notes::jsonb END AS metadata
+         FROM institutions
+       )
+       SELECT id, name, status, created_at, updated_at,
+              metadata->>'application_number' AS application_number,
+              metadata->>'institution_type' AS institution_type
+       FROM applications
+       WHERE metadata->>'application_number' IS NOT NULL
+         AND (id::text = lower($1) OR upper(metadata->>'application_number') = upper($1))
+       LIMIT 2;`,
       [lookupKey]
     );
-    if (rows && rows.length > 0) {
+    if (rows.length === 1) {
       const inst = rows[0];
-      let notes: any = {};
-      try {
-        notes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
-      } catch {}
-
       appRecord = {
         id: inst.id,
-        applicationNumber: notes.application_number || `APP-${inst.id.substring(0, 8).toUpperCase()}`,
+        applicationNumber: inst.application_number,
         institutionName: inst.name,
-        institutionType: notes.institution_type || 'K-12 School',
-        officialEmail: inst.contact_email,
-        officialPhone: inst.contact_phone,
-        administratorName: notes.admin_name || `${inst.name} Administrator`,
-        administratorEmail: inst.contact_email,
-        administratorPhone: inst.contact_phone,
-        administratorDesignation: notes.admin_designation || 'Institutional Principal',
-        status: (inst.status || 'PENDING').toUpperCase() as any,
-        rejectionReason: notes.rejection_reason || null,
-        activationToken: null,
+        institutionType: inst.institution_type || 'K-12 School',
+        status: (inst.status || 'PENDING').toUpperCase(),
         activatedAt: inst.status === 'active' ? inst.updated_at : null,
-        createdAt: inst.created_at || new Date().toISOString(),
+        createdAt: inst.created_at,
       };
     }
   } catch (dbErr) {

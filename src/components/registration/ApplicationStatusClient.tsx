@@ -7,8 +7,6 @@ import {
   CheckCircle2,
   Clock,
   Building,
-  Mail,
-  User,
   Calendar,
   ArrowRight,
   ArrowLeft,
@@ -27,14 +25,7 @@ export interface ApplicationRecord {
   applicationNumber: string;
   institutionName: string;
   institutionType: string;
-  officialEmail: string;
-  officialPhone?: string | null;
-  administratorName: string;
-  administratorEmail: string;
-  administratorPhone?: string | null;
-  administratorDesignation?: string | null;
   status: ApplicationStatus;
-  rejectionReason?: string | null;
   activationToken?: string | null;
   activatedAt?: Date | string | null;
   createdAt: Date | string;
@@ -186,31 +177,6 @@ export default function ApplicationStatusClient({ application }: Props) {
                   </div>
 
                   <div className="flex items-start gap-2.5">
-                    <User className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <span className="text-slate-400 text-[11px] block">Administrator</span>
-                      <strong className="text-slate-900 font-semibold block">
-                        {application.administratorName}
-                      </strong>
-                      {application.administratorDesignation && (
-                        <span className="text-[11px] text-slate-500">
-                          {application.administratorDesignation}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
-                    <Mail className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <span className="text-slate-400 text-[11px] block">Contact Email</span>
-                      <strong className="text-slate-800 font-semibold truncate block">
-                        {application.officialEmail}
-                      </strong>
-                    </div>
-                  </div>
-
-                  <div className="flex items-start gap-2.5">
                     <Calendar className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     <div>
                       <span className="text-slate-400 text-[11px] block">Submitted On</span>
@@ -288,7 +254,7 @@ export default function ApplicationStatusClient({ application }: Props) {
                         Request received
                       </h3>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Dispatched acknowledgment confirmation to {application.administratorEmail}.
+                        Acknowledgment sent to the email address provided with your application.
                       </p>
                     </div>
                   </div>
@@ -386,13 +352,6 @@ export default function ApplicationStatusClient({ application }: Props) {
                 </div>
               </div>
 
-              {/* Status Note or Rejection Reason */}
-              {isRejected && application.rejectionReason && (
-                <div className="mt-4 p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 leading-snug">
-                  <span className="font-bold block mb-0.5">Reviewer Feedback:</span>
-                  {application.rejectionReason}
-                </div>
-              )}
             </div>
           </div>
 
