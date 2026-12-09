@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
         .replace(/(^-|-$)+/g, '');
     const domain = `${generatedSlug}.alphaeduhub.in`;
 
-    const referenceNumber = `APP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const referenceNumber = `APP-${randomUUID().replaceAll('-', '').toUpperCase()}`;
 
     const notesObj = {
       institution_type,
