@@ -6,6 +6,18 @@ declare global {
   var __supabaseDbPool: any | undefined;
 }
 
+export function getPostgresConnectionOptions(connectionString: string, certificate?: string) {
+  const url = new URL(connectionString);
+  const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const usesTls = !isLoopback || ['require', 'verify-ca', 'verify-full'].includes(url.searchParams.get('sslmode') ?? '');
+  // pg lets URL options replace the SSL object. Apply the verified config explicitly.
+  for (const key of ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey']) url.searchParams.delete(key);
+  return {
+    connectionString: url.toString(),
+    ssl: usesTls ? { rejectUnauthorized: true, ...(certificate ? { ca: certificate } : {}) } : false as const,
+  };
+}
+
 export function getDbPool(): any {
   if (!globalThis.__supabaseDbPool) {
     const connectionString = (process.env.SUPABASE_DATABASE_URL || process.env.DATABASE_URL || '').trim();
@@ -14,15 +26,8 @@ export function getDbPool(): any {
       throw new Error('Database connection string not configured');
     }
 
-    const isLocal = connectionString.includes('localhost') || connectionString.includes('127.0.0.1');
-
     globalThis.__supabaseDbPool = new Pool({
-      connectionString,
-      ssl: isLocal
-        ? false
-        : {
-            rejectUnauthorized: false,
-          },
+      ...getPostgresConnectionOptions(connectionString, process.env.DATABASE_CA_CERT),
       max: 20,
       min: 0,
       idleTimeoutMillis: 30000,

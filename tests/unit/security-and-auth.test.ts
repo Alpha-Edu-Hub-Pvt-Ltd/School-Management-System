@@ -8,6 +8,7 @@ import {
   DatabaseUnavailableError,
   isDatabaseConnectionError,
   getHttpErrorStatus,
+  getPostgresConnectionOptions,
   fallbackOnOptionalError,
 } from '@/lib/db';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
@@ -74,6 +75,13 @@ test('Super Admin email allowlist enforces authorized Gmail accounts', () => {
   assert.equal(isAuthorizedSuperAdminEmail('anupamyadav6477@gmail.com'), true);
   assert.equal(isAuthorizedSuperAdminEmail('attacker@evil.example'), false);
   assert.equal(isAuthorizedSuperAdminEmail(''), false);
+});
+
+test('remote PostgreSQL requires certificate verification even with insecure URL options', () => {
+  const config = getPostgresConnectionOptions('postgresql://localhost@remote.example.invalid/school?sslmode=disable');
+  assert.deepEqual(config.ssl, { rejectUnauthorized: true });
+  assert.equal(new URL(config.connectionString).searchParams.has('sslmode'), false);
+  assert.equal(getPostgresConnectionOptions('postgresql://localhost/school').ssl, false);
 });
 
 test('Database error classification maps connection and auth errors to 503', () => {
