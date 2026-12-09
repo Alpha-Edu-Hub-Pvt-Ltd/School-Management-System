@@ -585,6 +585,10 @@ export class AuthService {
       ipAddress: metadata?.ipAddress,
     });
 
+    if (account.mustResetPassword) {
+      return { success: false, error: 'Password reset required. Use Forgot Password to continue.' };
+    }
+
     const isTeacher = account.role === 'TEACHER';
     const jwtExpiry = isTeacher ? '24h' : '4h';
     const maxAgeSeconds = isTeacher ? 24 * 60 * 60 : 4 * 60 * 60;
