@@ -381,10 +381,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             ) : (
               <div className="space-y-4">
                 {pendingList.map((inst) => {
-                  let parsedNotes: any = {};
-                  try {
-                    if (inst.notes) parsedNotes = JSON.parse(inst.notes);
-                  } catch {}
+                  const parsedNotes = inst.metadata ?? {};
 
                   return (
                     <div

@@ -63,12 +63,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
     const dynamicBillingPeriod = `${formattedMonthStart} – ${formattedMonthEnd}`;
 
     return institutions.map((inst, idx) => {
-      let parsedNotes: any = {};
-      try {
-        if (inst.notes) {
-          parsedNotes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : inst.notes;
-        }
-      } catch {}
+      const parsedNotes = inst.metadata ?? {};
 
       const invNum = `INV-${currentYear}-${String(idx + 1).padStart(3, '0')}`;
       const studentCount = inst.student_count || 0;

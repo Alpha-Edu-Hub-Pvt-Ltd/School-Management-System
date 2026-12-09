@@ -1,3 +1,4 @@
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { sendApplicationReceivedEmail } from '@/lib/emailjs';
@@ -144,7 +145,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      institution: insertResult[0],
+      institution: publicInstitution(insertResult[0]),
       referenceNumber,
       statusUrl,
       message: 'Institution registration application received! Reference number and tracking link sent to your email.',
