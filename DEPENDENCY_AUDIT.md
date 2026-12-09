@@ -1,11 +1,13 @@
 # Dependency Audit
 
-## Audit Execution Status
-- **Commands**: `npm audit --json` (45s timeout) and `$env:NODE_OPTIONS="--dns-result-order=ipv4first"; npm audit --json` (30s timeout)
-- **Result**: **UNVERIFIED** (both runs timed out connecting to `https://registry.npmjs.org/` from this local environment).
-- **CI Gate Added**: `.github/workflows/ci.yml` now runs `npm audit --audit-level=high` on every PR/push to `main`, `dev`, and `security/**`.
-
-## Observed Package Manifest Highlights (`package.json` / `package-lock.json`)
-- **Core Runtime**: `next@14.2.35`, `react@18.3.1`, `@prisma/client@5.18.0`, `pg@8.23.1`, `ioredis@5.4.1`, `jose@5.8.0`, `bcryptjs@2.4.3`, `zod@3.23.8`, `razorpay@2.9.4`, `dompurify@3.1.6`
-- **Action Required Before Release**:
-  Run `npm audit --json > audit-report.json` in CI (GitHub Actions) or a connected staging runner, review any `high` or `critical` advisories (paying particular attention to transitive dependencies of `xlsx@0.18.5` and `eslint@8.57.0`), and update/patch before promotion.
+## Audit Execution & Remediation Status
+- **Initial `npm audit --json`**: `36` vulnerabilities (`2` Critical: `next`, `cross-spawn`; `18` High; `16` Moderate).
+- **Applied Non-Breaking Fix (`npm audit fix`)**: Patched **11 vulnerabilities** (`cross-spawn` Critical, `dompurify` High, `nodemailer` Moderate, `@t3-oss/env-core`, `follow-redirects`, `source-map-js`, `postcss-selector-parser`, `zip-stream`).
+- **Remaining Advisories (`25` total: `1` Critical, `15` High, `9` Moderate)**:
+  - `next@14.2.35` (**Critical** — fix requires major upgrade to `next@16.5.1`)
+  - `@clerk/nextjs@5.7.6` (**High** — fix requires major upgrade to `7.12.4`)
+  - `zod@3.23.8` / `@t3-oss/env-nextjs@0.10.1` (**High** — fix requires major upgrade to `zod@4.6.7` / `0.13.11`)
+  - `exceljs@4.4.0` / `unzipper` (**High** — fix requires `exceljs@1.7.0` major change)
+  - `xlsx@0.18.5` (**High** — `fix: false`, no npm patch available; recommend migrating export/import usage strictly to hardened `exceljs` or server-side CSV)
+  - `eslint@8.57.0` / `eslint-config-next@14.2.35` / `glob` / `minimatch` (**High/Moderate dev-only** — fix requires `eslint-config-next@16.5.1` / `eslint@10.16.0`)
+- **CI Gate**: `.github/workflows/ci.yml` includes `npm audit --audit-level=high`.

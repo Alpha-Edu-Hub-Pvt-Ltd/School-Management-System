@@ -4,7 +4,7 @@
 - **Created** `src/lib/ai/assistant-security.ts`:
   - Removed `delete_institution`, `purge_institution`, and `delete_plan` via `DISABLED_AI_ACTIONS`.
   - Added explicit `accountant` role mapping (`mapActorToAiRole`) with minimal `['update_fee_status', 'summarise_data']` permissions.
-  - Enforced `checkAiActionAuthorization` requiring valid UUID `callerInstId` for non-superadmin actors, blocking cross-tenant targets (`TENANT_ISOLATION_BLOCKED`), and requiring explicit `confirmed === true` for sensitive actions (`SENSITIVE_AI_ACTIONS`).
+  - Enforced `checkAiActionAuthorization` requiring valid UUID `callerInstId` for non-superadmin actors, blocking cross-tenant targets (`TENANT_ISOLATION_BLOCKED`), and requiring a single-use HMAC-SHA256 `confirmationToken` (5-minute TTL, bound to `userId`, `tenantId`, `actionName`, and normalized `params` hash) for sensitive actions (`SENSITIVE_AI_ACTIONS`).
   - Added `sanitizeAiMessageContent` to neutralize injected `ACTION_JSON:` tags in user messages.
 - **Modified** `src/app/api/ai/assistant/route.ts`:
   - Removed `deleteInstitutionCascade` import/execution, dead `normalizeRole` function, `SPECIAL DIRECTIVE FOR DELETING AN INSTITUTION` prompt text, and the regex fallback auto-delete block.
@@ -43,9 +43,9 @@
 - **Modified** `src/lib/supabase.ts`, `src/app/api/auth/callback/supabase/route.ts`, `src/lib/logout.ts`:
   - Removed hardcoded Supabase project URL and publishable key fallback literals.
 
-## 7. Signed Single-Use AI Confirmation, Parent Context, Soft-Archive Filtering & CSRF (Follow-up Hardening)
+## 7. AI Signed Confirmation Tokens, Parent Scoping, Soft-Archive Reads, CSRF & ESLint Cleanup
 - **Modified** `src/lib/ai/assistant-security.ts` and `src/app/api/ai/assistant/route.ts`:
-  - Replaced raw client boolean `confirmAction === true` with server-signed HMAC-SHA256 `confirmationToken` (`issueAiConfirmationToken` / `verifyAiConfirmationToken`) bound to `userId`, `tenantId`, `actionName`, normalized `params` hash, 5-minute TTL, and single-use nonce replay protection.
+  - Replaced raw client boolean confirmation with server-signed HMAC-SHA256 `confirmationToken` (`issueAiConfirmationToken` / `verifyAiConfirmationToken`) bound to `userId`, `tenantId`, `actionName`, normalized `params` hash, 5-minute TTL, and single-use nonce replay protection.
   - Updated `recentMarks` AI query for `parent` actors to allow `(m.student_id::text = $2 OR LOWER(COALESCE(st.parent_email, '')) = LOWER($4))` while keeping other students' records isolated.
 - **Modified** active `GET` & restore `PATCH` routes:
   - Filtered archived records out of active `GET` queries in `classes/route.ts`, `examinations/route.ts`, `subjects/route.ts`, `notices/route.ts`, and `teacher/assignments/route.ts`, and added `action="restore"` support in `notices/route.ts` `PATCH`.
@@ -53,7 +53,15 @@
   - Added CSRF validation blocking cross-origin (`Origin`) and cross-site (`Sec-Fetch-Site: cross-site`) mutating API requests carrying session cookies.
 - **Resolved all 26 React `useEffect` ESLint warnings**:
   - Updated 18 UI pages/components with stable `useRef` callback/state references (`npm run lint`: `0 errors, 0 warnings`).
-- **Created Isolated Staging & CI Gates**:
-  - Added `docker-compose.staging.yml`, `.env.staging.example`, `prisma/seeds/two-school-synthetic.sql`, and secret-leak / `npm audit` / migration checks in `.github/workflows/ci.yml`.
-- **Modified & Added Regression Tests**:
-  - Updated `tests/integration/ai-assistant-security.test.ts` and `tests/integration/middleware-guard.test.ts` (60/60 tests passing).
+
+## 8. Redis `lazyConnect` Handshake Fix, Native WSL Staging & Non-Breaking Dependency Audit Fixes
+- **Modified** `src/lib/redis.ts` and `src/lib/session-revocation.ts`:
+  - Fixed a live cross-instance revocation bug where `ioredis` configured with both `lazyConnect: true` and `enableOfflineQueue: false` threw before completing the handshake on the first `redis.set`/`redis.get` call in a fresh instance, silently falling back to local memory instead of writing to Redis. Added `ensureRedisConnected()` and verified two-process logout across ports `3010` ↔ `3011` backed by live Redis 8 (`6380`).
+- **Configured Docker-Free Native WSL Staging & CI Gates**:
+  - Removed Docker Compose dependency and added `scripts/staging-wsl-setup.sh` + `scripts/rehearse-migrations-and-backup.sh` configuring native WSL Ubuntu PostgreSQL 18.7 (`127.0.0.1:5433`) and Redis 8.0.5 (`127.0.0.1:6380`), alongside `.env.staging.example`, `prisma/seeds/two-school-synthetic.sql`, and secret-leak / `npm audit` / migration checks in `.github/workflows/ci.yml`.
+- **Added Live Postgres & Redis Staging Integration Suite**:
+  - Created `tests/integration/live-db-redis-staging.test.ts` (5 live DB/Redis tests covering multi-instance Redis logout, two-school isolation, soft-archive/restore + preserved exam marks, concurrent duplicate Razorpay webhooks, mismatched replay `409`, zero-amount billing `400`, and live password/role verification).
+- **Executed Non-Breaking Dependency Fixes (`npm audit fix`)**:
+  - Patched 11 non-breaking vulnerabilities (`36 → 25`), eliminating the `cross-spawn` Critical and `dompurify` High / `nodemailer` Moderate advisories.
+- **Updated Regression Suites**:
+  - Expanded `tests/integration/ai-assistant-security.test.ts`, `tests/integration/middleware-guard.test.ts`, and `tests/integration/live-db-redis-staging.test.ts`.

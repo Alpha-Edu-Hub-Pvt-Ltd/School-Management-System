@@ -14,9 +14,10 @@
    - Ignores `context.institutionId` and `params.institution_name` overrides for all non-superadmin actors; queries and actions execute strictly against `actor.tenantId`.
 
 ## Regression Test Evidence
-- `tests/integration/role-tenant-matrix.test.ts` (4/4 passed): verified School A vs School B isolation for `ADMIN`, `ACCOUNTANT`, `TEACHER`, `PARENT`, and `STUDENT`.
-- `tests/integration/api-auth-regression.test.ts` (4/4 passed): verified unauthenticated `401` and cross-tenant `403` blocks across protected APIs.
-- `tests/integration/ai-assistant-security.test.ts` (4/4 passed): verified cross-tenant AI action blocking and missing-tenant rejection.
+- `tests/integration/role-tenant-matrix.test.ts`: verified School A vs School B isolation for `ADMIN`, `ACCOUNTANT`, `TEACHER`, `PARENT`, and `STUDENT`.
+- `tests/integration/api-auth-regression.test.ts`: verified unauthenticated `401` and cross-tenant `403` blocks across protected APIs.
+- `tests/integration/ai-assistant-security.test.ts`: verified cross-tenant AI action blocking, missing-tenant rejection, and parent/student marks isolation.
+- `tests/integration/live-db-redis-staging.test.ts` *(live WSL PostgreSQL 18.7)*: verified real SQL tenant isolation between synthetic School A (`11111111-...`) and School B (`22222222-...`), cross-tenant `403` enforcement, student/parent examination scoping, and all 6 roles (`SUPER_ADMIN`, `ADMIN`, `ACCOUNTANT`, `TEACHER`, `PARENT`, `STUDENT`).
 
-## Unverified Staging Scope
-- Live runtime execution against two populated synthetic schools in an isolated staging PostgreSQL instance remains **UNVERIFIED** until deployed to staging (see `STAGING_SETUP.md`).
+## Live Staging PostgreSQL & Browser Verification (PASSED)
+- Executed against native WSL Ubuntu PostgreSQL 18.7 (`alpha_staging_db`, `127.0.0.1:5433`) seeded with `prisma/seeds/two-school-synthetic.sql` (`institutions: 2`, `platform_users: 3`, `institutional_staff: 2`, `institutional_students: 3`, `institutional_classes: 2`) and verified alongside Playwright E2E checks (`tests/e2e/critical-journeys.spec.ts`).

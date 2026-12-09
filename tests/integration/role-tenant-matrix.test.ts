@@ -185,15 +185,24 @@ test('Parent and Student roles are isolated from institution/teacher portals and
       assert.equal(otherAccess.response.status, 403);
     }
 
-    // Accessing own linked ID passes auth guard and proceeds to tenant DB resolution (throws DatabaseUnavailableError offline)
+    // Accessing own linked ID passes auth guard (succeeds with live DB, or throws DatabaseUnavailableError offline)
     const selfReq = await authedRequest(
       `http://localhost:3000/api/student/examinations?student_id=${sub}`,
       { role, sub, tenantId: SCHOOL_A }
     );
-    await assert.rejects(
-      () => requireStudentAccess(selfReq, sub),
-      (err: any) => err?.code === 'DATABASE_UNAVAILABLE'
-    );
+    if (process.env.RUN_LIVE_STAGING_TESTS === 'true') {
+      const selfAccess = await requireStudentAccess(selfReq, sub);
+      assert.equal(selfAccess.ok, true);
+      if (selfAccess.ok) {
+        assert.equal(selfAccess.effectiveStudentId, sub);
+        assert.equal(selfAccess.tenant.id, SCHOOL_A);
+      }
+    } else {
+      await assert.rejects(
+        () => requireStudentAccess(selfReq, sub),
+        (err: any) => err?.code === 'DATABASE_UNAVAILABLE'
+      );
+    }
   }
 
   // Student payment endpoints reject cross-student, cross-tenant, and Parent direct student-only spoofing
