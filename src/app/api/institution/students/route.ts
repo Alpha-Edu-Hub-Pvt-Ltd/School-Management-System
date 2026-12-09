@@ -166,13 +166,37 @@ export async function POST(request: Request) {
     const cleanParentName = parent_name.trim();
     const cleanParentPhone = parent_phone.trim();
 
-    const countRes = await query(
-      "SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1;",
-      [instId]
-    );
-    const nextNum = parseInt(countRes[0].count, 10) + 101;
     const yearPrefix = new Date().getFullYear().toString().slice(-2);
+    const seqRes = await query(
+      `SELECT COUNT(*)::int AS cnt,
+              COALESCE(
+                MAX(
+                  CASE
+                    WHEN student_code ~ $2 THEN SUBSTRING(student_code FROM LENGTH($3) + 1)::int
+                    ELSE NULL
+                  END
+                ),
+                100
+              ) AS max_num
+       FROM institutional_students
+       WHERE institution_id = $1;`,
+      [instId, `^${yearPrefix}[0-9]+$`, yearPrefix]
+    );
+    const countBasedNext = parseInt(String(seqRes[0]?.cnt || 0), 10) + 101;
+    const maxBasedNext = parseInt(String(seqRes[0]?.max_num || 100), 10) + 1;
+    const nextNum = Math.max(countBasedNext, maxBasedNext);
     const student_code = body.student_code ? String(body.student_code).trim() : `${yearPrefix}${nextNum}`;
+
+    const dupCodeCheck = await query(
+      `SELECT id FROM institutional_students WHERE institution_id = $1 AND LOWER(student_code) = LOWER($2) LIMIT 1;`,
+      [instId, student_code]
+    );
+    if (dupCodeCheck.length > 0) {
+      return NextResponse.json(
+        { success: false, error: `Registration ID "${student_code}" is already assigned to another student in this institution.` },
+        { status: 409 }
+      );
+    }
     const assignedRoll = roll_number ? String(roll_number).trim() : null;
     const cleanPersonalEmail = student_email.trim().toLowerCase();
     const assignedEmail = cleanPersonalEmail;
@@ -464,12 +488,12 @@ export async function PATCH(request: Request) {
 
       let dispatchedCount = 0;
       for (const stu of targets) {
-        const destEmail = (stu.student_email || stu.parent_email || '').trim();
+        const destEmail = (stu.student_email || stu.parent_email || '').trim().toLowerCase();
         if (destEmail && destEmail.includes('@') && !destEmail.includes('example.com')) {
           const acc = { ...(stu.account_access || {}) };
           const rawPass = generateRandomPassword(10);
           const passwordHash = await bcrypt.hash(rawPass, 12);
-          const username = acc.login_username || stu.student_code;
+          const username = stu.student_code;
           
           try {
             const emailResult = await sendStudentOnboardingEmail({
