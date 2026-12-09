@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { getHttpErrorStatus } from '@/lib/db';
+import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { authenticateRequest, getServerRazorpayCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -14,11 +15,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json().catch(() => ({}));
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ success: false, error: 'Invalid payment details.' }, { status: 400 });
+    }
+    if (auth.role !== 'STUDENT' || !auth.tenantId ||
+        (body.studentId && body.studentId !== auth.userId) ||
+        (body.institutionId && body.institutionId !== auth.tenantId)) {
+      return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
+    }
     const paymentLinkId = String(body.paymentLinkId || '').trim();
     const studentCode = String(body.studentCode || '').trim();
-    const studentId = String(body.studentId || auth.userId || '').trim() || null;
-    const institutionId = String(body.institutionId || auth.tenantId || '').trim() || null;
+    const studentId = auth.userId;
+    const institutionId = auth.tenantId;
     const title = String(body.title || 'Academic Fee Payment').trim();
 
     if (!paymentLinkId || !studentCode) {
@@ -49,6 +58,7 @@ export async function POST(request: Request) {
       status?: string;
       amount_paid?: number;
       payments?: { payment_id?: string; status?: string }[];
+      notes?: { student_id?: string; institution_id?: string };
       error?: { description?: string };
     };
 
@@ -59,10 +69,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const isPaid = data?.status === 'paid' || (data?.amount_paid ?? 0) > 0;
-    const capturedPayment = data?.payments?.find((p) => p.payment_id) ?? data?.payments?.[0];
-    const paymentId = capturedPayment?.payment_id || paymentLinkId;
-    const amountPaidInRupees = data?.amount_paid ? data.amount_paid / 100 : undefined;
+    if (data.notes?.student_id !== studentId || data.notes?.institution_id !== institutionId) {
+      return NextResponse.json({ success: false, error: 'Payment link is outside your session.' }, { status: 403 });
+    }
+
+    const isPaid = data.status === 'paid';
+    const paymentId = data.payments?.find((payment) => payment.status === 'captured')?.payment_id;
+    const amountPaidInRupees = Number(data.amount_paid ?? 0) / 100;
 
     if (!isPaid) {
       return NextResponse.json({
@@ -74,61 +87,23 @@ export async function POST(request: Request) {
       });
     }
 
-    // Idempotency: return existing receipt if this paymentId was already recorded
-    const existingRows = await query(
-      `SELECT * FROM public.institutional_fee_receipts WHERE transaction_id = $1 LIMIT 1;`,
-      [paymentId]
-    ).catch(fallbackOnOptionalError([]));
-
-    if (existingRows.length > 0) {
-      const stuRows = await query(
-        `SELECT fee_amount_paid, fee_amount_due, fee_status FROM public.institutional_students WHERE student_code = $1 LIMIT 1;`,
-        [studentCode]
-      ).catch(fallbackOnOptionalError([]));
-      return NextResponse.json({
-        success: true,
-        isPaid: true,
-        status: data?.status || 'paid',
-        paymentId,
-        amountPaidInRupees: amountPaidInRupees ?? Number(existingRows[0].amount_paid || 0),
-        receipt: existingRows[0],
-        fee_amount_paid: Number(stuRows?.[0]?.fee_amount_paid || 0),
-        fee_amount_due: Number(stuRows?.[0]?.fee_amount_due || 0),
-        fee_status: stuRows?.[0]?.fee_status || 'paid',
-      });
+    if (!paymentId || !Number.isFinite(amountPaidInRupees) || amountPaidInRupees <= 0) {
+      return NextResponse.json({ success: false, error: 'No confirmed capture found for this payment link.' }, { status: 502 });
     }
-
-    const paidAmount = Number(amountPaidInRupees ?? body.amountInRupees ?? 0);
-    const rpcRows = await query(
-      `SELECT public.record_fee_payment_atomic($1::uuid, $2::uuid, $3::text, $4::numeric, $5::text, $6::text, $7::text, $8::text, $9::jsonb) AS res;`,
-      [
-        institutionId,
-        studentId,
-        studentCode,
-        paidAmount,
-        'Razorpay Gateway',
-        paymentId,
-        title,
-        '2026-2027',
-        JSON.stringify({ 'Institutional Fee Payment': paidAmount }),
-      ]
-    );
-
-    const atomicResult = (rpcRows?.[0]?.res || {}) as {
-      receipt?: Record<string, unknown>;
-      fee_amount_paid?: number;
-      fee_amount_due?: number;
-      fee_status?: string;
-    };
+    const atomicResult = await recordInstitutionalPayment({
+      tenantId: institutionId, studentId, studentCode, amount: amountPaidInRupees,
+      paymentMode: 'Razorpay Gateway', transactionId: paymentId, title,
+      breakdown: { 'Institutional Fee Payment': amountPaidInRupees },
+    });
 
     return NextResponse.json({
       success: true,
       isPaid: true,
       status: data?.status || 'paid',
       paymentId,
-      amountPaidInRupees: paidAmount,
+      amountPaidInRupees,
       receipt: atomicResult.receipt ?? null,
-      fee_amount_paid: Number(atomicResult.fee_amount_paid ?? paidAmount),
+      fee_amount_paid: Number(atomicResult.fee_amount_paid ?? amountPaidInRupees),
       fee_amount_due: Number(atomicResult.fee_amount_due ?? 0),
       fee_status: atomicResult.fee_status || 'paid',
     });
