@@ -1,5 +1,9 @@
 # Alpha Edu Hub — Comprehensive Application Inventory & Audit
 
+> Historical QA design inventory. Some paths and workflows below describe planned or retired features. Use the [current setup guide](../../README.md) for installation and the route files in `src/app` for current coverage.
+> Current web entry points include `/new-superadmin`, `/institution`, and `/teacher`. Student and parent workflows use the mobile portal. The current auth and API regression tests are under `tests/integration`.
+
+
 > **Document Version**: 1.0.0-QA  
 > **Environment**: Staging / Pre-Production QA Architecture  
 > **Classification**: Internal Test Architecture Specification  
