@@ -9,7 +9,6 @@ import {
   ChevronLeft, 
   ChevronRight, 
   CheckCircle2, 
-  ArrowRight,
   User,
   Building,
   Mail,
@@ -17,7 +16,6 @@ import {
   CalendarCheck,
   Loader2
 } from 'lucide-react';
-import { bookConsultationMeetingAction } from '@/actions/institution-registration';
 
 interface MeetingSchedulerProps {
   onFormSwitch?: () => void;
@@ -62,7 +60,6 @@ export default function MeetingScheduler({ onFormSwitch }: MeetingSchedulerProps
   const [timeFormat, setTimeFormat] = useState<'12h' | '24h'>('12h');
   const [showBookingForm, setShowBookingForm] = useState(false);
   const [isBooked, setIsBooked] = useState(false);
-  const [confirmedMeetingLink, setConfirmedMeetingLink] = useState<string>('');
 
   const [bookingData, setBookingData] = useState({
     name: '',
@@ -114,10 +111,6 @@ export default function MeetingScheduler({ onFormSwitch }: MeetingSchedulerProps
     setBookingError(null);
 
     startTransition(async () => {
-      let isSuccess = false;
-      let activeMeetLink = '';
-
-      // 1. Direct API call to /api/onboarding/schedule for instant Supabase PostgreSQL persistence
       try {
         const apiRes = await fetch('/api/onboarding/schedule', {
           method: 'POST',
@@ -134,41 +127,13 @@ export default function MeetingScheduler({ onFormSwitch }: MeetingSchedulerProps
           }),
         });
         const apiData = await apiRes.json();
-        if (apiData.success) {
-          isSuccess = true;
-          if (apiData.meetingLink) activeMeetLink = apiData.meetingLink;
+        if (apiRes.ok && apiData.success) {
+          setIsBooked(true);
+        } else {
+          setBookingError(apiData.error || 'Unable to record consultation request.');
         }
-      } catch (syncErr) {
-        console.warn('Direct API sync fallback notice:', syncErr);
-      }
-
-      // 2. Server Action (Dual-sync and notification dispatch)
-      try {
-        const res = await bookConsultationMeetingAction({
-          name: bookingData.name,
-          institutionName: bookingData.institutionName,
-          email: bookingData.email,
-          phone: bookingData.phone,
-          dateStr: `${monthShort} ${activeSelectedDay}, ${year}`,
-          timeSlot: selectedSlot,
-        });
-
-        if (res.success) {
-          isSuccess = true;
-          if (res.meetingLink && !activeMeetLink) activeMeetLink = res.meetingLink;
-        }
-      } catch (actErr) {
-        console.warn('Server action booking fallback notice:', actErr);
-      }
-
-      if (isSuccess) {
-        setConfirmedMeetingLink(
-          activeMeetLink ||
-            `https://meet.google.com/alpha-${Math.random().toString(36).substring(2, 6)}-${Math.random().toString(36).substring(2, 6)}`
-        );
-        setIsBooked(true);
-      } else {
-        setBookingError('Unable to record consultation booking. Please check your details and try again.');
+      } catch {
+        setBookingError('Unable to record consultation request. Please try again.');
       }
     });
   };
@@ -188,14 +153,14 @@ export default function MeetingScheduler({ onFormSwitch }: MeetingSchedulerProps
               <CheckCircle2 className="w-9 h-9" />
             </div>
             <span className="text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-              Meeting Scheduled
+              Request received
             </span>
             <h3 className="mt-4 text-3xl font-extrabold text-slate-900 tracking-tight">
-              You&apos;re on the calendar!
+              Consultation requested
             </h3>
             <p className="mt-3 text-slate-600 text-sm leading-relaxed">
-              A 30-minute Google Meet invitation with our education specialist has been sent to{' '}
-              <strong>{bookingData.email}</strong> for{' '}
+              Our team will contact{' '}
+              <strong>{bookingData.email}</strong> to confirm{' '}
               <strong>
                 {monthShort} {activeSelectedDay}, {year} at {selectedSlot} (IST)
               </strong>
@@ -215,17 +180,7 @@ export default function MeetingScheduler({ onFormSwitch }: MeetingSchedulerProps
                 <span className="text-slate-500 font-medium">Date &amp; Slot:</span>
                 <span className="font-bold text-slate-800">{monthShort} {activeSelectedDay}, {year} • {selectedSlot}</span>
               </div>
-              <div className="flex justify-between items-center pt-2 border-t border-slate-200/70">
-                <span className="text-slate-500 font-medium">Meeting Room:</span>
-                <a
-                  href={confirmedMeetingLink || '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-bold text-indigo-600 hover:text-indigo-800 underline flex items-center gap-1"
-                >
-                  Join Google Meet <ArrowRight className="w-3 h-3" />
-                </a>
-              </div>
+
             </div>
 
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
