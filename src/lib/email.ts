@@ -21,16 +21,15 @@ function createTransporter() {
   const user = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
   const pass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASSWORD || '').replace(/\s+/g, '');
 
-  if (!user || !pass) {
-    return null;
-  }
+  const host = process.env.SMTP_HOST?.trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const localRelay = host && ['127.0.0.1', 'localhost', '::1'].includes(host);
+  const auth = user && pass ? { user, pass } : undefined;
+  if (!auth && (!localRelay || process.env.NODE_ENV === 'production')) return null;
 
   return nodemailer.createTransport({
-    service: 'gmail',
-    auth: {
-      user,
-      pass,
-    },
+    ...(host ? { host, port, secure: port === 465, requireTLS: !localRelay && port !== 465 } : { service: 'gmail' }),
+    ...(auth ? { auth } : {}),
     connectionTimeout: 8000,
     greetingTimeout: 8000,
     socketTimeout: 10000,
@@ -151,7 +150,7 @@ export async function sendPasswordResetOtpEmail({
   tenantName = 'Alpha Edu Hub',
   recipientName = 'User',
 }: SendOtpEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
-  const subject = `${tenantName} — Password Reset Verification Code: ${otp}`;
+  const subject = `${tenantName} — Password Reset Verification Code`;
   const text = `Hello ${recipientName},\n\nYour verification code to reset your ${tenantName} password is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this, please disregard or alert your school administrator.`;
   const html = `
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
@@ -205,9 +204,7 @@ export async function sendPasswordResetOtpEmail({
     }
   }
 
-  // 3. Development Fallback
-  console.info(`[EMAIL-DISPATCH-DEV] To: ${to} | Subject: ${subject} | OTP: ${otp}`);
-  return { success: true, messageId: `dev-${Date.now()}` };
+  return { success: false, error: 'Password reset email could not be delivered.' };
 }
 
 /**
@@ -259,8 +256,7 @@ export async function sendVerificationOtpEmail({
     return { success: true, messageId: info.messageId };
   }
 
-  console.info(`[EMAIL-VERIFY-DEV] To: ${to} | Purpose: ${purpose} | OTP: ${otp}`);
-  return { success: true, messageId: `dev-${Date.now()}` };
+  return { success: false, error: 'Verification email could not be delivered.' };
 }
 
 
@@ -321,9 +317,7 @@ export async function sendSmsOtp({
       }
     }
 
-    // 3. Fallback / Dev Log
-    console.info(`[SMS-DISPATCH-DEV] To: ${phone} | OTP: ${otp} | Text: Your ${tenantName} code is ${otp}`);
-    return { success: true, messageId: `sms-dev-${Date.now()}` };
+    return { success: false, error: 'SMS delivery is unavailable.' };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : 'Failed to send SMS OTP';
     console.error('[SMS-DISPATCH-ERROR]', errorMsg);
