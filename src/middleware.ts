@@ -40,6 +40,16 @@ const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
 const isRetiredStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
+function isAccountantInstitutionSubpath(pathname: string): boolean {
+  return (
+    pathname === '/institution' ||
+    pathname.startsWith('/institution/fees') ||
+    pathname.startsWith('/institution/payroll') ||
+    pathname.startsWith('/institution/billing') ||
+    pathname.startsWith('/institution/reports')
+  );
+}
+
 function isPublicInstitutionSubpath(pathname: string): boolean {
   // Payment link redirector used in institution onboarding emails redirects cleanly to /pay
   return pathname === '/institution/payment';
@@ -155,7 +165,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       if (
         isInstitutionRoute(request) &&
         !isPublicInstitutionSubpath(pathname) &&
-        !['ADMIN', 'SUPER_ADMIN'].includes(session.role)
+        !['ADMIN', 'SUPER_ADMIN'].includes(session.role) &&
+        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname))
       ) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));

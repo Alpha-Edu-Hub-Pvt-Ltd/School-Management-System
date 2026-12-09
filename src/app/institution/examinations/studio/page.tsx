@@ -359,7 +359,10 @@ function ExaminationStudioContent() {
   };
 
   // Step 2 helper: toggle subject for active class
-  const activeClassSubjects = perClassSubjects[activeClassId] || [];
+  const activeClassSubjects = useMemo(
+    () => perClassSubjects[activeClassId] || [],
+    [perClassSubjects, activeClassId]
+  );
   const activeClassObj = classConfigs.find((c) => c.id === activeClassId);
   const candidateCatalog = useMemo(() => {
     const byName = new Map<string, ClassSubjectDraft>();

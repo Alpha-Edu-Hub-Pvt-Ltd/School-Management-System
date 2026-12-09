@@ -11,7 +11,7 @@ export interface VerifiedActor {
   userId: string;
   name: string;
   email: string;
-  role: 'super_admin' | 'institution_admin' | 'faculty' | 'student' | 'parent';
+  role: 'super_admin' | 'institution_admin' | 'accountant' | 'faculty' | 'student' | 'parent';
   isSuperAdmin: boolean;
   isInstitutionAdmin: boolean;
   tenantId: string | null;
@@ -61,6 +61,8 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
           ? 'super_admin'
           : normalized === 'ADMIN'
           ? 'institution_admin'
+          : normalized === 'ACCOUNTANT'
+          ? 'accountant'
           : normalized === 'TEACHER'
           ? 'faculty'
           : normalized === 'PARENT'
@@ -162,7 +164,8 @@ export async function requireAuthenticatedActor(
  */
 export async function requireInstitutionTenant(
   request: Request,
-  explicitTargetId?: string | null
+  explicitTargetId?: string | null,
+  options?: { allowAccountant?: boolean }
 ): Promise<
   | { ok: true; actor: VerifiedActor; instId: string; tenant: ResolvedTenantContext }
   | { ok: false; response: NextResponse }
@@ -183,7 +186,10 @@ export async function requireInstitutionTenant(
     return { ok: true, actor, instId: tenant.id, tenant };
   }
 
-  if (actor.isInstitutionAdmin && actor.tenantId && isValidUUID(actor.tenantId)) {
+  const isAllowedTenantRole =
+    actor.isInstitutionAdmin || (options?.allowAccountant === true && actor.role === 'accountant');
+
+  if (isAllowedTenantRole && actor.tenantId && isValidUUID(actor.tenantId)) {
     const headerInst = request.headers.get('x-institution-id')?.trim();
     let queryInst: string | null = null;
     try {
