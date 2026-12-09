@@ -1,10 +1,10 @@
 -- Synthetic Two-School Seed for Isolated Staging & Multi-Tenant Verification
 -- Safe, idempotent synthetic records only (no real student, staff, or school PII).
 
-INSERT INTO institutions (id, name, slug, contact_email, status, plan_id, per_student_fee, base_fee, student_count, staff_count)
+INSERT INTO institutions (id, name, slug, location, contact_email, status, plan_id, per_student_fee, base_fee, student_count, staff_count)
 VALUES
-  ('11111111-1111-4111-8111-111111111111', 'Alpha Staging Academy A', 'alpha-staging-a', 'admin-a@staging.invalid', 'active', 'growth', 100, 1000, 2, 2),
-  ('22222222-2222-4222-8222-222222222222', 'Beta Staging Academy B', 'beta-staging-b', 'admin-b@staging.invalid', 'active', 'growth', 150, 1500, 1, 1)
+  ('11111111-1111-4111-8111-111111111111', 'Alpha Staging Academy A', 'alpha-staging-a', 'Bengaluru, India', 'admin-a@staging.invalid', 'active', 'growth', 100, 1000, 2, 2),
+  ('22222222-2222-4222-8222-222222222222', 'Beta Staging Academy B', 'beta-staging-b', 'Mumbai, India', 'admin-b@staging.invalid', 'active', 'growth', 150, 1500, 1, 1)
 ON CONFLICT (id) DO NOTHING;
 
 -- Synthetic Platform Users (Super Admin + Accountants)

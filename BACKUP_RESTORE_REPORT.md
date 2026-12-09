@@ -1,26 +1,18 @@
 # Backup & Restore Report
 
-## Execution Status
-- **Result**: **UNVERIFIED** locally (`psql`/`pg_dump`/`pg_restore` not installed; Docker Desktop daemon not running).
+## Execution Status — PASSED (PostgreSQL 18.7 in WSL Ubuntu)
+Executed via `scripts/rehearse-migrations-and-backup.sh` against isolated databases `alpha_staging_db` and `alpha_staging_restore_db` (`127.0.0.1:5433`):
 
-## Required Staging Rehearsal Procedure
-Before deploying to production:
-1. Take a snapshot/dump of the source database (never modify production):
-   ```bash
-   pg_dump "$SOURCE_READONLY_URL" --format=custom --no-owner --no-acl -f backup_pre_release.dump
-   ```
-2. Restore into an isolated staging PostgreSQL 16+ database:
-   ```bash
-   pg_restore --clean --if-exists --no-owner --no-acl -d "$STAGING_DATABASE_URL" backup_pre_release.dump
-   ```
-3. Run migrations and forced password reset rehearsal:
-   ```bash
-   npx prisma migrate deploy
-   bash scripts/migrate-operational.sh
-   psql "$STAGING_DATABASE_URL" -f prisma/operational/007_soft_archive_columns.sql
-   psql "$STAGING_DATABASE_URL" -f scripts/force-institution-password-reset.sql
-   ```
-4. Verify:
-   - Row counts across `institutions`, `institutional_students`, `institutional_staff`, `institutional_exam_marks`, `institutional_fee_receipts` match pre-migration counts.
-   - Non-`temporary_password` JSON keys inside `institutions.notes` are preserved.
-   - Affected admins receive a reset OTP and can complete password reset + login.
+1. **Migrations & Synthetic Two-School Seed (`alpha_staging_db`)**:
+   - Applied `001_initial_schema.sql` through `007_soft_archive_columns.sql` cleanly, then re-ran `007_soft_archive_columns.sql` to verify idempotency (exit code `0`).
+   - Seeded `prisma/seeds/two-school-synthetic.sql`.
+   - **Pre-Backup Counts**: `institutions: 2`, `platform_users: 3`, `institutional_staff: 2`, `institutional_students: 3`, `institutional_classes: 2`.
+2. **Backup (`pg_dump`) & Restore (`pg_restore`) into `alpha_staging_restore_db`**:
+   - Created custom-format dump (`/tmp/alpha_staging_backup.dump`) and restored cleanly with `--clean --if-exists --no-owner --no-acl`.
+   - **Post-Restore Counts**: `institutions: 2`, `platform_users: 3`, `institutional_staff: 2`, `institutional_students: 3`, `institutional_classes: 2` (100% match).
+3. **Forced Institution Password Reset Rehearsal (`scripts/force-institution-password-reset.sql`)**:
+   - Updated synthetic school `11111111-...` with `notes = '{"temporary_password":"OldTemp123!","onboarding_note":"Keep this preserved"}'`.
+   - Executed `force-institution-password-reset.sql` on `alpha_staging_restore_db`:
+     - `institution_rows_changed: 1`
+     - `11111111-...`: `must_reset_password = t`, `notes = {"onboarding_note": "Keep this preserved", "temporary_password": ""}` (unrelated note preserved; temporary password cleared)
+     - `22222222-...`: `must_reset_password = f` (unaffected school untouched).

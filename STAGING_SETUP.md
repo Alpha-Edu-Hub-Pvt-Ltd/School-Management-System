@@ -24,29 +24,30 @@
 | `NEXT_PUBLIC_APP_URL` | Deployment origin URL (e.g. `https://staging.alphaeduhub.in`) |
 | `NEXT_PUBLIC_APP_DOMAIN` | Deployment hostname (e.g. `staging.alphaeduhub.in`) |
 
-## Windows Local Docker Diagnosis & Startup Checklist
-- **Diagnosed state**: `C:\Program Files\Docker\Docker\Docker Desktop.exe` is installed, but Windows service `com.docker.service` is `Stopped` (`StartType: Manual`), `psql` and `redis-server` are not installed natively on PATH, and Playwright Chromium browsers are not installed under `%LOCALAPPDATA%\ms-playwright`.
-- **Manual steps to bring up isolated local staging**:
-  1. Launch Docker Desktop as Administrator (or start the service in an elevated PowerShell):
-     ```powershell
-     Start-Service com.docker.service
-     Start-Process "C:\Program Files\Docker\Docker\Docker Desktop.exe"
-     ```
-  2. Wait until `docker info` succeeds, then start the disposable staging Postgres (port `5433`) and Redis (port `6380`):
-     ```powershell
-     docker compose -f docker-compose.staging.yml up -d
-     ```
-  3. Copy `.env.staging.example` to `.env.local` (never using production credentials) and apply schema + synthetic two-school seed:
-     ```powershell
-     Copy-Item .env.staging.example .env.local
-     npx prisma migrate deploy
-     Get-Content prisma/operational/001_initial_schema.sql,prisma/operational/002_institution_password_reset.sql,prisma/operational/003_module_tables.sql,prisma/operational/004_module_columns.sql,prisma/operational/005_payment_receipt_details.sql,prisma/operational/006_assignment_roster.sql,prisma/operational/007_soft_archive_columns.sql,prisma/seeds/two-school-synthetic.sql | docker exec -i alpha_staging_postgres psql -U alpha_staging -d alpha_staging_db
-     ```
-  4. Install Playwright Chromium and run E2E tests:
-     ```powershell
-     npx playwright install chromium
-     npm run test:e2e
-     ```
+## Native Free WSL Ubuntu Staging Setup (Zero Docker)
+PostgreSQL 18.7 (`127.0.0.1:5433`) and Redis 8.0.5 (`127.0.0.1:6380`) are configured in WSL Ubuntu via `scripts/staging-wsl-setup.sh`.
+
+1. Start/verify native WSL Postgres & Redis (note: Windows suspends WSL Ubuntu when zero WSL processes remain open, so keep a WSL shell or sleep process active while Windows Node/Playwright processes connect to `127.0.0.1:5433` / `6380`):
+   ```powershell
+   wsl -d Ubuntu -u root -- bash /mnt/c/Users/pc/Downloads/alphaEduHub/scripts/staging-wsl-setup.sh
+   # Optional keepalive handle in a separate PowerShell window while testing from Windows:
+   # wsl -d Ubuntu -u root -- exec sleep 600
+   ```
+2. Run migrations, two-school synthetic seeding, and backup/restore rehearsal:
+   ```powershell
+   wsl -d Ubuntu -u root -- bash /mnt/c/Users/pc/Downloads/alphaEduHub/scripts/rehearse-migrations-and-backup.sh
+   ```
+3. Run live DB + Redis integration suite + Playwright desktop/mobile E2E (`TEST_BASE_URL=http://localhost:3015` avoids port `3000` collisions):
+   ```powershell
+   $env:RUN_LIVE_STAGING_TESTS="true"
+   $env:DATABASE_URL="postgresql://alpha_staging:staging_local_password_only@127.0.0.1:5433/alpha_staging_db"
+   $env:SUPABASE_DATABASE_URL=$env:DATABASE_URL
+   $env:REDIS_URL="redis://:staging_local_redis_pass@127.0.0.1:6380"
+   $env:JWT_SECRET="test-jwt-secret-at-least-32-characters-long-123456"
+   $env:SESSION_SECRET="test-session-secret-at-least-32-characters-long-12"
+   node -r tsconfig-paths/register --import tsx --test --test-force-exit tests/unit/*.test.ts tests/integration/*.test.ts
+   npx playwright test --project=chromium-desktop --project=mobile-chrome
+   ```
 
 ## Multi-Instance Logout Verification
 1. Start Instance A on port `3001` and Instance B on port `3002`, both pointing to the same `REDIS_URL`.

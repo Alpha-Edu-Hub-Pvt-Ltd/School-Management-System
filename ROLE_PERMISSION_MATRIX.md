@@ -1,6 +1,6 @@
 # Role Permission Matrix
 
-Verified against `src/lib/auth/guards.ts`, `src/middleware.ts`, `src/lib/ai/assistant-security.ts`, and `tests/integration/role-tenant-matrix.test.ts` + `tests/integration/ai-assistant-security.test.ts`.
+Verified against `src/lib/auth/guards.ts`, `src/middleware.ts`, `src/lib/ai/assistant-security.ts`, `tests/integration/role-tenant-matrix.test.ts`, `tests/integration/ai-assistant-security.test.ts`, and live PostgreSQL checks in `tests/integration/live-db-redis-staging.test.ts`.
 
 | Resource / Action | SUPER_ADMIN | ADMIN | ACCOUNTANT | TEACHER | PARENT | STUDENT | Unauth |
 |---|---|---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Verified against `src/lib/auth/guards.ts`, `src/middleware.ts`, `src/lib/ai/assi
 | `/api/student/examinations` | Allow | Allow (own tenant) | Deny (403) | Allow (own tenant) | Own linked student only | Own record only | 401 |
 | `/api/student/fees/razorpay/*` | Deny (403) | Deny (403) | Deny (403) | Deny (403) | Deny (403) | Allow (own studentId + tenantId) | 401 |
 | `/api/ai/assistant` — `delete_institution` / `purge_institution` | Disabled (403) | Disabled (403) | Disabled (403) | Disabled (403) | Disabled (403) | Disabled (403) | 401 |
-| `/api/ai/assistant` — `update_fee_status` (requires `confirmed: true`) | Allow | Allow (own tenant) | Allow (own tenant) | Deny | Deny | Deny | 401 |
+| `/api/ai/assistant` — `update_fee_status` (requires `confirmationToken`) | Allow | Allow (own tenant) | Allow (own tenant) | Deny | Deny | Deny | 401 |
 | `/api/ai/assistant` — `create_examination` / `delete_student` (archive) | Allow | Allow (own tenant) | Deny | Deny | Deny | Deny | 401 |
 | `/api/ai/assistant` — `submit_marks` / `mark_attendance` | Allow | Allow (own tenant) | Deny | Allow (own tenant) | Deny | Deny | 401 |
 | `/api/ai/assistant` — `summarise_data` | Allow (all) | Allow (own tenant) | Allow (own tenant, no marks) | Allow (own tenant) | Allow (own records only) | Allow (own marks only) | 401 |
