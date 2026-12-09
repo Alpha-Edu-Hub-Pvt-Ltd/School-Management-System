@@ -148,6 +148,10 @@ export async function PATCH(request: Request) {
       ]
     );
 
+    if (!updated.length) {
+      return NextResponse.json({ success: false, error: 'Notice not found' }, { status: 404 });
+    }
+
     invalidateCache('api_institution_notices_');
     invalidateCache('api_institution_data_');
     invalidateCache('api_teacher_');
