@@ -1,15 +1,15 @@
 # Alpha Edu Hub — Final Security Audit Report
 
-- **Branch**: `security/production-readiness-v2`
-- **Previous Audited Commit SHA (`main`)**: `fe5307f186d37277b2f227404d38e0628388ffbb`
-- **External Mobile Repo Checked (Phase 1)**: `https://github.com/the-insane-iconic/stu-Teach` (`1805637d6d88d3afedd5e32690e0628388ffbb` — Expo/React Native mobile repo, distinct from this Next.js web repository `School-Management-System.git`)
+- **Branch**: `security/production-readiness-v2` (branched from `fe5307f186d37277b2f227404d38e0628388ffbb`, continuing from `3a2b306340bdbff34515a40750469b9cffa0e504`)
+- **Correct Website Repository & Remote**: `https://github.com/bilalhydercodes/School-Management-System.git` (`origin/main` at `fe5307f186d37277b2f227404d38e0628388ffbb`; production `https://alphaeduhub.in` deploys from `main` and has NOT received `security/production-readiness-v2` changes)
+- **External Mobile Repo Checked**: `https://github.com/the-insane-iconic/stu-Teach` (`1805637d6d88d3afedd5e32690e0628388ffbb` — Expo/React Native mobile app, distinct from this Next.js web repository)
 - **Production URL (Read-only public check)**: `https://alphaeduhub.in`
 - **Previous Security Score**: `79%` verified (`86%` coverage; 7 failed, 14 unverified)
 - **Updated Security Score**: **`86%` verified security score (`86/100`), `86%` verification coverage (`86/100`)**
   - **Passed**: `86` points
-  - **Failed**: `0` points (all code-level Critical/High/Medium/Low issues fixed and verified)
-  - **Unverified**: `14` points (require live staging DB/Redis, Google OAuth, Razorpay sandbox, and `npm audit` network access)
-- **Final Release Verdict**: **Ready with conditions** (all code-level blockers eliminated; promote to `main`/production only after completing the 14 unverified runtime/infrastructure points on staging using `STAGING_SETUP.md` and `PRODUCTION_RELEASE_CHECKLIST.md`).
+  - **Failed**: `0` points (all code-level Critical/High/Medium/Low issues fixed, zero ESLint warnings, zero TS errors, production build passing)
+  - **Unverified**: `14` points (require live/Docker PostgreSQL & Redis runtime execution, Google OAuth staging, Razorpay sandbox, and `npm audit` connectivity)
+- **Final Release Verdict**: **NOT READY — REMAINING BLOCKERS** (all code-level security controls and 60/60 automated tests pass with 0 ESLint warnings, but 14 runtime/infrastructure points remain unverified locally because `com.docker.service` is stopped, `psql`/`redis-server` are not installed locally, Playwright Chromium is not installed, and `npm audit` timed out on the local network).
 
 ---
 

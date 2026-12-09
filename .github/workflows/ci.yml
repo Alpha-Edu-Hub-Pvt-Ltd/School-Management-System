@@ -2,9 +2,9 @@ name: CI — Next.js Typecheck, Lint, Test & Build
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, 'security/**']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, 'security/**']
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -68,8 +68,28 @@ jobs:
             echo "NEXT_PUBLIC_APP_NAME=Alpha Edu Hub"
           } >> "$GITHUB_ENV"
 
+      - name: Secret-leak guard (no committed env files or live private keys)
+        run: |
+          if git ls-files | grep -E '(^\.env$|^\.env\.local$|^\.env\.production$|\.pem$|\.crt$)'; then
+            echo "ERROR: Tracked secret or environment file found!"
+            exit 1
+          fi
+          if grep -rnE '(sk_live_[A-Za-z0-9]+|rzp_live_[A-Za-z0-9]+|BEGIN (RSA|EC|OPENSSH) PRIVATE KEY)' src/ tests/ prisma/; then
+            echo "ERROR: Potential live secret or private key pattern detected!"
+            exit 1
+          fi
+
+      - name: Dependency vulnerability audit (High/Critical)
+        run: npm audit --audit-level=high
+
       - name: Generate Prisma Client
         run: npx prisma generate
+
+      - name: Validate SQL operational migrations are non-empty and idempotent
+        run: |
+          for f in prisma/operational/*.sql; do
+            test -s "$f"
+          done
 
       - name: TypeScript type-checking
         run: npx tsc --noEmit

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, Suspense } from 'react';
+import React, { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -194,8 +194,11 @@ function ExaminationStudioContent() {
     if (matchedIds[0]) setActiveClassId((prev) => prev || matchedIds[0]);
   };
 
+  const loadStudioRef = useRef(loadStudioData);
+  loadStudioRef.current = loadStudioData;
+
   useEffect(() => {
-    loadStudioData();
+    loadStudioRef.current();
   }, [institution?.id]);
 
   useEffect(() => {

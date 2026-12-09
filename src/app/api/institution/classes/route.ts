@@ -88,7 +88,7 @@ export async function GET(request: Request) {
                 s.email as homeroom_teacher_email
          FROM institutional_classes c
          LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
-         WHERE c.institution_id = $1
+         WHERE c.institution_id = $1 AND COALESCE(c.status, 'active') <> 'archived'
          ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),

@@ -151,6 +151,9 @@ export default function StudentsModule() {
     }
   };
 
+  const fetchStudentsRef = React.useRef(fetchStudents);
+  fetchStudentsRef.current = fetchStudents;
+
   useEffect(() => {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
@@ -163,8 +166,8 @@ export default function StudentsModule() {
         return;
       }
     }
-    fetchStudents();
-  }, [institution?.id]);
+    fetchStudentsRef.current();
+  }, [cacheKey]);
 
   // Checkbox Selection Helpers
   const handleToggleSelect = (id: string, e: React.MouseEvent) => {

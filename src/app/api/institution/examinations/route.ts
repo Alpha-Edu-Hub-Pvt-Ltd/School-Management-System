@@ -115,6 +115,8 @@ export async function GET(request: Request) {
     if (statusParam && statusParam.toLowerCase() !== 'all') {
       params.push(statusParam);
       sql += ` AND LOWER(e.status) = LOWER($${params.length})`;
+    } else {
+      sql += ` AND LOWER(COALESCE(e.status, 'Draft')) <> 'archived'`;
     }
 
     if (phaseParam && phaseParam.toLowerCase() !== 'all') {

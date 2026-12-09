@@ -243,6 +243,9 @@ export default function InstitutionalDashboard() {
     }
   };
 
+  const fetchDataRef = React.useRef(fetchData);
+  fetchDataRef.current = fetchData;
+
   useEffect(() => {
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || 'default';
@@ -261,10 +264,10 @@ export default function InstitutionalDashboard() {
       }
     }
 
-    fetchData();
+    fetchDataRef.current();
 
     const handleDataChanged = () => {
-      fetchData(true);
+      fetchDataRef.current(true);
     };
 
     window.addEventListener('platform-data-changed', handleDataChanged);

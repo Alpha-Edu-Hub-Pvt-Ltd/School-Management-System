@@ -91,9 +91,12 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
     }
   };
 
+  const fetchProfileRef = React.useRef(fetchProfile);
+  fetchProfileRef.current = fetchProfile;
+
   useEffect(() => {
     if (institutionId) {
-      fetchProfile();
+      fetchProfileRef.current();
     }
   }, [institutionId]);
 

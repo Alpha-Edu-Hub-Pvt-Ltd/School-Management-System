@@ -51,7 +51,10 @@ export async function GET(request: Request) {
          JOIN institutional_subjects s ON s.id = cs.subject_id
          JOIN institutional_classes c ON c.id = cs.class_id
          LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
-         WHERE cs.institution_id = $1 ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
+         WHERE cs.institution_id = $1
+           AND s.is_active = true
+           AND COALESCE(c.status, 'active') <> 'archived'
+           ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
          ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
         classId && isValidUUID(classId) ? [instId, classId] : [instId]
       ).catch(fallbackOnOptionalError([])),

@@ -112,13 +112,18 @@ export default function SuperAdminDashboard() {
     }
   };
 
+  const fetchDashboardDataRef = React.useRef(fetchDashboardData);
+  fetchDashboardDataRef.current = fetchDashboardData;
+  const fetchAllInstitutionsRef = React.useRef(fetchAllInstitutions);
+  fetchAllInstitutionsRef.current = fetchAllInstitutions;
+
   useEffect(() => {
-    fetchDashboardData();
-    fetchAllInstitutions();
+    fetchDashboardDataRef.current();
+    fetchAllInstitutionsRef.current();
 
     const handleDataChanged = () => {
-      fetchDashboardData();
-      fetchAllInstitutions();
+      fetchDashboardDataRef.current();
+      fetchAllInstitutionsRef.current();
     };
 
     window.addEventListener('platform-data-changed', handleDataChanged);

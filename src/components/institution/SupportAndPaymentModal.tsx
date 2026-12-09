@@ -94,9 +94,12 @@ export const SupportAndPaymentModal: React.FC<SupportAndPaymentModalProps> = ({
     }
   };
 
+  const fetchQueriesRef = React.useRef(fetchQueries);
+  fetchQueriesRef.current = fetchQueries;
+
   useEffect(() => {
     if (isOpen && institution?.id) {
-      fetchQueries();
+      fetchQueriesRef.current();
     }
   }, [isOpen, institution?.id]);
 

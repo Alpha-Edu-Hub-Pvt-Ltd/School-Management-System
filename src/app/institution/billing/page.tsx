@@ -89,8 +89,11 @@ export default function CampusBillingPage() {
     }
   };
 
+  const fetchBillingRef = React.useRef(fetchBillingData);
+  fetchBillingRef.current = fetchBillingData;
+
   useEffect(() => {
-    fetchBillingData();
+    fetchBillingRef.current();
   }, [institution?.id]);
 
   const handleOpenPaymentGateway = () => {
