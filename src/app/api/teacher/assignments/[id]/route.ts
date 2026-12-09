@@ -174,8 +174,8 @@ export async function DELETE(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    await query(`DELETE FROM institutional_assignments WHERE id = $1;`, [id]);
-    return NextResponse.json({ success: true, message: 'Assignment deleted successfully' });
+    await query(`UPDATE institutional_assignments SET status = 'archived' WHERE id = $1;`, [id]);
+    return NextResponse.json({ success: true, archived: true, message: 'Assignment archived successfully' });
   } catch (error: any) {
     console.error('Error deleting assignment:', error);
     return NextResponse.json(

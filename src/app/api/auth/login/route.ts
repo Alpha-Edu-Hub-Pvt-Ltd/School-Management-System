@@ -207,12 +207,7 @@ export async function POST(request: Request) {
         }
 
         const instToken = await createInstitutionalToken(sessionPayload as any);
-        response.cookies.set('alpha_session', instToken, {
-          path: '/',
-          httpOnly: true,
-          sameSite: 'lax',
-          maxAge: result.maxAgeSeconds || 86400,
-        });
+        response.cookies.set('alpha_session', instToken, getSessionCookieOptions(result.maxAgeSeconds || 86400));
       } catch (e) {
         console.error('[Institutional Session Cookie Error]:', e);
       }

@@ -20,8 +20,11 @@ export async function performSecureLogout(redirectTo: string = '/login'): Promis
   // 2. Sign out Supabase auth session if configured in client
   try {
     if (typeof window !== 'undefined') {
-      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://yfqklviecoirahttyhul.supabase.co';
-      const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+      const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+      const supabaseKey =
+        process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+        '';
       if (supabaseUrl && supabaseKey) {
         const { createClient } = await import('@supabase/supabase-js');
         const supabase = createClient(supabaseUrl, supabaseKey);

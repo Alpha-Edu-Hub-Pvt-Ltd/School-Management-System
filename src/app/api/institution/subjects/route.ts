@@ -373,11 +373,13 @@ export async function DELETE(request: Request) {
 
     if (id && isValidUUID(id)) {
       await query(
-        `DELETE FROM institutional_subjects WHERE id = $1 AND institution_id = $2;`,
+        `UPDATE institutional_subjects
+         SET is_active = FALSE, updated_at = NOW()
+         WHERE id = $1 AND institution_id = $2;`,
         [id, instId]
       );
       invalidateCache('api_institution_');
-      return NextResponse.json({ success: true, message: 'Subject deleted' });
+      return NextResponse.json({ success: true, archived: true, message: 'Subject deactivated (archived)' });
     }
 
     return NextResponse.json({ success: false, error: 'Missing id parameter' }, { status: 400 });

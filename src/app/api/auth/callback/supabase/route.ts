@@ -65,13 +65,17 @@ export async function GET(request: Request) {
     const supabaseUrl =
       process.env.NEXT_PUBLIC_SUPABASE_URL ||
       process.env.SUPABASE_URL ||
-      'https://yfqklviecoirahttyhul.supabase.co';
+      '';
 
     const supabaseAnonKey =
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
       process.env.SUPABASE_PUBLISHABLE_KEY ||
-      'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+      '';
+
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.redirect(new URL('/login?error=supabase_not_configured', origin));
+    }
 
     const cookieStore = cookies();
     const cookiesToSetLater: Array<{ name: string; value: string; options: any }> = [];
@@ -183,12 +187,7 @@ export async function GET(request: Request) {
 
       // Set cookies for both security contexts
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
-      response.cookies.set('alpha_session', alphaToken, {
-        path: '/',
-        maxAge: 7 * 24 * 60 * 60,
-        sameSite: 'lax',
-        httpOnly: false,
-      });
+      response.cookies.set('alpha_session', alphaToken, getSessionCookieOptions(7 * 24 * 60 * 60));
 
       return response;
     }

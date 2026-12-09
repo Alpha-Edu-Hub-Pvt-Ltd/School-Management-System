@@ -186,7 +186,7 @@ async function dispatchSmtpEmail({
       greetingTimeout: 8000,
       socketTimeout: 10000,
       tls: {
-        rejectUnauthorized: false,
+        rejectUnauthorized: true,
       },
     });
 
