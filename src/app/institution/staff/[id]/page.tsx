@@ -204,6 +204,9 @@ export default function StaffProfilePage() {
     }
   };
 
+  const fetchStaffProfileRef = React.useRef(fetchStaffProfile);
+  fetchStaffProfileRef.current = fetchStaffProfile;
+
   useEffect(() => {
     if (staffId) {
       if (hasClientNavCache(cacheKey)) {
@@ -218,9 +221,9 @@ export default function StaffProfilePage() {
           return;
         }
       }
-      fetchStaffProfile();
+      fetchStaffProfileRef.current();
     }
-  }, [staffId]);
+  }, [staffId, cacheKey]);
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();

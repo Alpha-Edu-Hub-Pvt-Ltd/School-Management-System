@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import {
   Award, Plus, Calendar, MapPin, CheckCircle2, X, Loader2, RefreshCw,
@@ -198,8 +198,11 @@ export default function ExaminationsModule() {
     }
   };
 
+  const fetchAllRef = useRef(fetchAll);
+  fetchAllRef.current = fetchAll;
+
   useEffect(() => {
-    fetchAll();
+    fetchAllRef.current();
   }, [institution?.id]);
 
   useEffect(() => {

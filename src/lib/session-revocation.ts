@@ -1,4 +1,4 @@
-import { redis } from '@/lib/redis';
+import { ensureRedisConnected } from '@/lib/redis';
 
 const REVOCATION_TTL_SECONDS = 365 * 24 * 60 * 60; // Longest supported session lifetime
 
@@ -25,9 +25,10 @@ export async function revokeAllUserSessions(
   const shouldFailClosed =
     options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
 
-  if (redis) {
+  const client = await ensureRedisConnected();
+  if (client) {
     try {
-      await redis.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
+      await client.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
       memoryRevocationStore.set(userId, {
         revokedBefore: now,
         expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
@@ -67,9 +68,10 @@ export async function isSessionRevoked(
   const shouldFailClosed =
     options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
 
-  if (redis) {
+  const client = await ensureRedisConnected();
+  if (client) {
     try {
-      const revokedBeforeStr = await redis.get(key);
+      const revokedBeforeStr = await client.get(key);
       if (revokedBeforeStr) {
         const revokedBefore = Number(revokedBeforeStr);
         return iatSeconds <= revokedBefore;

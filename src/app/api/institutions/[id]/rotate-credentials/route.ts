@@ -8,13 +8,13 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
 
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const instRes = await query(
       'SELECT id, name, domain, contact_email, notes, status FROM institutions WHERE id = $1 LIMIT 1;',

@@ -8,13 +8,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
 
   try {
-    const { id } = params;
+    const { id } = await params;
 
     const cacheKey = `api_inst_profile_public_${id}`;
     const cached = await getCachedAsync<any>(cacheKey);

@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
     if (!validation.success) {
       return NextResponse.json(
-        { success: false, error: validation.error.errors[0]?.message || 'Invalid credentials input.' },
+        { success: false, error: validation.error.issues[0]?.message || 'Invalid credentials input.' },
         { status: 400 }
       );
     }
@@ -207,12 +207,7 @@ export async function POST(request: Request) {
         }
 
         const instToken = await createInstitutionalToken(sessionPayload as any);
-        response.cookies.set('alpha_session', instToken, {
-          path: '/',
-          httpOnly: true,
-          sameSite: 'lax',
-          maxAge: result.maxAgeSeconds || 86400,
-        });
+        response.cookies.set('alpha_session', instToken, getSessionCookieOptions(result.maxAgeSeconds || 86400));
       } catch (e) {
         console.error('[Institutional Session Cookie Error]:', e);
       }

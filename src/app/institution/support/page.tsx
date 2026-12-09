@@ -59,9 +59,12 @@ export default function InstitutionSupportPage() {
     }
   };
 
+  const fetchQueriesRef = React.useRef(fetchQueries);
+  fetchQueriesRef.current = fetchQueries;
+
   useEffect(() => {
     if (institution?.id) {
-      fetchQueries();
+      fetchQueriesRef.current();
     }
   }, [institution?.id]);
 

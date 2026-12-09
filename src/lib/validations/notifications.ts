@@ -7,7 +7,7 @@ export const SendNotificationSchema = z.object({
   body: z.string().min(2, 'Body must be at least 2 characters').max(2000),
   type: z.nativeEnum(NotificationType).default(NotificationType.GENERAL),
   actionUrl: z.string().url('Must be a valid URL or path').or(z.string().startsWith('/')).optional(),
-  metadata: z.record(z.any()).optional(),
+  metadata: z.record(z.string(), z.any()).optional(),
 });
 
 export type SendNotificationInput = z.infer<typeof SendNotificationSchema>;

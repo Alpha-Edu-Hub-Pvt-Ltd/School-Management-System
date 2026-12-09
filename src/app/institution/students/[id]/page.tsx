@@ -174,6 +174,9 @@ export default function StudentDossierPage() {
       .catch(() => {});
   }, []);
 
+  const fetchStudentRef = React.useRef(fetchStudent);
+  fetchStudentRef.current = fetchStudent;
+
   useEffect(() => {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<any>(cacheKey);
@@ -190,8 +193,8 @@ export default function StudentDossierPage() {
         return;
       }
     }
-    fetchStudent();
-  }, [studentId]);
+    fetchStudentRef.current();
+  }, [studentId, cacheKey]);
 
   // Save changes to profile & demographics
   const handleSaveProfile = async () => {

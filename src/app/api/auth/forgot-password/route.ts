@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     const validation = ForgotPasswordSchema.safeParse(body);
     if (!validation.success) {
       return NextResponse.json(
-        { success: false, error: validation.error.errors[0]?.message || 'Please provide a valid email address.' },
+        { success: false, error: validation.error.issues[0]?.message || 'Please provide a valid email address.' },
         { status: 400 }
       );
     }

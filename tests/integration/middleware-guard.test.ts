@@ -125,3 +125,50 @@ test('Retired /new-student dashboard routes redirect to /login?studentApp=1 even
   assert.equal(authedRes.status, 307);
   assert.ok((authedRes.headers.get('location') || '').endsWith('/login?studentApp=1'));
 });
+
+test('Edge middleware blocks cross-origin and cross-site mutating API requests (CSRF)', async () => {
+  const adminToken = await createSessionToken(
+    {
+      sub: 'admin-csrf-test',
+      tenantId: '11111111-1111-4111-8111-111111111111',
+      role: Role.ADMIN,
+      email: 'admin@school.edu',
+      mustChangePassword: false,
+    },
+    '1h'
+  );
+
+  const crossOriginReq = new NextRequest('http://localhost:3000/api/institution/notices', {
+    method: 'POST',
+    headers: {
+      cookie: `session_token=${adminToken}`,
+      origin: 'https://evil-attacker.example.com',
+      host: 'localhost:3000',
+    },
+  });
+  const crossOriginRes = await middleware(crossOriginReq);
+  assert.equal(crossOriginRes.status, 403);
+
+  const crossSiteFetchReq = new NextRequest('http://localhost:3000/api/institution/notices', {
+    method: 'DELETE',
+    headers: {
+      cookie: `session_token=${adminToken}`,
+      'sec-fetch-site': 'cross-site',
+      host: 'localhost:3000',
+    },
+  });
+  const crossSiteRes = await middleware(crossSiteFetchReq);
+  assert.equal(crossSiteRes.status, 403);
+
+  const sameOriginReq = new NextRequest('http://localhost:3000/api/institution/notices', {
+    method: 'POST',
+    headers: {
+      cookie: `session_token=${adminToken}`,
+      origin: 'http://localhost:3000',
+      'sec-fetch-site': 'same-origin',
+      host: 'localhost:3000',
+    },
+  });
+  const sameOriginRes = await middleware(sameOriginReq);
+  assert.equal(sameOriginRes.status, 200);
+});

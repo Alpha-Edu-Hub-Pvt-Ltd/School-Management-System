@@ -40,12 +40,31 @@ if (process.env.NODE_ENV !== 'production' && redis) {
 }
 
 /**
+ * Ensures a lazyConnect ioredis client has completed its handshake before commands run
+ * when enableOfflineQueue is false.
+ */
+export async function ensureRedisConnected(): Promise<Redis | null> {
+  if (!redis) return null;
+  if (redis.status === 'ready') return redis;
+  if (redis.status === 'wait' || redis.status === 'end') {
+    try {
+      await redis.connect();
+    } catch {
+      return null;
+    }
+  }
+  const currentStatus: string = redis.status;
+  return currentStatus === 'ready' ? redis : null;
+}
+
+/**
  * Checks whether Redis is online and responding to PING.
  */
 export async function isRedisAvailable(): Promise<boolean> {
-  if (!redis) return false;
+  const client = await ensureRedisConnected();
+  if (!client) return false;
   try {
-    const res = await redis.ping();
+    const res = await client.ping();
     return res === 'PONG';
   } catch {
     return false;

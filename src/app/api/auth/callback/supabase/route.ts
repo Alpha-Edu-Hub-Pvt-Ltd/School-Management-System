@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import {
   createSessionToken,
   getSessionCookieOptions,
@@ -57,6 +58,15 @@ export async function GET(request: Request) {
   const next = requestUrl.searchParams.get('next') || '/new-superadmin';
   const origin = getPublicOrigin(request);
 
+  if (!isGoogleOAuthEnabled()) {
+    return NextResponse.redirect(
+      new URL(
+        `/login?error=${encodeURIComponent('Google OAuth sign-in is temporarily disabled pending verification.')}`,
+        origin
+      )
+    );
+  }
+
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=oauth_code_missing', origin));
   }
@@ -65,15 +75,19 @@ export async function GET(request: Request) {
     const supabaseUrl =
       process.env.NEXT_PUBLIC_SUPABASE_URL ||
       process.env.SUPABASE_URL ||
-      'https://yfqklviecoirahttyhul.supabase.co';
+      '';
 
     const supabaseAnonKey =
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
       process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
       process.env.SUPABASE_PUBLISHABLE_KEY ||
-      'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+      '';
 
-    const cookieStore = cookies();
+    if (!supabaseUrl || !supabaseAnonKey) {
+      return NextResponse.redirect(new URL('/login?error=supabase_not_configured', origin));
+    }
+
+    const cookieStore = await cookies();
     const cookiesToSetLater: Array<{ name: string; value: string; options: any }> = [];
 
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
@@ -183,12 +197,7 @@ export async function GET(request: Request) {
 
       // Set cookies for both security contexts
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
-      response.cookies.set('alpha_session', alphaToken, {
-        path: '/',
-        maxAge: 7 * 24 * 60 * 60,
-        sameSite: 'lax',
-        httpOnly: false,
-      });
+      response.cookies.set('alpha_session', alphaToken, getSessionCookieOptions(7 * 24 * 60 * 60));
 
       return response;
     }

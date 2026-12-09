@@ -167,8 +167,11 @@ export default function ClassesDirectoryPage() {
     }
   };
 
+  const fetchDataRef = React.useRef(fetchData);
+  fetchDataRef.current = fetchData;
+
   useEffect(() => {
-    fetchData();
+    fetchDataRef.current();
   }, [institution?.id]);
 
   // Support deep link from Cmd+K search (?classId=...)
@@ -248,7 +251,7 @@ export default function ClassesDirectoryPage() {
       homeroom_teacher_id: currentClass.homeroom_teacher_id || '',
       subjects: Array.isArray(currentClass.subjects) ? currentClass.subjects : [],
     });
-  }, [currentClass?.id, classes.length]);
+  }, [currentClass, activeSessionYear]);
 
   const studentById = useMemo(() => {
     const map = new Map<string, any>();

@@ -71,8 +71,11 @@ export default function PayrollModule() {
     }
   };
 
+  const fetchPayrollRef = React.useRef(fetchPayroll);
+  fetchPayrollRef.current = fetchPayroll;
+
   useEffect(() => {
-    fetchPayroll();
+    fetchPayrollRef.current();
   }, [institution?.id]);
 
   const handleStaffSelect = (staffId: string) => {

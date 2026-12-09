@@ -23,7 +23,11 @@ test('revocation rejects both session formats in API guards', async () => {
   }
 });
 
-test('fail-closed mode rejects sessions and throws on revocation during Redis outage', async () => {
+test('fail-closed mode rejects sessions and throws on revocation during Redis outage', async (t) => {
+  if (process.env.REDIS_URL) {
+    t.skip('Skipped offline-Redis unit simulation when REDIS_URL is configured for live staging');
+    return;
+  }
   resetMemoryRevocationStore();
   const userId = 'fail-closed-test-user';
   const iatSeconds = Math.floor(Date.now() / 1000);

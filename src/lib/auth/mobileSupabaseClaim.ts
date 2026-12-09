@@ -2,7 +2,6 @@ import crypto from 'crypto';
 import { query } from '@/lib/db';
 
 declare global {
-  // eslint-disable-next-line no-var
   var __alphaMobileClaimSecretCache:
     | { secret: string; fetchedAt: number }
     | undefined;

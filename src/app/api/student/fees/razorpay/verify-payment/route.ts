@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
 import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { authenticateRequest, getServerRazorpayCredentials } from '@/lib/mobile-api';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,16 @@ export async function POST(request: Request) {
         (body.studentId && body.studentId !== auth.userId) ||
         (body.institutionId && body.institutionId !== auth.tenantId)) {
       return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
+    }
+    if (!isRazorpayCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay fee verification is temporarily disabled pending sandbox verification.',
+        },
+        { status: 503 }
+      );
     }
     const paymentLinkId = String(body.paymentLinkId || '').trim();
     const studentCode = String(body.studentCode || '').trim();

@@ -4,13 +4,13 @@ import { createClient } from '@supabase/supabase-js';
 const supabaseUrl =
   process.env.NEXT_PUBLIC_SUPABASE_URL ||
   process.env.SUPABASE_URL ||
-  'https://yfqklviecoirahttyhul.supabase.co';
+  '';
 
 const supabaseAnonKey =
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
   process.env.SUPABASE_PUBLISHABLE_KEY ||
-  'sb_publishable_uv7Xyud3E-01uqlfjnRqTw_IlAYB71-';
+  '';
 
 export const isSupabaseConfigured = Boolean(
   supabaseUrl &&
@@ -20,14 +20,15 @@ export const isSupabaseConfigured = Boolean(
 );
 
 // Client-side / public Supabase instance backed by SSR cookie storage for PKCE OAuth
-export const supabase =
-  typeof window !== 'undefined'
+export const supabase = isSupabaseConfigured
+  ? typeof window !== 'undefined'
     ? createBrowserClient(supabaseUrl, supabaseAnonKey)
     : createClient(supabaseUrl, supabaseAnonKey, {
         auth: {
           persistSession: false,
         },
-      });
+      })
+  : null;
 
 // Server-side admin client using service role key (if configured)
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';

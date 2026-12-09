@@ -68,7 +68,7 @@ export function getSessionCookieOptions(maxAge: number = SESSION_MAX_AGE): Cooki
  * Sets the session cookie in HTTP-only mode with secure flags and custom maxAge.
  */
 export async function setSessionCookie(token: string, maxAgeSeconds: number = SESSION_MAX_AGE): Promise<void> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, token, getSessionCookieOptions(maxAgeSeconds));
 }
 
@@ -76,7 +76,7 @@ export async function setSessionCookie(token: string, maxAgeSeconds: number = SE
  * Deletes the session cookie to log the user out.
  */
 export async function clearSessionCookie(): Promise<void> {
-  const cookieStore = cookies();
+  const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE_NAME, '', getSessionCookieOptions(0));
 }
 
@@ -99,7 +99,7 @@ export const getSessionFromCookies = safeCache(async function getSessionFromCook
   let token: string | undefined;
 
   try {
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     token = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   } catch {
     // If called outside request context (e.g. test runner, background job)

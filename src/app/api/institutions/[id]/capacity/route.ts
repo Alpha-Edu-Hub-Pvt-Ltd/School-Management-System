@@ -7,13 +7,13 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
 
   try {
-    const { id } = params;
+    const { id } = await params;
     const body = await request.json();
     const { max_student_capacity, max_staff_capacity } = body;
 

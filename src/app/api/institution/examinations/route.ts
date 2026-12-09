@@ -115,6 +115,8 @@ export async function GET(request: Request) {
     if (statusParam && statusParam.toLowerCase() !== 'all') {
       params.push(statusParam);
       sql += ` AND LOWER(e.status) = LOWER($${params.length})`;
+    } else {
+      sql += ` AND LOWER(COALESCE(e.status, 'Draft')) <> 'archived'`;
     }
 
     if (phaseParam && phaseParam.toLowerCase() !== 'all') {
@@ -1081,12 +1083,18 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
-    // Clean up dependent tables transactionally
-    await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_exam_duties WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_exam_papers WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_exam_marks WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_examinations WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    // Soft-archive examination to preserve historical marks, papers, duties, and seating records
+    const archived = await query(
+      `UPDATE institutional_examinations
+       SET status = 'Archived', is_locked = true
+       WHERE id = $1 AND institution_id = $2
+       RETURNING id, title;`,
+      [id, instId]
+    );
+
+    if (!archived.length) {
+      return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
+    }
 
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
@@ -1094,7 +1102,8 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: 'Examination and all associated timetable and seating records deleted successfully.',
+      archived: true,
+      message: 'Examination archived successfully while preserving associated marks and records.',
     });
   } catch (error: any) {
     console.error('Error deleting examination:', error);
