@@ -88,6 +88,15 @@ test('remote PostgreSQL requires certificate verification even with insecure URL
   assert.deepEqual(config.ssl, { rejectUnauthorized: true });
   assert.equal(new URL(config.connectionString).searchParams.has('sslmode'), false);
   assert.equal(getPostgresConnectionOptions('postgresql://localhost/school').ssl, false);
+
+  const withEscapedPem = getPostgresConnectionOptions(
+    'postgresql://localhost@remote.example.invalid/school',
+    '-----BEGIN CERTIFICATE-----\\nABC\\n-----END CERTIFICATE-----'
+  );
+  assert.deepEqual(withEscapedPem.ssl, {
+    rejectUnauthorized: true,
+    ca: '-----BEGIN CERTIFICATE-----\nABC\n-----END CERTIFICATE-----',
+  });
 });
 
 test('Database error classification maps connection and auth errors to 503', () => {
@@ -97,6 +106,7 @@ test('Database error classification maps connection and auth errors to 503', () 
 
   assert.equal(getHttpErrorStatus({ code: '28P01', message: 'password authentication failed' }), 503);
   assert.equal(getHttpErrorStatus({ code: 'ECONNREFUSED', message: 'connect ECONNREFUSED' }), 503);
+  assert.equal(getHttpErrorStatus({ code: 'SELF_SIGNED_CERT_IN_CHAIN', message: 'self-signed certificate in certificate chain' }), 503);
   assert.equal(getHttpErrorStatus(new Error('Database connection string not configured')), 503);
   assert.equal(getHttpErrorStatus(new Error('Validation failed')), 500);
 });
