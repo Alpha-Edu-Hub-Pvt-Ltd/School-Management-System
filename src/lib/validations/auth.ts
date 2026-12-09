@@ -71,6 +71,10 @@ export const ChangePasswordSchema = z
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: 'Passwords do not match',
     path: ['confirmPassword'],
+  })
+  .refine((data) => data.currentPassword !== data.newPassword, {
+    message: 'New password cannot be identical to the current password.',
+    path: ['newPassword'],
   });
 
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
