@@ -1,3 +1,4 @@
+import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
@@ -137,47 +138,17 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Student is required' }, { status: 400 });
       }
 
-      const rpcRes = await query(
-        `SELECT public.record_fee_payment_atomic(
-           $1::uuid,
-           $2::uuid,
-           $3::text,
-           $4::numeric,
-           $5::text,
-           $6::text,
-           $7::text,
-           $8::text,
-           $9::jsonb
-         ) AS result;`,
-        [
-          instId,
-          studentId && isValidUUID(studentId) ? studentId : null,
-          studentCode || '',
-          amountPaid,
-          paymentMode,
-          transactionId,
-          title,
-          term || null,
-          JSON.stringify(breakdown),
-        ]
-      );
-
-      const result = rpcRes[0]?.result;
-      const receiptId = result?.receipt?.id;
-
-      // Sync class_id onto receipt if student has one
-      if (receiptId && (studentId || studentCode)) {
-        await query(
-          `UPDATE institutional_fee_receipts r
-           SET class_id = s.class_id
-           FROM institutional_students s
-           WHERE r.id = $1 AND r.student_id = s.id AND r.class_id IS NULL AND s.class_id IS NOT NULL;`,
-          [receiptId]
-        ).catch(() => {});
+      if (studentId && !isValidUUID(studentId)) {
+        return NextResponse.json({ success: false, error: 'Invalid student ID' }, { status: 400 });
       }
+      const result = await recordInstitutionalPayment({
+        tenantId: instId, studentId, studentCode, amount: amountPaid, paymentMode, transactionId,
+        title, term: term || null, breakdown,
+      });
 
-      invalidateCache(`students:${instId}`);
-      invalidateCache(`classes:${instId}`);
+      invalidateCache('api_institution_students_');
+      invalidateCache('api_institution_classes_');
+      invalidateCache('api_institution_data_');
 
       return NextResponse.json({
         success: true,
