@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +98,16 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'No billable amount is configured for this institution.' },
         { status: 400 }
+      );
+    }
+    if (!isRazorpayCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay billing verification is temporarily disabled pending sandbox verification.',
+        },
+        { status: 503 }
       );
     }
     const paidAmount = computedAmount;

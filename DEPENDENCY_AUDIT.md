@@ -1,13 +1,13 @@
 # Dependency Audit
 
-## Audit Execution & Remediation Status
+## Audit Execution & Remediation Status — RESOLVED (`0` Vulnerabilities)
 - **Initial `npm audit --json`**: `36` vulnerabilities (`2` Critical: `next`, `cross-spawn`; `18` High; `16` Moderate).
-- **Applied Non-Breaking Fix (`npm audit fix`)**: Patched **11 vulnerabilities** (`cross-spawn` Critical, `dompurify` High, `nodemailer` Moderate, `@t3-oss/env-core`, `follow-redirects`, `source-map-js`, `postcss-selector-parser`, `zip-stream`).
-- **Remaining Advisories (`25` total: `1` Critical, `15` High, `9` Moderate)**:
-  - `next@14.2.35` (**Critical** — fix requires major upgrade to `next@16.5.1`)
-  - `@clerk/nextjs@5.7.6` (**High** — fix requires major upgrade to `7.12.4`)
-  - `zod@3.23.8` / `@t3-oss/env-nextjs@0.10.1` (**High** — fix requires major upgrade to `zod@4.6.7` / `0.13.11`)
-  - `exceljs@4.4.0` / `unzipper` (**High** — fix requires `exceljs@1.7.0` major change)
-  - `xlsx@0.18.5` (**High** — `fix: false`, no npm patch available; recommend migrating export/import usage strictly to hardened `exceljs` or server-side CSV)
-  - `eslint@8.57.0` / `eslint-config-next@14.2.35` / `glob` / `minimatch` (**High/Moderate dev-only** — fix requires `eslint-config-next@16.5.1` / `eslint@10.16.0`)
-- **CI Gate**: `.github/workflows/ci.yml` includes `npm audit --audit-level=high`.
+- **Step 1 — Non-Breaking Patch (`npm audit fix`)**: Patched **11 vulnerabilities** (`cross-spawn`, `dompurify`, `nodemailer`, etc.), leaving `25` major/unpatched advisories.
+- **Step 2 — Clean Major Remediation & XLSX/ExcelJS Replacement (without `--force`)**:
+  - Replaced unpatched `xlsx@0.18.5` (Prototype Pollution / ReDoS) and vulnerable `exceljs@4.4.0` (`unzipper` Zip Slip / `archiver` / `uuid` / `glob`) with zero-dependency **`fflate@0.8.4`** inside `src/lib/excel.ts` and `src/lib/spreadsheet-client.ts`, preserving `.xlsx` export, `.xlsx` template download, and `.xlsx`/`.csv` import with ZIP-bomb and prototype-pollution guards (`tests/unit/excel-ooxml.test.ts`).
+  - Upgraded **`next`** `14.2.35 → 16.5.1`, **`react`** & **`react-dom`** `18.3.1 → 19.3.1` (+ `@types/react`, `@types/react-dom`).
+  - Upgraded **`@clerk/nextjs`** `5.7.6 → 7.12.4` (updated `src/lib/clerk-auth.ts` for async `await auth()`).
+  - Upgraded **`zod`** `3.23.8 → 4.6.7` & **`@t3-oss/env-nextjs`** `0.10.1 → 0.13.11` (migrated `.error.errors` → `.error.issues`, `z.record(z.string(), z.any())`, Zod v4 enum messages).
+  - Upgraded **`eslint`** `8.57.0 → 10.16.0` & **`eslint-config-next`** `14.2.35 → 16.5.1` (`eslint.config.mjs`).
+- **Final `npm audit --json`**: **`{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}`** across `602` audited packages.
+- **CI Gate**: `.github/workflows/ci.yml` enforces `npm audit --audit-level=high` (`exit 0`).

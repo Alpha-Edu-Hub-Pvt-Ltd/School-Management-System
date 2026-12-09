@@ -6,7 +6,7 @@ import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import {
   type AiUserRole,
-  checkAiActionAuthorization,
+  checkAiActionAuthorizationDistributed,
   mapActorToAiRole,
   sanitizeAiMessageContent,
 } from '@/lib/ai/assistant-security';
@@ -188,8 +188,8 @@ async function executeAction(
     const targetInstName = params.institution_name || params.name || params.institutionName || undefined;
     const targetInstId = params.institution_id || params.id || params.institutionId || undefined;
 
-    // 1. Central RBAC, tenant context, disabled-action, and cryptographic confirmation checks
-    const authDecision = checkAiActionAuthorization({
+    // 1. Central RBAC, tenant context, disabled-action, and distributed cryptographic confirmation checks
+    const authDecision = await checkAiActionAuthorizationDistributed({
       role: userRole,
       userId,
       actionName,

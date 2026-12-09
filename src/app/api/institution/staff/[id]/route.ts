@@ -13,13 +13,13 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const auth = await requireSuperAdminOrInstitutionAdmin(request);
     if (!auth.ok) return auth.response;
 
-    const { id } = params;
+    const { id } = await params;
     if (!id) {
       return NextResponse.json({ success: false, error: 'Staff ID is required' }, { status: 400 });
     }
@@ -122,13 +122,13 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const auth = await requireSuperAdminOrInstitutionAdmin(request);
     if (!auth.ok) return auth.response;
 
-    const { id } = params;
+    const { id } = await params;
     if (!id) {
       return NextResponse.json({ success: false, error: 'Staff ID is required' }, { status: 400 });
     }

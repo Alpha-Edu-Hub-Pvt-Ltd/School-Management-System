@@ -11,7 +11,7 @@ import {
   Tag, ArrowRightLeft, ExternalLink, Save, Filter, SlidersHorizontal,
   Layers, ChevronDown, Clock, ShieldAlert
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
@@ -255,13 +255,11 @@ export default function StudentsModule() {
       'Enrollment Status': s.status,
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Students');
-    XLSX.writeFile(
-      workbook,
-      `Students_${onlySelected ? 'Selected_' : ''}${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`
-    );
+    downloadXlsxFromObjects({
+      sheetName: 'Students',
+      rows: exportData,
+      fileName: `Students_${onlySelected ? 'Selected_' : ''}${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    });
   };
 
   // Download Sample Excel Template
@@ -307,14 +305,15 @@ export default function StudentsModule() {
       },
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Students_Template');
-    XLSX.writeFile(workbook, 'Alpha_Students_Bulk_Import_Template.xlsx');
+    downloadXlsxFromObjects({
+      sheetName: 'Students_Template',
+      rows: sampleData,
+      fileName: 'Alpha_Students_Bulk_Import_Template.xlsx',
+    });
   };
 
   // Handle file selection and parsing
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -322,48 +321,40 @@ export default function StudentsModule() {
     setBulkError(null);
     setBulkSuccessMsg(null);
 
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const data = XLSX.utils.sheet_to_json(ws);
+    try {
+      const data = await parseSpreadsheetFile(file);
 
-        if (data.length === 0) {
-          setBulkError('The uploaded file contains no data rows.');
-          setParsedRows([]);
-          return;
-        }
-
-        const normalized = data.map((row: any) => ({
-          registration_id: row['Registration ID'] || row['registration_id'] || row['Student Code'] || row['student_code'] || '',
-          full_name: row['Full Name'] || row['full_name'] || row['Name'] || row['Student Name'] || '',
-          student_email: row['Student Email'] || row['student_email'] || row['Email'] || '',
-          class_grade: row['Class'] || row['class_grade'] || row['Grade'] || '',
-          section: row['Section'] || row['section'] || '',
-          roll_number: row['Roll Number'] || row['Roll'] || row['roll_number'] || '',
-          gender: row['Gender'] || row['gender'] || '',
-          dob: row['Date of Birth'] || row['dob'] || '',
-          blood_group: row['Blood Group'] || row['blood_group'] || '',
-          parent_name: row['Parent Name'] || row['parent_name'] || row['Guardian Name'] || '',
-          parent_phone: row['Parent Phone'] || row['parent_phone'] || row['Phone'] || '',
-          parent_email: row['Parent Email'] || row['parent_email'] || '',
-          emergency_contact: row['Emergency Contact'] || row['emergency_contact'] || '',
-          address: row['Address'] || row['address'] || '',
-          fee_status: row['Fee Status'] || row['fee_status'] || 'paid',
-          fee_amount_due: row['Fee Due Amount'] || row['fee_amount_due'] || 0,
-          fee_amount_paid: row['Fee Paid Amount'] || row['fee_amount_paid'] || 0,
-        }));
-
-        setParsedRows(normalized);
-      } catch (err: any) {
-        console.error('File parsing error:', err);
-        setBulkError('Failed to parse spreadsheet. Please upload a valid .xlsx or .csv file.');
+      if (data.length === 0) {
+        setBulkError('The uploaded file contains no data rows.');
+        setParsedRows([]);
+        return;
       }
-    };
-    reader.readAsBinaryString(file);
+
+      const normalized = data.map((row: any) => ({
+        registration_id: row['Registration ID'] || row['registration_id'] || row['Student Code'] || row['student_code'] || '',
+        full_name: row['Full Name'] || row['full_name'] || row['Name'] || row['Student Name'] || '',
+        student_email: row['Student Email'] || row['student_email'] || row['Email'] || '',
+        class_grade: row['Class'] || row['class_grade'] || row['Grade'] || '',
+        section: row['Section'] || row['section'] || '',
+        roll_number: row['Roll Number'] || row['Roll'] || row['roll_number'] || '',
+        gender: row['Gender'] || row['gender'] || '',
+        dob: row['Date of Birth'] || row['dob'] || '',
+        blood_group: row['Blood Group'] || row['blood_group'] || '',
+        parent_name: row['Parent Name'] || row['parent_name'] || row['Guardian Name'] || '',
+        parent_phone: row['Parent Phone'] || row['parent_phone'] || row['Phone'] || '',
+        parent_email: row['Parent Email'] || row['parent_email'] || '',
+        emergency_contact: row['Emergency Contact'] || row['emergency_contact'] || '',
+        address: row['Address'] || row['address'] || '',
+        fee_status: row['Fee Status'] || row['fee_status'] || 'paid',
+        fee_amount_due: row['Fee Due Amount'] || row['fee_amount_due'] || 0,
+        fee_amount_paid: row['Fee Paid Amount'] || row['fee_amount_paid'] || 0,
+      }));
+
+      setParsedRows(normalized);
+    } catch (err: any) {
+      console.error('File parsing error:', err);
+      setBulkError(err?.message || 'Failed to parse spreadsheet. Please upload a valid .xlsx or .csv file.');
+    }
   };
 
   // Submit bulk students to database

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +14,17 @@ export async function POST(request: Request) {
     const auth = await requireInstitutionTenant(request, institution_id);
     if (!auth.ok) return auth.response;
     const instId = auth.instId;
+
+    if (!isRazorpayCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay billing checkout is temporarily disabled pending sandbox verification.',
+        },
+        { status: 503 }
+      );
+    }
 
     if (!instId) {
       return NextResponse.json(

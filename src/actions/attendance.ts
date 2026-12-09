@@ -21,7 +21,7 @@ export async function markDailyAttendanceAction(input: MarkDailyAttendanceInput)
 
   const validation = MarkDailyAttendanceSchema.safeParse(input);
   if (!validation.success) {
-    const errorMsg = validation.error.errors.map((e) => e.message).join(', ');
+    const errorMsg = validation.error.issues.map((e) => e.message).join(', ');
     return {
       success: false,
       error: errorMsg || 'Invalid attendance payload.',

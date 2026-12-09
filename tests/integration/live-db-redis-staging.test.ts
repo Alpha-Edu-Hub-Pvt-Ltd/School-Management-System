@@ -427,6 +427,84 @@ test('Live PostgreSQL: normal sign-in, invalid OTP reset rejection, and all 6 ro
   assert.equal((await getInstitutions(superReq.request)).status, 200);
 });
 
+test('Live Redis & PostgreSQL: distributed AI confirmation nonce replay rejection & institution archive/restore', { skip: !LIVE_STAGING }, async () => {
+  const {
+    issueAiConfirmationToken,
+    resetUsedConfirmationNonces,
+    checkAiActionAuthorizationDistributed,
+  } = await import('@/lib/ai/assistant-security');
+  const {
+    DELETE: archiveInstitution,
+    PATCH: restoreInstitution,
+  } = await import('@/app/api/institutions/[id]/route');
+
+  const actionParams = { notice_id: '77777777-7777-4777-8777-777777777777', title: 'Exam Notice' };
+  const token = issueAiConfirmationToken({
+    userId: ADMIN_A,
+    tenantId: SCHOOL_A,
+    actionName: 'delete_notice',
+    params: actionParams,
+  });
+
+  // Instance A consumes confirmation token
+  const firstUse = await checkAiActionAuthorizationDistributed({
+    role: 'institution_admin',
+    userId: ADMIN_A,
+    actionName: 'delete_notice',
+    actionParams,
+    callerInstId: SCHOOL_A,
+    confirmationToken: token,
+  });
+  assert.equal(firstUse.allowed, true);
+
+  // Clear local process memory store to simulate Instance B — Redis NX key must block replay
+  resetUsedConfirmationNonces();
+  const secondUseOnInstanceB = await checkAiActionAuthorizationDistributed({
+    role: 'institution_admin',
+    userId: ADMIN_A,
+    actionName: 'delete_notice',
+    actionParams,
+    callerInstId: SCHOOL_A,
+    confirmationToken: token,
+  });
+  assert.equal(secondUseOnInstanceB.allowed, false);
+  if (!secondUseOnInstanceB.allowed) {
+    assert.equal(secondUseOnInstanceB.code, 'INVALID_CONFIRMATION');
+  }
+
+  // Archive School B via DELETE /api/institutions/[id] and confirm historical student STU-B-01 survives, then restore
+  const delReq = await authReq(`http://localhost:3000/api/institutions/${SCHOOL_B}`, {
+    method: 'DELETE',
+    role: Role.SUPER_ADMIN,
+    sub: '00000000-0000-4000-8000-000000000001',
+    tenantId: null,
+    email: 'qa-superadmin@staging.invalid',
+  });
+  try {
+    const delRes = await archiveInstitution(delReq.request, { params: Promise.resolve({ id: SCHOOL_B }) });
+    assert.equal(delRes.status, 200);
+    const delJson = await delRes.json();
+    assert.equal(delJson.archived, true);
+
+    const bStudents = await query<{ count: string }>(
+      `SELECT count(*)::text as count FROM institutional_students WHERE institution_id = $1;`,
+      [SCHOOL_B]
+    );
+    assert.ok(Number(bStudents[0]?.count || 0) >= 1, 'Archived school students must remain preserved');
+  } finally {
+    const resReq = await authReq(`http://localhost:3000/api/institutions/${SCHOOL_B}`, {
+      method: 'PATCH',
+      role: Role.SUPER_ADMIN,
+      sub: '00000000-0000-4000-8000-000000000001',
+      tenantId: null,
+      email: 'qa-superadmin@staging.invalid',
+      body: { action: 'restore' },
+    });
+    const resRes = await restoreInstitution(resReq.request, { params: Promise.resolve({ id: SCHOOL_B }) });
+    assert.equal(resRes.status, 200);
+  }
+});
+
 after(async () => {
   if (!LIVE_STAGING) return;
   try {

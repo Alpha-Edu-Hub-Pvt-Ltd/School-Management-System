@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import {
   createSessionToken,
   getSessionCookieOptions,
@@ -57,6 +58,15 @@ export async function GET(request: Request) {
   const next = requestUrl.searchParams.get('next') || '/new-superadmin';
   const origin = getPublicOrigin(request);
 
+  if (!isGoogleOAuthEnabled()) {
+    return NextResponse.redirect(
+      new URL(
+        `/login?error=${encodeURIComponent('Google OAuth sign-in is temporarily disabled pending verification.')}`,
+        origin
+      )
+    );
+  }
+
   if (!code) {
     return NextResponse.redirect(new URL('/login?error=oauth_code_missing', origin));
   }
@@ -77,7 +87,7 @@ export async function GET(request: Request) {
       return NextResponse.redirect(new URL('/login?error=supabase_not_configured', origin));
     }
 
-    const cookieStore = cookies();
+    const cookieStore = await cookies();
     const cookiesToSetLater: Array<{ name: string; value: string; options: any }> = [];
 
     const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {

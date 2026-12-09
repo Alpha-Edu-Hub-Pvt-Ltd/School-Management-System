@@ -37,7 +37,7 @@ export const ExamMarkItemSchema = z.object({
   studentName: z.string().optional(),
   rollNo: z.string().optional(),
   marksObtained: z
-    .number({ invalid_type_error: 'Marks must be a valid number' })
+    .number({ message: 'Marks must be a valid number' })
     .min(0, 'Marks cannot be negative')
     .max(100, 'Marks cannot exceed 100'),
   maxMarks: z

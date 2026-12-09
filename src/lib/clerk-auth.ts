@@ -65,7 +65,7 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
   let sessionClaims: any = null;
 
   try {
-    const clerkAuth = auth();
+    const clerkAuth = await auth();
     clerkUserId = clerkAuth.userId;
     sessionClaims = clerkAuth.sessionClaims;
   } catch {

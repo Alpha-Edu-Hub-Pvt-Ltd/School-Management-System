@@ -17,8 +17,8 @@ export function isValidUUID(id: unknown): boolean {
  * Reads verified tenant context injected by Next.js middleware into request headers.
  * NEVER trusts client-supplied query/body parameters.
  */
-export function getTenantContext(): TenantContext | null {
-  const headerList = headers();
+export async function getTenantContext(): Promise<TenantContext | null> {
+  const headerList = await headers();
   const tenantId = headerList.get('x-tenant-id');
   const slug = headerList.get('x-tenant-slug');
   const name = headerList.get('x-tenant-name') || '';

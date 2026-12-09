@@ -30,7 +30,7 @@ export async function POST(request: Request) {
         {
           success: false,
           error:
-            validation.error.errors[0]?.message ||
+            validation.error.issues[0]?.message ||
             'Please provide a valid email, 6-digit code, and strong password.',
         },
         { status: 400 }

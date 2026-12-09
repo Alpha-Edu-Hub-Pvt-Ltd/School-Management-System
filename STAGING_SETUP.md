@@ -23,6 +23,8 @@
 | `RAZORPAY_WEBHOOK_SECRET` | Razorpay webhook HMAC-SHA256 secret |
 | `NEXT_PUBLIC_APP_URL` | Deployment origin URL (e.g. `https://staging.alphaeduhub.in`) |
 | `NEXT_PUBLIC_APP_DOMAIN` | Deployment hostname (e.g. `staging.alphaeduhub.in`) |
+| `ENABLE_GOOGLE_OAUTH` / `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH` | Keep `false` (default) in production until Google OAuth staging verification passes |
+| `ENABLE_RAZORPAY_CHECKOUT` / `NEXT_PUBLIC_ENABLE_RAZORPAY_CHECKOUT` | Keep `false` (default) in production until live Razorpay `rzp_test_*` sandbox verification passes |
 
 ## Native Free WSL Ubuntu Staging Setup (Zero Docker)
 PostgreSQL 18.7 (`127.0.0.1:5433`) and Redis 8.0.5 (`127.0.0.1:6380`) are configured in WSL Ubuntu via `scripts/staging-wsl-setup.sh`.
