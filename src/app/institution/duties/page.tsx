@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Briefcase, Plus, CheckCircle2, Clock, MapPin,
   Check, X, User, Loader2
@@ -68,9 +68,12 @@ export default function DutiesModule() {
       .finally(() => setLoading(false));
   };
 
+  const fetchDutiesRef = useRef(fetchDutiesData);
+  fetchDutiesRef.current = fetchDutiesData;
+
   useEffect(() => {
-    fetchDutiesData();
-  }, [institution?.id]);
+    fetchDutiesRef.current();
+  }, [cacheKey]);
 
   const handleAssignDuty = (e: React.FormEvent) => {
     e.preventDefault();

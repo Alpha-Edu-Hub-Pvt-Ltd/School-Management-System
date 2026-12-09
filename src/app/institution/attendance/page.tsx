@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   CheckCircle2, XCircle, Clock, User, GraduationCap,
   Calendar, Check, ShieldCheck, RefreshCw, Loader2
@@ -82,6 +82,9 @@ export default function AttendanceModule() {
     }
   };
 
+  const fetchAttendanceRef = useRef(fetchAttendanceData);
+  fetchAttendanceRef.current = fetchAttendanceData;
+
   useEffect(() => {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<AttendanceEntity[]>(cacheKey);
@@ -91,8 +94,8 @@ export default function AttendanceModule() {
         return;
       }
     }
-    fetchAttendanceData();
-  }, [institution?.id]);
+    fetchAttendanceRef.current();
+  }, [cacheKey]);
 
   const handleToggle = (id: string) => {
     setEntities((prev) =>

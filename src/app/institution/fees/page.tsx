@@ -148,8 +148,11 @@ export default function FeesModulePage() {
     }
   };
 
+  const loadFeesRef = React.useRef(loadFees);
+  loadFeesRef.current = loadFees;
+
   useEffect(() => {
-    loadFees();
+    loadFeesRef.current();
   }, [institution?.id]);
 
   const openPayModal = (student?: FeeStudent) => {

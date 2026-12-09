@@ -181,19 +181,22 @@ async function executeAction(
   params: any,
   userRole: UserRole,
   callerInstId: string | null,
-  confirmed: boolean = false
+  userId?: string,
+  confirmationToken?: unknown
 ) {
   try {
     const targetInstName = params.institution_name || params.name || params.institutionName || undefined;
     const targetInstId = params.institution_id || params.id || params.institutionId || undefined;
 
-    // 1. Central RBAC, tenant context, disabled-action, and confirmation checks
+    // 1. Central RBAC, tenant context, disabled-action, and cryptographic confirmation checks
     const authDecision = checkAiActionAuthorization({
       role: userRole,
+      userId,
       actionName,
+      actionParams: params,
       callerInstId,
       targetInstId,
-      confirmed,
+      confirmationToken,
     });
     if (!authDecision.allowed) {
       return {
@@ -201,6 +204,7 @@ async function executeAction(
         error: authDecision.reason,
         action: authDecision.code,
         requiresConfirmation: authDecision.requiresConfirmation === true,
+        ...(authDecision.confirmationToken ? { confirmationToken: authDecision.confirmationToken } : {}),
       };
     }
 
@@ -1433,7 +1437,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    let { messages = [], prompt, context = {}, confirmAction = false } = body;
+    let { messages = [], prompt, context = {}, confirmationToken } = body;
 
     // Support both direct 'prompt' or 'messages' array format
     if (prompt && (!Array.isArray(messages) || messages.length === 0)) {
@@ -1519,9 +1523,14 @@ export async function POST(request: Request) {
             `SELECT m.student_name, m.student_code, m.class_grade, m.section, m.subject, m.marks_obtained, m.max_marks, m.percentage, m.grade, m.is_pass, e.title as exam_title
              FROM institutional_exam_marks m
              JOIN institutional_examinations e ON e.id = m.exam_id
-             WHERE m.institution_id = $1 AND m.student_id::text = $2
+             LEFT JOIN institutional_students st ON st.id = m.student_id
+             WHERE m.institution_id = $1
+               AND (
+                 m.student_id::text = $2
+                 OR ($3::boolean = true AND $4 <> '' AND LOWER(COALESCE(st.parent_email, '')) = LOWER($4))
+               )
              ORDER BY m.updated_at DESC LIMIT 12;`,
-            [safeInstUuid, actor.userId]
+            [safeInstUuid, actor.userId, actor.role === 'parent', actor.email || '']
           )
         : userRole === 'accountant'
         ? Promise.resolve([])
@@ -1828,19 +1837,19 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
             if (Array.isArray(parsed)) {
               for (const act of parsed) {
                 if (act.action) {
-                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, confirmAction === true);
+                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
                   executedList.push(res);
                 }
               }
             } else if (parsed.actions && Array.isArray(parsed.actions)) {
               for (const act of parsed.actions) {
                 if (act.action) {
-                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, confirmAction === true);
+                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
                   executedList.push(res);
                 }
               }
             } else if (parsed.action) {
-              const res = await executeAction(parsed.action, parsed.params || {}, userRole, callerInstId, confirmAction === true);
+              const res = await executeAction(parsed.action, parsed.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
               executedList.push(res);
             }
           } catch (jsonErr) {

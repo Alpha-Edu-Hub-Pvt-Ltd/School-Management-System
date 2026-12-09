@@ -229,8 +229,11 @@ export default function MasterTimetableModule() {
     }
   };
 
+  const fetchDataRef = React.useRef(fetchData);
+  fetchDataRef.current = fetchData;
+
   useEffect(() => {
-    fetchData();
+    fetchDataRef.current();
   }, [institution?.id]);
 
   // Sync live when Alpha AI Copilot drafts, edits, or publishes a timetable
@@ -242,12 +245,12 @@ export default function MasterTimetableModule() {
         invalidateClientNavCache(cacheKey);
         if (actionCode === 'TIMETABLE_DRAFT_GENERATED' || actionCode === 'TIMETABLE_DRAFT_UPDATED') {
           setViewMode('draft');
-          fetchData(true, 'draft');
+          fetchDataRef.current(true, 'draft');
         } else if (actionCode === 'TIMETABLE_PUBLISHED') {
           setViewMode('live');
-          fetchData(true, 'live');
+          fetchDataRef.current(true, 'live');
         } else {
-          fetchData(true);
+          fetchDataRef.current(true);
         }
       }
     };

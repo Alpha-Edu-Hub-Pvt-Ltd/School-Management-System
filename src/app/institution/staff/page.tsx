@@ -133,6 +133,9 @@ export default function StaffDirectoryPage() {
     }
   };
 
+  const fetchStaffRef = React.useRef(fetchStaff);
+  fetchStaffRef.current = fetchStaff;
+
   useEffect(() => {
     fetch('/api/institution/classes')
       .then((r) => r.json())
@@ -160,8 +163,8 @@ export default function StaffDirectoryPage() {
         return;
       }
     }
-    fetchStaff();
-  }, [institution?.id]);
+    fetchStaffRef.current();
+  }, [cacheKey]);
 
   const openDutiesModal = (staff: StaffRecord) => {
     const ad = typeof staff.academic_duties === 'string'

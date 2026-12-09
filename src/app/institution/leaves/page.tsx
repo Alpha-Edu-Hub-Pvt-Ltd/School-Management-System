@@ -55,8 +55,11 @@ export default function LeaveManagementModule() {
     }
   };
 
+  const fetchLeavesRef = React.useRef(fetchLeaves);
+  fetchLeavesRef.current = fetchLeaves;
+
   useEffect(() => {
-    fetchLeaves();
+    fetchLeavesRef.current();
   }, [institution?.id]);
 
   const handleApplyLeave = async (e: React.FormEvent) => {

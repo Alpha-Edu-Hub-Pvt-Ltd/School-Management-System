@@ -8,7 +8,11 @@
 - [x] Billing verification client `amount` fallback removed
 - [x] CSP `'unsafe-eval'` removed; `alpha_session` cookies hardened (`httpOnly`, `sameSite: 'lax'`, `secure`)
 - [x] SMTP `rejectUnauthorized: false` removed; hardcoded Supabase fallback URL/key removed
-- [x] `npm test` (59/59 passed), `tsc --noEmit` (0 errors), `next lint` (0 errors), `npm run build` (passed)
+- [x] Signed single-use HMAC confirmation tokens added for sensitive AI actions (no raw boolean bypass)
+- [x] CSRF Origin & `Sec-Fetch-Site` validation enforced in `src/middleware.ts`
+- [x] Active `GET` handlers updated to exclude soft-archived records + restore workflow added
+- [x] `npm test` (60/60 passed), `tsc --noEmit` (0 errors), `next lint` (0 errors, 0 warnings), `npm run build` (passed)
+- [x] Disposable `docker-compose.staging.yml`, `.env.staging.example`, `prisma/seeds/two-school-synthetic.sql`, and CI security gates added
 - [x] Live read-only HTTPS & header verification on `https://alphaeduhub.in` passed
 
 ## Remaining Conditions Before Merging to `main` & Production Deploy

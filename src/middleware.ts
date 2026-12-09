@@ -129,6 +129,47 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isApiRoute = pathname.startsWith('/api/');
     const isAuthenticated = Boolean(session);
 
+    // CSRF protection for cookie-authenticated mutating API requests
+    const isMutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method.toUpperCase());
+    if (isApiRoute && isMutatingMethod && !pathname.startsWith('/api/webhooks/') && !bearerToken) {
+      const originHeader = request.headers.get('origin');
+      const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
+      const hasSessionCookie = Boolean(
+        request.cookies.get(SESSION_COOKIE_NAME)?.value || request.cookies.get('alpha_session')?.value
+      );
+
+      if (hasSessionCookie && secFetchSite === 'cross-site') {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Cross-site request blocked.' },
+          { status: 403 }
+        );
+      }
+
+      if (originHeader) {
+        let originHost = '';
+        try {
+          originHost = new URL(originHeader).hostname.toLowerCase();
+        } catch {
+          return NextResponse.json(
+            { success: false, error: 'Forbidden: Invalid Origin header.' },
+            { status: 403 }
+          );
+        }
+        const isAllowedOrigin =
+          originHost === cleanHost ||
+          originHost === appDomain ||
+          originHost.endsWith(`.${appDomain}`) ||
+          originHost === 'alphaeduhub.in' ||
+          originHost.endsWith('.alphaeduhub.in');
+        if (!isAllowedOrigin) {
+          return NextResponse.json(
+            { success: false, error: 'Forbidden: Cross-origin request blocked.' },
+            { status: 403 }
+          );
+        }
+      }
+    }
+
     // Redirect retired web student dashboard routes straight to login mobile-app notice
     if (isRetiredStudentRoute(request)) {
       if (isApiRoute) {

@@ -43,5 +43,17 @@
 - **Modified** `src/lib/supabase.ts`, `src/app/api/auth/callback/supabase/route.ts`, `src/lib/logout.ts`:
   - Removed hardcoded Supabase project URL and publishable key fallback literals.
 
-## 7. Regression Tests Added
-- **Created** `tests/integration/ai-assistant-security.test.ts` (4 tests covering AI RBAC, tenant isolation, confirmation gating, prompt-injection sanitization, and static no-delete invariants).
+## 7. Signed Single-Use AI Confirmation, Parent Context, Soft-Archive Filtering & CSRF (Follow-up Hardening)
+- **Modified** `src/lib/ai/assistant-security.ts` and `src/app/api/ai/assistant/route.ts`:
+  - Replaced raw client boolean `confirmAction === true` with server-signed HMAC-SHA256 `confirmationToken` (`issueAiConfirmationToken` / `verifyAiConfirmationToken`) bound to `userId`, `tenantId`, `actionName`, normalized `params` hash, 5-minute TTL, and single-use nonce replay protection.
+  - Updated `recentMarks` AI query for `parent` actors to allow `(m.student_id::text = $2 OR LOWER(COALESCE(st.parent_email, '')) = LOWER($4))` while keeping other students' records isolated.
+- **Modified** active `GET` & restore `PATCH` routes:
+  - Filtered archived records out of active `GET` queries in `classes/route.ts`, `examinations/route.ts`, `subjects/route.ts`, `notices/route.ts`, and `teacher/assignments/route.ts`, and added `action="restore"` support in `notices/route.ts` `PATCH`.
+- **Modified** `src/middleware.ts`:
+  - Added CSRF validation blocking cross-origin (`Origin`) and cross-site (`Sec-Fetch-Site: cross-site`) mutating API requests carrying session cookies.
+- **Resolved all 26 React `useEffect` ESLint warnings**:
+  - Updated 18 UI pages/components with stable `useRef` callback/state references (`npm run lint`: `0 errors, 0 warnings`).
+- **Created Isolated Staging & CI Gates**:
+  - Added `docker-compose.staging.yml`, `.env.staging.example`, `prisma/seeds/two-school-synthetic.sql`, and secret-leak / `npm audit` / migration checks in `.github/workflows/ci.yml`.
+- **Modified & Added Regression Tests**:
+  - Updated `tests/integration/ai-assistant-security.test.ts` and `tests/integration/middleware-guard.test.ts` (60/60 tests passing).
