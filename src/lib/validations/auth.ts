@@ -13,7 +13,7 @@ export type LoginInput = z.infer<typeof LoginSchema>;
 export const VerifyLoginOtpSchema = z
   .object({
     challengeId: z.string().min(1, 'Challenge identifier is required'),
-    otp: z.string().length(6, 'OTP must be exactly 6 digits'),
+    otp: z.string().regex(/^[0-9]{6}$/, 'OTP must be exactly 6 digits'),
   })
   .strict();
 
@@ -30,7 +30,7 @@ export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
 export const VerifyOtpSchema = z
   .object({
     email: z.string().email('Please enter a valid email address'),
-    otp: z.string().length(6, 'OTP must be exactly 6 digits'),
+    otp: z.string().regex(/^[0-9]{6}$/, 'OTP must be exactly 6 digits'),
   })
   .strict();
 
@@ -39,7 +39,7 @@ export type VerifyOtpInput = z.infer<typeof VerifyOtpSchema>;
 export const ResetPasswordSchema = z
   .object({
     email: z.string().email('Please enter a valid email address'),
-    otp: z.string().length(6, 'OTP must be exactly 6 digits'),
+    otp: z.string().regex(/^[0-9]{6}$/, 'OTP must be exactly 6 digits'),
     newPassword: z
       .string()
       .min(8, 'Password must be at least 8 characters long')
