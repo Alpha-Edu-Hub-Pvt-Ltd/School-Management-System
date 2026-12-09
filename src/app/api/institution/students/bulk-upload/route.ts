@@ -28,12 +28,27 @@ export async function POST(request: Request) {
       );
     }
 
-    // Get current count for this specific institution to generate sequential student codes if missing
+    // Get current max sequence & count for this specific institution so deleted codes never collide
+    const yearPrefix = new Date().getFullYear().toString().slice(-2);
     const countRes = await query(
-      "SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1;",
-      [instId]
+      `SELECT COUNT(*)::int AS cnt,
+              COALESCE(
+                MAX(
+                  CASE
+                    WHEN student_code ~ $2 THEN SUBSTRING(student_code FROM LENGTH($3) + 1)::int
+                    ELSE NULL
+                  END
+                ),
+                100
+              ) AS max_num
+       FROM institutional_students
+       WHERE institution_id = $1;`,
+      [instId, `^${yearPrefix}[0-9]+$`, yearPrefix]
     );
-    let currentNum = parseInt(countRes[0].count, 10) + 100;
+    let currentNum = Math.max(
+      parseInt(String(countRes[0]?.cnt || 0), 10) + 100,
+      parseInt(String(countRes[0]?.max_num || 100), 10)
+    );
 
     let insertedCount = 0;
     let emailsSentCount = 0;
@@ -58,7 +73,6 @@ export async function POST(request: Request) {
       }
 
       currentNum++;
-      const yearPrefix = new Date().getFullYear().toString().slice(-2);
       const studentCode = String(s.student_code || s.registration_id || `${yearPrefix}${currentNum}`).trim();
       let resolvedClassId: string | null = s.class_id && isValidUUID(String(s.class_id)) ? String(s.class_id) : null;
       let classGrade = s.class_grade || s.class || null;

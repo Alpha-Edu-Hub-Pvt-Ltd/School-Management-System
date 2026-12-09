@@ -142,9 +142,9 @@ export async function PUT(
 
     // Optional email credential resend trigger from drawer: always re-generate & re-hash
     if (body.resend_email) {
-      const destEmail = (studentEmail || parentEmail || '').trim();
+      const destEmail = (studentEmail || parentEmail || '').trim().toLowerCase();
       const rawPass = body.new_password || generateRandomPassword(10);
-      const username = accountAccess.login_username || studentCode;
+      const username = studentCode;
       const passwordHash = await bcrypt.hash(rawPass, 12);
 
       accountAccess.login_username = username;

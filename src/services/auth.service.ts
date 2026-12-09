@@ -38,6 +38,7 @@ interface ResolvedAuthAccount {
   tenantId: string;
   tenantName: string;
   email: string;
+  deliveryEmail?: string | null;
   phone: string | null;
   firstName: string;
   lastName: string;
@@ -61,14 +62,59 @@ function parseJsonMeta(raw: any): Record<string, any> {
   return typeof raw === 'object' ? raw : {};
 }
 
-async function resolvePgAuthAccount(
+function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
+  const acc = parseJsonMeta(s.account_access);
+  const parts = String(s.full_name || 'Faculty Member').trim().split(/\s+/);
+  return {
+    kind: 'staff',
+    id: s.id,
+    tenantId: s.institution_id || '',
+    tenantName: s.inst_name || 'Alpha Edu Hub',
+    email: acc.login_username || s.email || cleanFallback,
+    deliveryEmail: s.email || null,
+    phone: s.phone || null,
+    firstName: parts[0] || 'Faculty',
+    lastName: parts.slice(1).join(' ') || 'Member',
+    role: 'TEACHER' as RoleType,
+    status: String(s.status || 'active'),
+    passwordHash: acc.password_hash || null,
+    temporaryPassword: acc.temporary_password || null,
+    mustChangePassword: Boolean(acc.must_change_password),
+    rawJsonMeta: acc,
+  };
+}
+
+function mapStudentAuthRow(stu: any, cleanFallback: string): ResolvedAuthAccount {
+  const acc = parseJsonMeta(stu.account_access);
+  const parts = String(stu.full_name || 'Student').trim().split(/\s+/);
+  return {
+    kind: 'student',
+    id: stu.id,
+    tenantId: stu.institution_id || '',
+    tenantName: stu.inst_name || 'Alpha Edu Hub',
+    email: acc.login_username || stu.student_email || stu.parent_email || cleanFallback,
+    deliveryEmail: stu.student_email || stu.parent_email || null,
+    phone: stu.parent_phone || null,
+    firstName: parts[0] || 'Student',
+    lastName: parts.slice(1).join(' '),
+    role: 'STUDENT' as RoleType,
+    status: String(stu.status || 'active'),
+    passwordHash: acc.password_hash || null,
+    temporaryPassword: acc.temporary_password || null,
+    mustChangePassword: Boolean(acc.must_change_password),
+    rawJsonMeta: acc,
+  };
+}
+
+async function resolvePgAuthAccounts(
   identifier: string,
   tenantId?: string | null
-): Promise<ResolvedAuthAccount | null> {
+): Promise<ResolvedAuthAccount[]> {
   const clean = identifier.toLowerCase().trim();
   const raw = identifier.trim();
+  const candidates: ResolvedAuthAccount[] = [];
 
-  // 1. Institutional Staff (Faculty)
+  // 1. Institutional Staff (Faculty) — match all candidate rows across tenants when tenantId is omitted
   const staffRows = await queryPg<any>(
     `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
             s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name
@@ -80,31 +126,14 @@ async function resolvePgAuthAccount(
          OR LOWER(COALESCE(s.account_access->>'login_username', '')) = LOWER($1)
          OR LOWER(COALESCE(s.staff_code, '')) = LOWER($2)
          OR LOWER(CONCAT(COALESCE(s.staff_code, ''), '@alphaeduhub.in')) = LOWER($1)
+         OR LOWER(REPLACE(COALESCE(s.account_access->>'login_username', ''), '@alphaeduhub.in', '')) = LOWER($1)
        )
-     LIMIT 1;`,
+     ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
     [clean, raw, tenantId || null]
   );
 
-  if (staffRows[0]) {
-    const s = staffRows[0];
-    const acc = parseJsonMeta(s.account_access);
-    const parts = String(s.full_name || 'Faculty Member').trim().split(/\s+/);
-    return {
-      kind: 'staff',
-      id: s.id,
-      tenantId: s.institution_id || '',
-      tenantName: s.inst_name || 'Alpha Edu Hub',
-      email: acc.login_username || s.email || clean,
-      phone: s.phone || null,
-      firstName: parts[0] || 'Faculty',
-      lastName: parts.slice(1).join(' ') || 'Member',
-      role: 'TEACHER' as RoleType,
-      status: String(s.status || 'active'),
-      passwordHash: acc.password_hash || null,
-      temporaryPassword: acc.temporary_password || null,
-      mustChangePassword: Boolean(acc.must_change_password),
-      rawJsonMeta: acc,
-    };
+  for (const s of staffRows) {
+    candidates.push(mapStaffAuthRow(s, clean));
   }
 
   // 2. Institution Admin
@@ -113,19 +142,19 @@ async function resolvePgAuthAccount(
      FROM institutions
      WHERE ($2::text IS NULL OR id::text = $2)
        AND LOWER(COALESCE(contact_email, '')) = LOWER($1)
-     LIMIT 1;`,
+     ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST;`,
     [clean, tenantId || null]
   );
 
-  if (instRows[0]) {
-    const inst = instRows[0];
+  for (const inst of instRows) {
     const notesObj = parseJsonMeta(inst.notes);
-    return {
+    candidates.push({
       kind: 'institution_admin',
       id: inst.id,
       tenantId: inst.id,
       tenantName: inst.name || 'Alpha Edu Hub',
       email: inst.contact_email || clean,
+      deliveryEmail: inst.contact_email || null,
       phone: inst.contact_phone || null,
       firstName: inst.name || 'Institution',
       lastName: 'Administrator',
@@ -135,10 +164,10 @@ async function resolvePgAuthAccount(
       temporaryPassword: notesObj.temporary_password || null,
       mustChangePassword: Boolean(notesObj.must_change_password),
       rawJsonMeta: notesObj,
-    };
+    });
   }
 
-  // 3. Institutional Student
+  // 3. Institutional Student — match all candidate rows across tenants (e.g. multiple campuses using 26101)
   const stuRows = await queryPg<any>(
     `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
             s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name
@@ -152,33 +181,23 @@ async function resolvePgAuthAccount(
          OR LOWER(CONCAT(COALESCE(s.student_code, ''), '@alphaeduhub.in')) = LOWER($1)
          OR LOWER(REPLACE(COALESCE(s.account_access->>'login_username', ''), '@alphaeduhub.in', '')) = LOWER($1)
        )
-     LIMIT 1;`,
+     ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
     [clean, tenantId || null]
   );
 
-  if (stuRows[0]) {
-    const stu = stuRows[0];
-    const acc = parseJsonMeta(stu.account_access);
-    const parts = String(stu.full_name || 'Student').trim().split(/\s+/);
-    return {
-      kind: 'student',
-      id: stu.id,
-      tenantId: stu.institution_id || '',
-      tenantName: stu.inst_name || 'Alpha Edu Hub',
-      email: acc.login_username || stu.student_email || stu.parent_email || clean,
-      phone: stu.parent_phone || null,
-      firstName: parts[0] || 'Student',
-      lastName: parts.slice(1).join(' '),
-      role: 'STUDENT' as RoleType,
-      status: String(stu.status || 'active'),
-      passwordHash: acc.password_hash || null,
-      temporaryPassword: acc.temporary_password || null,
-      mustChangePassword: Boolean(acc.must_change_password),
-      rawJsonMeta: acc,
-    };
+  for (const stu of stuRows) {
+    candidates.push(mapStudentAuthRow(stu, clean));
   }
 
-  return null;
+  return candidates;
+}
+
+async function resolvePgAuthAccount(
+  identifier: string,
+  tenantId?: string | null
+): Promise<ResolvedAuthAccount | null> {
+  const candidates = await resolvePgAuthAccounts(identifier, tenantId);
+  return candidates[0] || null;
 }
 
 async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAccount | null> {
@@ -356,9 +375,9 @@ export class AuthService {
       };
     }
 
-    const account = await resolvePgAuthAccount(input.email, tenantId);
+    const candidates = await resolvePgAuthAccounts(input.email, tenantId);
 
-    if (!account) {
+    if (candidates.length === 0) {
       // Constant-time dummy comparison to avoid username enumeration timing side-channel
       await bcrypt.compare(rawPassword, '$2a$10$e80y6jF3Q8ZpXqFmNfAweOXV4O1t9/4B4/K3/l4l6Wn/z1z1z1z1z');
       return {
@@ -367,30 +386,40 @@ export class AuthService {
       };
     }
 
-    let passwordMatches = false;
-    if (
-      account.temporaryPassword &&
-      (rawPassword === account.temporaryPassword || rawPassword.trim() === account.temporaryPassword.trim())
-    ) {
-      passwordMatches = true;
-    } else if (account.passwordHash) {
-      passwordMatches = await this.verifyPassword(rawPassword, account.passwordHash);
+    let account: ResolvedAuthAccount | null = null;
+    for (const candidate of candidates) {
+      let matches = false;
+      if (
+        candidate.temporaryPassword &&
+        (rawPassword === candidate.temporaryPassword ||
+          rawPassword.trim() === candidate.temporaryPassword.trim())
+      ) {
+        matches = true;
+      }
+      if (!matches && candidate.passwordHash) {
+        matches = await this.verifyPassword(rawPassword, candidate.passwordHash);
+      }
+      if (matches) {
+        account = candidate;
+        break;
+      }
     }
 
-    if (!passwordMatches) {
+    if (!account) {
+      const primary = candidates[0];
       void writeAuthAuditLog({
-        actorName: `${account.firstName} ${account.lastName}`.trim(),
-        actorEmail: account.email,
+        actorName: `${primary.firstName} ${primary.lastName}`.trim(),
+        actorEmail: primary.email,
         action: 'FAILED_LOGIN_ATTEMPT',
-        entity: account.kind,
-        entityId: account.id,
-        details: `Failed password verification for ${account.email}`,
+        entity: primary.kind,
+        entityId: primary.id,
+        details: `Failed password verification for ${primary.email}`,
         ipAddress: ip,
         severity: 'warning',
       });
 
       const errMsg =
-        account.kind === 'institution_admin'
+        primary.kind === 'institution_admin'
           ? 'Invalid password. Please verify the credentials emailed to your administrator address.'
           : 'Invalid password. Please verify the credentials emailed to your Gmail address.';
 
@@ -670,12 +699,19 @@ export class AuthService {
     ).catch(() => {});
     memoryCooldownStore.set(cooldownKey, Date.now() + OTP_RESEND_COOLDOWN_SECONDS * 1000);
 
-    await sendPasswordResetOtpEmail({
-      to: normalizedEmail,
-      otp,
-      tenantName: account.tenantName || 'Alpha Edu Hub',
-      recipientName: `${account.firstName} ${account.lastName}`.trim() || 'User',
-    });
+    const recipientEmail =
+      account.deliveryEmail && account.deliveryEmail.includes('@')
+        ? account.deliveryEmail
+        : normalizedEmail;
+
+    if (recipientEmail.includes('@')) {
+      await sendPasswordResetOtpEmail({
+        to: recipientEmail,
+        otp,
+        tenantName: account.tenantName || 'Alpha Edu Hub',
+        recipientName: `${account.firstName} ${account.lastName}`.trim() || 'User',
+      });
+    }
 
     if (account.phone) {
       await sendSmsOtp({

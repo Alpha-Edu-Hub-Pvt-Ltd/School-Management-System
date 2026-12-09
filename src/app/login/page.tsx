@@ -307,7 +307,7 @@ export default function LoginPage() {
                     <input
                       id="email-input"
                       type="text"
-                      inputMode="email"
+                      inputMode="text"
                       autoCapitalize="none"
                       autoCorrect="off"
                       spellCheck={false}
