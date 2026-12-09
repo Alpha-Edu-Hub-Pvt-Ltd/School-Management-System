@@ -59,13 +59,7 @@ export async function GET(request: Request) {
 
     sql += ` ORDER BY created_at DESC;`;
 
-    let institutions: any[] = [];
-    try {
-      institutions = await query(sql, params);
-    } catch (dbErr: any) {
-      console.warn('Institutions query fallback:', dbErr.message);
-      institutions = [];
-    }
+    const institutions = await query(sql, params);
 
     const payload = { success: true, institutions: institutions.map(publicInstitution) };
     setCached(cacheKey, payload, 60);
@@ -78,7 +72,7 @@ export async function GET(request: Request) {
   } catch (error: any) {
     console.error('Error fetching institutions:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to fetch institutions' },
+      { success: false, error: 'Failed to fetch institutions' },
       { status: getHttpErrorStatus(error) }
     );
   }
