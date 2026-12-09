@@ -92,9 +92,19 @@ export async function PUT(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    // Permanent identity fields are immutable once created
+    // Full name & registration code stay immutable; allow correcting student login/delivery Gmail
     const fullName = current.full_name || body.full_name;
-    const studentEmail = current.student_email || body.student_email;
+    let studentEmail = current.student_email;
+    if (body.student_email !== undefined) {
+      const normalizedEmail = String(body.student_email || '').trim().toLowerCase();
+      if (!normalizedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+        return NextResponse.json(
+          { success: false, error: 'Please provide a valid student email address.' },
+          { status: 400 }
+        );
+      }
+      studentEmail = normalizedEmail;
+    }
     const studentCode = current.student_code || body.student_code;
     let classId = current.class_id || null;
     let classGrade = body.class_grade !== undefined ? body.class_grade : current.class_grade;

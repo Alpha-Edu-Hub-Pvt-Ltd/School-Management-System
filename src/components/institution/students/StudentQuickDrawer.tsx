@@ -516,7 +516,7 @@ export function StudentQuickDrawer({
                 <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-3">
                   <div>
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Generated Login Username
+                      Primary Login (Registration ID)
                     </span>
                     <div className="flex items-center justify-between mt-1">
                       <span className="font-mono font-bold text-sm text-[#185adb]">
@@ -557,7 +557,7 @@ export function StudentQuickDrawer({
 
                   <div className="border-t border-slate-200 pt-2.5">
                     <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                      Target Delivery Email (Student / Parent Gmail)
+                      Alternate Login &amp; Delivery Gmail
                     </span>
                     <span className="font-mono font-semibold text-slate-700 block mt-1">
                       {student.student_email || student.parent_email || 'No email registered'}

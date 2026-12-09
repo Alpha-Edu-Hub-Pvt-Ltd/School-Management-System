@@ -122,11 +122,11 @@ async function resolvePgAuthAccounts(
      LEFT JOIN institutions i ON i.id = s.institution_id
      WHERE ($3::text IS NULL OR s.institution_id::text = $3)
        AND (
-         LOWER(COALESCE(s.email, '')) = LOWER($1)
-         OR LOWER(COALESCE(s.account_access->>'login_username', '')) = LOWER($1)
-         OR LOWER(COALESCE(s.staff_code, '')) = LOWER($2)
-         OR LOWER(CONCAT(COALESCE(s.staff_code, ''), '@alphaeduhub.in')) = LOWER($1)
-         OR LOWER(REPLACE(COALESCE(s.account_access->>'login_username', ''), '@alphaeduhub.in', '')) = LOWER($1)
+         LOWER(TRIM(COALESCE(s.email, ''))) = LOWER($1)
+         OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
+         OR LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER($2)
+         OR LOWER(CONCAT(TRIM(COALESCE(s.staff_code, '')), '@alphaeduhub.in')) = LOWER($1)
+         OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
        )
      ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
     [clean, raw, tenantId || null]
@@ -175,11 +175,11 @@ async function resolvePgAuthAccounts(
      LEFT JOIN institutions i ON i.id = s.institution_id
      WHERE ($2::text IS NULL OR s.institution_id::text = $2)
        AND (
-         LOWER(COALESCE(s.student_email, '')) = LOWER($1)
-         OR LOWER(COALESCE(s.account_access->>'login_username', '')) = LOWER($1)
-         OR LOWER(COALESCE(s.student_code, '')) = LOWER($1)
-         OR LOWER(CONCAT(COALESCE(s.student_code, ''), '@alphaeduhub.in')) = LOWER($1)
-         OR LOWER(REPLACE(COALESCE(s.account_access->>'login_username', ''), '@alphaeduhub.in', '')) = LOWER($1)
+         LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER($1)
+         OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
+         OR LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER($1)
+         OR LOWER(CONCAT(TRIM(COALESCE(s.student_code, '')), '@alphaeduhub.in')) = LOWER($1)
+         OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
        )
      ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
     [clean, tenantId || null]
