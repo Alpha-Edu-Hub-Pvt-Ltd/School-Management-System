@@ -95,7 +95,7 @@ export async function submitInstitutionRegistrationAction(
     // 4. Generate secure reference number: APP-YYYYMM-XXXX
     const now = new Date();
     const yearMonth = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}`;
-    const randomHex = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const randomHex = crypto.randomUUID().replaceAll('-', '').toUpperCase();
     const applicationNumber = `APP-${yearMonth}-${randomHex}`;
 
     const notesPayload = {
@@ -196,103 +196,5 @@ export async function submitInstitutionRegistrationAction(
       success: false,
       error: 'A server error occurred while processing your application. Please check your connection and try again.',
     };
-  }
-}
-
-/**
- * Record a 30-minute institutional consultation meeting request from the scheduler
- */
-export async function bookConsultationMeetingAction(input: {
-  name: string;
-  institutionName: string;
-  email: string;
-  phone?: string;
-  dateStr: string;
-  timeSlot: string;
-}) {
-  try {
-    const { query } = await import('@/lib/db');
-    const meetLink = `https://meet.google.com/alpha-${Math.random().toString(36).substring(2, 6)}-${Math.random().toString(36).substring(2, 6)}`;
-
-    // 1. Direct insert to Supabase onboarding_meetings table
-    const result = await query<{ id: string }>(
-      `
-      INSERT INTO onboarding_meetings (
-        institution_name, contact_name, contact_email, contact_phone,
-        scheduled_date, time_slot, meeting_platform, meeting_link,
-        institution_type, notes, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'Google Meet', $7, 'Consultation Inquiry', $8, 'scheduled')
-      RETURNING id;
-    `,
-      [
-        input.institutionName.trim(),
-        input.name.trim(),
-        input.email.toLowerCase().trim(),
-        input.phone?.trim() || null,
-        input.dateStr,
-        input.timeSlot,
-        meetLink,
-        `Consultation requested from public scheduler for ${input.dateStr} at ${input.timeSlot}`,
-      ]
-    );
-
-    const meetingId = result[0]?.id || `meet_${Date.now()}`;
-
-    // 2. Log activity to platform activities
-    try {
-      await query(
-        `
-        INSERT INTO platform_activities (type, title, description, color)
-        VALUES ('demo_scheduled', 'Consultation Meeting Booked', $1, 'indigo');
-      `,
-        [`${input.name} from ${input.institutionName} booked a consultation for ${input.dateStr} at ${input.timeSlot}`]
-      );
-    } catch {}
-
-    return { success: true, applicationId: meetingId, meetingLink: meetLink };
-  } catch (err: unknown) {
-    console.error('[BOOK-CONSULTATION-ERROR]', err);
-    return { success: false, error: 'Failed to record consultation booking.' };
-  }
-}
-
-export async function getApplicationStatusAction(applicationId: string) {
-  try {
-    const { query } = await import('@/lib/db');
-    const lookupKey = (applicationId || '').trim();
-    const rows = await query<any>(
-      `SELECT * FROM institutions 
-       WHERE id::text = $1 
-          OR (notes IS NOT NULL AND notes::text ILIKE '%' || $1 || '%')
-       LIMIT 1`,
-      [lookupKey]
-    );
-    if (rows && rows.length > 0) {
-      const inst = rows[0];
-      let notes: any = {};
-      try {
-        notes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
-      } catch {}
-
-      return {
-        success: true,
-        application: {
-          id: inst.id,
-          applicationNumber: notes.application_number || `APP-${inst.id.slice(0, 8).toUpperCase()}`,
-          institutionName: inst.name,
-          institutionType: notes.institution_type || 'K-12 School',
-          administratorName: notes.admin_name || `${inst.name} Admin`,
-          administratorEmail: inst.contact_email,
-          status: (inst.status || 'PENDING').toUpperCase(),
-          createdAt: inst.created_at,
-          rejectionReason: notes.rejection_reason || null,
-        },
-      };
-    }
-
-    return { success: false, error: 'Application not found' };
-  } catch (err: unknown) {
-    console.error('[GET-APPLICATION-STATUS-ERROR]', err);
-    return { success: false, error: 'Failed to retrieve application status' };
   }
 }

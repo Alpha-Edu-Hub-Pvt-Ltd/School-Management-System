@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { clearSessionCookie, getSessionFromCookies } from '@/lib/session';
+import { authenticateRequest } from '@/lib/auth/guards';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 
 export const dynamic = 'force-dynamic';
@@ -27,34 +27,24 @@ function expireAllAuthCookies(response: NextResponse) {
   }
 }
 
-export async function GET(request: Request) {
-  // Fire background revocation if session exists
-  getSessionFromCookies()
-    .then((session) => {
-      if (session?.sub) {
-        revokeAllUserSessions(session.sub).catch(() => {});
-      }
-    })
-    .catch(() => {});
-
-  await clearSessionCookie();
-  const url = new URL('/login', request.url);
-  const response = NextResponse.redirect(url);
+async function finishLogout(request: Request, response: NextResponse) {
+  const actor = await authenticateRequest(request);
+  if (actor) {
+    try {
+      await revokeAllUserSessions(actor.userId);
+    } catch {
+      response = NextResponse.json({ success: false, error: 'Session revocation is temporarily unavailable.' }, { status: 503 });
+    }
+  }
   expireAllAuthCookies(response);
   return response;
 }
 
-export async function POST() {
-  getSessionFromCookies()
-    .then((session) => {
-      if (session?.sub) {
-        revokeAllUserSessions(session.sub).catch(() => {});
-      }
-    })
-    .catch(() => {});
+export async function GET(request: Request) {
+  // Navigation may return to login. State-changing logout uses POST.
+  return NextResponse.redirect(new URL('/login', request.url));
+}
 
-  await clearSessionCookie();
-  const response = NextResponse.json({ success: true });
-  expireAllAuthCookies(response);
-  return response;
+export async function POST(request: Request) {
+  return finishLogout(request, NextResponse.json({ success: true }));
 }

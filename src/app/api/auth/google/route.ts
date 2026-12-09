@@ -54,12 +54,9 @@ async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null>
     const row = platformRows[0];
     const parts = String(row.full_name || 'User').trim().split(/\s+/);
     const upperRole = String(row.role || '').toUpperCase();
-    const mappedRole: RoleType =
-      upperRole === 'SUPER_ADMIN'
-        ? Role.SUPER_ADMIN
-        : upperRole === 'TEACHER'
-        ? Role.TEACHER
-        : Role.ADMIN;
+    if (upperRole === 'SUPER_ADMIN') return null;
+    const mappedRole = Object.values(Role).find((role) => role === upperRole);
+    if (!mappedRole) return null;
     return {
       id: row.id,
       role: mappedRole,
@@ -128,6 +125,11 @@ export async function POST(request: Request) {
         );
         if (tokenRes.ok) {
           const tokenData = await tokenRes.json();
+          const audience = process.env.GOOGLE_OAUTH_CLIENT_ID;
+          if (!audience || tokenData.aud !== audience ||
+            (tokenData.email_verified !== true && tokenData.email_verified !== 'true')) {
+            return NextResponse.json({ success: false, error: 'Invalid Google credential token.' }, { status: 401 });
+          }
           email = (tokenData.email || '').toLowerCase().trim();
           name = tokenData.name || name;
           avatarUrl = tokenData.picture || avatarUrl;
@@ -164,6 +166,16 @@ export async function POST(request: Request) {
         },
         { status: 403 }
       );
+    }
+
+    if (userRole === Role.ADMIN && dbUser?.tenantId) {
+      const [institution] = await query<{ must_reset_password: boolean }>(
+        'SELECT must_reset_password FROM institutions WHERE id::text = $1;',
+        [dbUser.tenantId]
+      );
+      if (institution?.must_reset_password) {
+        return NextResponse.json({ success: false, error: 'Password reset required. Use Forgot Password to continue.' }, { status: 403 });
+      }
     }
 
     if (userRole === Role.STUDENT || userRole === Role.PARENT) {

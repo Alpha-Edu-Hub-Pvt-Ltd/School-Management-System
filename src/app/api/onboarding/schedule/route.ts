@@ -48,15 +48,13 @@ export async function POST(request: Request) {
       );
     }
 
-    const meetingLink = `https://meet.google.com/alpha-${Math.random().toString(36).substring(2, 6)}-${Math.random().toString(36).substring(2, 6)}`;
-
     const result = await query(
       `
       INSERT INTO onboarding_meetings (
         institution_name, contact_name, contact_email, contact_phone,
         scheduled_date, time_slot, meeting_platform, meeting_link,
         institution_type, estimated_students, notes, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'scheduled')
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, NULL, $8, $9, $10, 'pending')
       RETURNING *;
     `,
       [
@@ -67,7 +65,6 @@ export async function POST(request: Request) {
         scheduled_date,
         time_slot,
         meeting_platform,
-        meetingLink,
         institution_type,
         estimated_students ? parseInt(estimated_students, 10) : null,
         notes?.trim() || null,
@@ -79,17 +76,16 @@ export async function POST(request: Request) {
       await query(
         `
         INSERT INTO platform_activities (type, title, description, color)
-        VALUES ('demo_scheduled', 'Consultation Meeting Booked', $1, 'indigo');
+        VALUES ('demo_scheduled', 'Consultation Requested', $1, 'indigo');
       `,
-        [`${contact_name} from ${institution_name} booked a consultation for ${scheduled_date} at ${time_slot}`]
+        [`${contact_name} from ${institution_name} requested a consultation for ${scheduled_date} at ${time_slot}`]
       );
     } catch {}
 
     return NextResponse.json({
       success: true,
       meeting: result[0],
-      meetingLink,
-      message: 'Consultation meeting successfully scheduled! Our team will join you as booked.',
+      message: 'Consultation request received. Our team will contact you to confirm.',
     });
   } catch (err: any) {
     console.error('Error scheduling meeting:', err);

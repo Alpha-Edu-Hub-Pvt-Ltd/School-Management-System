@@ -216,7 +216,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
               Consultations
             </span>
             <span className="text-2xl font-black text-slate-900 block mt-1">
-              {meetingsList.filter((m) => m.status === 'scheduled').length}
+              {meetingsList.filter((m) => m.status === 'scheduled' || m.status === 'pending').length}
             </span>
             <span className="text-[11px] text-[#3e83f7] font-medium mt-0.5 block">
               Google Meet sessions
@@ -300,7 +300,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 activeSubTab === 'meetings' ? 'bg-sky-100 text-[#3e83f7]' : 'bg-slate-200 text-slate-700'
               }`}
             >
-              {meetingsList.filter((m) => m.status === 'scheduled').length}
+              {meetingsList.filter((m) => m.status === 'scheduled' || m.status === 'pending').length}
             </span>
           </button>
 
@@ -381,10 +381,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             ) : (
               <div className="space-y-4">
                 {pendingList.map((inst) => {
-                  let parsedNotes: any = {};
-                  try {
-                    if (inst.notes) parsedNotes = JSON.parse(inst.notes);
-                  } catch {}
+                  const parsedNotes = inst.metadata ?? {};
 
                   return (
                     <div
@@ -617,7 +614,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                 </p>
               </div>
               <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200/60">
-                {meetingsList.filter((m) => m.status === 'scheduled').length} upcoming
+                {meetingsList.filter((m) => m.status === 'scheduled' || m.status === 'pending').length} open
               </span>
             </div>
 
@@ -634,7 +631,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
             ) : (
               <div className="space-y-4">
                 {meetingsList.map((meeting) => {
-                  const isScheduled = meeting.status === 'scheduled';
+                  const isScheduled = meeting.status === 'scheduled' || meeting.status === 'pending';
                   const dateFormatted = new Date(meeting.scheduled_date).toLocaleDateString('en-US', {
                     weekday: 'short',
                     month: 'short',

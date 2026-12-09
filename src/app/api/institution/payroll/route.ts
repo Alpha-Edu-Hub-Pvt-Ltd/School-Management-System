@@ -1,3 +1,4 @@
+import { getPayrollMonth } from '@/lib/payroll-month';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
@@ -33,7 +34,11 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
     ]);
 
-    return NextResponse.json({ success: true, payslips, staff });
+    return NextResponse.json({
+      success: true,
+      payslips: payslips.map((slip) => ({ ...slip, billing_month: getPayrollMonth(slip.billing_month)?.name ?? slip.billing_month })),
+      staff,
+    });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to load payroll' },
@@ -53,11 +58,11 @@ export async function POST(request: Request) {
 
     const body = await request.json();
     const action = body.action || 'generate_single';
-    const billingMonth = String(body.billing_month || '').trim();
+    const month = getPayrollMonth(body.billing_month);
     const billingYear = String(body.billing_year || new Date().getFullYear()).trim();
 
-    if (!billingMonth || !billingYear) {
-      return NextResponse.json({ success: false, error: 'Month and year required' }, { status: 400 });
+    if (!month || !/^\d{4}$/.test(billingYear)) {
+      return NextResponse.json({ success: false, error: 'A valid payroll month and year are required' }, { status: 400 });
     }
 
     if (action === 'generate_batch') {
@@ -70,8 +75,9 @@ export async function POST(request: Request) {
       for (const st of staffRows) {
         const dup = await query(
           `SELECT id FROM institutional_salary_slips
-           WHERE institution_id = $1 AND staff_id = $2 AND LOWER(billing_month) = LOWER($3) AND billing_year = $4 LIMIT 1;`,
-          [instId, st.id, billingMonth, billingYear]
+           WHERE institution_id = $1 AND staff_id = $2
+             AND LOWER(billing_month::text) = ANY($3::text[]) AND billing_year = $4 LIMIT 1;`,
+          [instId, st.id, [String(month.number), String(month.number).padStart(2, '0'), month.name.toLowerCase()], billingYear]
         );
         if (dup.length > 0) continue;
 
@@ -91,7 +97,7 @@ export async function POST(request: Request) {
              other_deductions, net_salary, payment_status, transaction_ref, disbursed_at
            )
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'DISBURSED', $11, NOW());`,
-          [instId, st.id, billingMonth, billingYear, basicPay, hra, specialAllowance, pfDeduction, taxDeduction, netSalary, ref]
+          [instId, st.id, month.number, billingYear, basicPay, hra, specialAllowance, pfDeduction, taxDeduction, netSalary, ref]
         );
         createdCount++;
       }
@@ -146,7 +152,7 @@ export async function POST(request: Request) {
       [
         instId,
         staff_id,
-        billingMonth,
+        month.number,
         billingYear,
         basic,
         h,
@@ -195,6 +201,10 @@ export async function PATCH(request: Request) {
        RETURNING *;`,
       [norm, id, instId]
     );
+
+    if (!updated.length) {
+      return NextResponse.json({ success: false, error: 'Payslip not found' }, { status: 404 });
+    }
 
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, payslip: updated[0], message: 'Payslip updated' });

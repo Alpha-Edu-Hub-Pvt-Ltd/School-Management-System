@@ -1,3 +1,5 @@
+import { requireSuperAdmin } from '@/lib/auth/guards';
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
@@ -9,7 +11,9 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
   try {
     // 1. Fetch pending institutions awaiting approval
     const pending = await query(`
@@ -45,7 +49,7 @@ export async function GET() {
 
     return NextResponse.json({
       success: true,
-      pending,
+      pending: pending.map(publicInstitution),
       meetings,
       count: pending.length,
       meetingsCount: meetings.length,
@@ -59,6 +63,8 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
   try {
     const rl = await rateLimit({
       prefix: 'rl:onboarding-action',
@@ -140,7 +146,7 @@ export async function POST(request: Request) {
         const adminCreds = {
           ...existingNotes,
           admin_email: targetEmail,
-          temporary_password: generatedAdminPassword,
+          must_change_password: true,
           password_hash: passwordHash,
           approved_at: new Date().toISOString(),
         };
@@ -194,7 +200,7 @@ export async function POST(request: Request) {
 
       return NextResponse.json({
         success: true,
-        institution: inst,
+        institution: publicInstitution(inst),
         credentialsIssued: Boolean(generatedAdminPassword),
         temporaryPassword: generatedAdminPassword,
         adminEmail: inst.contact_email,

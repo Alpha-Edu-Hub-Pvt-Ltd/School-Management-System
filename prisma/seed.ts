@@ -1,5 +1,4 @@
 import { PrismaClient } from '@prisma/client';
-import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
@@ -140,25 +139,7 @@ async function main() {
 
   const growthPlan = primePlan;
 
-  // 2. Create Super Admin
-  const superAdminPassword = await bcrypt.hash('SuperAdmin@123', 12);
-  const existingSuperAdmin = await prisma.user.findFirst({
-    where: { email: 'superadmin@schoolerp.in', tenantId: null },
-  });
-  const superAdmin =
-    existingSuperAdmin ??
-    (await prisma.user.create({
-      data: {
-        email: 'superadmin@schoolerp.in',
-        passwordHash: superAdminPassword,
-        firstName: 'Platform',
-        lastName: 'SuperAdmin',
-        role: 'SUPER_ADMIN',
-        isActive: true,
-      },
-    }));
-
-  console.log(`✅ Seed complete: Base subscription plans and super admin configured.`);
+  console.log('Seed complete: Base subscription plans configured.');
 }
 
 main()

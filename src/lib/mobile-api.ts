@@ -1,3 +1,4 @@
+import { isSessionRevoked } from '@/lib/session-revocation';
 import { verifySessionToken } from '@/lib/jwt';
 import { query } from '@/lib/db';
 
@@ -20,7 +21,7 @@ export async function authenticateRequest(
 
   if (bearerToken) {
     const payload = await verifySessionToken(bearerToken);
-    if (payload) {
+    if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
       return {
         userId: payload.sub,
         email: payload.email || '',
@@ -32,7 +33,7 @@ export async function authenticateRequest(
     try {
       const { verifySessionToken: verifyInstToken } = await import('@/lib/auth/session');
       const instSession = await verifyInstToken(bearerToken);
-      if (instSession) {
+      if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
         return {
           userId: String((instSession as any).userId || (instSession as any).sub || ''),
           email: String((instSession as any).email || ''),

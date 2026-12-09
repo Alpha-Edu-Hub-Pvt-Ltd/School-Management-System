@@ -1,3 +1,4 @@
+import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { query, getHttpErrorStatus } from '@/lib/db';
@@ -68,20 +69,11 @@ export async function POST(request: Request) {
       const studentCode = String(notes.student_code || notes.studentCode || '').trim();
 
       if (institutionId && (studentId || studentCode)) {
-        await query(
-          `SELECT public.record_fee_payment_atomic($1::uuid, $2::uuid, $3::text, $4::numeric, $5::text, $6::text, $7::text, $8::text, $9::jsonb) AS res;`,
-          [
-            institutionId,
-            studentId,
-            studentCode || null,
-            amountInRupees,
-            `Razorpay ${paymentEntity?.method || 'Gateway'}`,
-            razorpayPaymentId,
-            String(notes.title || 'Webhook Settlement'),
-            '2026-2027',
-            JSON.stringify({ 'Webhook Settlement': amountInRupees }),
-          ]
-        );
+        await recordInstitutionalPayment({
+          tenantId: institutionId, studentId, studentCode, amount: amountInRupees,
+          paymentMode: `Razorpay ${paymentEntity?.method || 'Gateway'}`, transactionId: razorpayPaymentId,
+          title: String(notes.title || 'Webhook Settlement'), breakdown: { 'Webhook Settlement': amountInRupees },
+        });
       }
     }
 

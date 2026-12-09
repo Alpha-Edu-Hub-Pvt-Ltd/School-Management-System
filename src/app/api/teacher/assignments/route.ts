@@ -95,13 +95,8 @@ export async function GET(request: Request) {
     `;
     const params: any[] = [institutionId, activeAcademicYear];
 
-    if (teacherRow?.id) {
-      params.push(teacherRow.id);
-      const tIdIdx = params.length;
-      params.push(teacherRow.full_name);
-      const tNameIdx = params.length;
-      sql += ` AND (teacher_id = $${tIdIdx} OR teacher_name = $${tNameIdx})`;
-    }
+    params.push(teacherRow.id);
+    sql += ` AND teacher_id = $${params.length}`;
 
     if (classTarget && classTarget !== 'all') {
       params.push(`%${classTarget}%`);
@@ -132,9 +127,9 @@ export async function GET(request: Request) {
       `SELECT status, total_students, total_submissions, evaluated_count, due_date
        FROM institutional_assignments
        WHERE institution_id = $1
-         AND COALESCE(NULLIF(TRIM(academic_year), ''), $4) = $4
-         AND (teacher_id = $2 OR teacher_name = $3);`,
-      [institutionId, teacherRow.id, teacherRow.full_name, activeAcademicYear]
+         AND COALESCE(NULLIF(TRIM(academic_year), ''), $3) = $3
+         AND teacher_id = $2;`,
+      [institutionId, teacherRow.id, activeAcademicYear]
     );
 
     let activeCount = 0;

@@ -98,9 +98,9 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
       setBillingCycle(institution.billing_cycle || 'monthly');
 
       // Parse existing notes for add-ons and staff rate
-      if (institution.notes) {
+      if (institution.metadata) {
         try {
-          const parsed = typeof institution.notes === 'string' ? JSON.parse(institution.notes) : institution.notes;
+          const parsed = institution.metadata;
           if (Array.isArray(parsed.active_addons)) {
             setActiveAddons(parsed.active_addons);
           } else {
@@ -166,9 +166,9 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
     try {
       // Merge into notes
       let existingNotes: any = {};
-      if (institution.notes) {
+      if (institution.metadata) {
         try {
-          existingNotes = typeof institution.notes === 'string' ? JSON.parse(institution.notes) : institution.notes;
+          existingNotes = institution.metadata;
         } catch {}
       }
 

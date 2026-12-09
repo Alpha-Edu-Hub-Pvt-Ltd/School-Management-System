@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { sendApplicationReceivedEmail } from '@/lib/emailjs';
@@ -79,7 +81,7 @@ export async function POST(request: Request) {
         .replace(/(^-|-$)+/g, '');
     const domain = `${generatedSlug}.alphaeduhub.in`;
 
-    const referenceNumber = `APP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const referenceNumber = `APP-${randomUUID().replaceAll('-', '').toUpperCase()}`;
 
     const notesObj = {
       institution_type,
@@ -144,7 +146,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      institution: insertResult[0],
+      institution: publicInstitution(insertResult[0]),
       referenceNumber,
       statusUrl,
       message: 'Institution registration application received! Reference number and tracking link sent to your email.',

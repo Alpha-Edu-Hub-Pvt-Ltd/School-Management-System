@@ -1,6 +1,6 @@
 import { redis } from '@/lib/redis';
 
-const REVOCATION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days (matches JWT session max age)
+const REVOCATION_TTL_SECONDS = 365 * 24 * 60 * 60; // Longest supported session lifetime
 
 // In-memory fallback if Redis is unavailable in development/test
 const memoryRevocationStore = new Map<string, { revokedBefore: number; expiresAt: number }>();
@@ -20,16 +20,16 @@ export async function revokeAllUserSessions(
   userId: string,
   options?: { failClosed?: boolean }
 ): Promise<void> {
-  const currentTimestampSeconds = Math.floor(Date.now() / 1000);
+  const now = Date.now() / 1000;
   const key = `revoked_before:${userId}`;
   const shouldFailClosed =
     options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
 
   if (redis) {
     try {
-      await redis.set(key, currentTimestampSeconds.toString(), 'EX', REVOCATION_TTL_SECONDS);
+      await redis.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
       memoryRevocationStore.set(userId, {
-        revokedBefore: currentTimestampSeconds,
+        revokedBefore: now,
         expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
       });
       return;
@@ -43,7 +43,7 @@ export async function revokeAllUserSessions(
   }
 
   memoryRevocationStore.set(userId, {
-    revokedBefore: currentTimestampSeconds,
+    revokedBefore: now,
     expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
   });
 }
@@ -71,8 +71,8 @@ export async function isSessionRevoked(
     try {
       const revokedBeforeStr = await redis.get(key);
       if (revokedBeforeStr) {
-        const revokedBefore = parseInt(revokedBeforeStr, 10);
-        return iatSeconds < revokedBefore;
+        const revokedBefore = Number(revokedBeforeStr);
+        return iatSeconds <= revokedBefore;
       }
       return false;
     } catch {
@@ -87,7 +87,7 @@ export async function isSessionRevoked(
 
   const memoryEntry = memoryRevocationStore.get(userId);
   if (memoryEntry && memoryEntry.expiresAt > Date.now()) {
-    return iatSeconds < memoryEntry.revokedBefore;
+    return iatSeconds <= memoryEntry.revokedBefore;
   }
 
   return false;

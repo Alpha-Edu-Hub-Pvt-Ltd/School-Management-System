@@ -155,6 +155,7 @@ export interface JWTPayload {
   lastName?: string;
   mustChangePassword?: boolean;
   iat?: number;
+  issuedAtMs?: number;
   exp?: number;
 }
 
@@ -239,7 +240,7 @@ export interface Institution {
   last_paid_at?: string;
   last_paid_amount?: number;
   billing_cycle?: string;
-  notes?: string;
+  metadata?: Record<string, any>;
   created_at: string;
   updated_at?: string;
 }

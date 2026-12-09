@@ -84,7 +84,7 @@ export const InstitutionTopNav: React.FC = () => {
 
   // Institutional Admin Context (Tenant persona for this campus workspace)
   const adminName =
-    user.role === 'institution_admin' && user.name && user.name !== 'Super Admin'
+    user?.role === 'institution_admin' && user.name && user.name !== 'Super Admin'
       ? user.name
       : institution?.name
       ? `${institution.name} Admin`
@@ -97,7 +97,7 @@ export const InstitutionTopNav: React.FC = () => {
       .slice(0, 2)
       .map((w: string) => w[0]?.toUpperCase())
       .join('') || 'AA';
-  const adminEmail = user.role === 'institution_admin' && user.email ? user.email : instEmail;
+  const adminEmail = user?.role === 'institution_admin' && user.email ? user.email : instEmail;
 
   const formattedDate = new Date().toLocaleDateString('en-GB', {
     weekday: 'short',

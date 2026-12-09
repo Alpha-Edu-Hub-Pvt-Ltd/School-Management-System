@@ -28,12 +28,7 @@ function computeInstitutionMonthlyFee(inst: Institution): number {
   const storedFee = parseFloat(inst.monthly_fee?.toString() || '0');
   if (storedFee > 0) return storedFee;
 
-  let parsedNotes: any = {};
-  try {
-    if (inst.notes) {
-      parsedNotes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : inst.notes;
-    }
-  } catch {}
+  const parsedNotes = inst.metadata ?? {};
 
   const studentCount = inst.student_count || 0;
   const staffCount = inst.staff_count || 0;
@@ -224,12 +219,7 @@ export const SubscriptionsView: React.FC<SubscriptionsViewProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredInstitutions.map((inst) => {
-                  let parsedNotes: any = {};
-                  try {
-                    if (inst.notes) {
-                      parsedNotes = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : inst.notes;
-                    }
-                  } catch {}
+                  const parsedNotes = inst.metadata ?? {};
 
                   const activeAddonsCount = Array.isArray(parsedNotes.active_addons)
                     ? parsedNotes.active_addons.length
