@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { NavigationTab } from '@/components/Sidebar';
+import { performSecureLogout } from '@/lib/logout';
 
 interface TopNavProps {
   searchQuery?: string;
@@ -95,9 +96,13 @@ export const TopNav: React.FC<TopNavProps> = ({
     success('All platform notifications marked as read');
   };
 
-  const handleSignOut = () => {
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
     setShowProfileMenu(false);
-    info('Super Admin root session security checkpoint verified');
+    await performSecureLogout('/login');
   };
 
   const { user } = useRoleAuth();
@@ -264,9 +269,10 @@ export const TopNav: React.FC<TopNavProps> = ({
                 </button>
                 <button
                   onClick={handleSignOut}
-                  className="w-full px-4 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors font-medium"
+                  disabled={isSigningOut}
+                  className="w-full px-4 py-2 text-left text-rose-600 hover:bg-rose-50 flex items-center gap-2 transition-colors font-medium disabled:opacity-50"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-rose-500" /> Sign Out
+                  <LogOut className="w-3.5 h-3.5 text-rose-500" /> {isSigningOut ? 'Signing Out...' : 'Sign Out'}
                 </button>
               </div>
             </div>
