@@ -37,7 +37,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   // 1. Boundary Zod validation
   const validationResult = LoginSchema.safeParse(input);
   if (!validationResult.success) {
-    const errorMsg = validationResult.error.errors.map((e) => e.message).join(', ');
+    const errorMsg = validationResult.error.issues.map((e) => e.message).join(', ');
     return {
       success: false,
       error: errorMsg || 'Invalid input credentials.',
@@ -56,7 +56,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   // 2. Resolve Tenant Context server-side from request headers or verified host
-  const headerList = headers();
+  const headerList = await headers();
   const headerTenantId = headerList.get('x-tenant-id');
   const isSuperAdminDomain = headerList.get('x-is-superadmin-domain') === 'true';
   const ipAddress = headerList.get('x-forwarded-for')?.split(',')[0].trim() || headerList.get('x-real-ip') || undefined;
@@ -126,7 +126,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
 
   try {
     const { cookies: getCookies } = await import('next/headers');
-    const cookieStore = getCookies();
+    const cookieStore = await getCookies();
 
     if (isInstitutionalAdmin || isInstitutionalTeacher) {
       const activeInstId = result.user.tenantId || '';
@@ -187,11 +187,11 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
   if (!validation.success) {
     return {
       success: false,
-      error: validation.error.errors[0]?.message || 'Please provide a valid 6-digit OTP.',
+      error: validation.error.issues[0]?.message || 'Please provide a valid 6-digit OTP.',
     };
   }
 
-  const headerList = headers();
+  const headerList = await headers();
   const ipAddress = headerList.get('x-forwarded-for')?.split(',')[0].trim() || headerList.get('x-real-ip') || undefined;
   const userAgent = headerList.get('user-agent') || undefined;
 
@@ -229,7 +229,7 @@ export async function logoutAction(): Promise<void> {
   if (session) await revokeAllUserSessions(session.sub);
 
   await clearSessionCookie();
-  cookies().delete('alpha_session');
+  (await cookies()).delete('alpha_session');
   redirect('/login');
 }
 
@@ -250,12 +250,12 @@ export async function forgotPasswordAction(
   if (!validation.success) {
     return {
       success: false,
-      error: validation.error.errors[0]?.message || 'Please provide a valid email.',
+      error: validation.error.issues[0]?.message || 'Please provide a valid email.',
       message: '',
     };
   }
 
-  const headerList = headers();
+  const headerList = await headers();
   const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   const ipRl = await rateLimit({
     prefix: 'rl:forgot-pw-ip',
@@ -304,11 +304,11 @@ export async function verifyOtpAndResetAction(
   if (!validation.success) {
     return {
       success: false,
-      error: validation.error.errors[0]?.message || 'Invalid input verification values.',
+      error: validation.error.issues[0]?.message || 'Invalid input verification values.',
     };
   }
 
-  const headerList = headers();
+  const headerList = await headers();
   const ip = headerList.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
   const ipRl = await rateLimit({
     prefix: 'rl:otp-verify-ip',
@@ -359,7 +359,7 @@ export async function changePasswordAction(
   if (!validation.success) {
     return {
       success: false,
-      error: validation.error.errors[0]?.message || 'Password validation failed.',
+      error: validation.error.issues[0]?.message || 'Password validation failed.',
     };
   }
 

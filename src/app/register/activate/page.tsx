@@ -5,9 +5,9 @@ import AdminActivationClient from '@/components/registration/AdminActivationClie
 import { AlertCircle, ShieldAlert, ArrowLeft } from 'lucide-react';
 
 interface ActivatePageProps {
-  searchParams: {
+  searchParams: Promise<{
     token?: string;
-  };
+  }>;
 }
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,7 @@ export const metadata = {
 };
 
 export default async function ActivateAccountPage({ searchParams }: ActivatePageProps) {
-  const token = searchParams.token;
+  const { token } = await searchParams;
 
   if (!token) {
     return (

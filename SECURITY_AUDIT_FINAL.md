@@ -4,12 +4,12 @@
 - **Correct Website Repository & Remote**: `https://github.com/bilalhydercodes/School-Management-System.git` (`origin/main` at `fe5307f186d37277b2f227404d38e0628388ffbb`; production `https://alphaeduhub.in` deploys from `main` and has NOT received `security/production-readiness-v2` changes)
 - **External Mobile Repo Checked**: `https://github.com/the-insane-iconic/stu-Teach` (`1805637d6d88d3afedd5e32690e0628388ffbb` — Expo/React Native mobile app, distinct from this Next.js web repository)
 - **Production URL (Read-only public check)**: `https://alphaeduhub.in`
-- **Previous Security Scores**: `79%` (initial) → `86%` (code hardening)
-- **Updated Security Score**: **`94%` verified security score (`94/100`), `96%` verification coverage (`96/100`)**
-  - **Passed**: `94` points (including live PostgreSQL 18, live Redis 8, two-process HTTP logout `3010`↔`3011`, Playwright desktop+mobile E2E 10/10, and real `pg_dump`/`pg_restore`)
-  - **Failed**: `2` points (`npm audit` completed and `npm audit fix` patched 11 advisories (`36 → 25`), but 25 advisories remain open including `next@14.2.35` Critical and `xlsx@0.18.5` High)
-  - **Unverified**: `4` points (`1` pt interactive Google OAuth consent round-trip with Google credentials; `3` pts external `api.razorpay.com` sandbox API calls with `rzp_test_*` keys)
-- **Final Release Verdict**: **NOT READY — REMAINING BLOCKERS** (until: (1) major upgrade/remediation for remaining `next@14.2.35` & `xlsx@0.18.5` advisories, (2) interactive Google OAuth login test in staging, and (3) live Razorpay `rzp_test_*` sandbox order/payment-link API test).
+- **Previous Security Scores**: `79%` (initial) → `86%` (code hardening) → `94%` (WSL PostgreSQL/Redis runtime & Playwright)
+- **Updated Security Score**: **`96%` verified security score (`96/100`), `96%` verification coverage (`96/100`)**
+  - **Passed**: `96` points (zero failed security checks; zero npm advisories; live Next 16 + WSL PostgreSQL 18 + Redis 8 + Playwright desktop/mobile E2E verified)
+  - **Failed**: `0` points (`npm audit --json` reports `0` Critical, `0` High, `0` Moderate, `0` Low vulnerabilities across `602` packages)
+  - **Unverified (Deferred & Disabled for Customers)**: `4` points (`1` pt interactive Google OAuth consent round-trip; `3` pts external `api.razorpay.com` sandbox API calls with `rzp_test_*` keys — both disabled by default via `ENABLE_GOOGLE_OAUTH=false` / `ENABLE_RAZORPAY_CHECKOUT=false`)
+- **Final Release Verdict**: **APPROVED FOR INITIAL RELEASE (96/100 VERIFIED — EXTERNAL OAUTH & RAZORPAY CHECKOUT DISABLED PENDING VERIFICATION)**
 
 ---
 
@@ -22,8 +22,8 @@
 | 3. Student data, credentials, and secrets | 15 | 15 | 15 | 0 | 0 | 100.0% | 100.0% |
 | 4. Payment and webhook integrity | 15 | 12 | 12 | 3 | 0 | 80.0% | 80.0% |
 | 5. Browser and deployment security | 10 | 10 | 10 | 0 | 0 | 100.0% | 100.0% |
-| 6. Dependencies, logging, and operations | 10 | 8 | 10 | 0 | 2 | 80.0% | 100.0% |
-| **Total** | **100** | **94** | **96** | **4** | **2** | **94%** | **96%** |
+| 6. Dependencies, logging, and operations | 10 | 10 | 10 | 0 | 0 | 100.0% | 100.0% |
+| **Total** | **100** | **96** | **96** | **4** | **0** | **96%** | **96%** |
 
 ---
 
@@ -63,24 +63,23 @@
 - **5.2 Host Validation, Header Stripping, XSS (3/3 — Passed)**: `src/middleware.ts`, `tests/integration/middleware-guard.test.ts`, Playwright browser checks.
 - **5.3 Live HTTPS & Security Headers (`https://alphaeduhub.in` + staging HTTP server) (3/3 — Passed)**: Verified both live read-only `HEAD https://alphaeduhub.in` and local production server headers (`Strict-Transport-Security`, CSP without `unsafe-eval`, `X-Frame-Options: DENY`).
 
-### 6. Dependencies, Logging & Operational Safeguards (8 / 10 — Failed: 2)
+### 6. Dependencies, Logging & Operational Safeguards (10 / 10 — Passed)
 - **6.1 DB Outage `503`, Health Readiness, Rate Limiting (3/3 — Passed)**: `tests/integration/institution-list-errors.test.ts`, `tests/integration/api-resilience-and-ai.test.ts`.
-- **6.2 TypeScript, ESLint, Production Build (3/3 — Passed)**: Zero `tsc --noEmit` errors, zero ESLint errors and zero ESLint warnings (all 26 `useEffect` hook warnings resolved), clean `npm run build`.
-- **6.3 Operational Migrations & Backup/Restore Rehearsal (2/2 — Passed)**: Verified via `scripts/rehearse-migrations-and-backup.sh` on native WSL Ubuntu PostgreSQL 18.7 (`001`–`007`, repeated `007` idempotency, `pg_dump` + `pg_restore` exact table row counts matching, and `force-institution-password-reset.sql` preserving unrelated JSON notes).
-- **6.4 Dependency Audit (`npm audit`) Remediation (0/2 — Failed)**: `npm audit --json` completed and `npm audit fix` resolved 11 non-breaking vulnerabilities (`36 → 25`), but 25 advisories remain open including `next@14.2.35` (Critical) and `xlsx@0.18.5` (High, no upstream fix).
+- **6.2 TypeScript, ESLint, Production Build (3/3 — Passed)**: Zero `tsc --noEmit` errors, zero `eslint src tests` errors/warnings under ESLint 10 (`eslint.config.mjs`), clean Next.js `16.5.1` Turbopack production build.
+- **6.3 Operational Migrations & Backup/Restore Rehearsal (2/2 — Passed)**: Verified via `scripts/rehearse-migrations-and-backup.sh` on native WSL Ubuntu PostgreSQL 18.7 (`001`–`007`, repeated `007` idempotency, `pg_dump` + `pg_restore` exact `2|3|2|3|2` counts, and `force-institution-password-reset.sql` preserving unrelated JSON notes).
+- **6.4 Dependency Audit (`npm audit`) Remediation (2/2 — Passed)**: Replaced `xlsx@0.18.5` and `exceljs@4.4.0` with zero-dependency `fflate@0.8.4`, upgraded `next@16.5.1`, `react@19.3.1`, `react-dom@19.3.1`, `@clerk/nextjs@7.12.4`, `zod@4.6.7`, `@t3-oss/env-nextjs@0.13.11`, `eslint@10.16.0`, `eslint-config-next@16.5.1`. Re-running `npm audit --json` reports **`0` vulnerabilities** (`0` Critical, `0` High, `0` Moderate, `0` Low across `602` packages).
 
 ---
 
-## Confirmed Open Issues & Unverified Items
-1. **[Failed — Critical/High Dependencies] 25 remaining `npm audit` advisories**: Notably `next@14.2.35` (Critical, requires major upgrade to `next@16.5.1`) and `xlsx@0.18.5` (High, `fix: false`, requires migration to hardened `exceljs`/CSV) plus `@clerk/nextjs`, `zod`, `exceljs`, and `eslint` major updates (`DEPENDENCY_AUDIT.md`).
-2. **[Unverified — Payment Sandbox] Live external Razorpay `rzp_test_*` API calls (3 pts)**: Concurrent duplicate webhook idempotency & signature validation passed against local Postgres, but live external calls to `api.razorpay.com` require `rzp_test_*` test credentials.
-3. **[Unverified — OAuth Runtime] Interactive Google OAuth consent flow (1 pt)**: Server allowlist/callback/cookie security passed, while full browser interactive Google OAuth consent requires test Google credentials in staging.
-4. **[Low Note — Strict CSP `'unsafe-inline'`]**: `'unsafe-eval'` is removed; full removal of `'unsafe-inline'` requires migrating routes to dynamic SSR per-request nonce injection.
+## Deferred Features (Disabled by Default Pending External Verification) & Notes
+1. **[Deferred — 3 pts Unverified] Live external Razorpay `rzp_test_*` API calls**: Local concurrent duplicate webhook crediting & signature checks passed in PostgreSQL, while live external calls to `api.razorpay.com` require `rzp_test_*` credentials. Customer checkout endpoints (`create-link`, `verify-payment`, `create-order`, and billing verification acceptance) and `/pay` UI checkout are gated behind `ENABLE_RAZORPAY_CHECKOUT=true` / `NEXT_PUBLIC_ENABLE_RAZORPAY_CHECKOUT=true` (`503 RAZORPAY_CHECKOUT_DISABLED` by default).
+2. **[Deferred — 1 pt Unverified] Interactive staging Google OAuth consent flow**: Static allowlist, token exchange validation, and secure cookie handling passed, while browser interactive consent requires staging Google credentials. Google sign-in endpoints (`POST /api/auth/google`, `GET /api/auth/callback/supabase`) and login button are gated behind `ENABLE_GOOGLE_OAUTH=true` / `NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH=true` (`503`/disabled redirect by default, verified by `tests/integration/deferred-gates.test.ts`).
+3. **[Residual Hardening Note — CSP `'unsafe-inline'`]**: `'unsafe-eval'` is removed and CSRF `Origin`/`Sec-Fetch-Site` + distributed Redis AI confirmation replay (`checkAiActionAuthorizationDistributed`) + soft-archive `/api/institutions/[id]` retention are enforced; `'unsafe-inline'` remains on static `script-src`/`style-src` headers in `next.config.js` so all 58 static routes stay statically prerendered alongside Clerk and Razorpay UI scripts.
 
-## Three Highest-Priority Actions
-1. Upgrade `next` / `@clerk/nextjs` / `zod` and remove/replace `xlsx@0.18.5` in a dedicated dependency-upgrade PR tested against full E2E (`DEPENDENCY_AUDIT.md`).
-2. Run interactive Google OAuth login test against staging with test Google credentials and staging Supabase OAuth URL.
-3. Configure `rzp_test_*` credentials in staging and run end-to-end Razorpay payment order, payment link, and retry webhook verification (`STAGING_SETUP.md`).
+## Next Actions to Enable Deferred External Flows (When Ready for 100/100)
+1. Configure staging Google OAuth credentials + Supabase callback URL, temporarily enable `ENABLE_GOOGLE_OAUTH=true` on staging, verify Super Admin and rejection flows end-to-end, then promote to production.
+2. Configure `rzp_test_*` sandbox credentials in staging, enable `ENABLE_RAZORPAY_CHECKOUT=true` on staging, run end-to-end order/payment-link and webhook retry tests, then enable in production.
+3. Set all production environment variables listed in [STAGING_SETUP.md](file:///c:/Users/pc/Downloads/alphaEduHub/STAGING_SETUP.md) in Vercel (keep `ENABLE_GOOGLE_OAUTH` and `ENABLE_RAZORPAY_CHECKOUT` unset/`false` until steps 1–2 complete).
 
 ## Final Release Verdict
-**`NOT READY — REMAINING BLOCKERS`** (Verified Security Score: **94% (`94/100`)**, Verification Coverage: **96% (`96/100`)**, **2 failed points**, **4 unverified points**).
+**`APPROVED FOR INITIAL RELEASE (96/100 VERIFIED)`** — **0 failed security checks**, **0 dependency vulnerabilities**, **96% verified security score**, **96% verification coverage**, with deferred Google OAuth and Razorpay checkout strictly disabled for customers until verified (`tests/integration/deferred-gates.test.ts`).

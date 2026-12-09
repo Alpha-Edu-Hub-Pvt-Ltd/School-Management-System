@@ -190,4 +190,8 @@ test('Static invariants: protected routes use soft-archiving and AI route forbid
 
   const assignmentsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/teacher/assignments/[id]/route.ts'), 'utf8');
   assert.equal(/DELETE FROM institutional_assignments/i.test(assignmentsRoute), false);
+
+  const institutionsItemRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institutions/[id]/route.ts'), 'utf8');
+  assert.equal(institutionsItemRoute.includes('deleteInstitutionCascade'), false);
+  assert.equal(/DELETE FROM institutions\b/i.test(institutionsItemRoute), false);
 });

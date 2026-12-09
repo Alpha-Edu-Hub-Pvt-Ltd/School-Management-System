@@ -9,7 +9,7 @@ import {
   SlidersHorizontal, RefreshCw, X, CheckCircle2, AlertCircle,
   Upload, FileSpreadsheet, Key, Copy, Check, Sparkles, ShieldCheck
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
@@ -313,14 +313,15 @@ export default function StaffDirectoryPage() {
       },
     ];
 
-    const worksheet = XLSX.utils.json_to_sheet(sampleData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Faculty_Template');
-    XLSX.writeFile(workbook, 'Alpha_Faculty_Bulk_Import_Template.xlsx');
+    downloadXlsxFromObjects({
+      sheetName: 'Faculty_Template',
+      rows: sampleData,
+      fileName: 'Alpha_Faculty_Bulk_Import_Template.xlsx',
+    });
   };
 
   // Handle Excel / CSV File Selection
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -329,28 +330,20 @@ export default function StaffDirectoryPage() {
     setBulkSuccessMsg(null);
     setBulkResults(null);
 
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      try {
-        const bstr = evt.target?.result;
-        const wb = XLSX.read(bstr, { type: 'binary' });
-        const wsname = wb.SheetNames[0];
-        const ws = wb.Sheets[wsname];
-        const data = XLSX.utils.sheet_to_json(ws);
+    try {
+      const data = await parseSpreadsheetFile(file);
 
-        if (!data || data.length === 0) {
-          setBulkError('Uploaded spreadsheet is empty. Please verify rows and headers.');
-          setParsedRows([]);
-          return;
-        }
-
-        setParsedRows(data);
-      } catch (err: any) {
-        console.error('Spreadsheet parse error:', err);
-        setBulkError('Unable to parse file. Please upload a valid .xlsx, .xls, or .csv document.');
+      if (!data || data.length === 0) {
+        setBulkError('Uploaded spreadsheet is empty. Please verify rows and headers.');
+        setParsedRows([]);
+        return;
       }
-    };
-    reader.readAsBinaryString(file);
+
+      setParsedRows(data);
+    } catch (err: any) {
+      console.error('Spreadsheet parse error:', err);
+      setBulkError(err?.message || 'Unable to parse file. Please upload a valid .xlsx or .csv document.');
+    }
   };
 
   // Submit Bulk Faculty Import

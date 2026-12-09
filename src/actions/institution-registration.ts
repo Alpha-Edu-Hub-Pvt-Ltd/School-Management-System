@@ -41,7 +41,7 @@ export async function submitInstitutionRegistrationAction(
   const validation = InstitutionRegistrationSchema.safeParse(rawInput);
   if (!validation.success) {
     const fieldErrors: Record<string, string> = {};
-    validation.error.errors.forEach((err) => {
+    validation.error.issues.forEach((err) => {
       const field = err.path.join('.');
       if (field && !fieldErrors[field]) {
         fieldErrors[field] = err.message;
@@ -50,7 +50,7 @@ export async function submitInstitutionRegistrationAction(
 
     return {
       success: false,
-      error: validation.error.errors[0]?.message || 'Please fill in all required fields accurately.',
+      error: validation.error.issues[0]?.message || 'Please fill in all required fields accurately.',
       fieldErrors,
     };
   }

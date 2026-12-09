@@ -13,11 +13,8 @@ const MAX_L1_ENTRIES = 500;
 const REDIS_KEY_PREFIX = 'alpha_cache:';
 
 declare global {
-  // eslint-disable-next-line no-var
   var __appMemoryCache: Map<string, CacheEntry<any>> | undefined;
-  // eslint-disable-next-line no-var
   var __alphaCacheRedis: any | undefined;
-  // eslint-disable-next-line no-var
   var __alphaCacheRedisTried: boolean | undefined;
 }
 

@@ -1,4 +1,4 @@
-import * as XLSX from 'xlsx';
+import { downloadXlsxFromMatrix } from '@/lib/spreadsheet-client';
 
 export interface ClassExportColumnConfig {
   roll_number: boolean;
@@ -292,26 +292,16 @@ export function downloadClassExportXlsx(params: {
   institutionName?: string;
 }) {
   const { exportData, classLabel, institutionName } = params;
-  const sheetRows = [exportData.headers, ...exportData.matrix];
-  const ws = XLSX.utils.aoa_to_sheet(sheetRows);
-
-  // Set readable auto column widths
-  ws['!cols'] = exportData.headers.map((hdr, colIdx) => {
-    const maxLen = Math.max(
-      hdr.length,
-      ...exportData.matrix.map((r) => String(r[colIdx] ?? '').length)
-    );
-    return { wch: Math.min(36, Math.max(12, maxLen + 4)) };
-  });
-
-  const wb = XLSX.utils.book_new();
   const safeSheetName = String(classLabel || 'Class Roster')
     .replace(/[:\\/?*\[\]]/g, '-')
     .slice(0, 31);
-  XLSX.utils.book_append_sheet(wb, ws, safeSheetName || 'Class Sheet');
-
   const safeFile = `${institutionName ? `${institutionName.replace(/\s+/g, '_')}_` : ''}${String(classLabel || 'Class').replace(/\s+/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(wb, safeFile);
+  downloadXlsxFromMatrix({
+    sheetName: safeSheetName || 'Class Sheet',
+    headers: exportData.headers,
+    matrix: exportData.matrix,
+    fileName: safeFile,
+  });
 }
 
 function escapeHtml(text: string | number): string {

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSigningSecret } from '@/lib/auth/signing-secret';
+import { ensureRedisConnected } from '@/lib/redis';
 import type { VerifiedActor } from '@/lib/auth/guards';
 
 export type AiUserRole = 'superadmin' | 'institution_admin' | 'accountant' | 'teacher' | 'student';
@@ -101,6 +102,17 @@ export function verifyAiConfirmationToken(
   usedConfirmationNonces.set(parsed.nonce, parsed.exp);
 
   return { valid: true };
+}
+
+function extractVerifiedNonceInfo(token: unknown): { nonce: string; exp: number } | null {
+  if (typeof token !== 'string' || !token.includes('.')) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+    if (typeof parsed?.nonce === 'string' && typeof parsed?.exp === 'number') {
+      return { nonce: parsed.nonce, exp: parsed.exp };
+    }
+  } catch {}
+  return null;
 }
 
 export const DISABLED_AI_ACTIONS = new Set([
@@ -263,6 +275,74 @@ export function checkAiActionAuthorization(params: {
         allowed: false,
         code: 'INVALID_CONFIRMATION',
         reason: verified.reason,
+      };
+    }
+  }
+
+  return { allowed: true };
+}
+
+/**
+ * Distributed confirmation guard that atomically claims the confirmation nonce
+ * in Redis (`SET ... PX ... NX`) when REDIS_URL is configured, preventing replay across instances.
+ */
+export async function checkAiActionAuthorizationDistributed(params: {
+  role: AiUserRole;
+  userId?: string;
+  actionName: string;
+  actionParams?: Record<string, any>;
+  callerInstId: string | null;
+  targetInstId?: string | null;
+  confirmationToken?: unknown;
+}): Promise<
+  | { allowed: true }
+  | { allowed: false; code: string; reason: string; requiresConfirmation?: boolean; confirmationToken?: string }
+> {
+  const decision = checkAiActionAuthorization(params);
+  if (!decision.allowed) return decision;
+
+  const action = String(params.actionName || '').trim();
+  if (!SENSITIVE_AI_ACTIONS.has(action) || !process.env.REDIS_URL) {
+    return decision;
+  }
+
+  const nonceInfo = extractVerifiedNonceInfo(params.confirmationToken);
+  if (!nonceInfo) {
+    return {
+      allowed: false,
+      code: 'INVALID_CONFIRMATION',
+      reason: 'Missing confirmation nonce payload.',
+    };
+  }
+
+  const ttlMs = Math.max(1000, nonceInfo.exp - Date.now());
+  try {
+    const client = await ensureRedisConnected();
+    if (!client) {
+      if (process.env.REDIS_FAIL_CLOSED === 'true') {
+        return {
+          allowed: false,
+          code: 'CONFIRMATION_STORE_UNAVAILABLE',
+          reason: 'Unable to verify single-use confirmation token right now. Please retry.',
+        };
+      }
+      return { allowed: true };
+    }
+    const claimed = await client.set(`ai:confirm:nonce:${nonceInfo.nonce}`, '1', 'PX', ttlMs, 'NX');
+    if (claimed !== 'OK') {
+      return {
+        allowed: false,
+        code: 'INVALID_CONFIRMATION',
+        reason: 'Confirmation token has already been used (distributed replay rejected).',
+      };
+    }
+  } catch (err) {
+    if (process.env.REDIS_FAIL_CLOSED === 'true') {
+      console.error('[AI CONFIRMATION REDIS ERROR]:', err);
+      return {
+        allowed: false,
+        code: 'CONFIRMATION_STORE_UNAVAILABLE',
+        reason: 'Unable to verify single-use confirmation token right now. Please retry.',
       };
     }
   }

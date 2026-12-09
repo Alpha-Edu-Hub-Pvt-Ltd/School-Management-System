@@ -9,7 +9,7 @@ import { z } from 'zod';
 export const InstitutionRegistrationSchema = z.object({
   // Step 1: Type
   institutionType: z.enum(['School', 'College', 'Other Educational Institution'], {
-    errorMap: () => ({ message: 'Please select an institution type' }),
+    message: 'Please select an institution type',
   }),
   // Step 2: Information
   institutionName: z.string().min(3, 'Institution name must be at least 3 characters').max(150),
@@ -31,7 +31,7 @@ export const InstitutionRegistrationSchema = z.object({
   // Step 5: Administrator Information
   administratorName: z.string().min(2, 'Administrator full name is required').max(100),
   administratorDesignation: z.enum(['Principal', 'Administrator', 'Director', 'Management', 'Other'], {
-    errorMap: () => ({ message: 'Please select a valid designation' }),
+    message: 'Please select a valid designation',
   }),
   administratorEmail: z.string().email('Valid administrator email address is required'),
   administratorPhone: z.string().min(8, 'Phone number must be at least 8 digits').max(20),

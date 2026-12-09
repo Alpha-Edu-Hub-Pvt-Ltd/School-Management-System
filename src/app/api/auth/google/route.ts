@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import { Role, type RoleType, type UserSession } from '@/types';
 import {
   createSessionToken,
@@ -119,6 +120,16 @@ export async function POST(request: Request) {
     const idToken = body.id_token || body.credential;
 
     if (idToken && typeof idToken === 'string') {
+      if (!isGoogleOAuthEnabled()) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'GOOGLE_OAUTH_DISABLED',
+            error: 'Google sign-in is temporarily disabled pending staging verification. Please use email and password sign-in.',
+          },
+          { status: 503 }
+        );
+      }
       try {
         const tokenRes = await fetch(
           `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`

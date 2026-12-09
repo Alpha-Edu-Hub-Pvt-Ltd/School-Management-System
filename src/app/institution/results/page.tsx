@@ -10,7 +10,7 @@ import {
   Trophy, ChevronRight, SlidersHorizontal, BookOpen, GraduationCap,
   FileSpreadsheet, Lock, Unlock, History, ArrowLeft, Send
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadXlsxFromObjects } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
@@ -504,10 +504,11 @@ export default function ResultsModule() {
       'Publication Status': s.status,
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Results_Summary');
-    XLSX.writeFile(workbook, `Academic_Results_${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    downloadXlsxFromObjects({
+      sheetName: 'Results_Summary',
+      rows: exportData,
+      fileName: `Academic_Results_${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    });
   };
 
   // Filter students based on UI selections

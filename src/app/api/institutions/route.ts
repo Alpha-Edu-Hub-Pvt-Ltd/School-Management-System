@@ -50,6 +50,8 @@ export async function GET(request: Request) {
     if (status) {
       params.push(status);
       sql += ` AND status = $${params.length}`;
+    } else {
+      sql += ` AND COALESCE(status, '') <> 'archived'`;
     }
 
     if (plan) {

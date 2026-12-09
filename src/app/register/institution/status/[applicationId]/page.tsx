@@ -4,9 +4,9 @@ import { query } from '@/lib/db';
 import ApplicationStatusClient, { ApplicationRecord } from '@/components/registration/ApplicationStatusClient';
 
 interface StatusPageProps {
-  params: {
+  params: Promise<{
     applicationId: string;
-  };
+  }>;
 }
 
 export const dynamic = 'force-dynamic';
@@ -18,7 +18,8 @@ export const metadata = {
 
 export default async function ApplicationStatusPage({ params }: StatusPageProps) {
   let appRecord: ApplicationRecord | null = null;
-  const lookupKey = (params.applicationId || '').trim();
+  const resolvedParams = await params;
+  const lookupKey = (resolvedParams.applicationId || '').trim();
 
   if (!/^(?:APP-[A-Z0-9-]{6,80}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(lookupKey)) {
     notFound();

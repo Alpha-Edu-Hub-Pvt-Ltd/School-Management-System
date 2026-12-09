@@ -8,7 +8,6 @@ interface RateLimitRecord {
 }
 
 declare global {
-  // eslint-disable-next-line no-var
   var __appRateLimitStore: Map<string, RateLimitRecord> | undefined;
 }
 

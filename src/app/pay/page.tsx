@@ -35,8 +35,11 @@ function PaymentContent() {
     paidAt: string;
   } | null>(null);
 
-  // Load Razorpay script
+  const isRazorpayEnabled = process.env.NEXT_PUBLIC_ENABLE_RAZORPAY_CHECKOUT === 'true';
+
+  // Load Razorpay script only when sandbox/live checkout has been verified and enabled
   useEffect(() => {
+    if (!isRazorpayEnabled) return;
     const scriptId = 'razorpay-checkout-script';
     if (!document.getElementById(scriptId)) {
       const script = document.createElement('script');
@@ -45,7 +48,7 @@ function PaymentContent() {
       script.async = true;
       document.body.appendChild(script);
     }
-  }, []);
+  }, [isRazorpayEnabled]);
 
   // Fetch institution data
   useEffect(() => {
@@ -117,6 +120,10 @@ function PaymentContent() {
       });
 
   const handlePay = async () => {
+    if (!isRazorpayEnabled) {
+      toastError('Online Razorpay checkout is temporarily disabled pending verification.');
+      return;
+    }
     if (totalAmount <= 0) {
       toastError('No payment amount is due for this institution (Amount is ₹0).');
       return;

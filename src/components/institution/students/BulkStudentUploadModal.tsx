@@ -6,7 +6,7 @@ import { AlertCircle, Check, CheckCircle2, FileSpreadsheet, Upload, X } from 'lu
 export interface BulkStudentUploadModalProps {
   open: boolean;
   onClose: () => void;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   bulkFileName: string;
   handleDownloadTemplate: () => void;
