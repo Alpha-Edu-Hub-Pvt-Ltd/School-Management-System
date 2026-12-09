@@ -1,7 +1,7 @@
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { query as queryPg, fallbackOnOptionalError } from '@/lib/db';
+import { query as queryPg, getDbPool, fallbackOnOptionalError } from '@/lib/db';
 import { redis } from '@/lib/redis';
 import { createSessionToken } from '@/lib/jwt';
 import { rateLimit } from '@/lib/rate-limit';
@@ -677,34 +677,16 @@ export class AuthService {
     const otp = crypto.randomInt(100000, 1000000).toString();
     const otpHash = await bcrypt.hash(otp, 10);
     const storageKey = `otp:${account.tenantId || 'global'}:${normalizedEmail}`;
-    const attemptsKey = `otp_attempts:${storageKey}`;
-
-    let storedInRedis = false;
-    if (redis) {
-      try {
-        await redis.set(storageKey, otpHash, 'EX', OTP_TTL_SECONDS);
-        await redis.set(attemptsKey, '0', 'EX', OTP_TTL_SECONDS);
-        await redis.set(cooldownKey, '1', 'EX', OTP_RESEND_COOLDOWN_SECONDS);
-        storedInRedis = true;
-      } catch (redisErr) {
-        console.warn('[REDIS-WARN] Failed to write OTP to Redis:', redisErr instanceof Error ? redisErr.message : String(redisErr));
-      }
-    }
-
-    if (!storedInRedis) {
-      memoryOtpStore.set(storageKey, {
-        hash: otpHash,
-        expiresAt: Date.now() + OTP_TTL_SECONDS * 1000,
-        attempts: 0,
-      });
-    }
     await queryPg(
       `INSERT INTO private.password_reset_otps (storage_key, otp_hash, attempts, expires_at, updated_at)
        VALUES ($1, $2, 0, NOW() + ($3 * INTERVAL '1 second'), NOW())
        ON CONFLICT (storage_key) DO UPDATE
        SET otp_hash = EXCLUDED.otp_hash, attempts = 0, expires_at = EXCLUDED.expires_at, updated_at = NOW();`,
       [storageKey, otpHash, OTP_TTL_SECONDS]
-    ).catch(() => {});
+    );
+    if (redis) {
+      await redis.set(cooldownKey, '1', 'EX', OTP_RESEND_COOLDOWN_SECONDS).catch(() => undefined);
+    }
     memoryCooldownStore.set(cooldownKey, Date.now() + OTP_RESEND_COOLDOWN_SECONDS * 1000);
 
     const recipientEmail =
@@ -712,21 +694,19 @@ export class AuthService {
         ? account.deliveryEmail
         : normalizedEmail;
 
-    if (recipientEmail.includes('@')) {
-      await sendPasswordResetOtpEmail({
-        to: recipientEmail,
-        otp,
-        tenantName: account.tenantName || 'Alpha Edu Hub',
+    const [emailResult, smsResult] = await Promise.allSettled([
+      recipientEmail.includes('@') ? sendPasswordResetOtpEmail({
+        to: recipientEmail, otp, tenantName: account.tenantName,
         recipientName: `${account.firstName} ${account.lastName}`.trim() || 'User',
-      });
-    }
-
-    if (account.phone) {
-      await sendSmsOtp({
-        phone: account.phone,
-        otp,
-        tenantName: account.tenantName || 'Alpha Edu Hub',
-      });
+      }) : Promise.resolve(null),
+      account.phone ? sendSmsOtp({ phone: account.phone, otp, tenantName: account.tenantName }) : Promise.resolve(null),
+    ]);
+    if (![emailResult, smsResult].some((result) => result.status === 'fulfilled' && result.value?.success)) {
+      await queryPg(
+        'UPDATE private.password_reset_otps SET expires_at = NOW() WHERE storage_key = $1 AND otp_hash = $2;',
+        [storageKey, otpHash]
+      );
+      console.warn('Password reset code delivery failed.');
     }
 
     return {
@@ -750,78 +730,27 @@ export class AuthService {
     }
 
     const storageKey = `otp:${account.tenantId || 'global'}:${normalizedEmail}`;
-    const attemptsKey = `otp_attempts:${storageKey}`;
-    let storedHash: string | null = null;
-    let currentAttempts = 0;
+    const [challenge] = await queryPg<{ otp_hash: string; attempts: number }>(
+      `SELECT otp_hash, attempts FROM private.password_reset_otps
+       WHERE storage_key = $1 AND expires_at > NOW() AND attempts < $2;`,
+      [storageKey, MAX_OTP_ATTEMPTS]
+    );
+    const expired = { success: false, error: 'Verification code is invalid, expired or already used.' };
+    if (!challenge) return expired;
 
-    if (redis) {
-      try {
-        storedHash = await redis.get(storageKey);
-        const attemptsStr = await redis.get(attemptsKey);
-        currentAttempts = attemptsStr ? parseInt(attemptsStr, 10) : 0;
-      } catch {}
-    }
-
-    if (!storedHash) {
-      const memoryEntry = memoryOtpStore.get(storageKey);
-      if (memoryEntry && memoryEntry.expiresAt > Date.now()) {
-        storedHash = memoryEntry.hash;
-        currentAttempts = memoryEntry.attempts;
-      }
-    }
-
-    if (!storedHash) {
-      const dbOtpRows = await queryPg<{ otp_hash: string; attempts: number }>(
-        `SELECT otp_hash, attempts FROM private.password_reset_otps
-         WHERE storage_key = $1 AND expires_at > NOW() LIMIT 1;`,
-        [storageKey]
-      ).catch(() => []);
-      if (dbOtpRows[0]?.otp_hash) {
-        storedHash = dbOtpRows[0].otp_hash;
-        currentAttempts = Number(dbOtpRows[0].attempts || 0);
-      }
-    }
-
-    if (!storedHash) {
-      return { success: false, error: 'Verification code has expired or is invalid. Please request a new code.' };
-    }
-
-    if (currentAttempts >= MAX_OTP_ATTEMPTS) {
-      if (redis) {
-        try {
-          await redis.del(storageKey);
-          await redis.del(attemptsKey);
-        } catch {}
-      }
-      memoryOtpStore.delete(storageKey);
-      await queryPg(`UPDATE private.password_reset_otps SET expires_at = NOW() WHERE storage_key = $1;`, [storageKey]).catch(() => {});
-      return {
-        success: false,
-        error: 'Too many incorrect attempts. This verification code has been invalidated for security. Please request a new code.',
-      };
-    }
-
-    const isOtpValid = await bcrypt.compare(otp.trim(), storedHash);
-    if (!isOtpValid) {
-      const newAttempts = currentAttempts + 1;
-      if (redis) {
-        try { await redis.incr(attemptsKey); } catch {}
-      }
-      const mem = memoryOtpStore.get(storageKey);
-      if (mem) mem.attempts = newAttempts;
-      await queryPg(
-        `UPDATE private.password_reset_otps SET attempts = $2, updated_at = NOW() WHERE storage_key = $1;`,
-        [storageKey, newAttempts]
-      ).catch(() => {});
-      const remainingAttempts = Math.max(0, MAX_OTP_ATTEMPTS - newAttempts);
-      return {
-        success: false,
-        error: `Incorrect verification code. ${remainingAttempts} attempt(s) remaining before code is locked.`,
-      };
+    if (!(await bcrypt.compare(otp, challenge.otp_hash))) {
+      const [updated] = await queryPg<{ attempts: number }>(
+        `UPDATE private.password_reset_otps SET attempts = attempts + 1, updated_at = NOW()
+         WHERE storage_key = $1 AND otp_hash = $2 AND expires_at > NOW() AND attempts < $3
+         RETURNING attempts;`,
+        [storageKey, challenge.otp_hash, MAX_OTP_ATTEMPTS]
+      );
+      return updated
+        ? { success: false, error: `Incorrect verification code. ${MAX_OTP_ATTEMPTS - updated.attempts} attempt(s) remaining.` }
+        : expired;
     }
 
     const newPasswordHash = await this.hashPassword(newPassword);
-    await revokeAllUserSessions(account.id);
     const updatedMeta = {
       ...account.rawJsonMeta,
       password_hash: newPasswordHash,
@@ -829,32 +758,32 @@ export class AuthService {
       must_change_password: false,
       password_updated_at: new Date().toISOString(),
     };
-
-    if (account.kind === 'staff') {
-      await queryPg(
-        `UPDATE institutional_staff SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
-        [JSON.stringify(updatedMeta), account.id]
+    const client = await getDbPool().connect();
+    try {
+      await client.query('BEGIN');
+      const claim = await client.query(
+        `UPDATE private.password_reset_otps SET expires_at = NOW(), updated_at = NOW()
+         WHERE storage_key = $1 AND otp_hash = $2 AND expires_at > NOW() AND attempts < $3;`,
+        [storageKey, challenge.otp_hash, MAX_OTP_ATTEMPTS]
       );
-    } else if (account.kind === 'institution_admin') {
-      await queryPg(
-        `UPDATE institutions SET notes = $1, must_reset_password = FALSE, updated_at = NOW() WHERE id = $2;`,
-        [JSON.stringify(updatedMeta), account.id]
-      );
-    } else {
-      await queryPg(
-        `UPDATE institutional_students SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2;`,
-        [JSON.stringify(updatedMeta), account.id]
-      );
+      if (claim.rowCount !== 1) {
+        await client.query('ROLLBACK');
+        return expired;
+      }
+      const accountUpdate = {
+        staff: 'UPDATE institutional_staff SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2',
+        institution_admin: 'UPDATE institutions SET notes = $1, must_reset_password = FALSE, updated_at = NOW() WHERE id = $2',
+        student: 'UPDATE institutional_students SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2',
+      };
+      await client.query(accountUpdate[account.kind], [JSON.stringify(updatedMeta), account.id]);
+      await revokeAllUserSessions(account.id);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
-
-    if (redis) {
-      try {
-        await redis.del(storageKey);
-        await redis.del(attemptsKey);
-      } catch {}
-    }
-    memoryOtpStore.delete(storageKey);
-    await queryPg(`UPDATE private.password_reset_otps SET expires_at = NOW() WHERE storage_key = $1;`, [storageKey]).catch(() => {});
 
     void writeAuthAuditLog({
       actorName: `${account.firstName} ${account.lastName}`.trim(),
