@@ -199,63 +199,6 @@ export async function submitInstitutionRegistrationAction(
   }
 }
 
-/**
- * Record a 30-minute institutional consultation meeting request from the scheduler
- */
-export async function bookConsultationMeetingAction(input: {
-  name: string;
-  institutionName: string;
-  email: string;
-  phone?: string;
-  dateStr: string;
-  timeSlot: string;
-}) {
-  try {
-    const { query } = await import('@/lib/db');
-    const meetLink = `https://meet.google.com/alpha-${Math.random().toString(36).substring(2, 6)}-${Math.random().toString(36).substring(2, 6)}`;
-
-    // 1. Direct insert to Supabase onboarding_meetings table
-    const result = await query<{ id: string }>(
-      `
-      INSERT INTO onboarding_meetings (
-        institution_name, contact_name, contact_email, contact_phone,
-        scheduled_date, time_slot, meeting_platform, meeting_link,
-        institution_type, notes, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, 'Google Meet', $7, 'Consultation Inquiry', $8, 'scheduled')
-      RETURNING id;
-    `,
-      [
-        input.institutionName.trim(),
-        input.name.trim(),
-        input.email.toLowerCase().trim(),
-        input.phone?.trim() || null,
-        input.dateStr,
-        input.timeSlot,
-        meetLink,
-        `Consultation requested from public scheduler for ${input.dateStr} at ${input.timeSlot}`,
-      ]
-    );
-
-    const meetingId = result[0]?.id || `meet_${Date.now()}`;
-
-    // 2. Log activity to platform activities
-    try {
-      await query(
-        `
-        INSERT INTO platform_activities (type, title, description, color)
-        VALUES ('demo_scheduled', 'Consultation Meeting Booked', $1, 'indigo');
-      `,
-        [`${input.name} from ${input.institutionName} booked a consultation for ${input.dateStr} at ${input.timeSlot}`]
-      );
-    } catch {}
-
-    return { success: true, applicationId: meetingId, meetingLink: meetLink };
-  } catch (err: unknown) {
-    console.error('[BOOK-CONSULTATION-ERROR]', err);
-    return { success: false, error: 'Failed to record consultation booking.' };
-  }
-}
-
 export async function getApplicationStatusAction(applicationId: string) {
   try {
     const { query } = await import('@/lib/db');
