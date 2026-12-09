@@ -1,7 +1,7 @@
 'use server';
 
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { rateLimit } from '@/lib/rate-limit';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
@@ -225,16 +225,11 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
  * Server Action to sign out current user by revoking all sessions, purging the session cookie and redirecting to /login.
  */
 export async function logoutAction(): Promise<void> {
-  // Fire background session revocation so Redis latency never blocks logout
-  getSessionFromCookies()
-    .then((session) => {
-      if (session?.sub) {
-        revokeAllUserSessions(session.sub).catch(() => {});
-      }
-    })
-    .catch(() => {});
+  const session = await getSessionFromCookies();
+  if (session) await revokeAllUserSessions(session.sub);
 
   await clearSessionCookie();
+  cookies().delete('alpha_session');
   redirect('/login');
 }
 

@@ -1,3 +1,4 @@
+import { revokeAllUserSessions } from '@/lib/session-revocation';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query as queryPg, fallbackOnOptionalError } from '@/lib/db';
@@ -820,6 +821,7 @@ export class AuthService {
     }
 
     const newPasswordHash = await this.hashPassword(newPassword);
+    await revokeAllUserSessions(account.id);
     const updatedMeta = {
       ...account.rawJsonMeta,
       password_hash: newPasswordHash,
@@ -898,6 +900,7 @@ export class AuthService {
       }
 
       const newHash = await this.hashPassword(newPassword);
+      await revokeAllUserSessions(account.id);
       const updatedMeta = {
         ...account.rawJsonMeta,
         password_hash: newHash,

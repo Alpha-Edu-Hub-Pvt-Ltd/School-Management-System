@@ -155,6 +155,7 @@ export interface JWTPayload {
   lastName?: string;
   mustChangePassword?: boolean;
   iat?: number;
+  issuedAtMs?: number;
   exp?: number;
 }
 
