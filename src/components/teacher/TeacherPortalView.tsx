@@ -624,8 +624,8 @@ export default function TeacherLandingPage() {
   const teacher: TeacherEntity | null = data?.teacher || null;
   const allTeachers: TeacherEntity[] = data?.allTeachers || [];
   const institution = data?.institution || { name: 'Alpha Edu Hub' };
-  const classes: ClassItem[] = data?.classes || [];
-  const schedules: ScheduleItem[] = data?.schedules || [];
+  const classes: ClassItem[] = useMemo(() => data?.classes || [], [data?.classes]);
+  const schedules: ScheduleItem[] = useMemo(() => data?.schedules || [], [data?.schedules]);
   const pendingWork: PendingWorkItem[] = data?.pendingWork || [];
   const upcomingEvents: UpcomingEventItem[] = data?.upcomingEvents || [];
   const notices = data?.notices || [];
