@@ -109,31 +109,8 @@ export async function GET(request: Request) {
       requestUrl.pathname.includes('superadmin');
 
     if (isSuperAdminRequest) {
-      // 1. Authorized Super Admin Security Verification
-      let isAuthorizedSuperAdmin = false;
-
-      // Check pre-configured root super admin emails & env SUPERADMIN_GOOGLE_EMAILS
-      if (isAuthorizedSuperAdminEmail(email)) {
-        isAuthorizedSuperAdmin = true;
-      }
-
-      // Check Supabase PostgreSQL platform_users table for active super_admin role
-      try {
-        const { query } = await import('@/lib/db');
-        const rows = await query<{ id: string; role: string; status: string }>(
-          `SELECT id, role, status FROM platform_users WHERE LOWER(email) = $1 LIMIT 1;`,
-          [email]
-        );
-        if (rows.length > 0 && rows[0].role === 'super_admin' && rows[0].status === 'active') {
-          isAuthorizedSuperAdmin = true;
-        }
-      } catch (dbErr: any) {
-        console.warn('Could not query platform_users during auth check:', dbErr.message);
-      }
-
-      // Security Block: Reject any unauthorized Google account
-      if (!isAuthorizedSuperAdmin) {
-        console.warn(`[SECURITY] Blocked unauthorized Google OAuth attempt for Super Admin: ${email}`);
+      if (!isAuthorizedSuperAdminEmail(email) || !data.user.email_confirmed_at ||
+        data.user.app_metadata.provider !== 'google') {
         return NextResponse.redirect(
           new URL(
             `/login?error=${encodeURIComponent(
