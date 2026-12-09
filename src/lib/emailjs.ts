@@ -473,9 +473,10 @@ export async function sendStudentOnboardingEmail(
     `Congratulations! Your student account has been created for ${institution}.\n\n` +
     `Your Login Credentials:\n` +
     `Portal URL: ${loginUrl}\n` +
-    `Student ID: ${params.registrationNumber}\n` +
-    `Username: ${params.username}\n` +
+    `Student ID / Reg No: ${params.registrationNumber}\n` +
+    `Alternate Login (Gmail): ${params.toEmail}\n` +
     `Temporary Password: ${params.password}\n` +
+    `(You may sign in using either your Registration Number or your Gmail with the same password.)\n` +
     `Class & Section: ${params.classGrade || 'N/A'}${params.section ? ` - Section ${params.section}` : ''}\n` +
     `Roll Number: ${params.rollNumber || 'N/A'}\n\n` +
     `Your official student portal is undergoing scheduled setup and will be active soon. Please keep these credentials confidential.\n\n` +
@@ -543,12 +544,12 @@ export async function sendStudentOnboardingEmail(
                       </td>
                     </tr>
                     <tr>
-                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;" width="38%">Student ID / Reg No</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;" width="38%">Registration ID (Login)</td>
                       <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.registrationNumber}</td>
                     </tr>
                     <tr>
-                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Username / Login</td>
-                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.username}</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b;">Alternate Login (Gmail)</td>
+                      <td style="padding: 12px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #0f172a; font-family: ui-monospace, Menlo, Consolas, monospace;">${params.toEmail}</td>
                     </tr>
                     <tr>
                       <td style="padding: 14px 18px; border-bottom: 1px solid #e2e8f0; font-size: 13px; color: #64748b; vertical-align: middle;">Temporary Password</td>
