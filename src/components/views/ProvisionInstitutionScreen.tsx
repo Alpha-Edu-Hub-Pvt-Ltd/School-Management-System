@@ -1,5 +1,7 @@
 'use client';
 
+import { generateRandomPassword } from '@/lib/auth/temporary-password';
+
 import React, { useState } from 'react';
 import {
   Building2,
@@ -73,10 +75,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
   const [status, setStatus] = useState('active');
 
   // Generated temporary password for immediate provisioning
-  const [generatedPassword, setGeneratedPassword] = useState(() => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
-    return Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-  });
+  const [generatedPassword, setGeneratedPassword] = useState(() => generateRandomPassword(16));
 
   const [loading, setLoading] = useState(false);
 
@@ -89,11 +88,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
     setSlug(autoSlug);
   };
 
-  const handleRegeneratePassword = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789!@#$';
-    const pwd = Array.from({ length: 10 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
-    setGeneratedPassword(pwd);
-  };
+  const handleRegeneratePassword = () => setGeneratedPassword(generateRandomPassword(16));
 
   const handleProvisionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -544,7 +539,7 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
             </div>
 
             <p className="text-[11px] text-slate-500 leading-relaxed">
-              When provisioned, these credentials and the institutional admin dashboard URL will be immediately recorded and sent to the campus leader.
+              Share these credentials with the campus administrator through a secure channel. The administrator must change the password at first sign-in.
             </p>
           </div>
 
