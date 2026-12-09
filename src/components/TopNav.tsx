@@ -227,14 +227,14 @@ export const TopNav: React.FC<TopNavProps> = ({
             className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs"
           >
             <div className="w-7 h-7 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-xs shadow-xs">
-              {user.name.split(' ').map((n: string) => n[0]).join('')}
+              {(user?.name ?? '').split(' ').map((n: string) => n[0]).join('')}
             </div>
             <div className="text-left">
               <div className="text-xs font-semibold text-slate-800 leading-tight">
-                {user.name}
+                {user?.name}
               </div>
               <div className="text-[10px] text-[#3e83f7] leading-tight font-mono font-medium uppercase">
-                {user.role.replace('_', ' ')}
+                {user?.role.replace('_', ' ')}
               </div>
             </div>
           </button>
@@ -242,8 +242,8 @@ export const TopNav: React.FC<TopNavProps> = ({
           {showProfileMenu && (
             <div className="absolute right-0 mt-2 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl py-2 z-50 text-xs animate-in fade-in zoom-in-95 duration-100">
               <div className="px-4 py-2.5 border-b border-slate-100">
-                <p className="font-semibold text-slate-800">{user.name}</p>
-                <p className="text-slate-400 text-[11px] truncate">{user.email}</p>
+                <p className="font-semibold text-slate-800">{user?.name}</p>
+                <p className="text-slate-400 text-[11px] truncate">{user?.email}</p>
                 <div className="flex items-center gap-1.5 mt-1.5">
                   <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
                     <ShieldCheck className="w-2.5 h-2.5" /> CIA Enforced

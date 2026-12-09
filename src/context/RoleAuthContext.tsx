@@ -3,12 +3,12 @@
 import React, { createContext, useContext, useState, useEffect, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { UserRole, Permission, ROLE_PERMISSIONS } from '@/lib/auth/rbac';
-import { UserSession, PRESET_USERS } from '@/lib/auth/session';
+import type { UserSession } from '@/lib/auth/rbac';
 import { useToast } from './ToastContext';
 
 interface RoleAuthContextType {
-  user: UserSession;
-  role: UserRole;
+  user: Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> | null;
+  role: UserRole | null;
   permissions: readonly Permission[];
   hasPerm: (perm: Permission) => boolean;
   switchRole: (role: UserRole) => Promise<void>;
@@ -31,7 +31,7 @@ const UnauthorizedAlertHandler: React.FC = () => {
 };
 
 export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserSession>(PRESET_USERS.institution_admin);
+  const [user, setUser] = useState<RoleAuthContextType['user']>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const { success, error: toastError } = useToast();
@@ -40,9 +40,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     try {
       const res = await fetch('/api/auth/session');
       const data = await res.json();
-      if (data.success && data.user) {
-        setUser(data.user);
-      }
+      setUser(data.success && data.authenticated ? data.user : null);
     } catch (err) {
       console.error('Failed to load role auth session:', err);
     } finally {
@@ -54,7 +52,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     fetchSession();
   }, []);
 
-  const permissions = ROLE_PERMISSIONS[user.role as UserRole] || [];
+  const permissions = user ? ROLE_PERMISSIONS[user.role] ?? [] : [];
 
   const hasPerm = (perm: Permission): boolean => {
     return permissions.includes(perm);
@@ -90,7 +88,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     <RoleAuthContext.Provider
       value={{
         user,
-        role: user.role,
+        role: user?.role ?? null,
         permissions,
         hasPerm,
         switchRole,
