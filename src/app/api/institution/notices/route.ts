@@ -180,11 +180,14 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Notice ID required' }, { status: 400 });
     }
 
-    await query(`DELETE FROM institutional_notices WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    await query(
+      `UPDATE institutional_notices SET status = 'archived', updated_at = NOW() WHERE id = $1 AND institution_id = $2;`,
+      [id, instId]
+    );
     invalidateCache('api_institution_notices_');
     invalidateCache('api_teacher_');
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, archived: true });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete notice' },
