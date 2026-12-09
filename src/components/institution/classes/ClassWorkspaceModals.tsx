@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import {
   Search, X, Activity, CalendarCheck2, FileCheck2,
@@ -506,8 +507,8 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
       )}
 
       {/* MODAL: CONFIGURE GRADES & SECTIONS */}
-      {isGradeSetupOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
+      {isGradeSetupOpen && createPortal(
+        <div role="dialog" aria-modal="true" aria-label="Add grades" className="fixed inset-0 z-50 bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl shadow-2xl">
             <ClassSetupPanel
               mode="modal"
@@ -518,7 +519,8 @@ export function ClassWorkspaceModals(props: ClassWorkspaceModalsProps) {
               onCancel={() => setIsGradeSetupOpen(false)}
             />
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {/* MODAL: DELETE CONFIRMATION */}
