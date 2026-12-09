@@ -1,3 +1,4 @@
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import bcrypt from 'bcryptjs';
@@ -69,7 +70,7 @@ export async function POST(
       const adminCreds = {
         ...existingNotes,
         admin_email: targetEmail,
-        temporary_password: generatedAdminPassword,
+        must_change_password: true,
         password_hash: passwordHash,
         approved_at: new Date().toISOString(),
       };
@@ -148,7 +149,7 @@ export async function POST(
 
     return NextResponse.json({
       success: true,
-      institution: updated[0],
+      institution: publicInstitution(updated[0]),
       emailStatus,
       temporary_password: generatedAdminPassword,
     });

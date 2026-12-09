@@ -121,7 +121,7 @@ export const getSessionFromCookies = safeCache(async function getSessionFromCook
 
   // Check if session has been revoked (e.g. after password change, reset, or logout)
   if (payload.sub && payload.iat) {
-    const revoked = await isSessionRevoked(payload.sub, payload.iat);
+    const revoked = await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat);
     if (revoked) return null;
   }
 

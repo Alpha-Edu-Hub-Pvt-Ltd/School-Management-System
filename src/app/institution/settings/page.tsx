@@ -207,8 +207,8 @@ export default function InstitutionSettingsModule() {
       return;
     }
 
-    if (newPassword.length < 6) {
-      setPasswordError('New password must be at least 6 characters long.');
+    if (newPassword.length < 8) {
+      setPasswordError('New password must be at least 8 characters long.');
       return;
     }
 
@@ -226,9 +226,6 @@ export default function InstitutionSettingsModule() {
           currentPassword,
           newPassword,
           confirmPassword,
-          targetType: 'admin',
-          targetId: inst?.id,
-          email: formData.contact_email || inst?.contact_email,
         }),
       });
       const data = await res.json();

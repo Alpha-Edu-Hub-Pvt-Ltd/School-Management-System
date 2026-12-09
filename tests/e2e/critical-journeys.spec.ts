@@ -248,8 +248,15 @@ test.describe('Alpha Edu Hub Critical E2E User Journeys', () => {
 
     await page.goto('/institution/classes');
     await expect(page.getByText('Class 10').first()).toBeVisible();
-    await page.getByRole('button', { name: /Configure Grades/i }).click();
-    await expect(page.getByRole('heading', { name: 'Configure Grades' })).toBeVisible();
+    await page.getByRole('button', { name: 'Add Grades / Sections' }).click();
+    await expect(page.getByRole('heading', { name: /^Add Grades/ })).toBeVisible();
+    await page.getByRole('button', { name: 'Class 9', exact: true }).click();
+    const write = page.waitForRequest((request) =>
+      request.method() === 'POST' && new URL(request.url()).pathname === '/api/institution/classes'
+    );
+    await page.getByRole('button', { name: 'Add Grades', exact: true }).click();
+    expect((await write).postDataJSON().action).toBe('configure_grades');
+    await expect(page.getByRole('heading', { name: /^Add Grades/ })).toBeHidden();
   });
 
   test('4. Teacher portal attendance roll call and marks entry workspace', async ({ page, context }) => {
@@ -444,7 +451,8 @@ test.describe('Alpha Edu Hub Critical E2E User Journeys', () => {
 
     await page.getByRole('button', { name: /Subscription Tiers/i }).click();
     await expect(page.getByRole('heading', { name: 'Campus Subscription Contracts' })).toBeVisible();
-    await expect(page.getByText('₹14,999').first()).toBeVisible();
+    const contract = page.getByRole('row', { name: /Green Valley Public School/ });
+    await expect(contract.getByRole('cell', { name: /₹14,999 monthly/ })).toBeVisible();
 
     await page.getByRole('button', { name: /Billing & Revenue/i }).click();
     await expect(page.getByText('Invoices & Receipts')).toBeVisible();

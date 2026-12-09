@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { query, getDbPool, fallbackOnOptionalError } from '@/lib/db';
 import {
   CreateFeeTermSchema,
@@ -137,99 +138,103 @@ export async function generateQuarterlyInvoicesForClass(
   };
 }
 
-/**
- * Records a fee receipt and atomically updates student balance in institutional_students.
- */
-export async function collectFeePaymentAtomic(
-  tenantId: string,
-  rawInput: CollectFeePaymentInput
-) {
-  const input = CollectFeePaymentSchema.parse(rawInput);
-  const pool = getDbPool();
-  const client = await pool.connect();
+interface InstitutionalPayment {
+  tenantId: string;
+  studentId: string | null;
+  studentCode?: string;
+  amount: number;
+  paymentMode: string;
+  transactionId?: string;
+  title?: string;
+  term?: string | null;
+  breakdown?: object;
+  remarks?: string;
+}
 
+export class FeePaymentError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+export async function recordInstitutionalPayment(payment: InstitutionalPayment) {
+  const cents = Math.round(payment.amount * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0) throw new FeePaymentError('Valid positive amount is required', 400);
+  const amount = cents / 100;
+  const client = await getDbPool().connect();
   try {
     await client.query('BEGIN');
-
-    const stuRows = await client.query(
-      `SELECT id::text, student_code, full_name, first_name, last_name,
-              class_grade, section, fee_amount_due::text, fee_amount_paid::text
-       FROM institutional_students
-       WHERE institution_id::text = $1 AND id::text = $2
-       LIMIT 1;`,
-      [tenantId, input.feeInvoiceId]
-    );
-
-    const stu = stuRows.rows[0] as
-      | {
-          id: string;
-          student_code: string | null;
-          full_name: string | null;
-          first_name: string | null;
-          last_name: string | null;
-          class_grade: string | null;
-          section: string | null;
-          fee_amount_due: string | null;
-          fee_amount_paid: string | null;
-        }
-      | undefined;
-    if (!stu) {
-      throw new Error('Student or fee ledger account not found for this tenant.');
+    if (payment.transactionId) {
+      // Serialize use of a provider reference across webhook and interactive requests.
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0));', [payment.transactionId]);
     }
 
-    const currentDue = parseFloat(stu.fee_amount_due || '0');
-    const currentPaid = parseFloat(stu.fee_amount_paid || '0');
-    const newPaid = currentPaid + input.amount;
-    const newDue = Math.max(0, currentDue - input.amount);
-    const nextStatus = newDue <= 0 ? 'paid' : 'partial';
-    const receiptNo = `RCP-${Date.now().toString(36).toUpperCase()}`;
-    const studentName =
-      stu.full_name?.trim() || [stu.first_name, stu.last_name].filter(Boolean).join(' ') || 'Student';
+    const { rows: [student, duplicate] } = await client.query(
+      `SELECT id, class_id, full_name, class_grade, section, fee_amount_paid, fee_amount_due, fee_status
+       FROM institutional_students
+       WHERE institution_id::text = $1
+         AND (CASE WHEN $2::text IS NOT NULL THEN id::text = $2 ELSE student_code = $3 END)
+       ORDER BY id LIMIT 2 FOR UPDATE;`,
+      [payment.tenantId, payment.studentId, payment.studentCode || null]
+    );
+    if (duplicate) throw new FeePaymentError('Student code identifies more than one student', 409);
+    if (!student) throw new FeePaymentError('Student not found', 404);
 
-    await client.query(
+    if (payment.transactionId) {
+      const { rows: [receipt] } = await client.query(
+        'SELECT * FROM institutional_fee_receipts WHERE transaction_id = $1 LIMIT 1;',
+        [payment.transactionId]
+      );
+      if (receipt) {
+        if (receipt.institution_id !== payment.tenantId || receipt.student_id !== student.id ||
+            Number(receipt.amount_paid) !== amount) {
+          throw new FeePaymentError('Payment reference is already associated with a different payment', 409);
+        }
+        await client.query('COMMIT');
+        return { receipt, fee_amount_paid: student.fee_amount_paid, fee_amount_due: student.fee_amount_due, fee_status: student.fee_status };
+      }
+    }
+
+    const { rows: [balance] } = await client.query(
       `UPDATE institutional_students
-       SET fee_amount_paid = $1,
-           fee_amount_due = $2,
-           fee_status = $3,
+       SET fee_amount_paid = COALESCE(fee_amount_paid, 0) + $3,
+           fee_amount_due = GREATEST(0, COALESCE(fee_amount_due, 0) - $3),
+           fee_status = CASE WHEN COALESCE(fee_amount_due, 0) <= $3 THEN 'paid' ELSE 'partial' END,
            updated_at = NOW()
-       WHERE id::text = $4;`,
-      [newPaid, newDue, nextStatus, stu.id]
+       WHERE institution_id::text = $1 AND id = $2
+       RETURNING fee_amount_paid, fee_amount_due, fee_status;`,
+      [payment.tenantId, student.id, amount]
     );
-
-    const receiptRes = await client.query(
+    const { rows: [receipt] } = await client.query(
       `INSERT INTO institutional_fee_receipts (
-         institution_id, student_id, receipt_number, student_name,
-         class_grade, section, amount_paid, payment_mode, remarks, status
-       )
-       VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, $7, $8, $9, 'paid')
-       RETURNING id::text;`,
-      [
-        tenantId,
-        stu.id,
-        receiptNo,
-        studentName,
-        stu.class_grade || 'General',
-        stu.section || 'A',
-        input.amount,
-        input.paymentMethod,
-        input.remarks || null,
-      ]
+         institution_id, student_id, class_id, receipt_number, student_name, class_grade, section,
+         amount_paid, payment_mode, transaction_id, title, term, breakdown, remarks, status
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, 'paid')
+       RETURNING *;`,
+      [payment.tenantId, student.id, student.class_id, `RCP-${randomUUID()}`, student.full_name, student.class_grade,
+       student.section, amount, payment.paymentMode, payment.transactionId || null, payment.title ?? null, payment.term ?? null,
+       JSON.stringify(payment.breakdown ?? {}), payment.remarks ?? null]
     );
-
     await client.query('COMMIT');
-
-    return {
-      success: true,
-      receiptId: receiptRes.rows[0]?.id || '',
-      receiptNumber: receiptNo,
-      amountPaid: input.amount,
-      remainingDue: newDue,
-      feeStatus: nextStatus,
-    };
-  } catch (err) {
+    return { ...balance, receipt };
+  } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
-    throw err;
+    throw error;
   } finally {
     client.release();
   }
+}
+
+export async function collectFeePaymentAtomic(tenantId: string, rawInput: CollectFeePaymentInput) {
+  const input = CollectFeePaymentSchema.parse(rawInput);
+  const result = await recordInstitutionalPayment({
+    tenantId, studentId: input.feeInvoiceId, amount: input.amount,
+    paymentMode: input.paymentMethod, transactionId: input.razorpayPaymentId, remarks: input.remarks,
+  });
+  return {
+    success: true,
+    receiptId: result.receipt.id,
+    receiptNumber: result.receipt.receipt_number,
+    amountPaid: Number(result.receipt.amount_paid),
+    remainingDue: Number(result.fee_amount_due),
+    feeStatus: result.fee_status,
+  };
 }

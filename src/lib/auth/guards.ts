@@ -1,3 +1,4 @@
+import { isSessionRevoked } from '@/lib/session-revocation';
 import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
@@ -8,6 +9,7 @@ type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
 
 export interface VerifiedActor {
   userId: string;
+  name: string;
   email: string;
   role: 'super_admin' | 'institution_admin' | 'faculty' | 'student' | 'parent';
   isSuperAdmin: boolean;
@@ -52,7 +54,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
 
   if (sessionJwt) {
     const payload = await verifyRootJwtToken(sessionJwt);
-    if (payload) {
+    if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
       const normalized = String(payload.role || '').toUpperCase();
       const mappedRole: VerifiedActor['role'] =
         normalized === 'SUPER_ADMIN'
@@ -67,6 +69,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
 
       return {
         userId: payload.sub,
+        name: [payload.firstName, payload.lastName].filter(Boolean).join(' '),
         email: payload.email || '',
         role: mappedRole,
         isSuperAdmin: normalized === 'SUPER_ADMIN',
@@ -79,9 +82,10 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   const alphaSessionCookie = getCookieFromRequest(request, 'alpha_session');
   if (alphaSessionCookie) {
     const instSession = await verifyInstitutionalToken(alphaSessionCookie);
-    if (instSession) {
+    if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
       return {
         userId: instSession.userId,
+        name: instSession.name,
         email: instSession.email || '',
         role: instSession.role,
         isSuperAdmin: instSession.role === 'super_admin',

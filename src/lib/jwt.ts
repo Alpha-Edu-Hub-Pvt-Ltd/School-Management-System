@@ -1,21 +1,10 @@
 import { SignJWT, jwtVerify } from 'jose';
 import type { JWTPayload, RoleType } from '@/types';
 
-/**
- * Authoritative JWT Secret Retrieval.
- * Strictly requires JWT_SECRET >= 32 characters in all environments outside of unit test execution.
- * Fails closed with a fatal error if missing or too short.
- */
+import { requireSigningSecret } from '@/lib/auth/signing-secret';
+
 export function getJwtSecretKey(): Uint8Array {
-  const secret = process.env.JWT_SECRET;
-
-  if (secret && secret.trim().length >= 32 && !secret.includes('replace-with-a-random-32-character')) {
-    return new TextEncoder().encode(secret.trim());
-  }
-
-  // Fallback high-entropy 256-bit key when JWT_SECRET is not yet configured in environment variables
-  const fallback = 'c8e3b5d27f8a9104e6c1d3b5e7a9f0214c6d8e0f2a4b6c8d0e2f4a6b8c0d2e4f';
-  return new TextEncoder().encode(fallback);
+  return new TextEncoder().encode(requireSigningSecret('JWT_SECRET'));
 }
 
 /**
@@ -26,7 +15,7 @@ export async function createSessionToken(
   expiresIn: string = '7d'
 ): Promise<string> {
   const key = getJwtSecretKey();
-  return new SignJWT({ ...payload })
+  return new SignJWT({ ...payload, issuedAtMs: Date.now() })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(expiresIn)
@@ -61,6 +50,7 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
       firstName: payload.firstName as string | undefined,
       lastName: payload.lastName as string | undefined,
       mustChangePassword: Boolean(payload.mustChangePassword),
+      issuedAtMs: typeof payload.issuedAtMs === 'number' ? payload.issuedAtMs : undefined,
       iat: payload.iat,
       exp: payload.exp,
     };

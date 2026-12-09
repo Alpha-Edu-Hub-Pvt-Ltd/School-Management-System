@@ -61,32 +61,7 @@ export interface EmailDispatchResult {
   details?: any;
 }
 
-/**
- * Generates an OWASP-compliant secure random password containing uppercase,
- * lowercase, numerical, and approved special characters.
- */
-export function generateRandomPassword(length = 10): string {
-  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
-  const lower = 'abcdefghijkmnopqrstuvwxyz';
-  const numbers = '23456789';
-  const symbols = '!@#$%^&*';
-  const all = upper + lower + numbers + symbols;
-
-  let pwd = '';
-  pwd += upper[Math.floor(Math.random() * upper.length)];
-  pwd += lower[Math.floor(Math.random() * lower.length)];
-  pwd += numbers[Math.floor(Math.random() * numbers.length)];
-  pwd += symbols[Math.floor(Math.random() * symbols.length)];
-
-  for (let i = 4; i < length; i++) {
-    pwd += all[Math.floor(Math.random() * all.length)];
-  }
-
-  return pwd
-    .split('')
-    .sort(() => 0.5 - Math.random())
-    .join('');
-}
+export { generateRandomPassword } from '@/lib/auth/temporary-password';
 
 /**
  * Formats standard login username: "registration number + @alphaeduhub.in"
@@ -435,23 +410,10 @@ export async function sendFacultyOnboardingEmail(
   console.info(`Personal Email: ${params.toEmail}`);
   console.info(`Faculty ID: ${params.registrationNumber}`);
   console.info(`Portal Username: ${params.username}`);
-  console.info(`Temporary Password: ${params.password}`);
   console.info(`Login URL: ${loginUrl}`);
   console.info(`================================================================`);
 
-  if (process.env.NODE_ENV === 'production') {
-    return {
-      success: false,
-      status: 500,
-      message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.`,
-    };
-  }
-
-  return {
-    success: true,
-    status: 200,
-    message: `Faculty credentials provisioned for ${params.toEmail} (Development Sandbox).`,
-  };
+  return { success: false, status: 503, message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.` };
 }
 
 /**
@@ -655,23 +617,10 @@ export async function sendStudentOnboardingEmail(
   console.info(`Personal Email: ${params.toEmail}`);
   console.info(`Student ID: ${params.registrationNumber}`);
   console.info(`Portal Username: ${params.username}`);
-  console.info(`Temporary Password: ${params.password}`);
   console.info(`Login URL: ${loginUrl}`);
   console.info(`================================================================`);
 
-  if (process.env.NODE_ENV === 'production') {
-    return {
-      success: false,
-      status: 500,
-      message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.`,
-    };
-  }
-
-  return {
-    success: true,
-    status: 200,
-    message: `Student credentials provisioned for ${params.toEmail} (Development Sandbox).`,
-  };
+  return { success: false, status: 503, message: `Failed to deliver email to ${params.toEmail}. Please verify SMTP credentials or check spam folder.` };
 }
 
 /**
@@ -887,23 +836,10 @@ export async function sendInstitutionApprovedEmail(
   console.info(`Admin Name: ${params.adminName}`);
   console.info(`Admin Email: ${params.adminEmail}`);
   console.info(`Login Username: ${params.username}`);
-  console.info(`Temporary Password: ${params.password}`);
   console.info(`Dashboard URL: ${dashboardUrl}`);
   console.info(`================================================================`);
 
-  if (process.env.NODE_ENV === 'production') {
-    return {
-      success: false,
-      status: 500,
-      message: `Failed to deliver email to ${params.adminEmail}. Please verify SMTP credentials or check spam folder.`,
-    };
-  }
-
-  return {
-    success: true,
-    status: 200,
-    message: `Campus administrator credentials provisioned for ${params.adminEmail} (Development Sandbox).`,
-  };
+  return { success: false, status: 503, message: `Failed to deliver email to ${params.adminEmail}. Please verify SMTP credentials or check spam folder.` };
 }
 
 /**

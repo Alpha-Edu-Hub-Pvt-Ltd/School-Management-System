@@ -1,3 +1,4 @@
+import { getPayrollMonth } from '@/lib/payroll-month';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
@@ -38,9 +39,9 @@ export async function GET(request: Request) {
 
     const formattedSlips = slips.map((s: any) => ({
       id: s.id,
-      billingMonth: s.billing_month,
+      billingMonth: getPayrollMonth(s.billing_month)?.name ?? s.billing_month,
       billingYear: s.billing_year,
-      cycle: `${s.billing_month} ${s.billing_year}`,
+      cycle: `${getPayrollMonth(s.billing_month)?.name ?? s.billing_month} ${s.billing_year}`,
       basicPay: Number(s.basic_pay),
       hra: Number(s.hra),
       specialAllowance: Number(s.special_allowance),

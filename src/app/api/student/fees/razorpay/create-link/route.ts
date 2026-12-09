@@ -14,11 +14,19 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json().catch(() => ({}));
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ success: false, error: 'Invalid payment details.' }, { status: 400 });
+    }
+    if (auth.role !== 'STUDENT' || !auth.tenantId ||
+        (body.studentId && body.studentId !== auth.userId) ||
+        (body.institutionId && body.institutionId !== auth.tenantId)) {
+      return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
+    }
     const amountInRupees = Number(body.amountInRupees);
     const amountPaise = Math.round(amountInRupees * 100);
 
-    if (Number.isNaN(amountPaise) || amountPaise < 100) {
+    if (!Number.isSafeInteger(amountPaise) || amountPaise < 100) {
       return NextResponse.json(
         { success: false, error: 'Minimum payable amount via Razorpay is ₹1.' },
         { status: 400 }
@@ -60,10 +68,10 @@ export async function POST(request: Request) {
           email: Boolean(customer.email),
         },
         notes: {
-          student_id: String(body.studentId || auth.userId || ''),
+          student_id: auth.userId,
           student_code: studentCode,
           class_grade: classGrade,
-          institution_id: String(body.institutionId || auth.tenantId || ''),
+          institution_id: auth.tenantId,
         },
       }),
     });

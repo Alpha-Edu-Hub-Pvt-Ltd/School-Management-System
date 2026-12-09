@@ -52,13 +52,13 @@ export async function POST(
     const updatedNotes = {
       ...parsedNotes,
       admin_email: targetEmail,
-      temporary_password: newPassword,
+      must_change_password: true,
       password_hash: passwordHash,
       last_rotated_at: rotatedAt,
     };
 
     await query(
-      `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
+      `UPDATE institutions SET notes = $1, must_reset_password = FALSE, updated_at = NOW() WHERE id = $2;`,
       [JSON.stringify(updatedNotes), id]
     );
 

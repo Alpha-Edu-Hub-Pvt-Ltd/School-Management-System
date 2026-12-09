@@ -8,6 +8,7 @@ import {
   DatabaseUnavailableError,
   isDatabaseConnectionError,
   getHttpErrorStatus,
+  getPostgresConnectionOptions,
   fallbackOnOptionalError,
 } from '@/lib/db';
 import { getCached, setCached, invalidateCache } from '@/lib/cache';
@@ -68,12 +69,25 @@ test('Credential sanitization strips password_hash and temporary_password', () =
   assert.equal(recordCleaned.account_access.login_username, '26102');
 });
 
-test('Super Admin email allowlist enforces authorized Gmail accounts', () => {
-  assert.equal(isAuthorizedSuperAdminEmail('roshanjameer458@gmail.com'), true);
-  assert.equal(isAuthorizedSuperAdminEmail('  RoshanJameer458@GMAIL.com '), true);
-  assert.equal(isAuthorizedSuperAdminEmail('anupamyadav6477@gmail.com'), true);
-  assert.equal(isAuthorizedSuperAdminEmail('attacker@evil.example'), false);
-  assert.equal(isAuthorizedSuperAdminEmail(''), false);
+test('Super Admin Google identities are restricted to the deployment allowlist', () => {
+  const original = process.env.SUPERADMIN_GOOGLE_EMAILS;
+  try {
+    delete process.env.SUPERADMIN_GOOGLE_EMAILS;
+    assert.equal(isAuthorizedSuperAdminEmail('admin@example.invalid'), false);
+    process.env.SUPERADMIN_GOOGLE_EMAILS = 'admin@example.invalid, second@example.invalid';
+    assert.equal(isAuthorizedSuperAdminEmail(' Admin@EXAMPLE.invalid '), true);
+    assert.equal(isAuthorizedSuperAdminEmail('other@example.invalid'), false);
+  } finally {
+    if (original === undefined) delete process.env.SUPERADMIN_GOOGLE_EMAILS;
+    else process.env.SUPERADMIN_GOOGLE_EMAILS = original;
+  }
+});
+
+test('remote PostgreSQL requires certificate verification even with insecure URL options', () => {
+  const config = getPostgresConnectionOptions('postgresql://localhost@remote.example.invalid/school?sslmode=disable');
+  assert.deepEqual(config.ssl, { rejectUnauthorized: true });
+  assert.equal(new URL(config.connectionString).searchParams.has('sslmode'), false);
+  assert.equal(getPostgresConnectionOptions('postgresql://localhost/school').ssl, false);
 });
 
 test('Database error classification maps connection and auth errors to 503', () => {
