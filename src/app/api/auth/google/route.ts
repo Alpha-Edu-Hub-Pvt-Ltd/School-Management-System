@@ -168,6 +168,16 @@ export async function POST(request: Request) {
       );
     }
 
+    if (userRole === Role.ADMIN && dbUser?.tenantId) {
+      const [institution] = await query<{ must_reset_password: boolean }>(
+        'SELECT must_reset_password FROM institutions WHERE id::text = $1;',
+        [dbUser.tenantId]
+      );
+      if (institution?.must_reset_password) {
+        return NextResponse.json({ success: false, error: 'Password reset required. Use Forgot Password to continue.' }, { status: 403 });
+      }
+    }
+
     if (userRole === Role.STUDENT || userRole === Role.PARENT) {
       return NextResponse.json(
         {

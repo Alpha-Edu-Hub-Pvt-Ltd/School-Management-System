@@ -1,3 +1,4 @@
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
@@ -1426,7 +1427,7 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
         [name, slug, domain, location, plan_id, max_student_capacity, max_staff_capacity]
       );
 
-      return { success: true, action: 'INSTITUTION_PROVISIONED', message: `Tenant "${name}" successfully provisioned on plan "${plan_id}".`, details: res[0] };
+      return { success: true, action: 'INSTITUTION_PROVISIONED', message: `Tenant "${name}" successfully provisioned on plan "${plan_id}".`, details: publicInstitution(res[0]) };
     }
 
     if (actionName === 'update_institution' || actionName === 'change_status' || actionName === 'set_capacity') {
@@ -1445,7 +1446,7 @@ async function executeAction(actionName: string, params: any, userRole: UserRole
          WHERE id = $6 RETURNING *;`,
         [status || null, max_student_capacity || null, max_staff_capacity || null, monthly_fee || null, name || null, inst.id]
       );
-      return { success: true, action: 'INSTITUTION_UPDATED', message: `Updated tenant settings for "${res[0].name}".`, details: res[0] };
+      return { success: true, action: 'INSTITUTION_UPDATED', message: `Updated tenant settings for "${res[0].name}".`, details: publicInstitution(res[0]) };
     }
 
     if (actionName === 'add_plan' || actionName === 'update_plan' || actionName === 'delete_plan') {
