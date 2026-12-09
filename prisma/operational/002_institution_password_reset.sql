@@ -1,0 +1,2 @@
+ALTER TABLE institutions
+  ADD COLUMN IF NOT EXISTS must_reset_password BOOLEAN NOT NULL DEFAULT FALSE;

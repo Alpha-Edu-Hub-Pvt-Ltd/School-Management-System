@@ -47,6 +47,7 @@ interface ResolvedAuthAccount {
   passwordHash: string | null;
   temporaryPassword: string | null;
   mustChangePassword: boolean;
+  mustResetPassword?: boolean;
   rawJsonMeta: Record<string, any>;
 }
 
@@ -138,7 +139,7 @@ async function resolvePgAuthAccounts(
 
   // 2. Institution Admin
   const instRows = await queryPg<any>(
-    `SELECT id, name, domain, contact_email, contact_phone, notes, status
+    `SELECT id, name, domain, contact_email, contact_phone, notes, status, must_reset_password
      FROM institutions
      WHERE ($2::text IS NULL OR id::text = $2)
        AND LOWER(COALESCE(contact_email, '')) = LOWER($1)
@@ -161,7 +162,8 @@ async function resolvePgAuthAccounts(
       role: 'ADMIN' as RoleType,
       status: String(inst.status || 'active'),
       passwordHash: notesObj.password_hash || null,
-      temporaryPassword: notesObj.temporary_password || null,
+      temporaryPassword: null,
+      mustResetPassword: Boolean(inst.must_reset_password),
       mustChangePassword: Boolean(notesObj.must_change_password),
       rawJsonMeta: notesObj,
     });
@@ -236,7 +238,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
   }
 
   const instRows = await queryPg<any>(
-    `SELECT id, name, contact_email, contact_phone, notes, status
+    `SELECT id, name, contact_email, contact_phone, notes, status, must_reset_password
      FROM institutions
      WHERE id::text = $1 OR LOWER(COALESCE(contact_email, '')) = LOWER($1)
      LIMIT 1;`,
@@ -258,7 +260,8 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       role: 'ADMIN' as RoleType,
       status: String(inst.status || 'active'),
       passwordHash: notesObj.password_hash || null,
-      temporaryPassword: notesObj.temporary_password || null,
+      temporaryPassword: null,
+      mustResetPassword: Boolean(inst.must_reset_password),
       mustChangePassword: Boolean(notesObj.must_change_password),
       rawJsonMeta: notesObj,
     };
@@ -424,6 +427,10 @@ export class AuthService {
           : 'Invalid password. Please verify the credentials emailed to your Gmail address.';
 
       return { success: false, error: errMsg };
+    }
+
+    if (account.mustResetPassword) {
+      return { success: false, error: 'Password reset required. Use Forgot Password to continue.' };
     }
 
     if (account.kind === 'institution_admin' && account.status.toLowerCase() !== 'active') {
@@ -786,7 +793,7 @@ export class AuthService {
         } catch {}
       }
       memoryOtpStore.delete(storageKey);
-      await queryPg(`DELETE FROM private.password_reset_otps WHERE storage_key = $1;`, [storageKey]).catch(() => {});
+      await queryPg(`UPDATE private.password_reset_otps SET expires_at = NOW() WHERE storage_key = $1;`, [storageKey]).catch(() => {});
       return {
         success: false,
         error: 'Too many incorrect attempts. This verification code has been invalidated for security. Please request a new code.',
@@ -828,7 +835,7 @@ export class AuthService {
       );
     } else if (account.kind === 'institution_admin') {
       await queryPg(
-        `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
+        `UPDATE institutions SET notes = $1, must_reset_password = FALSE, updated_at = NOW() WHERE id = $2;`,
         [JSON.stringify(updatedMeta), account.id]
       );
     } else {
@@ -845,7 +852,7 @@ export class AuthService {
       } catch {}
     }
     memoryOtpStore.delete(storageKey);
-    await queryPg(`DELETE FROM private.password_reset_otps WHERE storage_key = $1;`, [storageKey]).catch(() => {});
+    await queryPg(`UPDATE private.password_reset_otps SET expires_at = NOW() WHERE storage_key = $1;`, [storageKey]).catch(() => {});
 
     void writeAuthAuditLog({
       actorName: `${account.firstName} ${account.lastName}`.trim(),
@@ -871,6 +878,9 @@ export class AuthService {
       const account = await resolvePgAuthAccountById(userId);
       if (!account) {
         return { success: false, error: 'User account not found or deactivated.' };
+      }
+      if (account.mustResetPassword) {
+        return { success: false, error: 'Password reset required. Use Forgot Password to continue.' };
       }
 
       let matches = false;
@@ -903,7 +913,7 @@ export class AuthService {
         );
       } else if (account.kind === 'institution_admin') {
         await queryPg(
-          `UPDATE institutions SET notes = $1, updated_at = NOW() WHERE id = $2;`,
+          `UPDATE institutions SET notes = $1, must_reset_password = FALSE, updated_at = NOW() WHERE id = $2;`,
           [JSON.stringify(updatedMeta), account.id]
         );
       } else {

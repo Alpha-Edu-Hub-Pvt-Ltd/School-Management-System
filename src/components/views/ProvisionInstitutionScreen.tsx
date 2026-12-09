@@ -124,14 +124,15 @@ export const ProvisionInstitutionScreen: React.FC<ProvisionInstitutionScreenProp
           max_student_capacity: parseInt(studentCapacity, 10) || 1200,
           max_staff_capacity: parseInt(staffCapacity, 10) || 90,
           status,
-          notes: JSON.stringify({
+          provisionalPassword: generatedPassword,
+          notes: {
             admin_name: adminName,
             institution_type: institutionType,
             website,
-            temporary_password: generatedPassword,
+
             provisioned_by: 'Super Admin Operations Console',
             provisioned_at: new Date().toISOString(),
-          }),
+          },
         }),
       });
 

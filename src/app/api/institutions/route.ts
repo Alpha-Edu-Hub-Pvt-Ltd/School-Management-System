@@ -1,3 +1,5 @@
+import bcrypt from 'bcryptjs';
+import { publicInstitution, publicInstitutionMetadata } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -15,7 +17,7 @@ export async function GET(request: Request) {
     const status = searchParams.get('status') || '';
     const plan = searchParams.get('plan') || '';
 
-    const cacheKey = `api_institutions_${search}_${status}_${plan}`;
+    const cacheKey = `api_institutions_public_${search}_${status}_${plan}`;
     const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
@@ -65,7 +67,7 @@ export async function GET(request: Request) {
       institutions = [];
     }
 
-    const payload = { success: true, institutions };
+    const payload = { success: true, institutions: institutions.map(publicInstitution) };
     setCached(cacheKey, payload, 60);
 
     return NextResponse.json(payload, {
@@ -125,13 +127,18 @@ export async function POST(request: Request) {
     );
     const monthlyFee = planRes[0]?.monthly_price ? parseFloat(planRes[0].monthly_price) : 8999.0;
 
+    const metadata = publicInstitutionMetadata(body.notes);
+    if (typeof body.provisionalPassword === 'string' && body.provisionalPassword.length >= 10) {
+      metadata.password_hash = await bcrypt.hash(body.provisionalPassword, 12);
+      metadata.must_change_password = true;
+    }
     const insertResult = await query(
       `
       INSERT INTO institutions (
         name, slug, domain, location, city, state, contact_email, contact_phone,
         status, plan_id, student_count, staff_count, max_student_capacity,
-        max_staff_capacity, logo_icon, monthly_fee
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+        max_staff_capacity, logo_icon, monthly_fee, notes
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
       RETURNING *;
     `,
       [
@@ -151,6 +158,7 @@ export async function POST(request: Request) {
         parseInt(max_staff_capacity.toString(), 10),
         logo_icon,
         monthlyFee,
+        JSON.stringify(metadata),
       ]
     );
 
@@ -193,7 +201,7 @@ export async function POST(request: Request) {
     invalidateCache('api_dashboard');
     invalidateCache('tenant_ctx_');
 
-    return NextResponse.json({ success: true, institution: newInst });
+    return NextResponse.json({ success: true, institution: publicInstitution(newInst) });
   } catch (error: any) {
     console.error('Error creating institution:', error);
     return NextResponse.json(

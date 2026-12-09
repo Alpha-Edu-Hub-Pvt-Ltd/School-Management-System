@@ -1,3 +1,4 @@
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireSuperAdmin } from '@/lib/auth/guards';
@@ -74,7 +75,7 @@ export async function POST(
       ]
     );
 
-    return NextResponse.json({ success: true, institution: updated[0] });
+    return NextResponse.json({ success: true, institution: publicInstitution(updated[0]) });
   } catch (error: any) {
     console.error('Error updating capacity:', error);
     return NextResponse.json(

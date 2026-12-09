@@ -1,3 +1,4 @@
+import { publicInstitution, publicInstitutionMetadata } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
@@ -22,7 +23,7 @@ export async function GET(
         { status: 404 }
       );
     }
-    return NextResponse.json({ success: true, institution: res[0] });
+    return NextResponse.json({ success: true, institution: publicInstitution(res[0]) });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Error fetching institution' },
@@ -105,7 +106,7 @@ export async function PUT(
     }
 
     // Merge notes payload
-    const incomingNotes = typeof notes === 'object' && notes !== null ? notes : {};
+    const incomingNotes = publicInstitutionMetadata(notes);
     const mergedNotes = {
       ...existingNotes,
       ...incomingNotes,
@@ -198,10 +199,7 @@ export async function PUT(
 
     return NextResponse.json({
       success: true,
-      institution: {
-        ...res[0],
-        notesObj: mergedNotes,
-      },
+      institution: publicInstitution(res[0]),
     });
   } catch (error: any) {
     return NextResponse.json(

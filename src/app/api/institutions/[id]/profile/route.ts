@@ -1,3 +1,4 @@
+import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
@@ -15,7 +16,7 @@ export async function GET(
   try {
     const { id } = params;
 
-    const cacheKey = `api_inst_profile_${id}`;
+    const cacheKey = `api_inst_profile_public_${id}`;
     const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
@@ -242,10 +243,7 @@ export async function GET(
     const responsePayload = {
       success: true,
       data: {
-        institution: {
-          ...institution,
-          notesObj: parsedNotes,
-        },
+        institution: publicInstitution(institution),
         primaryAdmin,
         campusDetails,
         metrics: {

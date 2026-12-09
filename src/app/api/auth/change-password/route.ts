@@ -145,13 +145,13 @@ export async function POST(request: NextRequest) {
     let instParams: any[] = [];
 
     if (effectiveId && effectiveId.length > 10) {
-      instQuery = `SELECT id, name, domain, contact_email, notes, status 
+      instQuery = `SELECT id, name, domain, contact_email, notes, status, must_reset_password
                    FROM institutions 
                    WHERE id::text = $1 OR lower(contact_email) = lower($2)
                    LIMIT 1;`;
       instParams = [effectiveId, effectiveEmail || ''];
     } else if (effectiveEmail) {
-      instQuery = `SELECT id, name, domain, contact_email, notes, status 
+      instQuery = `SELECT id, name, domain, contact_email, notes, status, must_reset_password
                    FROM institutions 
                    WHERE lower(contact_email) = lower($1)
                    LIMIT 1;`;
@@ -167,13 +167,9 @@ export async function POST(request: NextRequest) {
           notesObj = typeof inst.notes === 'string' ? JSON.parse(inst.notes) : (inst.notes || {});
         } catch {}
 
-        const tempPass = notesObj.temporary_password;
         const passHash = notesObj.password_hash;
-
         let isMatch = false;
-        if (tempPass && (currentPassword === tempPass || currentPassword.trim() === tempPass.trim())) {
-          isMatch = true;
-        } else if (passHash) {
+        if (passHash && !inst.must_reset_password) {
           isMatch = await bcrypt.compare(currentPassword, passHash);
           if (!isMatch && currentPassword.trim() !== currentPassword) {
             isMatch = await bcrypt.compare(currentPassword.trim(), passHash);
