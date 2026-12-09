@@ -28,7 +28,7 @@ export async function GET(
     const assignment = assignmentRes[0];
     if (
       (!auth.actor.isSuperAdmin && assignment.institution_id !== auth.actor.tenantId) ||
-      (auth.actor.role === 'faculty' && assignment.teacher_id && assignment.teacher_id !== auth.actor.userId)
+      (auth.actor.role === 'faculty' && assignment.teacher_id !== auth.actor.userId)
     ) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
@@ -89,7 +89,7 @@ export async function PUT(
     const current = currentRes[0];
     if (
       (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) ||
-      (auth.actor.role === 'faculty' && current.teacher_id && current.teacher_id !== auth.actor.userId)
+      (auth.actor.role === 'faculty' && current.teacher_id !== auth.actor.userId)
     ) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
@@ -169,7 +169,7 @@ export async function DELETE(
     const current = currentRes[0];
     if (
       (!auth.actor.isSuperAdmin && current.institution_id !== auth.actor.tenantId) ||
-      (auth.actor.role === 'faculty' && current.teacher_id && current.teacher_id !== auth.actor.userId)
+      (auth.actor.role === 'faculty' && current.teacher_id !== auth.actor.userId)
     ) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
