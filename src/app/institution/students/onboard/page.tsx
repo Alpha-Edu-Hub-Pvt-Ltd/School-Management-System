@@ -24,7 +24,6 @@ interface StudentRow {
   dob: string;
   gender: string;
   class_id: string;
-  roll_number: string;
   parent_name: string;
   parent_phone: string;
   student_code: string;
@@ -65,7 +64,6 @@ export default function UniversalStudentOnboardingPage() {
       dob: '',
       gender: '',
       class_id: '',
-      roll_number: '',
       parent_name: '',
       parent_phone: '',
       student_code: '',
@@ -79,7 +77,6 @@ export default function UniversalStudentOnboardingPage() {
     gender: '',
     blood_group: '',
     class_id: '',
-    roll_number: '',
     student_code: '',
     parent_name: '',
     parent_phone: '',
@@ -102,7 +99,6 @@ export default function UniversalStudentOnboardingPage() {
         dob: '',
         gender: '',
         class_id: '',
-        roll_number: '',
         parent_name: '',
         parent_phone: '',
         student_code: '',
@@ -146,7 +142,7 @@ export default function UniversalStudentOnboardingPage() {
             dob: r.dob,
             gender: r.gender,
             class_id: r.class_id || null,
-            roll_number: r.roll_number.trim() || null,
+            roll_number: null,
             parent_name: r.parent_name.trim(),
             parent_phone: r.parent_phone.trim(),
             student_code: r.student_code.trim() || undefined,
@@ -187,7 +183,7 @@ export default function UniversalStudentOnboardingPage() {
         body: JSON.stringify({
           ...single,
           class_id: single.class_id || null,
-          roll_number: single.roll_number.trim() || null,
+          roll_number: null,
           dob: single.dob,
           gender: single.gender,
           blood_group: single.blood_group || null,
@@ -277,7 +273,6 @@ export default function UniversalStudentOnboardingPage() {
                       dob: '',
                       gender: '',
                       class_id: '',
-                      roll_number: '',
                       parent_name: '',
                       parent_phone: '',
                       student_code: '',
@@ -412,7 +407,7 @@ export default function UniversalStudentOnboardingPage() {
                       </div>
                     </div>
 
-                    {/* Line 2: Class & Section, Guardian Name, Guardian Phone, Roll No, Student Code */}
+                    {/* Line 2: Class & Section, Guardian Name, Guardian Phone, Student Code */}
                     <div className="grid grid-cols-12 gap-2.5 items-center">
                       <div className="hidden sm:block sm:col-span-1" />
                       <div className="col-span-12 sm:col-span-3">
@@ -441,7 +436,7 @@ export default function UniversalStudentOnboardingPage() {
                           className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#185adb]"
                         />
                       </div>
-                      <div className="col-span-6 sm:col-span-2">
+                      <div className="col-span-6 sm:col-span-3">
                         <input
                           type="text"
                           required
@@ -451,16 +446,7 @@ export default function UniversalStudentOnboardingPage() {
                           className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#185adb]"
                         />
                       </div>
-                      <div className="col-span-6 sm:col-span-1">
-                        <input
-                          type="text"
-                          value={r.roll_number}
-                          onChange={(e) => updateRow(r.id, 'roll_number', e.target.value)}
-                          placeholder="Roll"
-                          className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-[#185adb]"
-                        />
-                      </div>
-                      <div className="col-span-6 sm:col-span-2">
+                      <div className="col-span-12 sm:col-span-2">
                         <input
                           type="text"
                           value={r.student_code}
@@ -573,16 +559,6 @@ export default function UniversalStudentOnboardingPage() {
                         </option>
                       ))}
                     </select>
-                  </div>
-                  <div>
-                    <label className="block font-medium text-slate-700 mb-1">Roll Number (Optional)</label>
-                    <input
-                      type="text"
-                      placeholder="e.g. 14"
-                      value={single.roll_number}
-                      onChange={(e) => setSingle({ ...single, roll_number: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
-                    />
                   </div>
                   <div>
                     <label className="block font-medium text-slate-700 mb-1">Student Code (Optional)</label>
