@@ -31,6 +31,12 @@ export async function markDailyAttendanceAction(input: MarkDailyAttendanceInput)
   const { tenantId, userId } = guard.context;
 
   try {
+    if (guard.context.role === Role.TEACHER) {
+      const assigned = await AttendanceService.getTeacherSections(userId, tenantId);
+      if (!assigned.some((section) => section.id === validation.data.sectionId)) {
+        return { success: false, error: 'This class is not assigned to you.' };
+      }
+    }
     const result = await AttendanceService.markDailyAttendance(
       validation.data,
       tenantId,
@@ -62,6 +68,12 @@ export async function getSectionAttendanceRosterAction(sectionId: string, dateSt
   }
 
   try {
+    if (guard.context.role === Role.TEACHER) {
+      const assigned = await AttendanceService.getTeacherSections(guard.context.userId, guard.context.tenantId);
+      if (!assigned.some((section) => section.id === sectionId)) {
+        return { success: false, error: 'This class is not assigned to you.' };
+      }
+    }
     const data = await AttendanceService.getSectionAttendanceRoster(
       sectionId,
       dateStr,

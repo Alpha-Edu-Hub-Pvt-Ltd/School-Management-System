@@ -121,6 +121,10 @@ export class AttendanceService {
       throw new Error('Tenant isolation security violation: tenantId is required');
     }
 
+    if (new Set(input.records.map((record) => record.studentId)).size !== input.records.length) {
+      throw new Error('Each student can only be marked once per attendance request.');
+    }
+
     if (input.clientMutationId) {
       cleanupIdempotencyCache();
       const cacheKey = `${tenantId}:${input.clientMutationId}`;
@@ -150,15 +154,27 @@ export class AttendanceService {
     try {
       await client.query('BEGIN');
 
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0));', [
+        `attendance:${tenantId}:${input.date}`,
+      ]);
+
       const studentIds = input.records.map((r) => r.studentId);
       const studentCodeRows = studentIds.length
         ? await client.query(
             `SELECT id::text, student_code
              FROM institutional_students
-             WHERE institution_id::text = $1 AND id::text = ANY($2::text[]);`,
-            [tenantId, studentIds]
+             WHERE institution_id::text = $1 AND id::text = ANY($2::text[])
+               AND COALESCE(status, 'active') = 'active'
+               AND (class_id::text = $3 OR (class_id IS NULL
+                 AND lower(trim(class_grade)) = lower(trim($4))
+                 AND upper(trim(COALESCE(section, 'A'))) = upper(trim($5))));`,
+            [tenantId, studentIds, input.sectionId, sectionRows[0].class_grade, sectionRows[0].section || 'A']
           )
         : { rows: [] };
+
+      if (studentCodeRows.rows.length !== studentIds.length) {
+        throw new Error('One or more students are outside the selected section.');
+      }
 
       const codeMap = new Map(
         (studentCodeRows.rows as Array<{ id: string; student_code: string | null }>).map((r) => [
@@ -219,15 +235,11 @@ export class AttendanceService {
         }
       }
 
-      try {
-        await client.query(
-          `INSERT INTO audit_logs (actor_role, actor_email, action, resource_type, resource_id, status)
-           VALUES ('Staff', $1, 'STUDENT_ATTENDANCE_MARKED', 'StudentAttendance', $2, 'success');`,
-          [markedByUserId || 'teacher', input.sectionId]
-        );
-      } catch {
-        // Defensive: never fail main transaction if audit logging fails
-      }
+      await client.query(
+        `INSERT INTO audit_logs (actor_name, action, entity, entity_id, details)
+         VALUES ($1, 'STUDENT_ATTENDANCE_MARKED', 'StudentAttendance', $2, $3);`,
+        [markedByUserId || 'Staff', input.sectionId, `Attendance recorded for ${input.records.length} students on ${input.date}.`]
+      );
 
       await client.query('COMMIT');
     } catch (error) {
@@ -305,7 +317,7 @@ export class AttendanceService {
          AND COALESCE(s.status, 'active') = 'active'
          AND (
            s.class_id::text = $3
-           OR (LOWER(TRIM(COALESCE(s.class_grade, ''))) = LOWER(TRIM($4))
+           OR (s.class_id IS NULL AND LOWER(TRIM(COALESCE(s.class_grade, ''))) = LOWER(TRIM($4))
                AND UPPER(TRIM(COALESCE(s.section, 'A'))) = UPPER(TRIM($5)))
          )
        ORDER BY s.roll_number ASC NULLS LAST, COALESCE(s.full_name, s.first_name) ASC;`,
@@ -346,7 +358,7 @@ export class AttendanceService {
   }
 
   /**
-   * Retrieves sections assigned to a teacher (homeroom/assigned grade+section or tenant sections).
+   * Retrieves sections assigned to a teacher (homeroom, faculty assignment, or timetable).
    */
   static async getTeacherSections(teacherUserId: string, tenantId: string): Promise<SectionInfo[]> {
     const teacherRows = await query<{
@@ -363,18 +375,25 @@ export class AttendanceService {
 
     const teacher = teacherRows[0];
 
+    if (!teacher) return [];
+
     const classRows = await query<{
       id: string;
       class_grade: string;
       section: string;
       homeroom_teacher_id: string | null;
+      teaches_section: boolean;
     }>(
-      `SELECT id::text, class_grade, section, homeroom_teacher_id::text
-       FROM institutional_classes
-       WHERE institution_id::text = $1
-       ORDER BY class_grade ASC, section ASC;`,
-      [tenantId]
-    ).catch(fallbackOnOptionalError([]));
+      `SELECT c.id::text, c.class_grade, c.section, c.homeroom_teacher_id::text,
+         (EXISTS (SELECT 1 FROM institutional_class_subjects cs
+                  WHERE cs.institution_id = c.institution_id AND cs.class_id = c.id AND cs.teacher_id::text = $2)
+          OR EXISTS (SELECT 1 FROM institutional_timetable_master t
+                     WHERE t.institution_id = c.institution_id AND t.class_id = c.id AND t.teacher_id::text = $2)) AS teaches_section
+       FROM institutional_classes c
+       WHERE c.institution_id::text = $1 AND c.is_active = true
+       ORDER BY c.class_grade ASC, c.section ASC;`,
+      [tenantId, teacherUserId]
+    );
 
     const sectionMap = new Map<string, SectionInfo>();
 
@@ -387,25 +406,13 @@ export class AttendanceService {
             c.section.toUpperCase() === teacher.assigned_section.toUpperCase())
       );
 
-      if (isHomeroom || isAssigned) {
+      if (isHomeroom || isAssigned || c.teaches_section) {
         sectionMap.set(c.id, {
           id: c.id,
           name: c.section || 'A',
           classGradeId: c.id,
           classGradeName: c.class_grade,
           isClassTeacher: isHomeroom,
-        });
-      }
-    }
-
-    if (sectionMap.size === 0) {
-      for (const c of classRows.slice(0, 5)) {
-        sectionMap.set(c.id, {
-          id: c.id,
-          name: c.section || 'A',
-          classGradeId: c.id,
-          classGradeName: c.class_grade,
-          isClassTeacher: false,
         });
       }
     }
