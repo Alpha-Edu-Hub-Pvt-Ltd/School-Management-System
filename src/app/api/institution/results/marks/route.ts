@@ -1,3 +1,4 @@
+import { isValidUUID } from '@/lib/tenant';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
@@ -213,7 +214,10 @@ export async function POST(request: Request) {
       status = 'submitted',
     } = body;
 
-    if (!exam_id || !Array.isArray(marks) || marks.length === 0) {
+    if (!isValidUUID(exam_id) || !Array.isArray(marks) || marks.length === 0 ||
+        marks.some((item) => !item || !isValidUUID(item.student_id) ||
+          typeof item.subject !== 'string' || !item.subject.trim() || item.subject.length > 100) ||
+        !['draft', 'submitted'].includes(status)) {
       return NextResponse.json({ success: false, error: 'Invalid marks entry payload' }, { status: 400 });
     }
 
@@ -232,6 +236,29 @@ export async function POST(request: Request) {
       );
     }
 
+    const studentIds = [...new Set(marks.map((item) => item.student_id))];
+    const students = await query(
+      `SELECT id, student_code, full_name, class_grade, section, roll_number
+       FROM institutional_students WHERE institution_id = $1 AND id = ANY($2::uuid[]);`,
+      [instId, studentIds]
+    );
+    if (students.length !== studentIds.length) {
+      return NextResponse.json({ success: false, error: 'One or more students were not found in this institution.' }, { status: 404 });
+    }
+    const studentsById = new Map(students.map((student) => [student.id, student]));
+    const invalidScore = marks.some((item) => {
+      const score = item.marks_obtained == null ? null : Number(item.marks_obtained);
+      const max = Number(item.max_marks ?? 100);
+      const passing = Number(item.passing_marks ?? 33);
+      return !Number.isFinite(max) || max <= 0 || !Number.isFinite(passing) || passing < 0 || passing > max ||
+        (score !== null && (!Number.isFinite(score) || score < 0 || score > max)) ||
+        [item.grace_marks, item.moderation_marks, item.retest_marks].some((value) =>
+          value != null && !Number.isFinite(Number(value)));
+    });
+    if (invalidScore) {
+      return NextResponse.json({ success: false, error: 'Scores must be numeric and within their mark limits.' }, { status: 400 });
+    }
+
     const scaleRows = await query(
       `SELECT scale_name, pass_percentage, grades FROM institutional_grading_scales
        WHERE institution_id = $1 AND (scale_name = $2 OR is_default = true)
@@ -245,9 +272,10 @@ export async function POST(request: Request) {
     let savedCount = 0;
 
     for (const item of marks) {
+      const student = studentsById.get(item.student_id);
       const marksObt = item.is_absent ? null : (item.marks_obtained !== null && item.marks_obtained !== undefined ? Number(item.marks_obtained) : null);
       const maxMarks = Number(item.max_marks || 100);
-      const passMarks = Number(item.passing_marks || 33);
+      const passMarks = Number(item.passing_marks ?? 33);
       const grace = Number(item.grace_marks || 0);
       const moderation = Number(item.moderation_marks || 0);
 
@@ -301,12 +329,12 @@ export async function POST(request: Request) {
         [
           instId,
           exam_id,
-          item.student_id,
-          item.student_code,
-          item.student_name,
-          item.class_grade,
-          item.section,
-          item.roll_number || '01',
+          student.id,
+          student.student_code,
+          student.full_name,
+          student.class_grade,
+          student.section,
+          student.roll_number || '01',
           canonicalSubName,
           canonicalSubId,
           marksObt,
