@@ -10,7 +10,7 @@ import {
   Trophy, ChevronRight, SlidersHorizontal, BookOpen, GraduationCap,
   FileSpreadsheet, Lock, Unlock, History, ArrowLeft, Send
 } from 'lucide-react';
-import * as XLSX from 'xlsx';
+import { downloadXlsxFromObjects } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
@@ -197,6 +197,10 @@ export default function ResultsModule() {
     }
   };
 
+  const fetchAnalyticsRef = React.useRef<((examId?: string) => void) | null>(null);
+  const fetchResultsDataRef = React.useRef<((force?: boolean) => void) | null>(null);
+  const fetchMarksRosterRef = React.useRef<(() => void) | null>(null);
+
   useEffect(() => {
     setMounted(true);
     fetchGradingScales();
@@ -205,7 +209,7 @@ export default function ResultsModule() {
       if (tabParam && ['overview', 'analytics', 'examinations', 'marks_entry', 'report_cards', 'rankings', 'configuration'].includes(tabParam)) {
         setActiveTab(tabParam as any);
         if (tabParam === 'analytics') {
-          fetchAnalytics();
+          fetchAnalyticsRef.current?.();
         }
       }
     }
@@ -265,6 +269,8 @@ export default function ResultsModule() {
     }
   };
 
+  fetchResultsDataRef.current = fetchResultsData;
+
   useEffect(() => {
     const cacheKey = `results_${institution?.id || 'default'}_${selectedExamId}_${selectedGrade}_${selectedSection}_${selectedSubject}`;
     if (hasClientNavCache(cacheKey)) {
@@ -283,8 +289,8 @@ export default function ResultsModule() {
         return;
       }
     }
-    fetchResultsData();
-  }, [institution?.id, selectedExamId, selectedGrade, selectedSection, selectedSubject]);
+    fetchResultsDataRef.current?.();
+  }, [institution?.id, selectedExamId, selectedGrade, selectedSection, selectedSubject, entryExamId]);
 
   // 2. Fetch Marks Entry Roster
   const fetchMarksRoster = async () => {
@@ -310,9 +316,11 @@ export default function ResultsModule() {
     }
   };
 
+  fetchMarksRosterRef.current = fetchMarksRoster;
+
   useEffect(() => {
     if (activeTab === 'marks_entry' && entryExamId) {
-      fetchMarksRoster();
+      fetchMarksRosterRef.current?.();
     }
   }, [activeTab, entryExamId, entryGrade, entrySection, entrySubject]);
 
@@ -333,6 +341,7 @@ export default function ResultsModule() {
       setAnalyticsLoading(false);
     }
   };
+  fetchAnalyticsRef.current = fetchAnalytics;
 
   const handleOpenAnalytics = () => {
     handleTabChange('analytics');
@@ -495,10 +504,11 @@ export default function ResultsModule() {
       'Publication Status': s.status,
     }));
 
-    const worksheet = XLSX.utils.json_to_sheet(exportData);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Results_Summary');
-    XLSX.writeFile(workbook, `Academic_Results_${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+    downloadXlsxFromObjects({
+      sheetName: 'Results_Summary',
+      rows: exportData,
+      fileName: `Academic_Results_${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`,
+    });
   };
 
   // Filter students based on UI selections

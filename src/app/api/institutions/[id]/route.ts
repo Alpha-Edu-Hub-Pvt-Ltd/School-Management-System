@@ -2,20 +2,20 @@ import { publicInstitution, publicInstitutionMetadata } from '@/lib/security/ins
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
-import { deleteInstitutionCascade } from '@/lib/institution-deletion';
+import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
 
   try {
-    const { id } = params;
+    const { id } = await params;
     const res = await query('SELECT * FROM institutions WHERE id = $1', [id]);
     if (!res.length) {
       return NextResponse.json(
@@ -34,10 +34,10 @@ export async function GET(
 
 export async function PUT(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { id } = params;
+    const { id } = await params;
     const auth = await requireSuperAdminOrInstitutionAdmin(request, id);
     if (!auth.ok) return auth.response;
 
@@ -209,32 +209,87 @@ export async function PUT(
   }
 }
 
-export async function DELETE(
+export async function PATCH(
   request: Request,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
 
   try {
-    const { id } = params;
-    const result = await deleteInstitutionCascade(id);
-    if (!result.success) {
+    const { id } = await params;
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid institution UUID is required' }, { status: 400 });
+    }
+    const body = await request.json().catch(() => ({}));
+    const action = String(body?.action || '').trim().toLowerCase();
+    if (action !== 'restore' && action !== 'archive') {
       return NextResponse.json(
-        { success: false, error: result.error || 'Failed to delete institution' },
-        { status: result.error?.includes('not found') ? 404 : 500 }
+        { success: false, error: 'Unsupported action. Use action="restore" or action="archive".' },
+        { status: 400 }
       );
     }
+    const nextStatus = action === 'restore' ? 'active' : 'archived';
+    const updated = await query(
+      `UPDATE institutions
+       SET status = $1, updated_at = NOW()
+       WHERE id::text = $2
+       RETURNING id, name, status, updated_at;`,
+      [nextStatus, id]
+    );
+    if (!updated.length) {
+      return NextResponse.json({ success: false, error: 'Institution not found' }, { status: 404 });
+    }
+    invalidateCache('api_institutions_');
     return NextResponse.json({
       success: true,
-      message: `Institution "${result.institution?.name}" and all associated data permanently deleted.`,
-      institution: result.institution,
-      counts: result.counts,
-      totalRecordsDeleted: result.totalRecordsDeleted,
+      archived: action === 'archive',
+      restored: action === 'restore',
+      institution: publicInstitution(updated[0]),
     });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Error deleting institution' },
+      { success: false, error: error.message || 'Error updating institution archive state' },
+      { status: getHttpErrorStatus(error) }
+    );
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth.response;
+
+  try {
+    const { id } = await params;
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid institution UUID is required' }, { status: 400 });
+    }
+    const updated = await query(
+      `UPDATE institutions
+       SET status = 'archived', updated_at = NOW()
+       WHERE id::text = $1
+       RETURNING *;`,
+      [id]
+    );
+    if (!updated.length) {
+      return NextResponse.json(
+        { success: false, error: 'Institution not found' },
+        { status: 404 }
+      );
+    }
+    invalidateCache('api_institutions_');
+    return NextResponse.json({
+      success: true,
+      archived: true,
+      message: `Institution "${updated[0].name}" archived safely. Historical student, exam, attendance, and billing records remain preserved.`,
+      institution: publicInstitution(updated[0]),
+    });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error.message || 'Error archiving institution' },
       { status: getHttpErrorStatus(error) }
     );
   }

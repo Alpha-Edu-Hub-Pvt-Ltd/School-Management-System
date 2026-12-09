@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -93,7 +94,23 @@ export async function POST(request: Request) {
     const inst = instRows[0];
     const computedAmount =
       Number(inst.student_count || 0) * Number(inst.per_student_fee || 0) + Number(inst.base_fee || 0);
-    const paidAmount = computedAmount > 0 ? computedAmount : (amount !== undefined ? parseFloat(amount.toString()) : 0);
+    if (!Number.isFinite(computedAmount) || computedAmount <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'No billable amount is configured for this institution.' },
+        { status: 400 }
+      );
+    }
+    if (!isRazorpayCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay billing verification is temporarily disabled pending sandbox verification.',
+        },
+        { status: 503 }
+      );
+    }
+    const paidAmount = computedAmount;
     const invoiceNumber = `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
 
     // Update institution payment status: 'paid', extend due date by 30 days

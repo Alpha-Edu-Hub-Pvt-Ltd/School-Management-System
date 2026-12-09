@@ -425,8 +425,13 @@ export default function TeacherLandingPage() {
     }
   };
 
+  const fetchDashboardRef = React.useRef(fetchDashboard);
+  fetchDashboardRef.current = fetchDashboard;
+  const selectedStaffIdRef = React.useRef(selectedStaffId);
+  selectedStaffIdRef.current = selectedStaffId;
+
   useEffect(() => {
-    fetchDashboard();
+    fetchDashboardRef.current();
 
     if (typeof window !== 'undefined') {
       const p = new URLSearchParams(window.location.search);
@@ -434,7 +439,7 @@ export default function TeacherLandingPage() {
       if (v) setActiveNav(v);
     }
 
-    const handleSync = () => fetchDashboard(selectedStaffId);
+    const handleSync = () => fetchDashboardRef.current(selectedStaffIdRef.current);
     window.addEventListener('platform-data-changed', handleSync);
     return () => window.removeEventListener('platform-data-changed', handleSync);
   }, []);

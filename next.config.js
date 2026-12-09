@@ -35,7 +35,6 @@ const serverActionsAllowedOrigins = Array.from(
 
 const nextConfig = {
   reactStrictMode: true,
-  swcMinify: true,
   compress: true,
   compiler: {
     removeConsole: process.env.NODE_ENV === 'production' ? { exclude: ['error', 'warn'] } : false,
@@ -45,25 +44,21 @@ const nextConfig = {
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
   },
-  eslint: {
-    ignoreDuringBuilds: false,
-  },
   typescript: {
     ignoreBuildErrors: false,
   },
+  serverExternalPackages: [
+    'bcryptjs',
+    '@prisma/client',
+    'ioredis',
+    'bullmq',
+    'razorpay',
+    'pg',
+  ],
   experimental: {
     serverActions: {
       allowedOrigins: serverActionsAllowedOrigins,
     },
-    serverComponentsExternalPackages: [
-      'bcryptjs',
-      '@prisma/client',
-      'ioredis',
-      'bullmq',
-      'razorpay',
-      'pg',
-      'xlsx',
-    ],
     // Tree-shake icon libraries and animation packages so only used modules are bundled
     optimizePackageImports: ['lucide-react', 'framer-motion'],
   },
@@ -81,7 +76,7 @@ const nextConfig = {
           {
             key: 'Content-Security-Policy',
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://checkout.razorpay.com https://*.clerk.accounts.dev https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://api.razorpay.com https://*.clerk.accounts.dev https://*.supabase.co https://api.groq.com https://accounts.google.com; frame-src 'self' https://api.razorpay.com https://challenges.cloudflare.com https://accounts.google.com;",
+              "default-src 'self'; script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://*.clerk.accounts.dev https://challenges.cloudflare.com https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: https: blob:; connect-src 'self' https://api.razorpay.com https://*.clerk.accounts.dev https://*.supabase.co https://api.groq.com https://accounts.google.com; frame-src 'self' https://api.razorpay.com https://challenges.cloudflare.com https://accounts.google.com;",
           },
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'X-Frame-Options', value: 'DENY' },

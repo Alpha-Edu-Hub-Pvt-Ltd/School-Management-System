@@ -80,8 +80,11 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
     }
   };
 
+  const fetchAssignmentsRef = React.useRef(fetchAssignments);
+  fetchAssignmentsRef.current = fetchAssignments;
+
   useEffect(() => {
-    fetchAssignments();
+    fetchAssignmentsRef.current();
   }, [teacher?.id, assignmentClassFilter, assignmentStatusFilter, assignmentSearchQuery]);
 
   // Create Assignment via API

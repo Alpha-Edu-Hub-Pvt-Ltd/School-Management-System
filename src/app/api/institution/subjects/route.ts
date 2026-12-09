@@ -51,7 +51,10 @@ export async function GET(request: Request) {
          JOIN institutional_subjects s ON s.id = cs.subject_id
          JOIN institutional_classes c ON c.id = cs.class_id
          LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
-         WHERE cs.institution_id = $1 ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
+         WHERE cs.institution_id = $1
+           AND s.is_active = true
+           AND COALESCE(c.status, 'active') <> 'archived'
+           ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
          ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
         classId && isValidUUID(classId) ? [instId, classId] : [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -373,11 +376,13 @@ export async function DELETE(request: Request) {
 
     if (id && isValidUUID(id)) {
       await query(
-        `DELETE FROM institutional_subjects WHERE id = $1 AND institution_id = $2;`,
+        `UPDATE institutional_subjects
+         SET is_active = FALSE, updated_at = NOW()
+         WHERE id = $1 AND institution_id = $2;`,
         [id, instId]
       );
       invalidateCache('api_institution_');
-      return NextResponse.json({ success: true, message: 'Subject deleted' });
+      return NextResponse.json({ success: true, archived: true, message: 'Subject deactivated (archived)' });
     }
 
     return NextResponse.json({ success: false, error: 'Missing id parameter' }, { status: 400 });

@@ -106,11 +106,15 @@ export async function GET(request: Request) {
     if (status && status !== 'all') {
       if (status === 'active') {
         sql += ` AND status = 'active'`;
+      } else if (status === 'archived') {
+        sql += ` AND status = 'archived'`;
       } else if (status === 'due_this_week') {
-        sql += ` AND due_date >= CURRENT_DATE AND due_date <= CURRENT_DATE + INTERVAL '7 days'`;
+        sql += ` AND COALESCE(status, 'active') <> 'archived' AND due_date >= CURRENT_DATE AND due_date <= CURRENT_DATE + INTERVAL '7 days'`;
       } else if (status === 'graded') {
-        sql += ` AND (status = 'graded' OR evaluated_count >= total_submissions)`;
+        sql += ` AND COALESCE(status, 'active') <> 'archived' AND (status = 'graded' OR evaluated_count >= total_submissions)`;
       }
+    } else {
+      sql += ` AND COALESCE(status, 'active') <> 'archived'`;
     }
 
     if (search) {

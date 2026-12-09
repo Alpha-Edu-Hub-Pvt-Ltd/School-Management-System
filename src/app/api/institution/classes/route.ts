@@ -88,7 +88,7 @@ export async function GET(request: Request) {
                 s.email as homeroom_teacher_email
          FROM institutional_classes c
          LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
-         WHERE c.institution_id = $1
+         WHERE c.institution_id = $1 AND COALESCE(c.status, 'active') <> 'archived'
          ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -1587,17 +1587,26 @@ export async function DELETE(request: Request) {
       [id, instId, cls.class_grade || '', cls.section || '']
     );
 
-    await query(`DELETE FROM institutional_class_invitations WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_fee_structures WHERE class_id = $1 AND institution_id = $2;`, [id, instId]).catch(() => {});
-    await query(`DELETE FROM institutional_classes WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    // Soft-archive class while preserving historical fee structures and enrollment records
+    await query(
+      `UPDATE institutional_class_enrollments
+       SET status = 'ARCHIVED'
+       WHERE class_id = $1 AND institution_id = $2 AND status = 'ACTIVE';`,
+      [id, instId]
+    ).catch(() => {});
+    await query(
+      `UPDATE institutional_classes
+       SET status = 'archived', updated_at = NOW()
+       WHERE id = $1 AND institution_id = $2;`,
+      [id, instId]
+    );
 
     await logInstitutionAudit({
       institutionId: instId,
-      action: 'CLASS_DELETED',
+      action: 'CLASS_ARCHIVED',
       entity: 'institutional_classes',
       entityId: id,
-      details: `Deleted ${cls.class_grade}-${cls.section} and cleared assigned students`,
+      details: `Archived ${cls.class_grade}-${cls.section} while preserving historical enrollments and fee structures`,
       severity: 'warning',
     });
 
