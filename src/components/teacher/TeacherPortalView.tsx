@@ -307,8 +307,8 @@ export default function TeacherLandingPage() {
       return;
     }
 
-    if (newFacultyPassword.length < 6) {
-      setFacultyPasswordError('New password must be at least 6 characters long.');
+    if (newFacultyPassword.length < 8) {
+      setFacultyPasswordError('New password must be at least 8 characters long.');
       return;
     }
 
@@ -326,9 +326,6 @@ export default function TeacherLandingPage() {
           currentPassword: currentFacultyPassword,
           newPassword: newFacultyPassword,
           confirmPassword: confirmFacultyPassword,
-          targetType: 'faculty',
-          targetId: teacher?.id,
-          email: teacher?.email,
         }),
       });
       const data = await res.json();
