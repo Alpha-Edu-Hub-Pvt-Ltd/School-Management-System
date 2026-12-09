@@ -55,13 +55,9 @@ export async function signInWithGoogleSupabase(redirectTo?: string) {
     throw new Error('Supabase client is not configured.');
   }
 
-  let origin = 'https://alphaeduhub.in';
+  let origin = process.env.NEXT_PUBLIC_APP_URL || 'https://alphaeduhub.in';
   if (typeof window !== 'undefined' && window.location.origin) {
-    if (!window.location.origin.includes('localhost') && !window.location.origin.includes('127.0.0.1')) {
-      origin = window.location.origin;
-    } else if (process.env.NODE_ENV === 'development') {
-      origin = window.location.origin;
-    }
+    origin = window.location.origin;
   }
 
   const targetNext = redirectTo || '/new-superadmin';

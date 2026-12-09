@@ -10,11 +10,12 @@ export function getPostgresConnectionOptions(connectionString: string, certifica
   const url = new URL(connectionString);
   const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   const usesTls = !isLoopback || ['require', 'verify-ca', 'verify-full'].includes(url.searchParams.get('sslmode') ?? '');
+  const normalizedCert = certificate ? certificate.replace(/\\n/g, '\n').trim() : undefined;
   // pg lets URL options replace the SSL object. Apply the verified config explicitly.
   for (const key of ['ssl', 'sslmode', 'sslrootcert', 'sslcert', 'sslkey']) url.searchParams.delete(key);
   return {
     connectionString: url.toString(),
-    ssl: usesTls ? { rejectUnauthorized: true, ...(certificate ? { ca: certificate } : {}) } : false as const,
+    ssl: usesTls ? { rejectUnauthorized: true, ...(normalizedCert ? { ca: normalizedCert } : {}) } : false as const,
   };
 }
 
@@ -71,6 +72,8 @@ const DB_CONNECTION_ERROR_CODES = new Set([
   '53300', // too_many_connections
   '08001', // sqlclient_unable_to_establish_sqlconnection
   '08006', // connection_failure
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
 ]);
 
 export function isDatabaseConnectionError(err: unknown): boolean {

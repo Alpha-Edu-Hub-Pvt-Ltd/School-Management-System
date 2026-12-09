@@ -22,6 +22,12 @@ function getPublicOrigin(request: Request): string {
     return `${proto}://${host}`;
   }
 
+  // Allow local development and local `next start` on localhost/127.0.0.1
+  if (host && (host.includes('localhost') || host.includes('127.0.0.1')) && !process.env.VERCEL) {
+    const proto = forwardedProto || 'http';
+    return `${proto}://${host}`;
+  }
+
   // If request.url's hostname is not localhost, use request.url's origin
   try {
     const parsed = new URL(request.url);
@@ -109,8 +115,12 @@ export async function GET(request: Request) {
       requestUrl.pathname.includes('superadmin');
 
     if (isSuperAdminRequest) {
-      if (!isAuthorizedSuperAdminEmail(email) || !data.user.email_confirmed_at ||
-        data.user.app_metadata.provider !== 'google') {
+      const hasGoogleProvider =
+        data.user.app_metadata?.provider === 'google' ||
+        (Array.isArray(data.user.app_metadata?.providers) &&
+          data.user.app_metadata.providers.includes('google'));
+
+      if (!isAuthorizedSuperAdminEmail(email) || !data.user.email_confirmed_at || !hasGoogleProvider) {
         return NextResponse.redirect(
           new URL(
             `/login?error=${encodeURIComponent(
