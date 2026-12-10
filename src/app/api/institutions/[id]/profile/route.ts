@@ -1,4 +1,5 @@
 import { publicInstitution } from '@/lib/security/institution-response';
+import { getInstitutionRazorpayConfigSummary } from '@/lib/security/payment-secrets';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
@@ -53,6 +54,7 @@ export async function GET(
       stuCountRes,
       noticeRes,
       assignRes,
+      paymentGatewayRes,
     ] = await Promise.all([
       query(
         `SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
@@ -94,6 +96,7 @@ export async function GET(
         `SELECT COUNT(*) as count FROM institutional_assignments WHERE institution_id = $1;`,
         [id]
       ).catch(fallbackOnOptionalError([{ count: '0' }])),
+      getInstitutionRazorpayConfigSummary(id),
     ]);
 
     const staffList = staffRes.map((s: any) => ({
@@ -274,6 +277,7 @@ export async function GET(
         payments,
         auditTrail,
         staffList,
+        paymentGateway: paymentGatewayRes,
       },
     };
     setCached(cacheKey, responsePayload, 30);

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
 import { recordInstitutionalPayment } from '@/services/fee-engine.service';
-import { authenticateRequest, getServerRazorpayCredentials } from '@/lib/mobile-api';
-import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
+import { authenticateRequest } from '@/lib/mobile-api';
+import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,12 +25,12 @@ export async function POST(request: Request) {
         (body.institutionId && body.institutionId !== auth.tenantId)) {
       return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
     }
-    if (!isRazorpayCheckoutEnabled()) {
+    if (process.env.ENABLE_RAZORPAY_CHECKOUT === 'false') {
       return NextResponse.json(
         {
           success: false,
           code: 'RAZORPAY_CHECKOUT_DISABLED',
-          error: 'Online Razorpay fee verification is temporarily disabled pending sandbox verification.',
+          error: 'Online Razorpay fee verification is temporarily disabled.',
         },
         { status: 503 }
       );
@@ -48,13 +48,18 @@ export async function POST(request: Request) {
       );
     }
 
-    const { keyId, keySecret } = await getServerRazorpayCredentials();
-    if (!keyId || !keySecret) {
+    const creds = await getInstitutionRazorpayCredentials(institutionId);
+    if (!creds) {
       return NextResponse.json(
-        { success: false, error: 'Razorpay payment gateway is not configured on the server.' },
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay fee checkout is not enabled for this campus yet.',
+        },
         { status: 503 }
       );
     }
+    const { keyId, keySecret } = creds;
 
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
     const rzpRes = await fetch(

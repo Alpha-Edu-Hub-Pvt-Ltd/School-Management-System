@@ -3,6 +3,11 @@ import assert from 'node:assert/strict';
 
 import { createSessionToken, verifySessionToken } from '@/lib/jwt';
 import { sanitizeAccountAccess, sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import {
+  decryptPaymentSecret,
+  encryptPaymentSecret,
+  maskRazorpayKeyId,
+} from '@/lib/security/payment-secrets';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   DatabaseUnavailableError,
@@ -159,4 +164,23 @@ test('fallbackOnOptionalError re-throws DB connection outages while returning fa
   );
   assert.equal(getHttpErrorStatus(new Error('query read timeout')), 503);
   assert.equal(getHttpErrorStatus(new Error('sorry, too many clients already')), 503);
+});
+
+test('per-institution payment secrets encrypt with AES-256-GCM and reject tampered ciphertexts', () => {
+  process.env.PAYMENT_ENCRYPTION_KEY = '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  const plaintext = 'rzp_secret_very_sensitive_value_123';
+  const encryptedA = encryptPaymentSecret(plaintext);
+  const encryptedB = encryptPaymentSecret(plaintext);
+
+  assert.notEqual(encryptedA, encryptedB);
+  assert.equal(encryptedA.includes(plaintext), false);
+  assert.equal(decryptPaymentSecret(encryptedA), plaintext);
+  assert.equal(decryptPaymentSecret(encryptedB), plaintext);
+
+  const parts = encryptedA.split(':');
+  assert.equal(parts.length, 4);
+  const tampered = `${parts[0]}:${parts[1]}:${parts[2]}:${'A'.repeat(parts[3].length)}`;
+  assert.throws(() => decryptPaymentSecret(tampered));
+
+  assert.equal(maskRazorpayKeyId('rzp_test_1234567890ABCD'), 'rzp_test_••••ABCD');
 });

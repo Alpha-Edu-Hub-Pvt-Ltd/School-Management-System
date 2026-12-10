@@ -195,6 +195,7 @@ test('Static audit: every sensitive API route under src/app/api enforces auth', 
     'onboarding/register/route.ts',
     'onboarding/schedule/route.ts',
     'webhooks/razorpay/route.ts',
+    'webhooks/razorpay/[institutionId]/route.ts',
   ]);
   const guardPattern =
     /requireSuperAdmin|requireSuperAdminOrInstitutionAdmin|requireInstitutionTenant|requireAuthenticatedActor|requireTeacherAccess|resolveAuthorizedTeacher|requireStudentAccess|authenticateRequest|verifySessionToken|getAuthenticatedContext|getSessionFromCookies/;
