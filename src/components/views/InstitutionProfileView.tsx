@@ -57,13 +57,23 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 }) => {
   const { success, error: toastError, info } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'staff' | 'billing' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'staff' | 'billing' | 'payment_gateway' | 'audit'>('overview');
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isRotating, setIsRotating] = useState(false);
   const [isTogglingMaintenance, setIsTogglingMaintenance] = useState(false);
   const [isImpersonating, setIsImpersonating] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  // Per-Institution Razorpay Payment Gateway State (Super Admin Only)
+  const [gatewaySummary, setGatewaySummary] = useState<any>(null);
+  const [gwKeyId, setGwKeyId] = useState('');
+  const [gwKeySecret, setGwKeySecret] = useState('');
+  const [gwWebhookSecret, setGwWebhookSecret] = useState('');
+  const [gwEnabled, setGwEnabled] = useState(true);
+  const [gwVerifyWithRazorpay, setGwVerifyWithRazorpay] = useState(true);
+  const [isSavingGateway, setIsSavingGateway] = useState(false);
+  const [isRemovingGateway, setIsRemovingGateway] = useState(false);
 
   // Password rotation modal
   const [rotatedPasswordModal, setRotatedPasswordModal] = useState<{
@@ -76,12 +86,32 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
   const fetchProfile = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/institutions/${institutionId}/profile`);
+      const [res, gwRes] = await Promise.all([
+        fetch(`/api/institutions/${institutionId}/profile`),
+        fetch(`/api/institutions/${institutionId}/payment-gateway`),
+      ]);
       const json = await res.json();
       if (json.success && json.data) {
         setProfileData(json.data);
+        if (json.data.paymentGateway) {
+          setGatewaySummary(json.data.paymentGateway);
+          setGwKeyId(json.data.paymentGateway.keyId || '');
+          setGwEnabled(
+            json.data.paymentGateway.configured ? Boolean(json.data.paymentGateway.isEnabled) : true
+          );
+        }
       } else {
         toastError(json.error || 'Failed to load institution dossier.');
+      }
+      if (gwRes.ok) {
+        const gwJson = await gwRes.json();
+        if (gwJson.success && gwJson.paymentGateway) {
+          setGatewaySummary(gwJson.paymentGateway);
+          setGwKeyId(gwJson.paymentGateway.keyId || '');
+          setGwEnabled(
+            gwJson.paymentGateway.configured ? Boolean(gwJson.paymentGateway.isEnabled) : true
+          );
+        }
       }
     } catch (err: any) {
       console.error('Error fetching profile:', err);
@@ -198,6 +228,83 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
       toastError(err.message || 'Error updating campus maintenance status.');
     } finally {
       setIsTogglingMaintenance(false);
+    }
+  };
+
+  const handleSavePaymentGateway = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (isSavingGateway) return;
+
+    const cleanKeyId = gwKeyId.trim();
+    if (!cleanKeyId) {
+      toastError('Please enter the Razorpay Key ID (e.g. rzp_live_... or rzp_test_...).');
+      return;
+    }
+    if (!gatewaySummary?.configured && !gwKeySecret.trim()) {
+      toastError('Razorpay Key Secret is required for initial gateway setup.');
+      return;
+    }
+
+    setIsSavingGateway(true);
+    try {
+      const res = await fetch(`/api/institutions/${institutionId}/payment-gateway`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key_id: cleanKeyId,
+          key_secret: gwKeySecret.trim() || undefined,
+          webhook_secret: gwWebhookSecret.trim() || undefined,
+          is_enabled: gwEnabled,
+          verify_with_razorpay: gwVerifyWithRazorpay && Boolean(gwKeySecret.trim()),
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setGatewaySummary(json.paymentGateway);
+        setGwKeySecret('');
+        setGwWebhookSecret('');
+        success(json.message || 'Razorpay payment gateway saved securely.');
+        fetchProfile();
+      } else {
+        toastError(json.error || 'Failed to save Razorpay configuration.');
+      }
+    } catch (err: any) {
+      toastError(err?.message || 'Network error while updating Razorpay settings.');
+    } finally {
+      setIsSavingGateway(false);
+    }
+  };
+
+  const handleRemovePaymentGateway = async () => {
+    if (isRemovingGateway || !gatewaySummary?.configured) return;
+    setIsRemovingGateway(true);
+    try {
+      const res = await fetch(`/api/institutions/${institutionId}/payment-gateway`, {
+        method: 'DELETE',
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setGatewaySummary((prev: any) => ({
+          ...(prev || {}),
+          configured: false,
+          isEnabled: false,
+          keyId: null,
+          keyIdMasked: null,
+          hasKeySecret: false,
+          hasWebhookSecret: false,
+        }));
+        setGwKeyId('');
+        setGwKeySecret('');
+        setGwWebhookSecret('');
+        success('Institution Razorpay keys removed. Online student fee checkout is disabled for this campus.');
+        fetchProfile();
+      } else {
+        toastError(json.error || 'Failed to remove Razorpay keys.');
+      }
+    } catch (err: any) {
+      toastError(err?.message || 'Error removing Razorpay keys.');
+    } finally {
+      setIsRemovingGateway(false);
     }
   };
 
@@ -526,17 +633,46 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                     </span>
                     <AlertCircle className="w-3 h-3 text-slate-400" />
                   </button>
+
+                  {/* Action 4: Configure Campus Razorpay Gateway */}
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('payment_gateway')}
+                    className="w-full px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/90 rounded-xl text-xs font-semibold transition-all flex items-center justify-between cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <CreditCard className="w-3.5 h-3.5 text-[#3e83f7]" />
+                      <span>Fee Payment Gateway</span>
+                    </span>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 rounded-full text-[10px] font-bold',
+                        gatewaySummary?.configured && gatewaySummary?.isEnabled
+                          ? gatewaySummary?.mode === 'test'
+                            ? 'bg-amber-100 text-amber-800'
+                            : 'bg-emerald-100 text-emerald-800'
+                          : 'bg-slate-200/80 text-slate-600'
+                      )}
+                    >
+                      {gatewaySummary?.configured && gatewaySummary?.isEnabled
+                        ? gatewaySummary?.mode === 'test'
+                          ? 'Test Live'
+                          : 'Live'
+                        : 'Setup'}
+                    </span>
+                  </button>
                 </div>
               </div>
             </div>
           </div>
 
           {/* 5. Navigation Tabs Bar */}
-          <div className="flex items-center gap-2 border-b border-slate-200/80 pt-2">
+          <div className="flex items-center gap-2 border-b border-slate-200/80 pt-2 overflow-x-auto">
             {[
               { id: 'overview', label: 'Overview', icon: Layers },
               { id: 'staff', label: 'Admins & Staff', icon: Users },
               { id: 'billing', label: 'Billing & Invoices', icon: CreditCard },
+              { id: 'payment_gateway', label: 'Payment Gateway', icon: Shield },
               { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1067,7 +1203,192 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
             </div>
           )}
 
-          {/* TAB 4: Audit Logs */}
+          {/* TAB 4: Isolated Per-Institution Razorpay Payment Gateway */}
+          {activeTab === 'payment_gateway' && (
+            <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-6 animate-in fade-in duration-200">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                <div>
+                  <div className="flex items-center gap-2.5">
+                    <h3 className="font-extrabold text-base text-slate-900">Campus Fee Payment Gateway (Razorpay)</h3>
+                    <span
+                      className={cn(
+                        'px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border',
+                        gatewaySummary?.configured && gatewaySummary?.isEnabled
+                          ? gatewaySummary?.mode === 'test'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      )}
+                    >
+                      {gatewaySummary?.configured
+                        ? gatewaySummary.isEnabled
+                          ? gatewaySummary.mode === 'test'
+                            ? 'Active (Test Mode)'
+                            : 'Live for Students'
+                          : 'Configured (Paused)'
+                        : 'Not Configured'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Student fee payments on the mobile app settle directly into <strong>{inst?.name}</strong>&apos;s own Razorpay merchant account.
+                  </p>
+                </div>
+
+                {gatewaySummary?.configured && (
+                  <button
+                    type="button"
+                    onClick={handleRemovePaymentGateway}
+                    disabled={isRemovingGateway}
+                    className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xl text-xs font-semibold cursor-pointer self-start sm:self-auto"
+                  >
+                    {isRemovingGateway ? 'Removing...' : 'Disable & Remove Keys'}
+                  </button>
+                )}
+              </div>
+
+              <div className="p-4 rounded-2xl bg-sky-50/70 border border-sky-200/80 flex items-start gap-3 text-xs text-slate-700">
+                <ShieldCheck className="w-5 h-5 text-[#3e83f7] shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-bold text-slate-900">Deep-Server Tenant Isolation &amp; AES-256-GCM Encryption</p>
+                  <p className="text-slate-600 leading-relaxed">
+                    Secrets are encrypted at rest inside the server-only <code>private.institutional_payment_secrets</code> vault, strictly scoped to this institution ID, never returned to browsers or school portals, and never fall back to Alpha Edu Hub&apos;s billing account.
+                  </p>
+                </div>
+              </div>
+
+              {gatewaySummary?.webhookUrl && (
+                <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200/90 space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-slate-800">Institution-Specific Webhook URL</span>
+                    <span className="text-[10.5px] font-semibold text-slate-500">
+                      Events: <code className="font-mono">payment.captured</code>, <code className="font-mono">order.paid</code>
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 bg-white border border-slate-200 rounded-xl px-3 py-2">
+                    <code className="font-mono text-[11.5px] text-slate-800 truncate">{gatewaySummary.webhookUrl}</code>
+                    <button
+                      type="button"
+                      onClick={() => copyToClipboard(gatewaySummary.webhookUrl, 'webhookUrl')}
+                      className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
+                    >
+                      {copiedField === 'webhookUrl' ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      <span>{copiedField === 'webhookUrl' ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleSavePaymentGateway} className="space-y-4 text-xs">
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1.5">
+                      Razorpay Key ID <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={gwKeyId}
+                      onChange={(e) => setGwKeyId(e.target.value)}
+                      placeholder="rzp_test_xxxxxxxxxxxxxx"
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#3e83f7]"
+                    />
+                    {gatewaySummary?.keyIdMasked && (
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Stored Key ID: <span className="font-mono font-semibold">{gatewaySummary.keyIdMasked}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block font-bold text-slate-700 mb-1.5">
+                      Razorpay Key Secret {!gatewaySummary?.configured && <span className="text-red-500">*</span>}
+                    </label>
+                    <input
+                      type="password"
+                      autoComplete="new-password"
+                      value={gwKeySecret}
+                      onChange={(e) => setGwKeySecret(e.target.value)}
+                      placeholder={
+                        gatewaySummary?.hasKeySecret
+                          ? '•••••••••••• (leave blank to keep stored encrypted secret)'
+                          : 'Enter Razorpay Key Secret'
+                      }
+                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#3e83f7]"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      {gatewaySummary?.hasKeySecret
+                        ? 'Encrypted secret on file (write-only).'
+                        : 'Write-only: encrypted immediately before database storage.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1.5">
+                    Razorpay Webhook Secret
+                  </label>
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    value={gwWebhookSecret}
+                    onChange={(e) => setGwWebhookSecret(e.target.value)}
+                    placeholder={
+                      gatewaySummary?.hasWebhookSecret
+                        ? '•••••••••••• (leave blank to keep stored webhook secret)'
+                        : 'Enter Webhook Secret generated in Razorpay Dashboard for this campus URL'
+                    }
+                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-[#3e83f7]"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={gwEnabled}
+                      onChange={(e) => setGwEnabled(e.target.checked)}
+                      className="rounded border-slate-300 text-[#3e83f7] focus:ring-[#3e83f7]"
+                    />
+                    <span>
+                      <strong className="block text-slate-900">Go Live for this Institution</strong>
+                      <span className="text-[11px] text-slate-500">Allow students on stu-Teach to pay fees via this gateway</span>
+                    </span>
+                  </label>
+
+                  <label className="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={gwVerifyWithRazorpay}
+                      onChange={(e) => setGwVerifyWithRazorpay(e.target.checked)}
+                      className="rounded border-slate-300 text-[#3e83f7] focus:ring-[#3e83f7]"
+                    />
+                    <span>
+                      <strong className="block text-slate-900">Verify Keys Live with Razorpay</strong>
+                      <span className="text-[11px] text-slate-500">Test API authentication before saving (when Key Secret entered)</span>
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                  <span className="text-[11px] text-slate-400">
+                    {gatewaySummary?.updatedAt
+                      ? `Last updated ${new Date(gatewaySummary.updatedAt).toLocaleString()} by ${gatewaySummary.updatedBy || 'Super Admin'}`
+                      : 'Only Super Admin can configure or rotate campus payment keys.'}
+                  </span>
+                  <button
+                    type="submit"
+                    disabled={isSavingGateway}
+                    className="px-5 py-2.5 bg-[#3e83f7] hover:bg-[#2563eb] text-white rounded-xl font-bold shadow-xs flex items-center gap-2 disabled:opacity-60 cursor-pointer"
+                  >
+                    {isSavingGateway ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                    <span>{isSavingGateway ? 'Verifying & Encrypting...' : 'Verify & Save Gateway Keys'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          )}
+
+          {/* TAB 5: Audit Logs */}
           {activeTab === 'audit' && (
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4 animate-in fade-in duration-200">
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
