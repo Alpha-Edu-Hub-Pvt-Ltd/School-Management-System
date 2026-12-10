@@ -35,13 +35,13 @@ let cachedDashboardData: any = null;
 export default function InstitutionalDashboard() {
   const { showToast } = useToast();
   const [selectedSession, setSelectedSession] = useState('2026 – 27');
-  const [schedules, setSchedules] = useState<any[]>(() => {
+  const [calendarEvents, setCalendarEvents] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
       if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return [];
     }
-    return cachedDashboardData?.schedules || [];
+    return cachedDashboardData?.calendarEvents || [];
   });
   const [notices, setNotices] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
@@ -148,7 +148,7 @@ export default function InstitutionalDashboard() {
         const cached = getClientNavCache<any>(cacheKey);
         if (cached) {
           cachedDashboardData = cached;
-          setSchedules(cached.schedules || []);
+          setCalendarEvents(cached.calendarEvents || []);
           setNotices(cached.notices || []);
           setInstitutionData(cached.institution);
           if (cached.stats) setLiveStats(cached.stats);
@@ -169,7 +169,7 @@ export default function InstitutionalDashboard() {
       if (data.success) {
         cachedDashboardData = data;
         setClientNavCache(cacheKey, data);
-        setSchedules(data.schedules || []);
+        setCalendarEvents(data.calendarEvents || []);
         setNotices(data.notices || []);
         setInstitutionData(data.institution);
         if (data.stats) {
@@ -195,7 +195,7 @@ export default function InstitutionalDashboard() {
       const cached = getClientNavCache<any>(cacheKey);
       if (cached) {
         cachedDashboardData = cached;
-        setSchedules(cached.schedules || []);
+        setCalendarEvents(cached.calendarEvents || []);
         setNotices(cached.notices || []);
         setInstitutionData(cached.institution);
         if (cached.stats) setLiveStats(cached.stats);
@@ -331,7 +331,7 @@ export default function InstitutionalDashboard() {
         </div>
       )}
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
-      {!isOnboardingDismissed && (studentsCount === 0 || staffCount === 0 || schedules.length === 0) && (
+      {!isOnboardingDismissed && (studentsCount === 0 || staffCount === 0 || calendarEvents.length === 0) && (
         <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-3.5 shadow-2xs">
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-sky-100">
             <div className="flex items-center gap-2.5 flex-wrap">
@@ -345,7 +345,7 @@ export default function InstitutionalDashboard() {
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <div className="text-[11px] font-semibold px-2.5 py-0.5 bg-white border border-sky-200 text-[#185adb] rounded-lg shadow-2xs">
-                {[classesCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length}/3 Ready
+                {[classesCount > 0, studentsCount > 0, calendarEvents.length > 0].filter(Boolean).length}/3 Ready
               </div>
               <button
                 type="button"
@@ -418,7 +418,7 @@ export default function InstitutionalDashboard() {
                 <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-sky-50 text-[#185adb] rounded">
                   STEP 3 • CALENDAR
                 </span>
-                {schedules.length > 0 ? (
+                {calendarEvents.length > 0 ? (
                   <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
                     <Check className="w-3 h-3" /> Active
                   </span>
@@ -628,7 +628,7 @@ export default function InstitutionalDashboard() {
 
           {/* Card 2: Monthly Academic Calendar (Interactive & Editable) */}
           <AcademicCalendarCard
-            events={schedules}
+            events={calendarEvents}
             onRefresh={() => fetchData(true)}
             onSuccess={(msg) => showToast(msg, 'success')}
             onError={(msg) => showToast(msg, 'error')}

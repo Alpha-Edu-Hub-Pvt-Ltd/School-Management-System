@@ -93,6 +93,7 @@ export async function deleteInstitutionCascade(institutionId: string): Promise<D
     const timetableRes = await client.query('DELETE FROM institutional_timetable_master WHERE institution_id = $1', [institutionId]);
     const slotsRes = await client.query('DELETE FROM institutional_period_slots WHERE institution_id = $1', [institutionId]);
     const schedRes = await client.query('DELETE FROM institutional_schedules WHERE institution_id = $1', [institutionId]);
+    await client.query('DELETE FROM institutional_calendar_events WHERE institution_id = $1', [institutionId]).catch(() => {});
     
     // Assignments, notices, facilities
     const assignRes = await client.query('DELETE FROM institutional_assignments WHERE institution_id = $1', [institutionId]);
