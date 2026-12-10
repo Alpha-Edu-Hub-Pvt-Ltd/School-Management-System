@@ -17,6 +17,7 @@ import {
   Info,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import ModalPortal from '@/components/ui/ModalPortal';
 import type { TimetablePreflightReport, PreflightCheckItem } from '@/lib/timetablePreflight';
 
 interface TimetablePreflightModalProps {
@@ -103,17 +104,18 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
   };
 
   return (
-    <div
-      className="fixed inset-0 z-[75] bg-slate-900/45 backdrop-blur-xs flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label="AI Timetable Preflight Checklist"
-      onClick={onClose}
-    >
+    <ModalPortal>
       <div
-        className="w-full max-w-3xl max-h-[88vh] bg-white rounded-3xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
+        className="fixed inset-0 z-[85] bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-4 sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-label="AI Timetable Preflight Checklist"
+        onClick={onClose}
       >
+        <div
+          className="w-full max-w-2xl max-h-[88vh] bg-white rounded-2xl border border-slate-200 shadow-2xl flex flex-col overflow-hidden"
+          onClick={(e) => e.stopPropagation()}
+        >
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-slate-50/70">
           <div className="flex items-center gap-3 min-w-0">
@@ -185,21 +187,16 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
                 </div>
               </div>
 
-              {/* Compact Metrics Strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                <div className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Legit Classes</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">
+              {/* Compact 4-Column Summary Grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Classes</div>
+                  <div className="text-sm font-bold text-slate-900 mt-0.5 tabular-nums">
                     {preflight.summary.activeClasses}
-                    {preflight.summary.zeroStudentClasses > 0 && (
-                      <span className="text-[10px] font-semibold text-amber-600 ml-1">
-                        ({preflight.summary.zeroStudentClasses} empty)
-                      </span>
-                    )}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Ghost Sections</div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Ghost Sections</div>
                   <div
                     className={cn(
                       'text-sm font-bold mt-0.5',
@@ -207,21 +204,12 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
                     )}
                   >
                     {preflight.summary.ghostSectionsCount === 0
-                      ? 'None Found'
-                      : `${preflight.summary.ghostSectionsCount} Detected`}
+                      ? 'Clean'
+                      : `${preflight.summary.ghostSectionsCount} Found`}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Teacher Subjects</div>
-                  <div className="text-sm font-bold text-slate-900 mt-0.5">
-                    {preflight.summary.teachersWithSubjects}/{preflight.summary.activeTeachers}
-                    <span className="text-[10px] font-medium text-slate-500 ml-1">
-                      ({preflight.summary.teachersWithRomanTags} Roman)
-                    </span>
-                  </div>
-                </div>
-                <div className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/60">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Subject Coverage</div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Subject Coverage</div>
                   <div
                     className={cn(
                       'text-sm font-bold mt-0.5',
@@ -233,42 +221,38 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
                       : `${preflight.summary.uncoveredSubjectPairs} Uncovered`}
                   </div>
                 </div>
-                <div className="p-2.5 rounded-2xl border border-slate-200 bg-slate-50/60 col-span-2 sm:col-span-1">
-                  <div className="text-[10px] font-bold text-slate-400 uppercase">Load vs Cap</div>
+                <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Weekly Load</div>
                   <div
                     className={cn(
-                      'text-sm font-bold mt-0.5',
+                      'text-sm font-bold mt-0.5 tabular-nums',
                       preflight.summary.totalPeriodDemand <= preflight.summary.totalTeacherCapacity
                         ? 'text-slate-900'
                         : 'text-amber-700'
                     )}
                   >
-                    {preflight.summary.totalPeriodDemand}/{preflight.summary.totalTeacherCapacity} p/wk
+                    {preflight.summary.totalPeriodDemand}/{preflight.summary.totalTeacherCapacity}
                   </div>
                 </div>
               </div>
 
-              {/* Parameter Check Cards */}
-              <div className="space-y-2.5">
+              {/* Clean Compact Check List (expand on click) */}
+              <div className="divide-y divide-slate-200/80 rounded-2xl border border-slate-200 bg-white overflow-hidden">
                 {preflight.checks.map((chk: PreflightCheckItem) => {
                   const isPass = chk.status === 'pass';
                   const isFail = chk.status === 'fail';
-                  const expanded = Boolean(expandedChecks[chk.id]) || chk.issues.length <= 3;
-                  const visibleIssues = expanded ? chk.issues : chk.issues.slice(0, 3);
+                  const expanded = Boolean(expandedChecks[chk.id]);
+                  const visibleIssues = expanded ? chk.issues : [];
 
                   return (
                     <div
                       key={chk.id}
                       className={cn(
-                        'rounded-2xl border p-3.5 transition-colors',
-                        isPass
-                          ? 'border-emerald-200/80 bg-emerald-50/25'
-                          : isFail
-                          ? 'border-rose-200 bg-rose-50/40'
-                          : 'border-amber-200/90 bg-amber-50/35'
+                        'p-3.5 transition-colors',
+                        !isPass && isFail ? 'bg-rose-50/25' : !isPass ? 'bg-amber-50/20' : 'bg-white'
                       )}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-center justify-between gap-3">
                         <div className="flex items-start gap-2.5 min-w-0">
                           {isPass ? (
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
@@ -278,47 +262,52 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
                             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
                           )}
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-bold text-slate-900">{chk.title}</span>
-                              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-white border border-slate-200 text-slate-500">
-                                {chk.category}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-slate-600 mt-0.5">{chk.summary}</p>
+                            <span className="text-xs font-bold text-slate-900 block">{chk.title}</span>
+                            <p className="text-[11px] text-slate-500 mt-0.5 truncate">{chk.summary}</p>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
                           <span
                             className={cn(
-                              'px-2 py-0.5 rounded-full text-[10px] font-bold border',
+                              'px-2 py-0.5 rounded-full text-[10px] font-bold border tabular-nums',
                               isPass
-                                ? 'bg-emerald-100/70 text-emerald-800 border-emerald-200'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                                 : isFail
-                                ? 'bg-rose-100/70 text-rose-800 border-rose-200'
-                                : 'bg-amber-100/70 text-amber-800 border-amber-200'
+                                ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
                             )}
                           >
                             {chk.passedCount}/{chk.totalCount}
                           </span>
+                          {chk.issues.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(chk.id)}
+                              className="px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[10px] font-semibold text-slate-600 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>{expanded ? 'Hide' : `${chk.issues.length} Items`}</span>
+                              {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+                            </button>
+                          )}
                           {!isPass &&
                             chk.fixHref &&
                             renderIssueLink(
                               chk.fixHref,
                               chk.fixLabel || 'Fix',
-                              'px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-sky-300 text-[#185adb] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer'
+                              'px-2.5 py-1 rounded-lg bg-sky-50 border border-sky-200 hover:bg-sky-100 text-[#185adb] text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer'
                             )}
                         </div>
                       </div>
 
-                      {chk.issues.length > 0 && (
+                      {visibleIssues.length > 0 && (
                         <div className="mt-2.5 pl-6 space-y-1.5">
                           {visibleIssues.map((issue, idx) => (
                             <div
                               key={`${chk.id}-iss-${idx}`}
-                              className="flex items-start justify-between gap-2 text-[11px] bg-white/85 rounded-xl px-2.5 py-1.5 border border-slate-200/70"
+                              className="flex items-center justify-between gap-2 text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5 border border-slate-200/70"
                             >
-                              <div className="min-w-0">
+                              <div className="min-w-0 truncate">
                                 <span className="font-semibold text-slate-800">{issue.label}: </span>
                                 <span className="text-slate-600">{issue.detail}</span>
                               </div>
@@ -330,26 +319,6 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
                                 )}
                             </div>
                           ))}
-
-                          {chk.issues.length > 3 && (
-                            <button
-                              type="button"
-                              onClick={() => toggleExpand(chk.id)}
-                              className="text-[10px] font-bold text-[#185adb] hover:underline inline-flex items-center gap-1 cursor-pointer pt-0.5"
-                            >
-                              {expanded ? (
-                                <>
-                                  <ChevronUp className="w-3 h-3" />
-                                  <span>Show fewer items</span>
-                                </>
-                              ) : (
-                                <>
-                                  <ChevronDown className="w-3 h-3" />
-                                  <span>Show all {chk.issues.length} flagged items</span>
-                                </>
-                              )}
-                            </button>
-                          )}
                         </div>
                       )}
                     </div>
@@ -399,7 +368,8 @@ export const TimetablePreflightModal: React.FC<TimetablePreflightModalProps> = (
             )}
           </div>
         </div>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 };
