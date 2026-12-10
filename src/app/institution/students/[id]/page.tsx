@@ -184,10 +184,10 @@ export default function StudentDossierPage() {
         setStudent(cached);
         setEditProfile(cached);
         setNewPayment({
-          amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '15000',
+          amount: cached.fee_amount_due && cached.fee_amount_due > 0 ? String(cached.fee_amount_due) : '',
           method: 'UPI',
           receipt_no: `REC-${Date.now().toString().slice(-6)}`,
-          remarks: 'Term tuition installment',
+          remarks: '',
         });
         setLoading(false);
         return;

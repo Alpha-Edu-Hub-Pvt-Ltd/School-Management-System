@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import {
-  CreditCard,
   Plus,
   Search,
   RefreshCw,
@@ -12,12 +11,12 @@ import {
   Layers,
   Users,
   X,
-  IndianRupee,
   Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
+import OfficeFeePaymentModal from '@/components/institution/fees/OfficeFeePaymentModal';
 
 interface FeeReceipt {
   id: string;
@@ -95,17 +94,9 @@ export default function FeesModulePage() {
     receiptsCount: 0,
   });
 
-  // Payment Modal
+  // Office Two-Step Payment Modal (ID/Email + DOB -> Student Card + Razorpay)
   const [isPayOpen, setIsPayOpen] = useState(false);
-  const [isSubmittingPay, setIsSubmittingPay] = useState(false);
-  const [payForm, setPayForm] = useState({
-    student_id: '',
-    amount_paid: '',
-    payment_mode: 'UPI',
-    transaction_id: '',
-    title: 'Tuition Fee',
-    term: 'Term 1',
-  });
+  const [payInitialIdentifier, setPayInitialIdentifier] = useState('');
 
   // Structure Modal
   const [isStructOpen, setIsStructOpen] = useState(false);
@@ -156,54 +147,8 @@ export default function FeesModulePage() {
   }, [institution?.id]);
 
   const openPayModal = (student?: FeeStudent) => {
-    setPayForm({
-      student_id: student?.id || students[0]?.id || '',
-      amount_paid: student && Number(student.fee_amount_due) > 0 ? String(student.fee_amount_due) : '',
-      payment_mode: 'UPI',
-      transaction_id: '',
-      title: 'Tuition Fee',
-      term: 'Term 1',
-    });
+    setPayInitialIdentifier(student?.student_code || '');
     setIsPayOpen(true);
-  };
-
-  const handleRecordPayment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const stu = students.find((s) => s.id === payForm.student_id);
-    const amt = Number(payForm.amount_paid);
-    if (!stu || !amt || amt <= 0) {
-      showToast('Select student and valid amount', 'error');
-      return;
-    }
-
-    try {
-      setIsSubmittingPay(true);
-      const res = await fetch('/api/institution/fees', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'record_payment',
-          student_id: stu.id,
-          student_code: stu.student_code,
-          amount_paid: amt,
-          payment_mode: payForm.payment_mode,
-          transaction_id: payForm.transaction_id,
-          title: payForm.title,
-          term: payForm.term,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Payment failed');
-      }
-      showToast(`Receipt ${data.receipt?.receipt_number || ''} recorded`, 'success');
-      setIsPayOpen(false);
-      loadFees();
-    } catch (err: any) {
-      showToast(err.message || 'Payment failed', 'error');
-    } finally {
-      setIsSubmittingPay(false);
-    }
   };
 
   const handleSaveStructure = async (e: React.FormEvent) => {
@@ -549,119 +494,14 @@ export default function FeesModulePage() {
         )}
       </div>
 
-      {/* Record Payment Modal */}
-      {isPayOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#185adb]" />
-                <h3 className="text-sm font-bold text-slate-900">Record Payment</h3>
-              </div>
-              <button onClick={() => setIsPayOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleRecordPayment} className="p-5 space-y-3.5 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Student</label>
-                <select
-                  required
-                  value={payForm.student_id}
-                  onChange={(e) => setPayForm({ ...payForm, student_id: e.target.value })}
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                >
-                  <option value="">Select Student</option>
-                  {students.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.student_code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Amount (₹)</label>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    value={payForm.amount_paid}
-                    onChange={(e) => setPayForm({ ...payForm, amount_paid: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Mode</label>
-                  <select
-                    value={payForm.payment_mode}
-                    onChange={(e) => setPayForm({ ...payForm, payment_mode: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                  >
-                    <option value="UPI">UPI</option>
-                    <option value="Cash">Cash</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="Card">Card</option>
-                    <option value="Razorpay">Razorpay</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Title</label>
-                  <input
-                    type="text"
-                    value={payForm.title}
-                    onChange={(e) => setPayForm({ ...payForm, title: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-                <div>
-                  <label className="block font-bold text-slate-700 mb-1">Term</label>
-                  <input
-                    type="text"
-                    value={payForm.term}
-                    onChange={(e) => setPayForm({ ...payForm, term: e.target.value })}
-                    className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Transaction Ref</label>
-                <input
-                  type="text"
-                  value={payForm.transaction_id}
-                  onChange={(e) => setPayForm({ ...payForm, transaction_id: e.target.value })}
-                  placeholder="Optional"
-                  className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setIsPayOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmittingPay}
-                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                >
-                  <IndianRupee className="w-3.5 h-3.5" />
-                  <span>{isSubmittingPay ? 'Saving...' : 'Confirm'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <OfficeFeePaymentModal
+        open={isPayOpen}
+        initialIdentifier={payInitialIdentifier}
+        onClose={() => setIsPayOpen(false)}
+        onPaymentRecorded={loadFees}
+        onSuccess={(msg) => showToast(msg, 'success')}
+        onError={(msg) => showToast(msg, 'error')}
+      />
 
       {/* Fee Structure Modal */}
       {isStructOpen && (

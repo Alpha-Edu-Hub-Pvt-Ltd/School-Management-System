@@ -19,6 +19,9 @@ import { POST as bulkUploadStaff } from '@/app/api/institution/staff/bulk-upload
 import { GET as getClasses } from '@/app/api/institution/classes/route';
 import { GET as getSubjects } from '@/app/api/institution/subjects/route';
 import { GET as getFees, POST as postFees } from '@/app/api/institution/fees/route';
+import { POST as postFeeLookup } from '@/app/api/institution/fees/lookup/route';
+import { POST as createOfficeFeeOrder } from '@/app/api/institution/fees/razorpay/create-order/route';
+import { POST as verifyOfficeFeePayment } from '@/app/api/institution/fees/razorpay/verify/route';
 import { GET as getPayroll } from '@/app/api/institution/payroll/route';
 import { GET as getBilling } from '@/app/api/institution/billing/route';
 import { POST as createBillingOrder } from '@/app/api/institution/billing/create-order/route';
@@ -99,6 +102,9 @@ test('Unauthenticated requests are rejected with 401 across all protected APIs',
     ['GET /api/institution/subjects', () => getSubjects(new Request('http://localhost:3000/api/institution/subjects'))],
     ['GET /api/institution/fees', () => getFees(new Request('http://localhost:3000/api/institution/fees'))],
     ['POST /api/institution/fees', () => postFees(new Request('http://localhost:3000/api/institution/fees', { method: 'POST', body: '{}' }))],
+    ['POST /api/institution/fees/lookup', () => postFeeLookup(new Request('http://localhost:3000/api/institution/fees/lookup', { method: 'POST', body: '{}' }))],
+    ['POST /api/institution/fees/razorpay/create-order', () => createOfficeFeeOrder(new Request('http://localhost:3000/api/institution/fees/razorpay/create-order', { method: 'POST', body: '{}' }))],
+    ['POST /api/institution/fees/razorpay/verify', () => verifyOfficeFeePayment(new Request('http://localhost:3000/api/institution/fees/razorpay/verify', { method: 'POST', body: '{}' }))],
     ['GET /api/institution/payroll', () => getPayroll(new Request('http://localhost:3000/api/institution/payroll'))],
     ['GET /api/institution/billing', () => getBilling(new Request('http://localhost:3000/api/institution/billing'))],
     ['POST /api/institution/billing/create-order', () => createBillingOrder(new Request('http://localhost:3000/api/institution/billing/create-order', { method: 'POST', body: JSON.stringify({ institution_id: TENANT_A }) }))],

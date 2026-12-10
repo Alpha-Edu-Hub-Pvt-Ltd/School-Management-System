@@ -125,7 +125,7 @@ export async function POST(request: Request) {
       const amountPaid = Number(body.amount_paid);
       const paymentMode = String(body.payment_mode || 'UPI').trim();
       const transactionId = String(body.transaction_id || '').trim();
-      const title = String(body.title || 'Tuition Fee').trim();
+      const title = String(body.title || 'Fee Payment').trim();
       const term = String(body.term || '').trim();
       const breakdown = body.breakdown && typeof body.breakdown === 'object'
         ? body.breakdown

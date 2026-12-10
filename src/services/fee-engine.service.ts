@@ -203,6 +203,21 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
        RETURNING fee_amount_paid, fee_amount_due, fee_status;`,
       [payment.tenantId, student.id, amount]
     );
+    await client.query(
+      `UPDATE institutional_class_enrollments
+       SET fee_amount_paid = $3,
+           fee_amount_due = $4,
+           fee_status = $5,
+           updated_at = NOW()
+       WHERE institution_id::text = $1 AND student_id = $2 AND status = 'ACTIVE';`,
+      [
+        payment.tenantId,
+        student.id,
+        Number(balance?.fee_amount_paid || 0),
+        Number(balance?.fee_amount_due || 0),
+        balance?.fee_status || 'paid',
+      ]
+    );
     const { rows: [receipt] } = await client.query(
       `INSERT INTO institutional_fee_receipts (
          institution_id, student_id, class_id, receipt_number, student_name, class_grade, section,
