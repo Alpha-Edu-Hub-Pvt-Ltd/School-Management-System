@@ -192,6 +192,7 @@ const jsonLd = {
 };
 
 import { Suspense } from 'react';
+import { Analytics } from '@vercel/analytics/next';
 import OfflineProvider from '@/components/offline/OfflineProvider';
 import RouteProgressBar from '@/components/navigation/RouteProgressBar';
 
@@ -219,6 +220,7 @@ export default function RootLayout({
             {children}
           </ToastProvider>
         </OfflineProvider>
+        <Analytics />
       </body>
     </html>
   );
