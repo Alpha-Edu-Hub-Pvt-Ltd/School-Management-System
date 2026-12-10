@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
@@ -27,6 +27,7 @@ export async function GET(request: Request) {
           feeContext: 'No Billing Records',
         },
         schedules: [],
+        calendarEvents: [],
         notices: [],
       }, {
         headers: {
@@ -47,8 +48,8 @@ export async function GET(request: Request) {
       });
     }
 
-    // Fetch institution profile, schedules, notices, and aggregated student telemetry in 1 single round-trip
-    const [inst, schedulesResult, noticesResult, stuStatsResult] = await Promise.all([
+    // Fetch institution profile, schedules, calendar events, notices, and aggregated student telemetry in 1 single round-trip
+    const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult] = await Promise.all([
       query(
         `SELECT 
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
@@ -70,6 +71,13 @@ export async function GET(request: Request) {
          ORDER BY scheduled_date ASC NULLS LAST, created_at ASC;`,
         [instId]
       ),
+      query(
+        `SELECT id, TO_CHAR(event_date, 'YYYY-MM-DD') AS event_date, title, description, event_type, created_at
+         FROM public.institutional_calendar_events
+         WHERE institution_id = $1
+         ORDER BY event_date ASC, created_at ASC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, title, content, target_audience, priority, category, author,
                 is_pinned, COALESCE(is_banner, false) AS is_banner,
@@ -96,6 +104,7 @@ export async function GET(request: Request) {
 
     const institution = inst[0] || null;
     const schedules: any[] = schedulesResult;
+    const calendarEvents: any[] = calendarEventsResult;
     const notices: any[] = noticesResult;
     const stats = {
       studentCount: institution?.student_count ?? 0,
@@ -124,6 +133,7 @@ export async function GET(request: Request) {
       institution,
       stats,
       schedules,
+      calendarEvents,
       notices,
     };
 

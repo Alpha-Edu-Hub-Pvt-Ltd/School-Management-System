@@ -16,11 +16,10 @@ import { cn } from '@/lib/utils';
 
 export interface CalendarScheduleEvent {
   id: string;
-  time_slot?: string;
   title: string;
-  subtitle?: string;
+  description?: string;
   event_type: string;
-  scheduled_date?: string;
+  event_date: string;
 }
 
 const EVENT_TYPE_META: Record<
@@ -116,7 +115,7 @@ export default function AcademicCalendarCard({
   const eventsByDate = useMemo(() => {
     const map = new Map<string, CalendarScheduleEvent[]>();
     for (const ev of events) {
-      const dateStr = ev.scheduled_date ? String(ev.scheduled_date).slice(0, 10) : '';
+      const dateStr = ev.event_date ? String(ev.event_date).slice(0, 10) : '';
       if (!dateStr) continue;
       const list = map.get(dateStr) || [];
       list.push(ev);
@@ -127,8 +126,8 @@ export default function AcademicCalendarCard({
 
   const monthEvents = useMemo(() => {
     return events
-      .filter((ev) => ev.scheduled_date && String(ev.scheduled_date).startsWith(monthKey))
-      .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)));
+      .filter((ev) => ev.event_date && String(ev.event_date).startsWith(monthKey))
+      .sort((a, b) => String(a.event_date).localeCompare(String(b.event_date)));
   }, [events, monthKey]);
 
   const calendarCells = useMemo(() => {
@@ -162,10 +161,10 @@ export default function AcademicCalendarCard({
   };
 
   const openEditEvent = (ev: CalendarScheduleEvent) => {
-    if (ev.scheduled_date) setSelectedDate(String(ev.scheduled_date).slice(0, 10));
+    if (ev.event_date) setSelectedDate(String(ev.event_date).slice(0, 10));
     setIsEditingId(ev.id);
     setFormTitle(ev.title || '');
-    setFormDescription(ev.subtitle || '');
+    setFormDescription(ev.description || '');
     setFormType(ev.event_type || 'school');
     setShowEditor(true);
   };
@@ -179,16 +178,15 @@ export default function AcademicCalendarCard({
     try {
       setSaving(true);
       const isEdit = Boolean(isEditingId);
-      const res = await fetch('/api/institution/schedules', {
+      const res = await fetch('/api/institution/calendar', {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...(isEdit ? { id: isEditingId } : {}),
-          scheduled_date: selectedDate,
+          event_date: selectedDate,
           title: formTitle.trim(),
-          subtitle: formDescription.trim(),
+          description: formDescription.trim(),
           event_type: formType,
-          time_slot: 'All Day',
         }),
       });
       const data = await res.json();
@@ -211,7 +209,7 @@ export default function AcademicCalendarCard({
   const handleDelete = async (id: string) => {
     try {
       setDeletingId(id);
-      const res = await fetch(`/api/institution/schedules?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/institution/calendar?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
       });
       const data = await res.json();
@@ -443,8 +441,8 @@ export default function AcademicCalendarCard({
                       </span>
                       <span className="font-bold text-slate-900">{ev.title}</span>
                     </div>
-                    {ev.subtitle && (
-                      <p className="text-[11px] text-slate-600">{ev.subtitle}</p>
+                    {ev.description && (
+                      <p className="text-[11px] text-slate-600">{ev.description}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
@@ -569,7 +567,7 @@ export default function AcademicCalendarCard({
             <div className="flex flex-wrap gap-1.5">
               {monthEvents.map((ev) => {
                 const meta = getEventMeta(ev.event_type);
-                const d = ev.scheduled_date ? String(ev.scheduled_date).slice(8, 10) : '';
+                const d = ev.event_date ? String(ev.event_date).slice(8, 10) : '';
                 return (
                   <button
                     key={ev.id}

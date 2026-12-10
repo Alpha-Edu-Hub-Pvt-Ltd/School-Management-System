@@ -29,6 +29,7 @@ import { POST as verifyBillingPayment } from '@/app/api/institution/billing/veri
 import { GET as getExaminations } from '@/app/api/institution/examinations/route';
 import { GET as getResults } from '@/app/api/institution/results/route';
 import { GET as getTimetable } from '@/app/api/institution/timetable/route';
+import { GET as getCalendar, POST as postCalendar } from '@/app/api/institution/calendar/route';
 import { GET as getSupport } from '@/app/api/institution/support/route';
 import { GET as getData } from '@/app/api/institution/data/route';
 import { POST as postSwitch } from '@/app/api/institution/switch/route';
@@ -112,6 +113,8 @@ test('Unauthenticated requests are rejected with 401 across all protected APIs',
     ['GET /api/institution/examinations', () => getExaminations(new Request('http://localhost:3000/api/institution/examinations'))],
     ['GET /api/institution/results', () => getResults(new Request('http://localhost:3000/api/institution/results'))],
     ['GET /api/institution/timetable', () => getTimetable(new Request('http://localhost:3000/api/institution/timetable'))],
+    ['GET /api/institution/calendar', () => getCalendar(new Request('http://localhost:3000/api/institution/calendar'))],
+    ['POST /api/institution/calendar', () => postCalendar(new Request('http://localhost:3000/api/institution/calendar', { method: 'POST', body: '{}' }))],
     ['GET /api/institution/support', () => getSupport(new Request('http://localhost:3000/api/institution/support'))],
     ['GET /api/institution/data', () => getData(new Request('http://localhost:3000/api/institution/data'))],
     ['POST /api/institution/switch', () => postSwitch(new Request('http://localhost:3000/api/institution/switch', { method: 'POST', body: JSON.stringify({ institutionId: TENANT_A }) }))],
