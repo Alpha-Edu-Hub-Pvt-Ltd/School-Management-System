@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { invalidateClientNavCache } from '@/lib/client-cache';
-import { getNoticeAudienceLabel, normalizeNoticeAudience } from '@/lib/notices';
+import { getNoticeAudienceLabel, getNoticeVisualStyle, normalizeNoticeAudience } from '@/lib/notices';
 import NoticeComposerModal, {
   type NoticeRecordItem,
 } from '@/components/institution/notices/NoticeComposerModal';
@@ -189,12 +189,14 @@ export default function NoticesModule() {
             const audienceLabel = getNoticeAudienceLabel(n.target_audience);
             const normalizedAud = normalizeNoticeAudience(n.target_audience);
 
+            const style = getNoticeVisualStyle(n);
+
             return (
               <div
                 key={n.id}
                 className={cn(
                   'bg-white rounded-2xl p-4 border transition-colors flex items-start justify-between gap-4',
-                  n.is_banner ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200'
+                  style.cardClass
                 )}
               >
                 <div className="space-y-1.5 min-w-0">
@@ -217,7 +219,7 @@ export default function NoticesModule() {
                       {audienceLabel}
                     </span>
                     {n.category && (
-                      <span className="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-semibold">
+                      <span className={cn('px-2 py-0.5 rounded-full border text-[10px] font-semibold', style.categoryBadgeClass)}>
                         {n.category}
                       </span>
                     )}
@@ -237,10 +239,10 @@ export default function NoticesModule() {
                       {String(n.created_at || '').slice(0, 10)}
                     </span>
                   </div>
-                  <div className="text-sm font-semibold text-slate-900">
+                  <div className={cn('text-sm font-bold', style.headingClass)}>
                     {n.is_banner && n.banner_title ? n.banner_title : n.title}
                   </div>
-                  <p className="text-xs text-slate-600 whitespace-pre-line">
+                  <p className="text-xs text-slate-600 whitespace-pre-line leading-relaxed">
                     {n.is_banner && n.banner_subtitle ? n.banner_subtitle : n.content}
                   </p>
                   {n.is_banner && tags.length > 0 && (

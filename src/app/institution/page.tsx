@@ -3,27 +3,19 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
-  Calendar,
   Users,
   GraduationCap,
   LayoutGrid,
   CheckCircle2,
-  ChevronDown,
   BarChart2,
   UserPlus,
   UserCheck,
   CalendarPlus,
   Megaphone,
   ArrowRight,
-  Flag,
-  BookOpen,
-  Briefcase,
-  Award,
   SlidersHorizontal,
   Bell,
-  Clock,
   Check,
-  RefreshCw,
   Sparkles,
   X,
   Pin,
@@ -31,12 +23,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Radio,
-  Loader2,
 } from 'lucide-react';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { useToast } from '@/context/ToastContext';
-import { getNoticeAudienceLabel } from '@/lib/notices';
+import { getNoticeAudienceLabel, getNoticeVisualStyle } from '@/lib/notices';
 import NoticeComposerModal from '@/components/institution/notices/NoticeComposerModal';
+import AcademicCalendarCard from '@/components/institution/AcademicCalendarCard';
 
 let cachedDashboardData: any = null;
 
@@ -233,47 +225,14 @@ export default function InstitutionalDashboard() {
     { label: 'Generate Report', icon: BarChart2, href: '/institution/reports' },
   ];
 
-  const getEventIcon = (eventType: string) => {
-    switch (eventType) {
-      case 'school':
-        return Flag;
-      case 'meeting':
-        return Briefcase;
-      case 'exam':
-        return Award;
-      default:
-        return BookOpen;
-    }
-  };
-
-  const getTagColor = (eventType: string) => {
-    switch (eventType) {
-      case 'school':
-        return 'bg-sky-50 text-sky-700 border border-sky-100';
-      case 'meeting':
-        return 'bg-amber-50 text-amber-700 border border-amber-100';
-      case 'exam':
-        return 'bg-rose-50 text-rose-700 border border-rose-100';
-      default:
-        return 'bg-emerald-50 text-emerald-700 border border-emerald-100';
-    }
-  };
-
-  const formattedDate = new Date().toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-
   const studentsCount = institutionData?.student_count ?? liveStats.studentCount ?? 0;
   const staffCount = institutionData?.staff_count ?? liveStats.staffCount ?? 0;
   const classesCount = liveStats.classesCount ?? 0;
-  const classContext = liveStats.classNames || (classesCount > 0 ? `${classesCount} Active Roster` : 'No Active Classes');
-  const todayAttendance = liveStats.todayAttendance || '—';
-  const attendanceContext = liveStats.attendanceContext || (studentsCount > 0 ? 'Verified Roll Call' : 'No Enrolled Cohort');
-  const feeCollected = liveStats.feeCollected || '—';
-  const feeContext = liveStats.feeContext || (studentsCount > 0 ? 'Current Term' : 'No Billing Records');
+  const classContext = classesCount > 0 ? `${classesCount} Active` : 'No Classes';
+  const todayAttendance = liveStats.todayAttendance || '0.0%';
+  const attendanceContext = studentsCount > 0 ? 'Daily Roll Call' : 'No Cohort';
+  const feeCollected = liveStats.feeCollected || '₹0';
+  const feeContext = studentsCount > 0 ? 'Current Term' : 'No Collections';
   const maxStudents = institutionData?.max_student_capacity || 0;
   const maxStaff = institutionData?.max_staff_capacity || 0;
 
@@ -281,57 +240,37 @@ export default function InstitutionalDashboard() {
     (n) => (n.is_banner || n.is_pinned || n.priority === 'urgent' || n.priority === 'important') && !dismissedBannerIds.includes(n.id)
   );
   const activeBanner = bannerNotices.length > 0 ? bannerNotices[bannerIndex % bannerNotices.length] : null;
+  const activeBannerStyle = activeBanner ? getNoticeVisualStyle(activeBanner) : null;
 
   return (
     <div className="space-y-6">
       {/* Interactive Notice & Broadcast Banner */}
-      {activeBanner && (
+      {activeBanner && activeBannerStyle && (
         <div
-          className={`rounded-2xl border p-4 shadow-2xs transition-colors ${
-            activeBanner.priority === 'urgent'
-              ? 'bg-gradient-to-r from-rose-50 via-white to-amber-50/40 border-rose-200'
-              : 'bg-gradient-to-r from-sky-50 via-white to-indigo-50/40 border-sky-200'
-          }`}
+          className={`rounded-2xl border p-4 shadow-2xs transition-colors ${activeBannerStyle.cardClass}`}
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  activeBanner.priority === 'urgent'
-                    ? 'bg-rose-100 text-rose-700'
-                    : 'bg-sky-100 text-[#185adb]'
-                }`}
-              >
-                <Radio className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
+                <Radio className={`w-4 h-4 ${activeBannerStyle.iconClass}`} />
               </div>
               <div className="min-w-0 space-y-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
-                  {activeBanner.is_pinned && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-100 text-[#185adb]">
-                      <Pin className="w-2.5 h-2.5" /> Pinned Banner
+                  {(activeBanner.is_banner || activeBanner.is_pinned) && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
+                      <Pin className="w-2.5 h-2.5 text-[#185adb]" /> Banner
                     </span>
                   )}
-                  <span
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-medium capitalize ${
-                      activeBanner.priority === 'urgent'
-                        ? 'bg-rose-100 text-rose-700'
-                        : activeBanner.priority === 'important'
-                        ? 'bg-amber-100 text-amber-800'
-                        : 'bg-slate-100 text-slate-700'
-                    }`}
-                  >
-                    {activeBanner.priority || 'normal'}
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700">
-                    {getNoticeAudienceLabel(activeBanner.target_audience)}
-                  </span>
                   {activeBanner.category && (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700">
+                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${activeBannerStyle.categoryBadgeClass}`}>
                       {activeBanner.category}
                     </span>
                   )}
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700">
+                    {getNoticeAudienceLabel(activeBanner.target_audience)}
+                  </span>
                 </div>
-                <h3 className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
+                <h3 className={`text-sm font-bold truncate ${activeBannerStyle.headingClass}`}>
                   {activeBanner.is_banner && activeBanner.banner_title ? activeBanner.banner_title : activeBanner.title}
                 </h3>
                 <p className="text-xs text-slate-600 line-clamp-2">
@@ -396,17 +335,17 @@ export default function InstitutionalDashboard() {
         <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-3.5 shadow-2xs">
           <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-sky-100">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-100 text-[#185adb] font-mono text-[10px] font-bold uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-100 text-[#185adb] text-[10px] font-bold uppercase tracking-wider">
                 <Sparkles className="w-3 h-3 text-[#185adb]" />
-                <span>Client Onboarding Engine</span>
+                <span>Quick Setup</span>
               </div>
               <h2 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
-                Welcome to {institutionData?.name || '—'} • Institutional Launchpad
+                {institutionData?.name ? `${institutionData.name} Launchpad` : 'Campus Launchpad'}
               </h2>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <div className="text-[11px] font-semibold px-2.5 py-0.5 bg-white border border-sky-200 text-[#185adb] rounded-lg shadow-2xs">
-                {[staffCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length} of 3 Steps Ready
+                {[classesCount > 0, studentsCount > 0, schedules.length > 0].filter(Boolean).length}/3 Ready
               </div>
               <button
                 type="button"
@@ -447,11 +386,11 @@ export default function InstitutionalDashboard() {
               </Link>
             </div>
 
-            {/* Step 2: Bulk Ingestion via Excel/CSV */}
+            {/* Step 2: Admissions */}
             <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-emerald-50 text-emerald-700 rounded">
-                  STEP 2 • ADMISSIONS
+                  STEP 2 • STUDENTS
                 </span>
                 {studentsCount > 0 ? (
                   <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
@@ -462,39 +401,39 @@ export default function InstitutionalDashboard() {
                 )}
               </div>
               <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                Bulk Ingestion via Excel/CSV
+                Import Students
               </h3>
               <Link
                 href="/institution/students"
                 className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span>Bulk Upload (.xlsx)</span>
+                <span>Bulk Upload</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
-            {/* Step 3: Automated Timetable Generation */}
+            {/* Step 3: Calendar */}
             <div className="bg-white p-3 rounded-xl border border-sky-100 shadow-2xs flex flex-col justify-between hover:border-sky-300 transition-colors">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="text-[9.5px] font-mono font-bold px-1.5 py-0.5 bg-sky-50 text-[#185adb] rounded">
-                  STEP 3 • SCHEDULE
+                  STEP 3 • CALENDAR
                 </span>
                 {schedules.length > 0 ? (
                   <span className="flex items-center gap-1 text-[10px] font-semibold text-emerald-600">
-                    <Check className="w-3 h-3" /> Live & Published
+                    <Check className="w-3 h-3" /> Active
                   </span>
                 ) : (
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
                 )}
               </div>
               <h3 className="text-xs font-bold text-slate-900 leading-tight">
-                Automated Timetable Generation
+                Academic Calendar
               </h3>
               <Link
-                href="/institution/timetable"
+                href="#academic-calendar"
                 className="mt-2 w-full py-1.5 px-3 text-center rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold text-xs border border-sky-200 transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <span>Generate Master Schedule</span>
+                <span>Set Dates</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
@@ -625,18 +564,18 @@ export default function InstitutionalDashboard() {
         {/* Left Column */}
         <div className="lg:col-span-7 space-y-5">
           {/* Card 1: Attendance Verification Summary (SSOT Driven) */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
-                  <BarChart2 className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#185adb] border border-sky-200/80 flex items-center justify-center">
+                  <BarChart2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 leading-tight">
-                    Attendance Status & Roll Call
+                  <h3 className="text-sm font-bold text-slate-900 leading-tight">
+                    Attendance &amp; Roll Call
                   </h3>
-                  <p className="text-xs text-slate-400">
-                    Live register reconciled with student and faculty records
+                  <p className="text-[11px] text-slate-500">
+                    Daily live register
                   </p>
                 </div>
               </div>
@@ -651,107 +590,49 @@ export default function InstitutionalDashboard() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                <span className="text-slate-400 text-[11px] block">Overall Attendance</span>
+              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                <span className="text-slate-500 text-[11px] font-medium block">Overall Attendance</span>
                 <span className="text-lg font-bold text-slate-900 block">{todayAttendance}</span>
-                <span className="text-[10px] text-emerald-600 font-medium block">Active term average</span>
+                <span className="text-[10.5px] text-emerald-600 font-semibold block">Term average</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                <span className="text-slate-400 text-[11px] block">Student Presence</span>
+              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                <span className="text-slate-500 text-[11px] font-medium block">Student Presence</span>
                 <span className="text-lg font-bold text-slate-900 block">{studentsCount} / {studentsCount}</span>
-                <span className="text-[10px] text-slate-500 block">
-                  {studentsCount > 0 ? (classContext !== 'No Active Classes' ? `${classContext} roll call` : 'Active roll call') : 'No active roll call'}
+                <span className="text-[10.5px] text-slate-500 font-medium block">
+                  {studentsCount > 0 ? 'Active cohort' : 'No cohort'}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                <span className="text-slate-400 text-[11px] block">Faculty Duty</span>
+              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+                <span className="text-slate-500 text-[11px] font-medium block">Faculty Duty</span>
                 <span className="text-lg font-bold text-slate-900 block">{staffCount} / {staffCount}</span>
-                <span className="text-[10px] text-slate-500 block">
-                  {staffCount > 0 ? 'On duty today' : 'No duty punches'}
+                <span className="text-[10.5px] text-slate-500 font-medium block">
+                  {staffCount > 0 ? 'On duty' : 'No punches'}
                 </span>
               </div>
             </div>
 
-            <div className="p-3 bg-sky-50/70 rounded-xl border border-sky-100 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2 text-slate-800">
+            <div className="p-3 bg-sky-50/70 rounded-xl border border-sky-200/70 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 text-slate-800 font-medium">
                 <Check className="w-4 h-4 text-[#185adb] shrink-0" />
                 <span>
-                  {classesCount > 0
-                    ? "Today's digital roll call complete for all active classes."
-                    : "No active class roll calls scheduled for today."}
+                  {classesCount > 0 ? 'Roll call synced' : 'No active roll call'}
                 </span>
               </div>
-              <span className="text-[10px] text-[#185adb] font-medium">
-                {classesCount > 0 ? 'Reconciled' : 'Standby'}
+              <span className="text-[10.5px] text-[#185adb] font-semibold">
+                {classesCount > 0 ? 'Synced' : 'Standby'}
               </span>
             </div>
           </div>
 
-          {/* Card 2: Today's Schedule (From Supabase Database) */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900 leading-tight">
-                    Today&apos;s Academic Schedule
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Live timetable periods from database
-                  </p>
-                </div>
-              </div>
-
-              <Link
-                href="/institution/timetable"
-                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <span>View Full Timetable</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            </div>
-
-            {/* Schedule List */}
-            <div className="space-y-2.5">
-              {schedules.length === 0 ? (
-                <div className="p-6 text-center text-slate-400 text-xs">
-                  No periods scheduled for today.
-                </div>
-              ) : (
-                schedules.map((item) => {
-                  const Icon = getEventIcon(item.event_type);
-                  const tagColor = getTagColor(item.event_type);
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-3 rounded-xl border border-slate-100 hover:border-slate-200 bg-slate-50/40 hover:bg-slate-50 flex items-center justify-between transition-colors text-xs"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="px-2.5 py-1 text-[11px] font-mono font-semibold text-[#185adb] bg-sky-50 border border-sky-100 rounded-lg">
-                          {item.time_slot}
-                        </span>
-                        <Icon className="w-4 h-4 text-slate-400" />
-                        <div>
-                          <p className="font-semibold text-slate-800">{item.title}</p>
-                          {item.subtitle && (
-                            <p className="text-[11px] text-slate-400">{item.subtitle}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      <span className={`px-2.5 py-0.5 text-[10px] font-semibold rounded-full capitalize ${tagColor}`}>
-                        {item.event_type}
-                      </span>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
+          {/* Card 2: Monthly Academic Calendar (Interactive & Editable) */}
+          <AcademicCalendarCard
+            events={schedules}
+            onRefresh={() => fetchData(true)}
+            onSuccess={(msg) => showToast(msg, 'success')}
+            onError={(msg) => showToast(msg, 'error')}
+          />
         </div>
 
         {/* Right Column */}
@@ -785,25 +666,25 @@ export default function InstitutionalDashboard() {
           </div>
 
           {/* Card 2: Recent Notices (From Supabase Database) */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center">
-                  <Megaphone className="w-5 h-5" />
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#185adb] border border-sky-200/80 flex items-center justify-center">
+                  <Megaphone className="w-4 h-4" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900 leading-tight">
+                  <h3 className="text-sm font-bold text-slate-900 leading-tight">
                     Recent Notices
                   </h3>
-                  <p className="text-xs text-slate-400">Institutional circulars</p>
+                  <p className="text-[11px] text-slate-500">Campus circulars</p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={openBroadcastModal}
-                  className="text-xs font-medium text-white bg-[#185adb] hover:bg-[#1344a8] px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <Send className="w-3 h-3" />
                   <span>Broadcast</span>
@@ -819,49 +700,56 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Notices List */}
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               {notices.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-xs space-y-2">
-                  <div>No active circulars.</div>
+                  <div>No circulars posted.</div>
                   <button
                     type="button"
                     onClick={openBroadcastModal}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-[#185adb] font-medium hover:bg-sky-100 cursor-pointer"
                   >
-                    <Send className="w-3 h-3" /> Send First Broadcast
+                    <Send className="w-3 h-3" /> Send Broadcast
                   </button>
                 </div>
               ) : (
-                notices.slice(0, 5).map((n) => (
-                  <div
-                    key={n.id}
-                    className={`p-3 rounded-xl border transition-colors space-y-1 text-xs ${
-                      n.is_pinned
-                        ? 'border-sky-200 bg-sky-50/30'
-                        : 'border-slate-100/90 hover:border-slate-200 hover:bg-slate-50/40'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        {n.is_pinned ? (
-                          <Pin className="w-3.5 h-3.5 text-[#185adb] shrink-0" />
-                        ) : (
-                          <Bell className="w-3.5 h-3.5 text-[#185adb] shrink-0" />
-                        )}
-                        <h4 className="font-semibold text-slate-800 truncate">{n.title}</h4>
+                notices.slice(0, 5).map((n) => {
+                  const style = getNoticeVisualStyle(n);
+                  const displayTitle = n.is_banner && n.banner_title ? n.banner_title : n.title;
+                  const displayContent = n.is_banner && n.banner_subtitle ? n.banner_subtitle : n.content;
+                  return (
+                    <div
+                      key={n.id}
+                      className={`p-3.5 rounded-xl border transition-colors space-y-1.5 text-xs ${style.cardClass}`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {n.is_banner || n.is_pinned ? (
+                            <Pin className={`w-3.5 h-3.5 shrink-0 ${style.iconClass}`} />
+                          ) : (
+                            <Bell className={`w-3.5 h-3.5 shrink-0 ${style.iconClass}`} />
+                          )}
+                          <h4 className={`text-[13px] font-bold truncate ${style.headingClass}`}>
+                            {displayTitle}
+                          </h4>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {n.category && (
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${style.categoryBadgeClass}`}>
+                              {n.category}
+                            </span>
+                          )}
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
+                            {getNoticeAudienceLabel(n.target_audience)}
+                          </span>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
-                          {getNoticeAudienceLabel(n.target_audience)}
-                        </span>
-                        <span className="text-[10px] text-slate-500 font-medium capitalize">
-                          {n.is_banner ? 'Banner' : n.priority}
-                        </span>
-                      </div>
+                      <p className="text-[11.5px] text-slate-600 pl-5 leading-snug line-clamp-2">
+                        {displayContent}
+                      </p>
                     </div>
-                    <p className="text-[11px] text-slate-500 pl-5 leading-relaxed line-clamp-2">{n.content}</p>
-                  </div>
-                ))
+                  );
+                })
               )}
             </div>
           </div>

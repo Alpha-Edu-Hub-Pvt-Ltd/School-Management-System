@@ -186,174 +186,20 @@ export const InstitutionTopNav: React.FC = () => {
   if (isDashboard) {
     return (
       <div className="w-full select-none">
-        {/* Sky-Blue Hero Banner with 3D Architectural Graphic */}
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#185adb] via-[#2f7af6] to-[#5ea1fa] text-white shadow-[0_12px_36px_rgba(24,90,219,0.18)] min-h-[175px] sm:min-h-[195px] flex flex-col justify-between p-6 sm:p-8 border border-sky-400/30">
-          {/* Subtle Ambient Radial Highlight Glow */}
-          <div
-            className="absolute inset-0 pointer-events-none opacity-40 mix-blend-overlay"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 75% 25%, rgba(255, 255, 255, 0.75) 0%, transparent 60%)',
-            }}
-          />
-
-          {/* 3D Modern Isometric Campus Architectural Illustration (Right Half) */}
-          <div className="absolute right-0 bottom-0 top-0 w-3/5 max-w-[560px] pointer-events-none select-none overflow-hidden hidden md:block">
-            <svg
-              className="w-full h-full object-cover object-right-bottom opacity-95"
-              viewBox="0 0 560 210"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              <defs>
-                <linearGradient id="dashCloud1" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
-                  <stop offset="100%" stopColor="#93c5fd" stopOpacity="0.1" />
-                </linearGradient>
-                <linearGradient id="dashCloud2" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#dbeafe" stopOpacity="0.5" />
-                  <stop offset="100%" stopColor="#60a5fa" stopOpacity="0.15" />
-                </linearGradient>
-                <linearGradient id="dashBldgGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#ffffff" />
-                  <stop offset="100%" stopColor="#e0edfd" />
-                </linearGradient>
-                <linearGradient id="dashBldgSide" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#d2e5fc" />
-                  <stop offset="100%" stopColor="#bedaff" />
-                </linearGradient>
-                <linearGradient id="dashWinGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.85" />
-                  <stop offset="100%" stopColor="#1e40af" stopOpacity="0.9" />
-                </linearGradient>
-                <linearGradient id="dashTreeEmerald" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#34d399" />
-                  <stop offset="45%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#047857" />
-                </linearGradient>
-                <linearGradient id="dashTreeDark" x1="0%" y1="0%" x2="0%" y2="100%">
-                  <stop offset="0%" stopColor="#10b981" />
-                  <stop offset="100%" stopColor="#065f46" />
-                </linearGradient>
-                <linearGradient id="dashGroundGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-                  <stop offset="100%" stopColor="#e8f3fe" stopOpacity="0.98" />
-                </linearGradient>
-              </defs>
-
-              <circle cx="340" cy="85" r="85" fill="url(#dashCloud1)" />
-              <circle cx="430" cy="70" r="105" fill="url(#dashCloud2)" />
-              <circle cx="510" cy="95" r="75" fill="url(#dashCloud1)" />
-
-              {/* Distant Modern Block */}
-              <g opacity="0.85">
-                <rect x="380" y="35" width="85" height="110" rx="3" fill="url(#dashBldgSide)" />
-                <rect x="390" y="48" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="410" y="48" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="430" y="48" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="390" y="72" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="410" y="72" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="430" y="72" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="390" y="96" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="410" y="96" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="430" y="96" width="12" height="16" rx="2" fill="url(#dashWinGrad)" />
-              </g>
-
-              {/* Main School Central Pavilion */}
-              <g>
-                <rect x="435" y="15" width="115" height="150" rx="4" fill="url(#dashBldgGrad)" />
-                <rect x="435" y="15" width="115" height="8" rx="2" fill="#ffffff" />
-                <rect x="442" y="23" width="5" height="142" fill="#d0e3fc" />
-                <rect x="468" y="23" width="5" height="142" fill="#d0e3fc" />
-                <rect x="494" y="23" width="5" height="142" fill="#d0e3fc" />
-                <rect x="520" y="23" width="5" height="142" fill="#d0e3fc" />
-
-                <rect x="449" y="32" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="475" y="32" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="501" y="32" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="527" y="32" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-
-                <rect x="449" y="62" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="475" y="62" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="501" y="62" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="527" y="62" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-
-                <rect x="449" y="92" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="475" y="92" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="501" y="92" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-                <rect x="527" y="92" width="16" height="22" rx="2" fill="url(#dashWinGrad)" />
-
-                <rect x="466" y="122" width="34" height="43" rx="3" fill="#ffffff" />
-                <path d="M473 165 V133 C473 129 493 129 493 133 V165 Z" fill="#1e3a8a" opacity="0.8" />
-                <rect x="460" y="120" width="46" height="4" rx="1.5" fill="#ffffff" />
-              </g>
-
-              {/* Landscaping Berm */}
-              <path
-                d="M260 210 Q320 155 420 158 T560 170 L560 210 Z"
-                fill="url(#dashGroundGrad)"
-              />
-              <path d="M300 210 Q370 175 460 178 T560 188 L560 210 Z" fill="#ffffff" />
-
-              {/* Trees */}
-              <g>
-                <rect x="330" y="130" width="6" height="35" rx="3" fill="#92400e" />
-                <circle cx="333" cy="120" r="24" fill="url(#dashTreeEmerald)" />
-                <circle cx="320" cy="126" r="16" fill="url(#dashTreeDark)" />
-                <circle cx="344" cy="124" r="18" fill="url(#dashTreeEmerald)" />
-              </g>
-              <g>
-                <rect x="375" y="145" width="7" height="35" rx="3" fill="#78350f" />
-                <circle cx="378" cy="128" r="28" fill="url(#dashTreeEmerald)" />
-                <circle cx="362" cy="135" r="20" fill="url(#dashTreeDark)" />
-                <circle cx="392" cy="132" r="22" fill="url(#dashTreeEmerald)" />
-              </g>
-              <g>
-                <rect x="525" y="148" width="7" height="40" rx="3" fill="#78350f" />
-                <circle cx="528" cy="128" r="28" fill="url(#dashTreeEmerald)" />
-                <circle cx="510" cy="135" r="20" fill="url(#dashTreeDark)" />
-                <circle cx="544" cy="132" r="22" fill="url(#dashTreeEmerald)" />
-              </g>
-              <circle cx="310" cy="178" r="14" fill="url(#dashTreeEmerald)" />
-              <circle cx="325" cy="180" r="16" fill="url(#dashTreeDark)" />
-              <circle cx="410" cy="176" r="16" fill="url(#dashTreeEmerald)" />
-              <circle cx="430" cy="178" r="18" fill="url(#dashTreeDark)" />
-            </svg>
-          </div>
-
+        {/* Clean Blue Hero Banner */}
+        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1652cc] via-[#256ef0] to-[#4b91fa] text-white shadow-[0_10px_28px_rgba(24,90,219,0.16)] min-h-[136px] sm:min-h-[146px] flex flex-col justify-between px-6 py-5 sm:px-7 sm:py-6 border border-blue-400/35">
           {/* Top Bar Row: Identity & Controls */}
           <div className="relative z-10 flex items-start justify-between gap-4">
             <div className="max-w-xl">
-              <h1 className="text-2xl sm:text-3xl lg:text-[32px] font-semibold tracking-tight text-white drop-shadow-xs flex items-center gap-2">
-                <span>{instName}</span>
-              </h1>
-              <div className="text-[11px] font-mono font-bold tracking-[0.24em] text-sky-100 uppercase mt-1">
+              <div className="text-[10.5px] font-semibold tracking-[0.2em] text-sky-100/90 uppercase">
                 INSTITUTIONAL DIRECTORY
               </div>
-              <div className="mt-2.5 relative inline-block">
-                <p
-                  className="text-base sm:text-lg text-white font-medium tracking-wide italic"
-                  style={{
-                    fontFamily: '"Playfair Display", "Caveat", "Segoe Script", Georgia, serif',
-                  }}
-                >
-                  Academic operations, all in one place
-                </p>
-                {/* Golden Accent Underline */}
-                <svg
-                  className="w-32 sm:w-40 h-2.5 text-amber-300 mt-0.5"
-                  viewBox="0 0 140 10"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    d="M3 7C35 2 105 2 137 7"
-                    stroke="currentColor"
-                    strokeWidth="3.2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-0.5 truncate">
+                {instName}
+              </h1>
+              <p className="text-xs sm:text-[13px] text-sky-100/95 font-medium mt-1">
+                Campus Operations Hub
+              </p>
             </div>
 
             {/* Right Controls Inside Hero */}
@@ -481,26 +327,26 @@ export const InstitutionTopNav: React.FC = () => {
             </div>
           </div>
 
-          <div className="h-6 sm:h-7" />
+          <div className="h-4 sm:h-5" />
         </div>
 
         {/* Floating 4-Tile Action Bar */}
-        <div className="-mt-7 sm:-mt-8 relative z-20 mx-3 sm:mx-6">
-          <div className="bg-white/95 backdrop-blur-md rounded-2xl border border-sky-100/90 shadow-[0_8px_25px_rgba(24,90,219,0.08)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 overflow-hidden">
+        <div className="-mt-6 relative z-20 mx-3 sm:mx-5">
+          <div className="bg-white rounded-2xl border border-slate-200/90 shadow-[0_6px_20px_rgba(15,23,42,0.06)] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-slate-200/70 overflow-hidden">
             <Link
               href="/institution/support"
-              className="flex items-center justify-between p-3.5 sm:p-4 hover:bg-sky-50/50 transition-all group"
+              className="flex items-center justify-between p-3.5 hover:bg-sky-50/50 transition-all group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-[#185adb] group-hover:scale-105 transition-transform shrink-0">
                   <LifeBuoy className="w-4 h-4 text-[#185adb]" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors flex items-center gap-1.5">
-                    <span>Support Desk</span>
+                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors">
+                    Support Desk
                   </div>
                   <div className="text-[11px] text-slate-500 font-medium truncate">
-                    Instant help &amp; SLA
+                    Help &amp; SLA
                   </div>
                 </div>
               </div>
@@ -508,19 +354,19 @@ export const InstitutionTopNav: React.FC = () => {
             </Link>
 
             <Link
-              href="/institution/timetable"
-              className="flex items-center justify-between p-3.5 sm:p-4 hover:bg-sky-50/50 transition-all group"
+              href="/institution#academic-calendar"
+              className="flex items-center justify-between p-3.5 hover:bg-sky-50/50 transition-all group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-[#185adb] group-hover:scale-105 transition-transform shrink-0">
                   <Calendar className="w-4 h-4 text-[#185adb]" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors flex items-center gap-1.5">
-                    <span>Upcoming Events</span>
+                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors">
+                    Upcoming Events
                   </div>
                   <div className="text-[11px] text-slate-500 font-medium truncate">
-                    Academic calendar &amp; dates
+                    Academic calendar
                   </div>
                 </div>
               </div>
@@ -529,18 +375,18 @@ export const InstitutionTopNav: React.FC = () => {
 
             <Link
               href="/institution/notices"
-              className="flex items-center justify-between p-3.5 sm:p-4 hover:bg-sky-50/50 transition-all group"
+              className="flex items-center justify-between p-3.5 hover:bg-sky-50/50 transition-all group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-[#185adb] group-hover:scale-105 transition-transform shrink-0">
                   <Megaphone className="w-4 h-4 text-[#185adb]" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors flex items-center gap-1.5">
-                    <span>Announcements</span>
+                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors">
+                    Announcements
                   </div>
                   <div className="text-[11px] text-slate-500 font-medium truncate">
-                    Circulars &amp; notice board
+                    Notice board
                   </div>
                 </div>
               </div>
@@ -549,18 +395,18 @@ export const InstitutionTopNav: React.FC = () => {
 
             <Link
               href="/institution/reports"
-              className="flex items-center justify-between p-3.5 sm:p-4 hover:bg-sky-50/50 transition-all group"
+              className="flex items-center justify-between p-3.5 hover:bg-sky-50/50 transition-all group"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-200/80 flex items-center justify-center text-[#185adb] group-hover:scale-105 transition-transform shrink-0">
                   <BarChart3 className="w-4 h-4 text-[#185adb]" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors flex items-center gap-1.5">
-                    <span>View Reports</span>
+                  <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors">
+                    View Reports
                   </div>
                   <div className="text-[11px] text-slate-500 font-medium truncate">
-                    Institutional insights
+                    Campus analytics
                   </div>
                 </div>
               </div>
@@ -570,24 +416,24 @@ export const InstitutionTopNav: React.FC = () => {
         </div>
 
         {/* Directory Category Navigation Pills */}
-        <div className="flex items-center gap-2.5 sm:gap-3.5 mt-3.5 px-3 sm:px-6">
+        <div className="flex items-center gap-2.5 sm:gap-3.5 mt-3 px-3 sm:px-5">
           <Link
             href="/institution/students"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white border border-slate-200/80 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
           >
             <Users className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
             <span>Students</span>
           </Link>
           <Link
             href="/institution/staff"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white border border-slate-200/80 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
           >
             <GraduationCap className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
             <span>Faculty</span>
           </Link>
           <Link
             href="/institution/classes"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl bg-white border border-slate-200/80 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
           >
             <LayoutGrid className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
             <span>Academics</span>
