@@ -63,10 +63,11 @@ export async function GET(request: Request) {
         [instId]
       ),
       query(
-        `SELECT id, time_slot, title, subtitle, event_type, scheduled_date
+        `SELECT id, time_slot, title, subtitle, event_type,
+                TO_CHAR(scheduled_date, 'YYYY-MM-DD') AS scheduled_date
          FROM institutional_schedules
          WHERE institution_id = $1
-         ORDER BY created_at ASC;`,
+         ORDER BY scheduled_date ASC NULLS LAST, created_at ASC;`,
         [instId]
       ),
       query(
@@ -111,11 +112,11 @@ export async function GET(request: Request) {
       const row = stuStatsResult[0];
       const studentCount = institution?.student_count ?? 0;
       stats.classesCount = row.classes_count || 0;
-      stats.classNames = row.class_names || (stats.classesCount > 0 ? `${stats.classesCount} Active Roster` : 'No Active Classes');
+      stats.classNames = stats.classesCount > 0 ? `${stats.classesCount} Active` : 'No Active Classes';
       stats.todayAttendance = studentCount > 0 ? `${row.avg_attendance || '0.0'}%` : '0.0%';
-      stats.attendanceContext = studentCount > 0 ? 'Verified Roll Call' : 'No Students Enrolled';
+      stats.attendanceContext = studentCount > 0 ? 'Active Roll Call' : 'No Students';
       stats.feeCollected = `₹${parseFloat(row.total_fees_paid?.toString() || '0').toLocaleString('en-IN')}`;
-      stats.feeContext = studentCount > 0 ? 'Current Term' : 'No Billing Records';
+      stats.feeContext = studentCount > 0 ? 'Current Term' : 'No Collections';
     }
 
     const payload = {
