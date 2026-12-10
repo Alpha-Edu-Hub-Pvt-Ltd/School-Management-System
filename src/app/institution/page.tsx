@@ -35,6 +35,8 @@ import {
 } from 'lucide-react';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { useToast } from '@/context/ToastContext';
+import { getNoticeAudienceLabel } from '@/lib/notices';
+import NoticeComposerModal from '@/components/institution/notices/NoticeComposerModal';
 
 let cachedDashboardData: any = null;
 
@@ -126,63 +128,9 @@ export default function InstitutionalDashboard() {
     return [];
   });
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
-  const [broadcastSubmitting, setBroadcastSubmitting] = useState(false);
-  const [availableClasses, setAvailableClasses] = useState<Array<{ id: string; class_grade: string; section: string; class_label?: string | null }>>([]);
-  const [broadcastForm, setBroadcastForm] = useState({
-    title: '',
-    content: '',
-    target_audience: 'all',
-    category: 'Academic',
-    priority: 'important',
-    is_pinned: true,
-  });
 
   const openBroadcastModal = () => {
     setIsBroadcastOpen(true);
-    if (availableClasses.length === 0) {
-      fetch('/api/institution/classes')
-        .then((r) => r.json())
-        .then((d) => {
-          if (d.success && Array.isArray(d.classes)) {
-            setAvailableClasses(d.classes);
-          }
-        })
-        .catch(() => {});
-    }
-  };
-
-  const handleSendBroadcast = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!broadcastForm.title.trim() || !broadcastForm.content.trim()) return;
-    try {
-      setBroadcastSubmitting(true);
-      const res = await fetch('/api/institution/notices', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(broadcastForm),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to publish broadcast');
-      }
-      setIsBroadcastOpen(false);
-      setBroadcastForm({
-        title: '',
-        content: '',
-        target_audience: 'all',
-        category: 'Academic',
-        priority: 'important',
-        is_pinned: true,
-      });
-      invalidateClientNavCache('notices_');
-      await fetchData(true);
-      window.dispatchEvent(new CustomEvent('platform-data-changed'));
-      showToast('Broadcast published and push alerts queued.', 'success');
-    } catch (err: any) {
-      showToast(err.message || 'Failed to publish broadcast', 'error');
-    } finally {
-      setBroadcastSubmitting(false);
-    }
   };
 
   const dismissBannerNotice = (id: string) => {
@@ -330,7 +278,7 @@ export default function InstitutionalDashboard() {
   const maxStaff = institutionData?.max_staff_capacity || 0;
 
   const bannerNotices = notices.filter(
-    (n) => (n.is_pinned || n.priority === 'urgent' || n.priority === 'important') && !dismissedBannerIds.includes(n.id)
+    (n) => (n.is_banner || n.is_pinned || n.priority === 'urgent' || n.priority === 'important') && !dismissedBannerIds.includes(n.id)
   );
   const activeBanner = bannerNotices.length > 0 ? bannerNotices[bannerIndex % bannerNotices.length] : null;
 
@@ -374,8 +322,8 @@ export default function InstitutionalDashboard() {
                   >
                     {activeBanner.priority || 'normal'}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700 capitalize">
-                    Audience: {activeBanner.target_audience || 'all'}
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700">
+                    {getNoticeAudienceLabel(activeBanner.target_audience)}
                   </span>
                   {activeBanner.category && (
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-indigo-50 text-indigo-700">
@@ -384,9 +332,11 @@ export default function InstitutionalDashboard() {
                   )}
                 </div>
                 <h3 className="text-xs sm:text-sm font-semibold text-slate-900 truncate">
-                  {activeBanner.title}
+                  {activeBanner.is_banner && activeBanner.banner_title ? activeBanner.banner_title : activeBanner.title}
                 </h3>
-                <p className="text-xs text-slate-600 line-clamp-2">{activeBanner.content}</p>
+                <p className="text-xs text-slate-600 line-clamp-2">
+                  {activeBanner.is_banner && activeBanner.banner_subtitle ? activeBanner.banner_subtitle : activeBanner.content}
+                </p>
               </div>
             </div>
 
@@ -901,11 +851,11 @@ export default function InstitutionalDashboard() {
                         <h4 className="font-semibold text-slate-800 truncate">{n.title}</h4>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 capitalize">
-                          {n.target_audience || 'all'}
+                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">
+                          {getNoticeAudienceLabel(n.target_audience)}
                         </span>
                         <span className="text-[10px] text-slate-500 font-medium capitalize">
-                          {n.priority}
+                          {n.is_banner ? 'Banner' : n.priority}
                         </span>
                       </div>
                     </div>
@@ -918,125 +868,18 @@ export default function InstitutionalDashboard() {
         </div>
       </div>
 
-      {/* Quick Broadcast Modal */}
-      {isBroadcastOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Radio className="w-4 h-4 text-[#185adb]" />
-                <h3 className="text-sm font-semibold text-slate-900">Quick Broadcast &amp; Interactive Banner</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsBroadcastOpen(false)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleSendBroadcast} className="p-5 space-y-3.5 text-xs">
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Broadcast Title *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Tomorrow School Timings Update"
-                  value={broadcastForm.title}
-                  onChange={(e) => setBroadcastForm({ ...broadcastForm, title: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
-                />
-              </div>
-              <div className="grid grid-cols-3 gap-2.5">
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Target Audience</label>
-                  <select
-                    value={broadcastForm.target_audience}
-                    onChange={(e) => setBroadcastForm({ ...broadcastForm, target_audience: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="all">All (Students &amp; Staff)</option>
-                    <option value="students">Students</option>
-                    <option value="teachers">Teachers / Faculty</option>
-                    <option value="parents">Parents</option>
-                    {availableClasses.map((cls) => {
-                      const label = cls.class_label || `${cls.class_grade} - ${cls.section}`;
-                      return (
-                        <option key={cls.id} value={label}>
-                          {label}
-                        </option>
-                      );
-                    })}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Category</label>
-                  <select
-                    value={broadcastForm.category}
-                    onChange={(e) => setBroadcastForm({ ...broadcastForm, category: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="Academic">Academic</option>
-                    <option value="Urgent Alert">Urgent Alert</option>
-                    <option value="Events">Events</option>
-                    <option value="Fee">Fee</option>
-                    <option value="Activities">Activities</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-medium text-slate-700 mb-1">Priority</label>
-                  <select
-                    value={broadcastForm.priority}
-                    onChange={(e) => setBroadcastForm({ ...broadcastForm, priority: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    <option value="normal">Normal</option>
-                    <option value="important">Important</option>
-                    <option value="urgent">Urgent</option>
-                  </select>
-                </div>
-              </div>
-              <div>
-                <label className="block font-medium text-slate-700 mb-1">Message *</label>
-                <textarea
-                  rows={4}
-                  required
-                  placeholder="Write the circular or broadcast message for web & mobile app users..."
-                  value={broadcastForm.content}
-                  onChange={(e) => setBroadcastForm({ ...broadcastForm, content: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl resize-none focus:outline-none focus:border-[#185adb]"
-                />
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={broadcastForm.is_pinned}
-                  onChange={(e) => setBroadcastForm({ ...broadcastForm, is_pinned: e.target.checked })}
-                  className="rounded border-slate-300"
-                />
-                <span className="font-medium text-slate-700">Pin as Interactive Dashboard Banner</span>
-              </label>
-              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsBroadcastOpen(false)}
-                  className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={broadcastSubmitting}
-                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  {broadcastSubmitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                  <span>{broadcastSubmitting ? 'Broadcasting...' : 'Publish Broadcast'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <NoticeComposerModal
+        open={isBroadcastOpen}
+        onClose={() => setIsBroadcastOpen(false)}
+        onSuccess={async () => {
+          setIsBroadcastOpen(false);
+          invalidateClientNavCache('notices_');
+          await fetchData(true);
+          window.dispatchEvent(new CustomEvent('platform-data-changed'));
+          showToast('Broadcast published and push alerts queued.', 'success');
+        }}
+        onError={(msg) => showToast(msg, 'error')}
+      />
     </div>
   );
 }

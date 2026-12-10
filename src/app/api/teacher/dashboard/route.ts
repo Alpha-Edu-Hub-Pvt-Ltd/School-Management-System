@@ -74,10 +74,15 @@ export async function GET(request: Request) {
         [institutionId]
       ),
       query(
-        `SELECT id, title, content, target_audience, priority, created_at
+        `SELECT id, title, content, target_audience, priority, category,
+                is_pinned, COALESCE(is_banner, false) AS is_banner,
+                banner_title, banner_subtitle, banner_tag_1, banner_tag_2, banner_tag_3,
+                created_at
          FROM institutional_notices
-         WHERE institution_id = $1 AND target_audience IN ('staff', 'all')
-         ORDER BY created_at DESC
+         WHERE institution_id = $1
+           AND COALESCE(status, 'active') <> 'archived'
+           AND LOWER(COALESCE(target_audience, 'all')) IN ('all', 'both', 'teachers', 'teacher', 'staff', 'faculty')
+         ORDER BY COALESCE(is_banner, false) DESC, created_at DESC
          LIMIT 6;`,
         [institutionId]
       ),
