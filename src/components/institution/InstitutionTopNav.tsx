@@ -26,6 +26,7 @@ import { useInstitution } from '@/context/InstitutionContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { performSecureLogout } from '@/lib/logout';
 import { cn } from '@/lib/utils';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 const getDirectoryName = (pathname: string): string => {
   if (pathname === '/institution') return 'Dashboard';
@@ -447,7 +448,7 @@ export const InstitutionTopNav: React.FC = () => {
   // 2. SLIM 70PX HEADER (FOR ALL OTHER DIRECTORIES ACROSS THE CAMPUS APP)
   // =========================================================================
   return (
-    <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-30 select-none flex-wrap gap-2.5">
+    <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-20 select-none flex-wrap gap-2.5">
       {/* 1. Platform Breadcrumb Navigation */}
       <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
         <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#185adb] flex items-center justify-center font-bold shadow-2xs">
@@ -619,14 +620,15 @@ export const InstitutionTopNav: React.FC = () => {
 
       {/* Cmd/Ctrl+K Quick Search Palette */}
       {showQuickSearch && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-start justify-center pt-20 p-4"
-          onClick={() => setShowQuickSearch(false)}
-        >
+        <ModalPortal>
           <div
-            className="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[85] bg-slate-950/50 backdrop-blur-sm flex items-start justify-center pt-20 p-4"
+            onClick={() => setShowQuickSearch(false)}
           >
+            <div
+              className="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="px-4 py-3 border-b border-slate-100 flex items-center gap-2.5">
               <Search className="w-4 h-4 text-slate-400 shrink-0" />
               <input
@@ -730,7 +732,8 @@ export const InstitutionTopNav: React.FC = () => {
                 )}
             </div>
           </div>
-        </div>
+          </div>
+        </ModalPortal>
       )}
     </header>
   );

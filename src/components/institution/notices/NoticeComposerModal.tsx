@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { normalizeNoticeAudience } from '@/lib/notices';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 export interface NoticeRecordItem {
   id: string;
@@ -210,27 +211,35 @@ export default function NoticeComposerModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-900">
-              {isEdit ? 'Edit Notice / App Banner' : 'Create Notice / App Banner'}
-            </h3>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Choose target recipient group and whether to show in regular notices or as an App Home Banner.
-            </p>
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[85] flex items-center justify-center p-4 sm:p-6 bg-slate-950/50 backdrop-blur-sm"
+        onClick={onClose}
+      >
+        <div
+          className="bg-white rounded-2xl w-full max-w-xl border border-slate-200 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                {isEdit ? 'Edit Notice / App Banner' : 'Create Notice / App Banner'}
+              </h3>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Choose audience and display mode.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100 cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
 
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs overflow-y-auto">
+          <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 text-xs">
+            <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
           {/* Separated Audience Selector */}
           <div>
             <label className="block font-semibold text-slate-700 mb-1.5">
@@ -472,35 +481,38 @@ export default function NoticeComposerModal({
             )}
           </div>
 
-          <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl text-slate-600 hover:bg-slate-100 cursor-pointer"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-              <span>
-                {submitting
-                  ? isEdit
-                    ? 'Saving...'
-                    : 'Publishing...'
-                  : isEdit
-                  ? 'Save Changes'
-                  : form.is_banner
-                  ? 'Publish Banner'
-                  : 'Publish Notice'}
-              </span>
-            </button>
-          </div>
-        </form>
+            </div>
+
+            <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>
+                  {submitting
+                    ? isEdit
+                      ? 'Saving...'
+                      : 'Publishing...'
+                    : isEdit
+                    ? 'Save Changes'
+                    : form.is_banner
+                    ? 'Publish Banner'
+                    : 'Publish Notice'}
+                </span>
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

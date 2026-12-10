@@ -62,7 +62,7 @@
 }
 
 main:not(.landing-main) > * {
-  animation: screen-enter 0.18s ease-out both;
+  animation: screen-enter 0.18s ease-out backwards;
 }
 
 /* ─── Crisp skeleton bar pulse (never tints/blurs container cards) ────────── */

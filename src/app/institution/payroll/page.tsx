@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -161,7 +162,7 @@ export default function PayrollModule() {
           <select
             value={filterMonth}
             onChange={(e) => setFilterMonth(e.target.value)}
-            className="px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-medium"
+            className="h-9 px-3 bg-white border border-slate-200 rounded-xl text-xs font-medium focus:outline-none focus:border-[#185adb]"
           >
             {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
           </select>
@@ -169,9 +170,9 @@ export default function PayrollModule() {
             type="text"
             value={filterYear}
             onChange={(e) => setFilterYear(e.target.value)}
-            className="w-20 px-3 py-1.5 bg-white border border-slate-200 rounded-xl text-xs font-mono"
+            className="h-9 w-20 px-3 bg-white border border-slate-200 rounded-xl text-xs font-mono text-center focus:outline-none focus:border-[#185adb]"
           />
-          <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold">
+          <span className="h-9 inline-flex items-center px-3 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 text-xs font-semibold tabular-nums">
             ₹{totalNet.toLocaleString('en-IN')} Net
           </span>
         </div>
@@ -256,105 +257,148 @@ export default function PayrollModule() {
 
       {/* Generate Single Payslip Modal */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Generate Payslip</h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <form onSubmit={handleGenerateSingle} className="p-5 space-y-3.5 text-xs">
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="col-span-3 sm:col-span-1">
-                  <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
-                  <select
-                    required
-                    value={form.staff_id}
-                    onChange={(e) => handleStaffSelect(e.target.value)}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
-                  >
-                    {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
-                  </select>
-                </div>
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[85] flex items-center justify-center p-4 sm:p-6 bg-slate-950/50 backdrop-blur-sm"
+            onClick={() => setIsModalOpen(false)}
+          >
+            <div
+              className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-white">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Month</label>
-                  <select
-                    value={form.billing_month}
-                    onChange={(e) => setForm({ ...form, billing_month: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  >
-                    {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
-                  </select>
+                  <h3 className="text-sm font-bold text-slate-900">Generate Payslip</h3>
+                  <p className="text-[11px] text-slate-500 mt-0.5">Configure earnings and deductions for disbursement</p>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Year</label>
-                  <input
-                    type="text"
-                    required
-                    value={form.billing_year}
-                    onChange={(e) => setForm({ ...form, billing_year: e.target.value })}
-                    className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsModalOpen(false)}
+                  className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
+              <form onSubmit={handleGenerateSingle} className="flex flex-col flex-1 min-h-0 text-xs">
+                <div className="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                    <div className="sm:col-span-2">
+                      <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
+                      <select
+                        required
+                        value={form.staff_id}
+                        onChange={(e) => handleStaffSelect(e.target.value)}
+                        className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl font-medium focus:outline-none focus:border-[#185adb]"
+                      >
+                        {staff.map((s) => <option key={s.id} value={s.id}>{s.full_name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Month</label>
+                      <select
+                        value={form.billing_month}
+                        onChange={(e) => setForm({ ...form, billing_month: e.target.value })}
+                        className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
+                      >
+                        {MONTHS.map((m) => <option key={m} value={m}>{m}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Year</label>
+                      <input
+                        type="text"
+                        required
+                        value={form.billing_year}
+                        onChange={(e) => setForm({ ...form, billing_year: e.target.value })}
+                        className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:outline-none focus:border-[#185adb]"
+                      />
+                    </div>
+                  </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
-                {[
-                  { k: 'basic_pay', l: 'Basic Pay' },
-                  { k: 'hra', l: 'HRA' },
-                  { k: 'special_allowance', l: 'Allowances' },
-                  { k: 'pf_deduction', l: 'PF' },
-                  { k: 'tax_deduction', l: 'Tax' },
-                  { k: 'other_deductions', l: 'Other' },
-                ].map((f) => (
-                  <div key={f.k}>
-                    <label className="block font-semibold text-slate-700 mb-1">{f.l}</label>
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+                    <span className="block text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">Earnings</span>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {[
+                        { k: 'basic_pay', l: 'Basic Pay' },
+                        { k: 'hra', l: 'HRA' },
+                        { k: 'special_allowance', l: 'Allowances' },
+                      ].map((f) => (
+                        <div key={f.k}>
+                          <label className="block font-semibold text-slate-700 mb-1">{f.l}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={(form as any)[f.k]}
+                            onChange={(e) => setForm({ ...form, [f.k]: Number(e.target.value) })}
+                            className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-[#185adb]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/80 space-y-2.5">
+                    <span className="block text-[10.5px] font-bold uppercase tracking-wider text-rose-700">Deductions</span>
+                    <div className="grid grid-cols-3 gap-2.5">
+                      {[
+                        { k: 'pf_deduction', l: 'PF' },
+                        { k: 'tax_deduction', l: 'Tax' },
+                        { k: 'other_deductions', l: 'Other' },
+                      ].map((f) => (
+                        <div key={f.k}>
+                          <label className="block font-semibold text-slate-700 mb-1">{f.l}</label>
+                          <input
+                            type="number"
+                            min={0}
+                            value={(form as any)[f.k]}
+                            onChange={(e) => setForm({ ...form, [f.k]: Number(e.target.value) })}
+                            className="w-full h-9 px-2.5 bg-white border border-slate-200 rounded-lg font-mono focus:outline-none focus:border-[#185adb]"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Transaction Reference</label>
                     <input
-                      type="number"
-                      min={0}
-                      value={(form as any)[f.k]}
-                      onChange={(e) => setForm({ ...form, [f.k]: Number(e.target.value) })}
-                      className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
+                      type="text"
+                      value={form.transaction_ref}
+                      onChange={(e) => setForm({ ...form, transaction_ref: e.target.value })}
+                      placeholder="Auto-generated if left blank"
+                      className="w-full h-10 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:outline-none focus:border-[#185adb]"
                     />
                   </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 items-center pt-1">
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Ref #</label>
-                  <input
-                    type="text"
-                    value={form.transaction_ref}
-                    onChange={(e) => setForm({ ...form, transaction_ref: e.target.value })}
-                    placeholder="Auto-generated"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-                  />
                 </div>
-                <div className="text-right">
-                  <span className="text-[11px] text-slate-500 block">Net Disbursed</span>
-                  <span className="text-base font-semibold text-emerald-700 font-mono">
-                    ₹{netPreview.toLocaleString('en-IN')}
-                  </span>
-                </div>
-              </div>
 
-              <div className="pt-2 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-xl text-slate-600 cursor-pointer">
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-semibold cursor-pointer disabled:opacity-50"
-                >
-                  {busy ? 'Saving...' : 'Disburse'}
-                </button>
-              </div>
-            </form>
+                <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between gap-3 shrink-0">
+                  <div>
+                    <span className="text-[10.5px] font-semibold text-slate-500 block">Net Disbursed</span>
+                    <span className="text-base font-bold text-emerald-700 font-mono">
+                      ₹{netPreview.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsModalOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 font-semibold cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="px-5 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      {busy ? 'Saving...' : 'Disburse'}
+                    </button>
+                  </div>
+                </div>
+              </form>
+            </div>
           </div>
-        </div>
+        </ModalPortal>
       )}
     </div>
   );

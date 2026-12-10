@@ -16,6 +16,7 @@ import {
   Hash,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 declare global {
   interface Window {
@@ -367,8 +368,15 @@ export default function OfficeFeePaymentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/45 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden max-h-[92vh] flex flex-col">
+    <ModalPortal>
+      <div
+        className="fixed inset-0 z-[85] flex items-center justify-center p-4 sm:p-6 bg-slate-950/50 backdrop-blur-sm"
+        onClick={() => { if (!processing) onClose(); }}
+      >
+        <div
+          className="bg-white rounded-2xl w-full max-w-lg border border-slate-200 shadow-2xl overflow-hidden max-h-[88vh] flex flex-col"
+          onClick={(e) => e.stopPropagation()}
+        >
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2">
             <CreditCard className="w-4 h-4 text-[#185adb]" />
@@ -740,7 +748,8 @@ export default function OfficeFeePaymentModal({
             </div>
           </form>
         )}
+        </div>
       </div>
-    </div>
+    </ModalPortal>
   );
 }

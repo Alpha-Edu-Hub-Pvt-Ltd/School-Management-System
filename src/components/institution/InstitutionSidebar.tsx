@@ -90,7 +90,7 @@ export const InstitutionSidebar: React.FC = () => {
   const currentSchoolName = institution?.name || 'Loading Campus...';
 
   return (
-    <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
+    <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-20">
       {/* 1. Fixed Signature Brand & Campus Authority Header */}
       <div className="p-5 pb-3.5 border-b border-sky-100/80 shrink-0 bg-[#F4F9FD]">
         <div className="flex items-center gap-3">

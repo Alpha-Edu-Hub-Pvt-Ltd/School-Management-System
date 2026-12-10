@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import OfficeFeePaymentModal from '@/components/institution/fees/OfficeFeePaymentModal';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 interface FeeReceipt {
   id: string;
@@ -505,8 +506,15 @@ export default function FeesModulePage() {
 
       {/* Fee Structure Modal */}
       {isStructOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[85] flex items-center justify-center p-4 sm:p-6 bg-slate-950/50 backdrop-blur-sm"
+            onClick={() => setIsStructOpen(false)}
+          >
+            <div
+              className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Layers className="w-4 h-4 text-[#185adb]" />
@@ -628,7 +636,8 @@ export default function FeesModulePage() {
               </div>
             </form>
           </div>
-        </div>
+          </div>
+        </ModalPortal>
       )}
     </div>
   );
