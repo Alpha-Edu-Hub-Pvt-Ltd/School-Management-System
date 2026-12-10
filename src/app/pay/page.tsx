@@ -173,7 +173,7 @@ function PaymentContent() {
         prefill: {
           name: institution.name || '',
           email: email.trim(),
-          contact: phone.trim() || '9999999999',
+          ...(phone.trim() ? { contact: phone.trim() } : {}),
         },
         theme: {
           color: '#2563eb',
