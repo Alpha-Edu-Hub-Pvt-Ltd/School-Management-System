@@ -17,6 +17,7 @@ export function StaffDetailModals({
   handleSaveProfile,
   availableClasses = [],
   subjectsCatalog = [],
+  designationsCatalog = [],
   isLeaveModalOpen,
   setIsLeaveModalOpen,
   leaveModalForm,
@@ -45,6 +46,7 @@ export function StaffDetailModals({
   handleSaveProfile: (e: React.FormEvent) => void;
   availableClasses?: any[];
   subjectsCatalog?: any[];
+  designationsCatalog?: any[];
   isLeaveModalOpen: boolean;
   setIsLeaveModalOpen: (v: boolean) => void;
   leaveModalForm: any;
@@ -78,6 +80,7 @@ export function StaffDetailModals({
           handleSaveProfile={handleSaveProfile}
           availableClasses={availableClasses}
           subjectsCatalog={subjectsCatalog}
+          designationsCatalog={designationsCatalog}
         />
       )}
 
@@ -298,6 +301,7 @@ function TeacherProfileEditorDrawer({
   handleSaveProfile,
   availableClasses,
   subjectsCatalog,
+  designationsCatalog = [],
 }: {
   staff: any;
   saveLoading: boolean;
@@ -307,6 +311,7 @@ function TeacherProfileEditorDrawer({
   handleSaveProfile: (e: React.FormEvent) => void;
   availableClasses: any[];
   subjectsCatalog: any[];
+  designationsCatalog?: any[];
 }) {
   const [sectionTab, setSectionTab] = useState<'identity' | 'employment' | 'academics'>('identity');
 
@@ -510,20 +515,36 @@ function TeacherProfileEditorDrawer({
                   <input
                     type="text"
                     required
+                    list={designationsCatalog.length > 0 ? 'dossier-designation-list' : undefined}
                     value={editForm.designation}
                     onChange={(e) => setEditForm({ ...editForm, designation: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
+                  {designationsCatalog.length > 0 && (
+                    <datalist id="dossier-designation-list">
+                      {designationsCatalog.map((d: any) => (
+                        <option key={d.id || d.name} value={d.name} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Academic Department *</label>
                   <input
                     type="text"
                     required
+                    list={subjectsCatalog.length > 0 ? 'dossier-subject-list' : undefined}
                     value={editForm.department}
                     onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                   />
+                  {subjectsCatalog.length > 0 && (
+                    <datalist id="dossier-subject-list">
+                      {subjectsCatalog.map((s: any) => (
+                        <option key={s.id || s.name} value={s.name} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Staff Role</label>

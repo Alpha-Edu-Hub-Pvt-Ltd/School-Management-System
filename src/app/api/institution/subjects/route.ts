@@ -278,7 +278,7 @@ export async function PATCH(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const body = await request.json();
-    const { id, name, code, category, default_max_marks, default_passing_marks } = body;
+    const { id, name, code, category, default_max_marks, default_passing_marks, is_elective } = body;
 
     if (!id || !isValidUUID(id)) {
       return NextResponse.json({ success: false, error: 'Subject ID required' }, { status: 400 });
@@ -291,8 +291,9 @@ export async function PATCH(request: Request) {
            category = COALESCE($3, category),
            default_max_marks = COALESCE($4, default_max_marks),
            default_passing_marks = COALESCE($5, default_passing_marks),
+           is_elective = COALESCE($6, is_elective),
            updated_at = NOW()
-       WHERE id = $6 AND institution_id = $7
+       WHERE id = $7 AND institution_id = $8
        RETURNING *;`,
       [
         name ? String(name).trim() : null,
@@ -300,6 +301,7 @@ export async function PATCH(request: Request) {
         category || null,
         default_max_marks ? Number(default_max_marks) : null,
         default_passing_marks !== undefined ? Number(default_passing_marks) : null,
+        typeof is_elective === 'boolean' ? is_elective : null,
         id,
         instId,
       ]

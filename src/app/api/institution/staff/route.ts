@@ -56,7 +56,7 @@ export async function GET(request: Request) {
       });
     }
 
-    const [staffMembers, designedSubRows, classSubjectRows, classJsonbRows, nextSeq] = await Promise.all([
+    const [staffMembers, designedSubRows, classSubjectRows, classJsonbRows, designationCatalogRows, nextSeq] = await Promise.all([
       query(
         `
         SELECT 
@@ -92,6 +92,13 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
+      query<{ id: string; name: string; staff_type: string | null; department: string | null }>(
+        `SELECT id, TRIM(name) AS name, staff_type, department
+         FROM institutional_designations
+         WHERE institution_id = $1 AND is_active = true AND TRIM(COALESCE(name, '')) <> ''
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
       getNextGlobalStaffSequence().catch(fallbackOnOptionalError(1)),
     ]);
 
@@ -115,12 +122,14 @@ export async function GET(request: Request) {
     const designedSubjects = Array.from(subjectSet.values()).sort((a, b) => a.localeCompare(b));
 
     const designationSet = new Map<string, string>();
-    staffMembers.forEach((s: any) => {
-      const clean = String(s.designation || '').trim();
+    const addDesignation = (raw?: unknown) => {
+      const clean = String(raw || '').trim();
       if (!clean) return;
       const key = clean.toLowerCase();
       if (!designationSet.has(key)) designationSet.set(key, clean);
-    });
+    };
+    designationCatalogRows.forEach((d) => addDesignation(d.name));
+    staffMembers.forEach((s: any) => addDesignation(s.designation));
     const designedDesignations = Array.from(designationSet.values()).sort((a, b) => a.localeCompare(b));
 
     const nextStaffCode = formatStaffCode(nextSeq);
@@ -139,6 +148,7 @@ export async function GET(request: Request) {
       staff: safeStaff,
       designedSubjects,
       designedDesignations,
+      designationsCatalog: designationCatalogRows,
       nextStaffCode,
       stats: {
         totalFaculty,

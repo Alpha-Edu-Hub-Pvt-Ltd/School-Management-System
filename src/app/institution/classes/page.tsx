@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Plus, X, Loader2, RefreshCw, Trash2, CheckCircle2,
   AlertCircle, ExternalLink, Search, Copy, UserPlus,
-  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard, Activity
+  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -13,6 +13,7 @@ import { ClassWorkspaceModals } from '@/components/institution/classes/ClassWork
 import { ClassAcademicsTab, ClassTimetableTab } from '@/components/institution/classes/ClassAcademicsAndTimetableTabs';
 import { ClassSetupPanel, BatchConfigurePayload } from '@/components/institution/classes/ClassSetupPanel';
 import { ClassActivityAndExportsTab } from '@/components/institution/classes/ClassActivityAndExportsTab';
+import { AcademicSettingsWorkspace } from '@/components/institution/classes/AcademicSettingsWorkspace';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -48,6 +49,7 @@ export default function ClassesDirectoryPage() {
   const [activeSessionYear, setActiveSessionYear] = useState('');
   const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'activity'>('roster');
   const [rosterSubTab, setRosterSubTab] = useState<'active' | 'invited' | 'archived'>('active');
+  const [showAcademicSettings, setShowAcademicSettings] = useState(false);
 
   const [inlineError, setInlineError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
@@ -967,7 +969,21 @@ export default function ClassesDirectoryPage() {
         </div>
 
         <div className="flex items-center gap-2">
-          {classes.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowAcademicSettings((prev) => !prev)}
+            aria-pressed={showAcademicSettings}
+            className={cn(
+              'px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
+              showAcademicSettings
+                ? 'bg-slate-900 border-slate-900 text-white'
+                : 'bg-white border-slate-200 hover:border-[#185adb] text-slate-700 hover:text-[#185adb]'
+            )}
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+            <span>{showAcademicSettings ? 'View Classes' : 'Academic Settings'}</span>
+          </button>
+          {classes.length > 0 && !showAcademicSettings && (
             <button
               type="button"
               onClick={() => {
@@ -997,7 +1013,7 @@ export default function ClassesDirectoryPage() {
           >
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
           </button>
-          {classes.length > 0 && (
+          {classes.length > 0 && !showAcademicSettings && (
             <button
               onClick={openGradeSetupModal}
               className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
@@ -1022,8 +1038,13 @@ export default function ClassesDirectoryPage() {
         </div>
       )}
 
-      {/* Skeleton Loading State */}
-      {loading && classes.length === 0 ? (
+      {/* Dedicated Full-Page Academic Settings Mode or Main Classes Workspace */}
+      {showAcademicSettings ? (
+        <AcademicSettingsWorkspace
+          onBackToClasses={() => setShowAcademicSettings(false)}
+          onUpdated={fetchData}
+        />
+      ) : loading && classes.length === 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <div className="lg:col-span-4 space-y-3">
             {[1, 2].map((i) => (
@@ -1675,6 +1696,7 @@ export default function ClassesDirectoryPage() {
                   handleMapClassSubject={handleMapClassSubject}
                   curriculumForm={curriculumForm}
                   setCurriculumForm={setCurriculumForm}
+                  onOpenAcademicSettings={() => setShowAcademicSettings(true)}
                 />
               )}
 

@@ -76,9 +76,12 @@ export default function FacultyOnboardingStudioPage() {
   const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
   const [designedSubjects, setDesignedSubjects] = useState<string[]>([]);
   const [designedDesignations, setDesignedDesignations] = useState<string[]>([]);
+  const [designationsCatalog, setDesignationsCatalog] = useState<any[]>([]);
   const [nextStaffCode, setNextStaffCode] = useState<string>('');
   const [customDeptRows, setCustomDeptRows] = useState<Record<string, boolean>>({});
+  const [customDesigRows, setCustomDesigRows] = useState<Record<string, boolean>>({});
   const [singleCustomDept, setSingleCustomDept] = useState(false);
+  const [singleCustomDesig, setSingleCustomDesig] = useState(false);
 
   useEffect(() => {
     Promise.all([
@@ -115,6 +118,9 @@ export default function FacultyOnboardingStudioPage() {
         }
         if (Array.isArray(staffData.designedDesignations)) {
           setDesignedDesignations(staffData.designedDesignations);
+        }
+        if (Array.isArray(staffData.designationsCatalog)) {
+          setDesignationsCatalog(staffData.designationsCatalog);
         }
         if (staffData.nextStaffCode) {
           setNextStaffCode(String(staffData.nextStaffCode));
@@ -784,14 +790,60 @@ export default function FacultyOnboardingStudioPage() {
                       <div className="grid grid-cols-12 gap-2.5 items-center">
                         <div className="hidden sm:block sm:col-span-1" />
                         <div className="col-span-12 sm:col-span-3">
-                          <input
-                            type="text"
-                            list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
-                            placeholder="Designation"
-                            value={row.designation}
-                            onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
-                            className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
-                          />
+                          {designedDesignations.length > 0 && !customDesigRows[row.id] ? (
+                            <select
+                              value={
+                                row.designation &&
+                                designedDesignations.some((d) => d.toLowerCase() === row.designation.toLowerCase())
+                                  ? designedDesignations.find((d) => d.toLowerCase() === row.designation.toLowerCase())
+                                  : ''
+                              }
+                              onChange={(e) => {
+                                if (e.target.value === '__custom__') {
+                                  setCustomDesigRows((prev) => ({ ...prev, [row.id]: true }));
+                                  handleUpdateRow(row.id, 'designation', '');
+                                } else {
+                                  const pickedName = e.target.value;
+                                  handleUpdateRow(row.id, 'designation', pickedName);
+                                  const meta = designationsCatalog.find(
+                                    (d) => String(d.name || '').toLowerCase() === pickedName.toLowerCase()
+                                  );
+                                  if (meta?.staff_type) handleUpdateRow(row.id, 'staff_type', meta.staff_type);
+                                  if (meta?.department && !row.department) handleUpdateRow(row.id, 'department', meta.department);
+                                }
+                              }}
+                              className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                            >
+                              <option value="">Select Designation</option>
+                              {designedDesignations.map((desig) => (
+                                <option key={desig} value={desig}>
+                                  {desig}
+                                </option>
+                              ))}
+                              <option value="__custom__">+ Custom Designation...</option>
+                            </select>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
+                                placeholder="Designation"
+                                value={row.designation}
+                                onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
+                                className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                              />
+                              {designedDesignations.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCustomDesigRows((prev) => ({ ...prev, [row.id]: false }))}
+                                  className="px-2 py-2 rounded-xl border border-slate-200 text-[11px] text-slate-500 hover:text-[#185adb] cursor-pointer shrink-0"
+                                  title="Use configured list"
+                                >
+                                  List
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="col-span-6 sm:col-span-2">
                           {designedSubjects.length > 0 && !customDeptRows[row.id] ? (
@@ -1119,15 +1171,62 @@ export default function FacultyOnboardingStudioPage() {
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1">Designation *</label>
-                      <input
-                        type="text"
-                        required
-                        list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
-                        placeholder="Enter designation"
-                        value={singleStaff.designation}
-                        onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
-                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                      />
+                      {designedDesignations.length > 0 && !singleCustomDesig ? (
+                        <select
+                          required
+                          value={
+                            singleStaff.designation &&
+                            designedDesignations.some((d) => d.toLowerCase() === singleStaff.designation.toLowerCase())
+                              ? designedDesignations.find((d) => d.toLowerCase() === singleStaff.designation.toLowerCase())
+                              : ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setSingleCustomDesig(true);
+                              setSingleStaff({ ...singleStaff, designation: '' });
+                            } else {
+                              const picked = e.target.value;
+                              const meta = designationsCatalog.find(
+                                (d) => String(d.name || '').toLowerCase() === picked.toLowerCase()
+                              );
+                              setSingleStaff({
+                                ...singleStaff,
+                                designation: picked,
+                                staff_type: meta?.staff_type || singleStaff.staff_type,
+                                department: singleStaff.department || meta?.department || singleStaff.department,
+                              });
+                            }
+                          }}
+                          className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs cursor-pointer"
+                        >
+                          <option value="">Select designed designation</option>
+                          {designedDesignations.map((desig) => (
+                            <option key={desig} value={desig}>{desig}</option>
+                          ))}
+                          <option value="__custom__">+ Custom Designation...</option>
+                        </select>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            required
+                            list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
+                            placeholder="Enter designation"
+                            value={singleStaff.designation}
+                            onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
+                            className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                          />
+                          {designedDesignations.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSingleCustomDesig(false)}
+                              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-500 hover:text-[#185adb] cursor-pointer shrink-0"
+                            >
+                              List
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1">Subject / Department *</label>

@@ -19,6 +19,8 @@ export interface ClassExportColumnConfig {
   result_grade_pass: boolean;
   result_rank: boolean;
   result_subject_wise: boolean;
+  extra_empty_columns?: number;
+  extra_empty_labels?: string[];
 }
 
 export const DEFAULT_CLASS_EXPORT_COLUMNS: ClassExportColumnConfig = {
@@ -40,6 +42,8 @@ export const DEFAULT_CLASS_EXPORT_COLUMNS: ClassExportColumnConfig = {
   result_grade_pass: true,
   result_rank: false,
   result_subject_wise: false,
+  extra_empty_columns: 0,
+  extra_empty_labels: [],
 };
 
 export interface BuildClassExportInput {
@@ -201,10 +205,17 @@ export function buildClassExportMatrix(input: BuildClassExportInput): ClassExpor
     if (columns.result_rank) headers.push(`${prefix}Rank`);
   }
 
-  // Fallback: if somehow zero columns checked, keep Student Name so export isn't blank
-  if (headers.length === 0) {
+  const extraEmptyCount = Math.max(0, Math.min(10, Math.floor(Number(columns.extra_empty_columns) || 0)));
+  const extraEmptyHeaders = Array.from({ length: extraEmptyCount }, (_, idx) =>
+    String(columns.extra_empty_labels?.[idx] ?? '').trim()
+  );
+
+  // Fallback: if somehow zero columns checked and zero extra columns, keep Student Name so export isn't blank
+  const noMainCols = headers.length === 0;
+  if (noMainCols && extraEmptyCount === 0) {
     headers.push('Student Name');
   }
+  headers.push(...extraEmptyHeaders);
 
   const rows: Array<Record<string, string | number>> = [];
   const matrix: Array<Array<string | number>> = [];
@@ -217,7 +228,7 @@ export function buildClassExportMatrix(input: BuildClassExportInput): ClassExpor
       rowArr.push(val);
     };
 
-    if (headers.length === 1 && !columns.full_name && !columns.roll_number && headers[0] === 'Student Name') {
+    if (noMainCols && extraEmptyCount === 0) {
       pushVal('Student Name', stu.full_name || 'Student');
     } else {
       if (columns.roll_number) pushVal('Roll No.', stu.roll_number ?? '—');
@@ -276,6 +287,12 @@ export function buildClassExportMatrix(input: BuildClassExportInput): ClassExpor
         if (columns.result_rank) {
           pushVal(`${prefix}Rank`, stat?.rank ? `#${stat.rank}` : '—');
         }
+      }
+
+      for (let idx = 0; idx < extraEmptyCount; idx++) {
+        const label = extraEmptyHeaders[idx] || `Extra Column ${idx + 1}`;
+        rowObj[label] = '';
+        rowArr.push('');
       }
     }
 
@@ -354,7 +371,7 @@ export function downloadClassExportPdf(params: {
   </div>
   <table>
     <thead>
-      <tr>${exportData.headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr>
+      <tr>${exportData.headers.map((h) => `<th>${h ? escapeHtml(h) : '&nbsp;'}</th>`).join('')}</tr>
     </thead>
     <tbody>
       ${

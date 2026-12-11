@@ -38,6 +38,7 @@ export default function StaffProfilePage() {
   const [staffInstitution, setStaffInstitution] = useState<any>(null);
   const [availableClasses, setAvailableClasses] = useState<any[]>([]);
   const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
+  const [designationsCatalog, setDesignationsCatalog] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
     | 'overview'
@@ -176,6 +177,7 @@ export default function StaffProfilePage() {
           if (cached.institution) setStaffInstitution(cached.institution);
           setAvailableClasses(cached.availableClasses || []);
           setSubjectsCatalog(cached.subjectsCatalog || []);
+          setDesignationsCatalog(cached.designationsCatalog || []);
           hydrateEditForm(cached.staff);
           setLoading(false);
           return;
@@ -189,11 +191,13 @@ export default function StaffProfilePage() {
         setStaffInstitution(data.institution || null);
         setAvailableClasses(data.availableClasses || []);
         setSubjectsCatalog(data.subjectsCatalog || []);
+        setDesignationsCatalog(data.designationsCatalog || []);
         setClientNavCache(cacheKey, {
           staff: data.staff,
           institution: data.institution || null,
           availableClasses: data.availableClasses || [],
           subjectsCatalog: data.subjectsCatalog || [],
+          designationsCatalog: data.designationsCatalog || [],
         });
         hydrateEditForm(data.staff);
       }
@@ -216,6 +220,7 @@ export default function StaffProfilePage() {
           if (cached.institution) setStaffInstitution(cached.institution);
           setAvailableClasses(cached.availableClasses || []);
           setSubjectsCatalog(cached.subjectsCatalog || []);
+          setDesignationsCatalog(cached.designationsCatalog || []);
           hydrateEditForm(cached.staff);
           setLoading(false);
           return;
@@ -774,6 +779,7 @@ export default function StaffProfilePage() {
         handleSaveProfile={handleSaveProfile}
         availableClasses={availableClasses}
         subjectsCatalog={subjectsCatalog}
+        designationsCatalog={designationsCatalog}
         isLeaveModalOpen={isLeaveModalOpen}
         setIsLeaveModalOpen={setIsLeaveModalOpen}
         leaveModalForm={leaveModalForm}
