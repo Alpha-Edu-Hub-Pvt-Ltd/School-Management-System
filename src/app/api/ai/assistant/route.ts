@@ -1389,8 +1389,7 @@ async function executeAction(
            SET monthly_price = COALESCE($1, monthly_price),
                student_limit = COALESCE($2, student_limit),
                staff_limit = COALESCE($3, staff_limit),
-               is_active = COALESCE($4, is_active),
-               updated_at = NOW()
+               is_active = COALESCE($4, is_active)
            WHERE id = $5 RETURNING *;`,
           [monthly_price || null, student_limit || null, staff_limit || null, is_active !== undefined ? is_active : null, plan_id]
         );

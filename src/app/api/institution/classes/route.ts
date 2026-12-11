@@ -88,7 +88,7 @@ export async function GET(request: Request) {
                 s.email as homeroom_teacher_email
          FROM institutional_classes c
          LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
-         WHERE c.institution_id = $1 AND COALESCE(c.status, 'active') <> 'archived'
+         WHERE c.institution_id = $1 AND COALESCE(c.is_active, true) = true
          ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -210,7 +210,7 @@ export async function GET(request: Request) {
                 exam_id,
                 subject,
                 subject_id,
-                obtained_marks,
+                marks_obtained AS obtained_marks,
                 max_marks,
                 passing_marks,
                 percentage,
@@ -556,7 +556,7 @@ export async function POST(request: Request) {
 
       const [instRows, existingClasses] = await Promise.all([
         query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
-        query(`SELECT class_grade, section, room_number FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`, [instId]).catch(fallbackOnOptionalError([])),
+        query(`SELECT class_grade, section, room_number FROM institutional_classes WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`, [instId]).catch(fallbackOnOptionalError([])),
       ]);
       const sessionYear = instRows[0]?.current_academic_year || null;
       const usedPairs = new Set(
@@ -623,7 +623,16 @@ export async function POST(request: Request) {
               institution_id, class_grade, section, class_label, academic_year, room_number, max_capacity, subjects
             )
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
-            ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section))) DO NOTHING
+            ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section)))
+            DO UPDATE SET
+              is_active = true,
+              class_label = EXCLUDED.class_label,
+              academic_year = COALESCE(EXCLUDED.academic_year, institutional_classes.academic_year),
+              room_number = COALESCE(EXCLUDED.room_number, institutional_classes.room_number),
+              max_capacity = COALESCE(EXCLUDED.max_capacity, institutional_classes.max_capacity),
+              subjects = CASE WHEN jsonb_array_length(EXCLUDED.subjects) > 0 THEN EXCLUDED.subjects ELSE institutional_classes.subjects END,
+              updated_at = NOW()
+            WHERE COALESCE(institutional_classes.is_active, true) = false
             RETURNING *;`,
             [instId, normGrade, sec, label, sessionYear, roomVal, capNum, JSON.stringify(defaultSubNames)]
           );
@@ -674,7 +683,7 @@ export async function POST(request: Request) {
       const [existingSections, instRows] = await Promise.all([
         query(
           `SELECT UPPER(TRIM(section)) AS section FROM institutional_classes
-           WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2);`,
+           WHERE institution_id = $1 AND LOWER(TRIM(class_grade)) = LOWER($2) AND COALESCE(is_active, true) = true;`,
           [instId, normGrade]
         ),
         query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
@@ -696,6 +705,12 @@ export async function POST(request: Request) {
           institution_id, class_grade, section, class_label, academic_year, subjects
         )
         VALUES ($1, $2, $3, $4, $5, '[]'::jsonb)
+        ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section)))
+        DO UPDATE SET
+          is_active = true,
+          class_label = EXCLUDED.class_label,
+          academic_year = COALESCE(EXCLUDED.academic_year, institutional_classes.academic_year),
+          updated_at = NOW()
         RETURNING *;`,
         [instId, normGrade, nextSection, label, sessionYear]
       );
@@ -732,7 +747,7 @@ export async function POST(request: Request) {
         // Ensure teacher isn't homeroom of another class (uq_inst_homeroom_teacher)
         const conflict = await query(
           `SELECT class_label, class_grade, section FROM institutional_classes
-           WHERE institution_id = $1 AND homeroom_teacher_id = $2 LIMIT 1;`,
+           WHERE institution_id = $1 AND COALESCE(is_active, true) = true AND homeroom_teacher_id = $2 LIMIT 1;`,
           [instId, homeroom_teacher_id]
         );
         if (conflict.length > 0 && !body.transfer_homeroom) {
@@ -755,6 +770,16 @@ export async function POST(request: Request) {
           room_number, homeroom_teacher_id, subjects
         )
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+        ON CONFLICT (institution_id, LOWER(TRIM(class_grade)), UPPER(TRIM(section)))
+        DO UPDATE SET
+          is_active = true,
+          class_label = EXCLUDED.class_label,
+          academic_year = EXCLUDED.academic_year,
+          room_number = COALESCE(EXCLUDED.room_number, institutional_classes.room_number),
+          homeroom_teacher_id = COALESCE(EXCLUDED.homeroom_teacher_id, institutional_classes.homeroom_teacher_id),
+          subjects = CASE WHEN jsonb_array_length(EXCLUDED.subjects) > 0 THEN EXCLUDED.subjects ELSE institutional_classes.subjects END,
+          updated_at = NOW()
+        WHERE COALESCE(institutional_classes.is_active, true) = false
         RETURNING *;`,
         [
           instId,
@@ -792,7 +817,7 @@ export async function POST(request: Request) {
           `SELECT c.class_label, c.class_grade, c.section, s.full_name
            FROM institutional_classes c
            LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
-           WHERE c.institution_id = $1 AND c.homeroom_teacher_id = $2 AND c.id <> $3
+           WHERE c.institution_id = $1 AND COALESCE(c.is_active, true) = true AND c.homeroom_teacher_id = $2 AND c.id <> $3
            LIMIT 1;`,
           [instId, homeroom_teacher_id, class_id]
         );
@@ -1433,7 +1458,7 @@ export async function PATCH(request: Request) {
     if (hasRoomUpdate && roomClean && roomClean.toUpperCase() !== 'TBD') {
       const roomConflict = await query(
         `SELECT class_label, class_grade, section FROM institutional_classes
-         WHERE institution_id = $1 AND is_active = true AND id <> $2
+         WHERE institution_id = $1 AND COALESCE(is_active, true) = true AND id <> $2
            AND LOWER(TRIM(COALESCE(room_number, ''))) = LOWER($3)
          LIMIT 1;`,
         [instId, id, roomClean]
@@ -1596,7 +1621,7 @@ export async function DELETE(request: Request) {
     ).catch(() => {});
     await query(
       `UPDATE institutional_classes
-       SET status = 'archived', updated_at = NOW()
+       SET is_active = false, updated_at = NOW()
        WHERE id = $1 AND institution_id = $2;`,
       [id, instId]
     );
