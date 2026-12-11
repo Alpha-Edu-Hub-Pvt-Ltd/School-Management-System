@@ -29,6 +29,7 @@ import {
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
+import { invalidateClientNavCache } from '@/lib/client-cache';
 import { TeacherSubjectMatrix } from '@/components/institution/staff/TeacherSubjectMatrix';
 
 interface ClassOption {
@@ -65,34 +66,6 @@ interface ProvisionedStaff {
   email_message?: string;
 }
 
-const DEFAULT_DEPARTMENTS = [
-  'Mathematics',
-  'Science',
-  'Physics',
-  'Chemistry',
-  'Biology',
-  'Computer Science & AI',
-  'English & Literature',
-  'Social Sciences',
-  'Languages (Hindi/Regional)',
-  'Physical Education',
-  'Arts & Design',
-  'Commerce & Economics',
-];
-
-const DEFAULT_DESIGNATIONS = [
-  'Senior Mathematics Teacher',
-  'PGT Physics Faculty',
-  'TGT Science Teacher',
-  'Computer Science & AI Mentor',
-  'Senior English Lecturer',
-  'Head of Department (HOD)',
-  'Academic Coordinator',
-  'Primary Section Teacher',
-  'Physical Education Instructor',
-  'Lab Technical Lead',
-];
-
 export default function FacultyOnboardingStudioPage() {
   const router = useRouter();
   const { institution, refresh } = useInstitution();
@@ -101,18 +74,56 @@ export default function FacultyOnboardingStudioPage() {
   const [activeTab, setActiveTab] = useState<'batch' | 'single'>('batch');
   const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
   const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
+  const [designedSubjects, setDesignedSubjects] = useState<string[]>([]);
+  const [designedDesignations, setDesignedDesignations] = useState<string[]>([]);
+  const [nextStaffCode, setNextStaffCode] = useState<string>('');
+  const [customDeptRows, setCustomDeptRows] = useState<Record<string, boolean>>({});
+  const [singleCustomDept, setSingleCustomDept] = useState(false);
 
   useEffect(() => {
-    fetch('/api/institution/classes')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success) {
-          if (Array.isArray(data.classes)) setAvailableClasses(data.classes);
-          if (Array.isArray(data.subjectsCatalog)) setSubjectsCatalog(data.subjectsCatalog);
+    Promise.all([
+      fetch('/api/institution/classes', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+      fetch('/api/institution/staff?refresh=1', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+    ]).then(([classesData, staffData]) => {
+      const subMap = new Map<string, string>();
+      const addSub = (raw?: unknown) => {
+        const clean = String(raw || '').trim();
+        if (!clean) return;
+        const key = clean.toLowerCase();
+        if (!subMap.has(key)) subMap.set(key, clean);
+      };
+
+      if (classesData?.success) {
+        if (Array.isArray(classesData.classes)) {
+          setAvailableClasses(classesData.classes);
+          classesData.classes.forEach((c: any) => {
+            if (Array.isArray(c.subjects)) c.subjects.forEach(addSub);
+          });
         }
-      })
-      .catch(() => {});
-  }, []);
+        if (Array.isArray(classesData.subjectsCatalog)) {
+          setSubjectsCatalog(classesData.subjectsCatalog);
+          classesData.subjectsCatalog.forEach((s: any) => addSub(s?.name));
+        }
+        if (Array.isArray(classesData.classSubjects)) {
+          classesData.classSubjects.forEach((cs: any) => addSub(cs?.subject_name));
+        }
+      }
+
+      if (staffData?.success) {
+        if (Array.isArray(staffData.designedSubjects)) {
+          staffData.designedSubjects.forEach(addSub);
+        }
+        if (Array.isArray(staffData.designedDesignations)) {
+          setDesignedDesignations(staffData.designedDesignations);
+        }
+        if (staffData.nextStaffCode) {
+          setNextStaffCode(String(staffData.nextStaffCode));
+        }
+      }
+
+      setDesignedSubjects(Array.from(subMap.values()).sort((a, b) => a.localeCompare(b)));
+    });
+  }, [institution?.id]);
 
   // Batch Rows State (Default: exactly 1 vacant row ready for onboarding)
   const [batchRows, setBatchRows] = useState<FacultyRow[]>([
@@ -124,7 +135,7 @@ export default function FacultyOnboardingStudioPage() {
       dob: '',
       gender: '',
       designation: '',
-      department: 'Mathematics',
+      department: '',
       staff_type: 'Teacher',
       homeroom_class_id: '',
       monthly_salary: 0,
@@ -143,7 +154,7 @@ export default function FacultyOnboardingStudioPage() {
     address: '',
     registration_number: '',
     designation: '',
-    department: 'Mathematics',
+    department: '',
     staff_type: 'Teacher',
     employment_type: 'Full-time',
     date_joined: new Date().toISOString().slice(0, 10),
@@ -182,7 +193,7 @@ export default function FacultyOnboardingStudioPage() {
         dob: '',
         gender: '',
         designation: '',
-        department: 'Mathematics',
+        department: '',
         staff_type: 'Teacher',
         homeroom_class_id: '',
         monthly_salary: 0,
@@ -277,15 +288,32 @@ export default function FacultyOnboardingStudioPage() {
 
       // Set results
       const results: ProvisionedStaff[] = data.results || [];
+      if (results.length === 0) {
+        throw new Error(
+          Array.isArray(data.errors) && data.errors.length > 0
+            ? data.errors.join(' | ')
+            : 'No faculty records were persisted to the database.'
+        );
+      }
       setProvisionedResults(results);
 
-      // Refresh institution context & platform data
+      // Refresh institution context & invalidate cached directory routes
+      invalidateClientNavCache('staff_');
+      invalidateClientNavCache('classes_');
+      invalidateClientNavCache('dashboard_');
       if (refresh) await refresh();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
       }
 
-      showToast(`Successfully provisioned and onboarded ${results.length} faculty accounts!`, 'success');
+      if (Array.isArray(data.errors) && data.errors.length > 0) {
+        showToast(
+          `Onboarded ${results.length} faculty account(s), with ${data.errors.length} error(s): ${data.errors[0]}`,
+          'error'
+        );
+      } else {
+        showToast(`Successfully provisioned and onboarded ${results.length} faculty accounts!`, 'success');
+      }
     } catch (err: any) {
       console.error('Error deploying batch faculty:', err);
       showToast(err.message || 'Failed to onboard faculty batch', 'error');
@@ -332,6 +360,9 @@ export default function FacultyOnboardingStudioPage() {
         },
       ]);
 
+      invalidateClientNavCache('staff_');
+      invalidateClientNavCache('classes_');
+      invalidateClientNavCache('dashboard_');
       if (refresh) await refresh();
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
@@ -405,11 +436,11 @@ export default function FacultyOnboardingStudioPage() {
         phone: '',
         dob: '',
         gender: '',
-        designation: 'Senior Mathematics Teacher',
-        department: 'Mathematics',
+        designation: '',
+        department: '',
         staff_type: 'Teacher',
         homeroom_class_id: '',
-        monthly_salary: 48000,
+        monthly_salary: 0,
       },
     ]);
   };
@@ -755,25 +786,61 @@ export default function FacultyOnboardingStudioPage() {
                         <div className="col-span-12 sm:col-span-3">
                           <input
                             type="text"
-                            list="designation-suggestions"
-                            placeholder="Designation (e.g. Senior Mathematics Teacher)"
+                            list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
+                            placeholder="Designation"
                             value={row.designation}
                             onChange={(e) => handleUpdateRow(row.id, 'designation', e.target.value)}
                             className="w-full px-3 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
                           />
                         </div>
                         <div className="col-span-6 sm:col-span-2">
-                          <select
-                            value={row.department}
-                            onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
-                            className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
-                          >
-                            {DEFAULT_DEPARTMENTS.map((dept) => (
-                              <option key={dept} value={dept}>
-                                {dept}
-                              </option>
-                            ))}
-                          </select>
+                          {designedSubjects.length > 0 && !customDeptRows[row.id] ? (
+                            <select
+                              value={
+                                row.department &&
+                                designedSubjects.some((s) => s.toLowerCase() === row.department.toLowerCase())
+                                  ? designedSubjects.find((s) => s.toLowerCase() === row.department.toLowerCase())
+                                  : ''
+                              }
+                              onChange={(e) => {
+                                if (e.target.value === '__custom__') {
+                                  setCustomDeptRows((prev) => ({ ...prev, [row.id]: true }));
+                                  handleUpdateRow(row.id, 'department', '');
+                                } else {
+                                  handleUpdateRow(row.id, 'department', e.target.value);
+                                }
+                              }}
+                              className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all cursor-pointer"
+                            >
+                              <option value="">Select Subject / Dept</option>
+                              {designedSubjects.map((subj) => (
+                                <option key={subj} value={subj}>
+                                  {subj}
+                                </option>
+                              ))}
+                              <option value="__custom__">+ Custom Subject / Dept...</option>
+                            </select>
+                          ) : (
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="text"
+                                placeholder={designedSubjects.length > 0 ? 'Custom subject / dept' : 'Subject / Dept'}
+                                value={row.department}
+                                onChange={(e) => handleUpdateRow(row.id, 'department', e.target.value)}
+                                className="w-full px-2.5 py-2 bg-slate-50/80 hover:bg-white focus:bg-white border border-slate-200 focus:border-[#185adb] rounded-xl text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-[#185adb]/20 transition-all"
+                              />
+                              {designedSubjects.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setCustomDeptRows((prev) => ({ ...prev, [row.id]: false }))}
+                                  className="px-2 py-2 rounded-xl border border-slate-200 text-[10px] font-medium text-slate-500 hover:text-[#185adb] hover:bg-slate-50 cursor-pointer shrink-0"
+                                  title="Choose from designed subjects"
+                                >
+                                  List
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <div className="col-span-6 sm:col-span-2">
                           <select
@@ -871,12 +938,14 @@ export default function FacultyOnboardingStudioPage() {
                 </div>
               </div>
 
-              {/* Data Datalists for Suggestions */}
-              <datalist id="designation-suggestions">
-                {DEFAULT_DESIGNATIONS.map((d) => (
-                  <option key={d} value={d} />
-                ))}
-              </datalist>
+              {/* Database-driven Designation Suggestions */}
+              {designedDesignations.length > 0 && (
+                <datalist id="designation-suggestions">
+                  {designedDesignations.map((d) => (
+                    <option key={d} value={d} />
+                  ))}
+                </datalist>
+              )}
 
               {/* Deployment Action Bar */}
               <div className="p-4 rounded-2xl bg-gradient-to-r from-sky-50 via-white to-blue-50/40 border border-sky-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 pr-4 sm:pr-32">
@@ -1053,24 +1122,61 @@ export default function FacultyOnboardingStudioPage() {
                       <input
                         type="text"
                         required
-                        list="designation-suggestions"
-                        placeholder="Senior Mathematics Teacher"
+                        list={designedDesignations.length > 0 ? 'designation-suggestions' : undefined}
+                        placeholder="Enter designation"
                         value={singleStaff.designation}
                         onChange={(e) => setSingleStaff({ ...singleStaff, designation: e.target.value })}
                         className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
                       />
                     </div>
                     <div>
-                      <label className="block font-medium text-slate-700 mb-1">Department *</label>
-                      <select
-                        value={singleStaff.department}
-                        onChange={(e) => setSingleStaff({ ...singleStaff, department: e.target.value })}
-                        className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
-                      >
-                        {DEFAULT_DEPARTMENTS.map((dept) => (
-                          <option key={dept} value={dept}>{dept}</option>
-                        ))}
-                      </select>
+                      <label className="block font-medium text-slate-700 mb-1">Subject / Department *</label>
+                      {designedSubjects.length > 0 && !singleCustomDept ? (
+                        <select
+                          required
+                          value={
+                            singleStaff.department &&
+                            designedSubjects.some((s) => s.toLowerCase() === singleStaff.department.toLowerCase())
+                              ? designedSubjects.find((s) => s.toLowerCase() === singleStaff.department.toLowerCase())
+                              : ''
+                          }
+                          onChange={(e) => {
+                            if (e.target.value === '__custom__') {
+                              setSingleCustomDept(true);
+                              setSingleStaff({ ...singleStaff, department: '' });
+                            } else {
+                              setSingleStaff({ ...singleStaff, department: e.target.value });
+                            }
+                          }}
+                          className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs cursor-pointer"
+                        >
+                          <option value="">Select designed subject</option>
+                          {designedSubjects.map((dept) => (
+                            <option key={dept} value={dept}>{dept}</option>
+                          ))}
+                          <option value="__custom__">+ Custom Subject / Dept...</option>
+                        </select>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            required
+                            placeholder="Enter subject or department"
+                            value={singleStaff.department}
+                            onChange={(e) => setSingleStaff({ ...singleStaff, department: e.target.value })}
+                            className="w-full px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb] text-xs"
+                          />
+                          {designedSubjects.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setSingleCustomDept(false)}
+                              className="px-2.5 py-2 rounded-xl border border-slate-200 text-xs text-slate-500 hover:text-[#185adb] cursor-pointer shrink-0"
+                            >
+                              List
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <label className="block font-medium text-slate-700 mb-1">Staff Role *</label>
@@ -1225,7 +1331,7 @@ export default function FacultyOnboardingStudioPage() {
                     <Sparkles className="w-5 h-5 text-[#185adb] shrink-0" />
                     <div>
                       <span className="text-xs font-medium text-slate-900 block">
-                        Login Code: {singleStaff.registration_number.trim() || `FAC-2026-${String(currentStaffCount + 1).padStart(3, '0')}`}
+                        Login Code: {singleStaff.registration_number.trim() || nextStaffCode || `FAC-${new Date().getFullYear()}-${String(currentStaffCount + 1).padStart(3, '0')}`}
                       </span>
                       <span className="text-[11px] text-slate-500">
                         Credentials will be emailed to: {singleStaff.email || 'Awaiting personal Gmail...'}

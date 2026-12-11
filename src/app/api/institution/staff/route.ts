@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -11,6 +11,7 @@ import {
   sendFacultyOnboardingEmail,
 } from '@/lib/emailjs';
 import { syncTeacherSubjectQualifications } from '@/lib/teacherSubjects';
+import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
 
 export const dynamic = 'force-dynamic';
 
@@ -42,8 +43,10 @@ export async function GET(request: Request) {
       });
     }
 
+    const { searchParams } = new URL(request.url);
+    const forceRefresh = searchParams.get('refresh') === '1';
     const cacheKey = `api_institution_staff_${instId}`;
-    const cached = await getCachedAsync<any>(cacheKey);
+    const cached = forceRefresh ? null : await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -53,20 +56,74 @@ export async function GET(request: Request) {
       });
     }
 
-    const staffMembers = await query(
-      `
-      SELECT 
-        s.id, s.staff_code, s.full_name, s.email, s.phone, s.designation,
-        s.staff_type, s.department, s.employment_type, s.date_joined,
-        s.reporting_to, s.status, s.avatar_url, s.monthly_salary,
-        s.academic_duties, s.attendance_stats, s.leave_details, s.account_access,
-        s.created_at
-      FROM institutional_staff s
-      WHERE s.institution_id = $1
-      ORDER BY s.created_at ASC;
-      `,
-      [instId]
-    );
+    const [staffMembers, designedSubRows, classSubjectRows, classJsonbRows, nextSeq] = await Promise.all([
+      query(
+        `
+        SELECT 
+          s.id, s.staff_code, s.full_name, s.email, s.phone, s.designation,
+          s.staff_type, s.department, s.employment_type, s.date_joined,
+          s.reporting_to, s.status, s.avatar_url, s.monthly_salary,
+          s.academic_duties, s.attendance_stats, s.leave_details, s.account_access,
+          s.created_at
+        FROM institutional_staff s
+        WHERE s.institution_id = $1
+        ORDER BY s.created_at ASC;
+        `,
+        [instId]
+      ),
+      query<{ name: string }>(
+        `SELECT DISTINCT TRIM(name) AS name
+         FROM institutional_subjects
+         WHERE institution_id = $1 AND is_active = true AND TRIM(COALESCE(name, '')) <> ''
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query<{ name: string }>(
+        `SELECT DISTINCT TRIM(s.name) AS name
+         FROM institutional_class_subjects cs
+         JOIN institutional_subjects s ON s.id = cs.subject_id
+         JOIN institutional_classes c ON c.id = cs.class_id
+         WHERE cs.institution_id = $1 AND s.is_active = true AND COALESCE(c.is_active, true) = true
+         ORDER BY name ASC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query<{ subjects: unknown }>(
+        `SELECT subjects FROM institutional_classes
+         WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      getNextGlobalStaffSequence().catch(fallbackOnOptionalError(1)),
+    ]);
+
+    const subjectSet = new Map<string, string>();
+    const addSubject = (raw?: unknown) => {
+      const clean = String(raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!subjectSet.has(key)) subjectSet.set(key, clean);
+    };
+    designedSubRows.forEach((r) => addSubject(r.name));
+    classSubjectRows.forEach((r) => addSubject(r.name));
+    classJsonbRows.forEach((r) => {
+      if (Array.isArray(r.subjects)) r.subjects.forEach(addSubject);
+    });
+    staffMembers.forEach((s: any) => {
+      if (s.department && String(s.department).trim().toLowerCase() !== 'general') {
+        addSubject(s.department);
+      }
+    });
+    const designedSubjects = Array.from(subjectSet.values()).sort((a, b) => a.localeCompare(b));
+
+    const designationSet = new Map<string, string>();
+    staffMembers.forEach((s: any) => {
+      const clean = String(s.designation || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!designationSet.has(key)) designationSet.set(key, clean);
+    });
+    const designedDesignations = Array.from(designationSet.values()).sort((a, b) => a.localeCompare(b));
+
+    const nextStaffCode = formatStaffCode(nextSeq);
 
     // Aggregate metrics
     const totalFaculty = staffMembers.length;
@@ -80,6 +137,9 @@ export async function GET(request: Request) {
       success: true,
       institution: tenant,
       staff: safeStaff,
+      designedSubjects,
+      designedDesignations,
+      nextStaffCode,
       stats: {
         totalFaculty,
         teachingStaff,
@@ -169,19 +229,11 @@ export async function POST(request: Request) {
       homeroomClass = clsRows[0];
     }
 
-    // Determine registration number (staff_code)
-    let staff_code = (registration_number || '').trim();
-    if (!staff_code) {
-      const countRes = await query(
-        "SELECT COUNT(*)::int as count FROM institutional_staff WHERE institution_id = $1;",
-        [instId]
-      );
-      const nextNum = parseInt(countRes[0]?.count || 0, 10) + 1;
-      staff_code = `FAC-2026-${String(nextNum).padStart(3, '0')}`;
-    }
-
-    // Format login username: registration number + @alphaeduhub.in
-    const login_username = formatTeacherUsername(staff_code);
+    // Determine globally unique registration number (staff_code)
+    const manualStaffCode = (registration_number || '').trim();
+    let seq = manualStaffCode ? 0 : await getNextGlobalStaffSequence();
+    let staff_code = manualStaffCode || formatStaffCode(seq);
+    let login_username = formatTeacherUsername(staff_code);
 
     // Generate secure random password
     const rawPassword = body.password || generateRandomPassword(10);
@@ -222,35 +274,56 @@ export async function POST(request: Request) {
         : {}),
     };
 
-    const res = await query(
-      `
-      INSERT INTO institutional_staff (
-        institution_id, staff_code, full_name, email, phone, designation,
-        staff_type, department, employment_type, reporting_to, monthly_salary,
-        date_joined, personal_details, employment_details, academic_duties,
-        account_access, status
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::date, CURRENT_DATE), $13::jsonb, $14::jsonb, $15::jsonb, $16, 'active')
-      RETURNING *;
-      `,
-      [
-        instId,
-        staff_code,
-        full_name,
-        normalizedEmail,
-        phone.trim(),
-        designation,
-        staff_type,
-        department,
-        employment_type,
-        reporting_to,
-        monthly_salary,
-        date_joined || null,
-        JSON.stringify(personalDetails),
-        JSON.stringify(employmentDetails),
-        JSON.stringify(academicDuties),
-        JSON.stringify(account_access),
-      ]
-    );
+    let res: any[] = [];
+    for (let attempt = 0; attempt < 5; attempt++) {
+      try {
+        res = await query(
+          `
+          INSERT INTO institutional_staff (
+            institution_id, staff_code, full_name, email, phone, designation,
+            staff_type, department, employment_type, reporting_to, monthly_salary,
+            date_joined, personal_details, employment_details, academic_duties,
+            account_access, status
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::date, CURRENT_DATE), $13::jsonb, $14::jsonb, $15::jsonb, $16, 'active')
+          RETURNING *;
+          `,
+          [
+            instId,
+            staff_code,
+            full_name,
+            normalizedEmail,
+            phone.trim(),
+            designation || 'Teacher',
+            staff_type,
+            department || 'General',
+            employment_type,
+            reporting_to,
+            monthly_salary,
+            date_joined || null,
+            JSON.stringify(personalDetails),
+            JSON.stringify(employmentDetails),
+            JSON.stringify(academicDuties),
+            JSON.stringify(account_access),
+          ]
+        );
+        break;
+      } catch (err: any) {
+        if (err?.code === '23505' && !manualStaffCode && attempt < 4) {
+          seq = Math.max(seq + 1, await getNextGlobalStaffSequence());
+          staff_code = formatStaffCode(seq);
+          login_username = formatTeacherUsername(staff_code);
+          account_access.login_username = login_username;
+          continue;
+        }
+        if (err?.code === '23505') {
+          return NextResponse.json(
+            { success: false, error: `Staff code "${staff_code}" is already registered. Leave blank to auto-assign a unique code.` },
+            { status: 409 }
+          );
+        }
+        throw err;
+      }
+    }
 
     const insertedStaff = res[0];
 
@@ -323,9 +396,11 @@ export async function POST(request: Request) {
       );
     }
 
-    // Invalidate staff and institution caches
+    // Invalidate staff, classes, institution, and dashboard caches
     invalidateCache('api_institution_staff_');
+    invalidateCache('api_institution_classes_');
     invalidateCache('api_institution_data_');
+    invalidateCache('api_dashboard');
 
     return NextResponse.json({
       success: true,

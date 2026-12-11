@@ -45,20 +45,20 @@ interface NewlyCreatedCredentials {
   emailStatus?: string;
 }
 
-let cachedStaffList: StaffRecord[] | null = null;
-let cachedStaffStats: any = null;
-
 export default function StaffDirectoryPage() {
   const { institution } = useInstitution();
   const router = useRouter();
-  const [staffList, setStaffList] = useState<StaffRecord[]>(() => cachedStaffList || []);
-  const [stats, setStats] = useState(() => cachedStaffStats || {
+  const [staffList, setStaffList] = useState<StaffRecord[]>([]);
+  const [stats, setStats] = useState({
     totalFaculty: 0,
     teachingStaff: 0,
     adminSupport: 0,
     presentToday: 0,
   });
-  const [loading, setLoading] = useState(() => !cachedStaffList);
+  const [loading, setLoading] = useState(true);
+  const [designedSubjects, setDesignedSubjects] = useState<string[]>([]);
+  const [designedDesignations, setDesignedDesignations] = useState<string[]>([]);
+  const [apiNextStaffCode, setApiNextStaffCode] = useState('');
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'All' | 'Teaching' | 'Administrative' | 'On Leave'>('All');
 
@@ -70,10 +70,10 @@ export default function StaffDirectoryPage() {
     email: '', // Gmail
     phone: '',
     registration_number: '',
-    designation: 'Mathematics Teacher',
+    designation: '',
     staff_type: 'Teacher',
-    department: 'Mathematics',
-    monthly_salary: 45000,
+    department: '',
+    monthly_salary: 0,
     reporting_to: 'Principal',
   });
 
@@ -103,28 +103,40 @@ export default function StaffDirectoryPage() {
 
   const fetchStaff = async (force = false) => {
     try {
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<{ staff: StaffRecord[]; stats: any }>(cacheKey);
-        if (cached) {
-          cachedStaffList = cached.staff;
-          cachedStaffStats = cached.stats;
-          setStaffList(cached.staff);
-          setStats(cached.stats);
-          setLoading(false);
-          return;
-        }
+      const cached = !force && hasClientNavCache(cacheKey)
+        ? getClientNavCache<{ staff: StaffRecord[]; stats: any; designedSubjects?: string[]; designedDesignations?: string[]; nextStaffCode?: string }>(cacheKey)
+        : null;
+      if (cached) {
+        setStaffList(cached.staff);
+        if (cached.stats) setStats(cached.stats);
+        if (Array.isArray(cached.designedSubjects)) setDesignedSubjects(cached.designedSubjects);
+        if (Array.isArray(cached.designedDesignations)) setDesignedDesignations(cached.designedDesignations);
+        if (cached.nextStaffCode) setApiNextStaffCode(cached.nextStaffCode);
+        setLoading(false);
+      } else if (!staffList.length) {
+        setLoading(true);
       }
-      if (!staffList.length && !cachedStaffList) setLoading(true);
-      const res = await fetch('/api/institution/staff');
+
+      const res = await fetch('/api/institution/staff?refresh=1', { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
-        cachedStaffList = data.staff || [];
-        cachedStaffStats = data.stats || null;
-        setClientNavCache(cacheKey, { staff: cachedStaffList, stats: cachedStaffStats });
-        setStaffList(cachedStaffList || []);
-        if (data.stats) {
-          setStats(data.stats);
-        }
+        const nextList = data.staff || [];
+        const nextStats = data.stats || null;
+        const nextSubjects = Array.isArray(data.designedSubjects) ? data.designedSubjects : [];
+        const nextDesignations = Array.isArray(data.designedDesignations) ? data.designedDesignations : [];
+        const nextCode = data.nextStaffCode || '';
+        setClientNavCache(cacheKey, {
+          staff: nextList,
+          stats: nextStats,
+          designedSubjects: nextSubjects,
+          designedDesignations: nextDesignations,
+          nextStaffCode: nextCode,
+        });
+        setStaffList(nextList);
+        if (nextStats) setStats(nextStats);
+        setDesignedSubjects(nextSubjects);
+        setDesignedDesignations(nextDesignations);
+        if (nextCode) setApiNextStaffCode(nextCode);
       }
     } catch (err) {
       console.error('Failed to fetch staff list:', err);
@@ -137,7 +149,8 @@ export default function StaffDirectoryPage() {
   fetchStaffRef.current = fetchStaff;
 
   useEffect(() => {
-    fetch('/api/institution/classes')
+    setStaffList([]);
+    fetch('/api/institution/classes', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.classes)) {
@@ -152,17 +165,6 @@ export default function StaffDirectoryPage() {
       })
       .catch(() => {});
 
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<{ staff: StaffRecord[]; stats: any }>(cacheKey);
-      if (cached) {
-        cachedStaffList = cached.staff;
-        cachedStaffStats = cached.stats;
-        setStaffList(cached.staff);
-        setStats(cached.stats);
-        setLoading(false);
-        return;
-      }
-    }
     fetchStaffRef.current();
   }, [cacheKey]);
 
@@ -201,7 +203,6 @@ export default function StaffDirectoryPage() {
         setStaffActionError(null);
         setDutiesModalStaff(null);
         invalidateClientNavCache('staff_');
-        cachedStaffList = null;
         await fetchStaff(true);
       } else {
         setStaffActionError(json.error || 'Failed to update academic duties');
@@ -211,8 +212,8 @@ export default function StaffDirectoryPage() {
     }
   };
 
-  // Compute live preview registration number
-  const nextSequentialCode = `FAC-2026-${String(staffList.length + 1).padStart(3, '0')}`;
+  // Compute live preview registration number from API global sequence
+  const nextSequentialCode = apiNextStaffCode || `FAC-${new Date().getFullYear()}-${String(staffList.length + 1).padStart(3, '0')}`;
   const effectiveRegNo = newStaff.registration_number.trim() || nextSequentialCode;
   const previewUsername = `${effectiveRegNo.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
 
@@ -246,10 +247,10 @@ export default function StaffDirectoryPage() {
           email: '',
           phone: '',
           registration_number: '',
-          designation: 'Mathematics Teacher',
+          designation: '',
           staff_type: 'Teacher',
-          department: 'Mathematics',
-          monthly_salary: 45000,
+          department: '',
+          monthly_salary: 0,
           reporting_to: 'Principal',
         });
         invalidateClientNavCache('staff_');
@@ -758,25 +759,41 @@ export default function StaffDirectoryPage() {
                   <input
                     type="text"
                     required
-                    placeholder="Senior Mathematics Teacher"
+                    list={designedDesignations.length > 0 ? 'staff-modal-designations' : undefined}
+                    placeholder="Enter designation"
                     value={newStaff.designation}
                     onChange={(e) => setNewStaff({ ...newStaff, designation: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
+                  {designedDesignations.length > 0 && (
+                    <datalist id="staff-modal-designations">
+                      {designedDesignations.map((d) => (
+                        <option key={d} value={d} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Department</label>
+                  <label className="block font-semibold text-slate-700 mb-1">Subject / Department</label>
                   <input
                     type="text"
                     required
-                    placeholder="Mathematics"
+                    list={designedSubjects.length > 0 ? 'staff-modal-subjects' : undefined}
+                    placeholder="Enter subject or department"
                     value={newStaff.department}
                     onChange={(e) => setNewStaff({ ...newStaff, department: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   />
+                  {designedSubjects.length > 0 && (
+                    <datalist id="staff-modal-subjects">
+                      {designedSubjects.map((s) => (
+                        <option key={s} value={s} />
+                      ))}
+                    </datalist>
+                  )}
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">Staff Type</label>
