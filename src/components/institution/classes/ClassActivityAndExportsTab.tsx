@@ -301,7 +301,7 @@ export function ClassActivityAndExportsTab({
 
   const applyPreset = (preset: 'minimal' | 'attendance' | 'directory' | 'results') => {
     if (preset === 'minimal') {
-      setColumns({
+      setColumns((prev) => ({
         roll_number: true,
         full_name: true,
         student_code: false,
@@ -320,9 +320,11 @@ export function ClassActivityAndExportsTab({
         result_grade_pass: false,
         result_rank: false,
         result_subject_wise: false,
-      });
+        extra_empty_columns: prev.extra_empty_columns || 0,
+        extra_empty_labels: prev.extra_empty_labels || [],
+      }));
     } else if (preset === 'attendance') {
-      setColumns({
+      setColumns((prev) => ({
         ...DEFAULT_CLASS_EXPORT_COLUMNS,
         roll_number: true,
         full_name: true,
@@ -331,9 +333,11 @@ export function ClassActivityAndExportsTab({
         attendance_days: true,
         assignments_attempted: false,
         include_results: false,
-      });
+        extra_empty_columns: prev.extra_empty_columns || 0,
+        extra_empty_labels: prev.extra_empty_labels || [],
+      }));
     } else if (preset === 'directory') {
-      setColumns({
+      setColumns((prev) => ({
         ...DEFAULT_CLASS_EXPORT_COLUMNS,
         roll_number: true,
         full_name: true,
@@ -347,9 +351,11 @@ export function ClassActivityAndExportsTab({
         assignments_attempted: true,
         fee_status: true,
         include_results: false,
-      });
+        extra_empty_columns: prev.extra_empty_columns || 0,
+        extra_empty_labels: prev.extra_empty_labels || [],
+      }));
     } else if (preset === 'results') {
-      setColumns({
+      setColumns((prev) => ({
         ...DEFAULT_CLASS_EXPORT_COLUMNS,
         roll_number: true,
         full_name: true,
@@ -362,7 +368,9 @@ export function ClassActivityAndExportsTab({
         result_grade_pass: true,
         result_rank: true,
         result_subject_wise: true,
-      });
+        extra_empty_columns: prev.extra_empty_columns || 0,
+        extra_empty_labels: prev.extra_empty_labels || [],
+      }));
     }
   };
 
@@ -903,6 +911,66 @@ export function ClassActivityAndExportsTab({
           </div>
         </div>
 
+        {/* Group 4: Extra Empty Custom Columns Slider */}
+        <div className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-bold text-slate-800 uppercase tracking-wide flex items-center gap-2">
+                <span>4. Extra Empty Columns</span>
+                <span className="px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-[#185adb] font-mono text-[10px] font-bold">
+                  +{columns.extra_empty_columns || 0} Column{(columns.extra_empty_columns || 0) === 1 ? '' : 's'}
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Slide to append blank columns (e.g. Signature, Practical, Notes, Checkoff) to Excel &amp; PDF exports.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5 w-full sm:w-64">
+              <span className="text-[10px] font-mono text-slate-400">0</span>
+              <input
+                type="range"
+                min={0}
+                max={8}
+                step={1}
+                value={columns.extra_empty_columns || 0}
+                onChange={(e) => {
+                  const nextCount = Number(e.target.value) || 0;
+                  setColumns((prev) => ({
+                    ...prev,
+                    extra_empty_columns: nextCount,
+                  }));
+                }}
+                aria-label="Extra empty columns slider"
+                className="flex-1 accent-[#185adb] cursor-pointer"
+              />
+              <span className="text-[10px] font-mono text-slate-400">8</span>
+            </div>
+          </div>
+
+          {(columns.extra_empty_columns || 0) > 0 && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-2 pt-2 border-t border-slate-200/70">
+              {Array.from({ length: columns.extra_empty_columns || 0 }, (_, idx) => (
+                <input
+                  key={idx}
+                  type="text"
+                  placeholder={`Empty Col ${idx + 1} header (optional)`}
+                  value={columns.extra_empty_labels?.[idx] ?? ''}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setColumns((prev) => {
+                      const nextLabels = [...(prev.extra_empty_labels || [])];
+                      nextLabels[idx] = val;
+                      return { ...prev, extra_empty_labels: nextLabels };
+                    });
+                  }}
+                  className="h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-[11px] text-slate-700 focus:outline-none focus:border-[#185adb]"
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
         {/* Live Column Preview + Download Actions */}
         <div className="border border-slate-200 rounded-2xl overflow-hidden">
           <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
@@ -951,9 +1019,9 @@ export function ClassActivityAndExportsTab({
             <table className="w-full text-left text-[11px]">
               <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase sticky top-0">
                 <tr>
-                  {exportMatrix.headers.map((hdr) => (
-                    <th key={hdr} className="px-3 py-2 whitespace-nowrap border-r border-slate-100 last:border-r-0">
-                      {hdr}
+                  {exportMatrix.headers.map((hdr, hIdx) => (
+                    <th key={`${hdr}-${hIdx}`} className="px-3 py-2 whitespace-nowrap border-r border-slate-100 last:border-r-0 min-w-[90px]">
+                      {hdr || <span className="text-slate-300 italic font-normal">(Empty)</span>}
                     </th>
                   ))}
                 </tr>

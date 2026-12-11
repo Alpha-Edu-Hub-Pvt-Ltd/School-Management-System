@@ -53,6 +53,7 @@ interface ClassAcademicsTabProps {
     periods_per_week: number;
   };
   setCurriculumForm: React.Dispatch<React.SetStateAction<any>>;
+  onOpenAcademicSettings?: () => void;
 }
 
 /** Classroom details, canonical curriculum mapping, and annual fee structure tab. */
@@ -76,6 +77,7 @@ export function ClassAcademicsTab({
   handleMapClassSubject,
   curriculumForm,
   setCurriculumForm,
+  onOpenAcademicSettings,
 }: ClassAcademicsTabProps) {
   const roomTrimmed = String(academicsForm.room_number || '').trim();
   const duplicateRoomOwner =
@@ -197,16 +199,27 @@ export function ClassAcademicsTab({
               Subjects &amp; Curriculum ({currentClassSubjects.length})
             </span>
           </div>
-          {subjectsCatalog.length < 5 && (
-            <button
-              type="button"
-              onClick={handleSeedStandardSubjects}
-              disabled={busy === 'seed_sub'}
-              className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
-            >
-              {busy === 'seed_sub' ? 'Loading...' : 'Load Standard Subjects'}
-            </button>
-          )}
+          <div className="flex items-center gap-2">
+            {onOpenAcademicSettings && (
+              <button
+                type="button"
+                onClick={onOpenAcademicSettings}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#185adb] text-[11px] font-semibold cursor-pointer"
+              >
+                Academic Settings
+              </button>
+            )}
+            {subjectsCatalog.length < 5 && (
+              <button
+                type="button"
+                onClick={handleSeedStandardSubjects}
+                disabled={busy === 'seed_sub'}
+                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
+              >
+                {busy === 'seed_sub' ? 'Loading...' : 'Load Standard Subjects'}
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="p-5 space-y-4">

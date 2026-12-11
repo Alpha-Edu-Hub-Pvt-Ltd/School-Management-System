@@ -57,7 +57,7 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    const [instRows, availableClasses, subjectsCatalog, qual] = await Promise.all([
+    const [instRows, availableClasses, subjectsCatalog, designationsCatalog, qual] = await Promise.all([
       query(
         `SELECT id, name, slug, current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
         [staffMember.institution_id]
@@ -71,6 +71,10 @@ export async function GET(
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, name, code, category FROM institutional_subjects WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
+        [staffMember.institution_id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, name, staff_type, department FROM institutional_designations WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
         [staffMember.institution_id]
       ).catch(fallbackOnOptionalError([])),
       getTeacherSubjectQualifications(staffMember.institution_id, staffMember.id, staffMember.academic_duties),
@@ -103,6 +107,7 @@ export async function GET(
       institution: instRows[0] || null,
       availableClasses,
       subjectsCatalog,
+      designationsCatalog,
       staff: sanitizeRecordAccountAccess({
         ...staffMember,
         academic_duties: enrichedDuties,

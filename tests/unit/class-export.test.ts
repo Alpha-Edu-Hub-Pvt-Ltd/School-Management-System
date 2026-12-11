@@ -147,3 +147,32 @@ test('buildClassExportMatrix appends selected exam totals, percentages, subject 
     '#1',
   ]);
 });
+
+test('buildClassExportMatrix appends extra empty columns cleanly from slider count', () => {
+  const colsWithExtra: ClassExportColumnConfig = {
+    ...DEFAULT_CLASS_EXPORT_COLUMNS,
+    roll_number: true,
+    full_name: true,
+    student_code: false,
+    attendance_pct: false,
+    assignments_attempted: false,
+    include_results: false,
+    extra_empty_columns: 2,
+    extra_empty_labels: ['Signature', ''],
+  };
+
+  const result = buildClassExportMatrix({
+    students: SAMPLE_STUDENTS,
+    classLabel: 'Class 10-A',
+    columns: colsWithExtra,
+    selectedExamIds: [],
+    examinations: [],
+    studentExamMarks: [],
+  });
+
+  assert.deepEqual(result.headers, ['Roll No.', 'Student Name', 'Signature', '']);
+  assert.deepEqual(result.matrix, [
+    [1, 'Aarav Sharma', '', ''],
+    [2, 'Zoya Khan', '', ''],
+  ]);
+});
