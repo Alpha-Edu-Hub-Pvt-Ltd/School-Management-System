@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { authenticateRequest } from '@/lib/mobile-api';
 import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 
@@ -15,12 +17,18 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
-    if (!auth.ok) return auth.response;
-
     const { id } = await params;
     if (!id || !isValidUUID(id)) {
       return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
+    }
+
+    const adminAuth = await requireSuperAdminOrInstitutionAdmin(request);
+    const mobileAuth = adminAuth.ok ? null : await authenticateRequest(request);
+    const isSelfStudent =
+      Boolean(mobileAuth) && mobileAuth?.role === 'STUDENT' && mobileAuth.userId === id;
+
+    if (!adminAuth.ok && !isSelfStudent) {
+      return adminAuth.response;
     }
 
     const students = await query(
@@ -50,11 +58,76 @@ export async function GET(
     }
 
     const student = students[0];
-    if (!auth.actor.isSuperAdmin && student.institution_id !== auth.actor.tenantId) {
+    if (adminAuth.ok) {
+      if (!adminAuth.actor.isSuperAdmin && student.institution_id !== adminAuth.actor.tenantId) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+    } else if (mobileAuth?.tenantId && student.institution_id !== mobileAuth.tenantId) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
-    return NextResponse.json({ success: true, student: sanitizeRecordAccountAccess(student) });
+    const [feeReceipts, feeStructureRows] = await Promise.all([
+      query(
+        `SELECT id, receipt_number, title, term, payment_date, payment_mode,
+                transaction_id, amount_paid, payment_status, breakdown, academic_year, created_at
+         FROM institutional_fee_receipts
+         WHERE institution_id = $1 AND student_id = $2
+         ORDER BY payment_date DESC, created_at DESC;`,
+        [student.institution_id, id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT fs.*, c.class_label, c.section
+         FROM institutional_fee_structures fs
+         LEFT JOIN institutional_classes c ON c.id = fs.class_id
+         WHERE fs.institution_id = $1
+           AND (
+             ($2::uuid IS NOT NULL AND fs.class_id = $2::uuid)
+             OR ($3::text IS NOT NULL AND LOWER(TRIM(fs.class_grade)) = LOWER(TRIM($3::text)))
+           )
+         ORDER BY CASE WHEN fs.class_id = $2::uuid THEN 0 ELSE 1 END, fs.created_at DESC
+         LIMIT 1;`,
+        [student.institution_id, student.class_id || null, student.class_grade || null]
+      ).catch(fallbackOnOptionalError([])),
+    ]);
+
+    const legacyHistory = Array.isArray(student.fee_history) ? student.fee_history : [];
+    const seenKeys = new Set<string>();
+    const mergedHistory: any[] = [];
+
+    for (const r of feeReceipts || []) {
+      const key = String(r.receipt_number || r.id || '');
+      if (key) seenKeys.add(key);
+      mergedHistory.push({
+        id: r.id,
+        receipt_number: r.receipt_number,
+        title: r.title || 'Fee Payment',
+        term: r.term || null,
+        amount: Number(r.amount_paid || 0),
+        amount_paid: Number(r.amount_paid || 0),
+        payment_mode: r.payment_mode || 'Online',
+        transaction_id: r.transaction_id || null,
+        status: r.payment_status || 'PAID',
+        date: r.payment_date || r.created_at,
+        created_at: r.created_at,
+        breakdown: r.breakdown || {},
+      });
+    }
+
+    for (const h of legacyHistory) {
+      const key = String(h?.receipt_number || h?.id || '');
+      if (key && seenKeys.has(key)) continue;
+      mergedHistory.push(h);
+    }
+
+    return NextResponse.json({
+      success: true,
+      student: sanitizeRecordAccountAccess({
+        ...student,
+        fee_history: mergedHistory,
+        fee_receipts: feeReceipts || [],
+        class_fee_structure: feeStructureRows[0] || null,
+      }),
+    });
   } catch (error: any) {
     console.error('Error fetching student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
@@ -134,9 +207,26 @@ export async function PUT(
     const parentEmail = body.parent_email !== undefined ? body.parent_email : current.parent_email;
     const emergencyContact = body.emergency_contact !== undefined ? body.emergency_contact : current.emergency_contact;
     const address = body.address !== undefined ? body.address : current.address;
-    const feeStatus = body.fee_status !== undefined ? body.fee_status : current.fee_status;
-    const feeAmountDue = body.fee_amount_due !== undefined ? parseFloat(body.fee_amount_due) : current.fee_amount_due;
-    const feeAmountPaid = body.fee_amount_paid !== undefined ? parseFloat(body.fee_amount_paid) : current.fee_amount_paid;
+    let feeAmountDue = body.fee_amount_due !== undefined ? Math.max(0, parseFloat(body.fee_amount_due) || 0) : Number(current.fee_amount_due || 0);
+    const feeAmountPaid = body.fee_amount_paid !== undefined ? Math.max(0, parseFloat(body.fee_amount_paid) || 0) : Number(current.fee_amount_paid || 0);
+
+    const classChanged = classId !== current.class_id || classGrade !== current.class_grade;
+    if (classChanged && body.fee_amount_due === undefined && feeAmountDue === 0 && feeAmountPaid === 0 && (classId || classGrade)) {
+      const classFee = await resolveClassFeeAmount({
+        instId: current.institution_id,
+        classId,
+        classGrade,
+      });
+      if (classFee && classFee > 0) {
+        feeAmountDue = classFee;
+      }
+    }
+
+    const feeStatus = body.fee_status !== undefined
+      ? body.fee_status
+      : (body.fee_amount_due !== undefined || body.fee_amount_paid !== undefined || classChanged)
+        ? computeFeeStatus({ feeAmountDue, feeAmountPaid })
+        : current.fee_status;
     const status = body.status !== undefined ? body.status : current.status;
     const attendancePercentage = body.attendance_percentage !== undefined ? parseFloat(body.attendance_percentage) : current.attendance_percentage;
 
@@ -251,6 +341,13 @@ export async function PUT(
         id,
       ]
     );
+
+    await query(
+      `UPDATE institutional_class_enrollments
+       SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
+       WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
+      [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
+    ).catch(fallbackOnOptionalError([]));
 
     invalidateCache('api_institution_students');
     invalidateCache(`api_institution_students_${current.institution_id}`);

@@ -4,6 +4,7 @@ import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
+import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -96,9 +97,21 @@ export async function POST(request: Request) {
       const parentEmail = s.parent_email || null;
       const emergencyContact = s.emergency_contact || parentPhone;
       const address = s.address || null;
-      const feeStatus = 'paid';
-      const feeAmountDue = parseFloat(s.fee_amount_due || 0) || 0;
-      const feeAmountPaid = parseFloat(s.fee_amount_paid || 0) || 0;
+      const feeAmountPaid = Math.max(0, parseFloat(s.fee_amount_paid || 0) || 0);
+      let feeAmountDue = Math.max(0, parseFloat(s.fee_amount_due || 0) || 0);
+      if (feeAmountDue === 0 && feeAmountPaid === 0 && (resolvedClassId || classGrade)) {
+        const classFee = await resolveClassFeeAmount({
+          instId,
+          classId: resolvedClassId,
+          classGrade,
+        });
+        if (classFee && classFee > 0) {
+          feeAmountDue = classFee;
+        }
+      }
+      const feeStatus = s.fee_status
+        ? String(s.fee_status).toLowerCase()
+        : computeFeeStatus({ feeAmountDue, feeAmountPaid });
       const attendance = parseFloat(s.attendance_percentage || s.attendance || 100) || 100;
 
       // Generate credentials

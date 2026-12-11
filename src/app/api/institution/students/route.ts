@@ -5,6 +5,7 @@ import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import bcrypt from 'bcryptjs';
 import {
   generateRandomPassword,
@@ -77,8 +78,8 @@ export async function GET(request: Request) {
     const totalStudents = students.length;
     const boysCount = students.filter(s => s.gender?.toLowerCase() === 'male').length;
     const girlsCount = students.filter(s => s.gender?.toLowerCase() === 'female').length;
-    const feePaidCount = students.filter(s => s.fee_status === 'paid').length;
-    const feeDueCount = students.filter(s => s.fee_status !== 'paid').length;
+    const feePaidCount = students.filter(s => s.fee_status === 'paid' && parseFloat(s.fee_amount_due || 0) <= 0).length;
+    const feeDueCount = students.filter(s => s.fee_status !== 'paid' || parseFloat(s.fee_amount_due || 0) > 0).length;
     const totalDueAmount = students.reduce((acc, s) => acc + parseFloat(s.fee_amount_due || 0), 0);
     
     let totalGrievances = 0;
@@ -151,7 +152,7 @@ export async function POST(request: Request) {
       parent_email = null,
       emergency_contact = null,
       address = null,
-      fee_status = 'paid',
+      fee_status,
       fee_amount_due = 0,
       fee_amount_paid = 0,
     } = body;
@@ -234,6 +235,22 @@ export async function POST(request: Request) {
       }
     }
 
+    let resolvedFeePaid = Math.max(0, parseFloat(fee_amount_paid) || 0);
+    let resolvedFeeDue = Math.max(0, parseFloat(fee_amount_due) || 0);
+    if (resolvedFeeDue === 0 && resolvedFeePaid === 0 && (resolvedClassId || resolvedGrade)) {
+      const classFee = await resolveClassFeeAmount({
+        instId,
+        classId: resolvedClassId,
+        classGrade: resolvedGrade,
+      });
+      if (classFee && classFee > 0) {
+        resolvedFeeDue = classFee;
+      }
+    }
+    const resolvedFeeStatus = fee_status
+      ? String(fee_status).toLowerCase()
+      : computeFeeStatus({ feeAmountDue: resolvedFeeDue, feeAmountPaid: resolvedFeePaid });
+
     const res = await query(
       `
       INSERT INTO institutional_students (
@@ -261,9 +278,9 @@ export async function POST(request: Request) {
         parent_email,
         emergency_contact || parent_phone,
         address,
-        fee_status,
-        parseFloat(fee_amount_due) || 0,
-        parseFloat(fee_amount_paid) || 0,
+        resolvedFeeStatus,
+        resolvedFeeDue,
+        resolvedFeePaid,
         JSON.stringify(account_access),
       ]
     );
@@ -413,6 +430,24 @@ export async function PATCH(request: Request) {
          WHERE institution_id = $4 AND id = ANY($5::uuid[]);`,
         [targetClassId, targetGrade, targetSection, instId, validIds]
       );
+      const classFee = await resolveClassFeeAmount({
+        instId,
+        classId: targetClassId,
+        classGrade: targetGrade,
+      });
+      if (classFee && classFee > 0) {
+        await query(
+          `UPDATE institutional_students
+           SET fee_amount_due = $1,
+               fee_status = 'due',
+               updated_at = NOW()
+           WHERE institution_id = $2
+             AND id = ANY($3::uuid[])
+             AND COALESCE(fee_amount_paid, 0) = 0
+             AND COALESCE(fee_amount_due, 0) = 0;`,
+          [classFee, instId, validIds]
+        );
+      }
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
       invalidateCache(`api_institution_classes_${instId}`);
@@ -445,7 +480,7 @@ export async function PATCH(request: Request) {
 
     if (action === 'bulk_fee_update') {
       const { fee_status, fee_amount_due } = body;
-      const cleanFeeStatus = fee_status || 'paid';
+      const cleanFeeStatus = fee_status || 'unpaid';
       const cleanDue = parseFloat(fee_amount_due ?? 0) || 0;
       await query(
         `UPDATE institutional_students 

@@ -128,6 +128,7 @@ export async function PUT(request: Request) {
       blood_group,
       alt_phone,
       bio,
+      teaching_philosophy,
     } = body;
 
     const targetId = id || staff_code;
@@ -168,6 +169,7 @@ export async function PUT(request: Request) {
     if (blood_group !== undefined) directPersonalUpdates.blood_group = blood_group;
     if (alt_phone !== undefined) directPersonalUpdates.alt_phone = alt_phone;
     if (bio !== undefined) directPersonalUpdates.bio = bio;
+    if (teaching_philosophy !== undefined) directPersonalUpdates.teaching_philosophy = teaching_philosophy;
 
     const mergedPersonal = {
       ...existingPersonal,

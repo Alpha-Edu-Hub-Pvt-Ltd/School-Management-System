@@ -1537,10 +1537,20 @@ export default function ClassesDirectoryPage() {
                                     <span
                                       className={cn(
                                         'px-2 py-0.5 rounded-full text-[10px] font-semibold',
-                                        feePaid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                                        feePaid
+                                          ? 'bg-emerald-50 text-emerald-700'
+                                          : dueAmt > 0
+                                          ? 'bg-rose-50 text-rose-700'
+                                          : 'bg-amber-50 text-amber-700'
                                       )}
                                     >
-                                      {feePaid ? 'Paid' : dueAmt > 0 ? `Due ₹${dueAmt.toLocaleString('en-IN')}` : (stu.fee_status || 'Due')}
+                                      {feePaid
+                                        ? 'Paid'
+                                        : dueAmt > 0
+                                        ? `Due ₹${dueAmt.toLocaleString('en-IN')}`
+                                        : String(stu.fee_status || '').toLowerCase() === 'partial'
+                                        ? 'Partial'
+                                        : 'Unpaid'}
                                     </span>
                                   </td>
                                   <td className="px-3 py-2.5 whitespace-nowrap">

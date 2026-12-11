@@ -345,7 +345,7 @@ export default function StudentsModule() {
         parent_email: row['Parent Email'] || row['parent_email'] || '',
         emergency_contact: row['Emergency Contact'] || row['emergency_contact'] || '',
         address: row['Address'] || row['address'] || '',
-        fee_status: row['Fee Status'] || row['fee_status'] || 'paid',
+        fee_status: row['Fee Status'] || row['fee_status'] || 'unpaid',
         fee_amount_due: row['Fee Due Amount'] || row['fee_amount_due'] || 0,
         fee_amount_paid: row['Fee Paid Amount'] || row['fee_amount_paid'] || 0,
       }));
@@ -777,15 +777,20 @@ export default function StudentsModule() {
                       </td>
 
                       <td className="py-2.5 px-3 whitespace-nowrap">
-                        {stu.fee_status === 'paid' ? (
+                        {stu.fee_status === 'paid' && Number(stu.fee_amount_due || 0) <= 0 ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200/70">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                             Paid
                           </span>
-                        ) : (
+                        ) : Number(stu.fee_amount_due || 0) > 0 ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200/70 tabular-nums">
                             <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                             Due ₹{(stu.fee_amount_due || 0).toLocaleString('en-IN')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200/70">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                            Unpaid
                           </span>
                         )}
                       </td>

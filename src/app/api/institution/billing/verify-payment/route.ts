@@ -79,7 +79,8 @@ export async function POST(request: Request) {
         id, name, plan_id,
         (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
         COALESCE(per_student_fee, 0)::numeric as per_student_fee,
-        COALESCE(base_fee, 0)::numeric as base_fee
+        COALESCE(base_fee, 0)::numeric as base_fee,
+        COALESCE(monthly_fee, 0)::numeric as monthly_fee
        FROM institutions WHERE id = $1 LIMIT 1;`,
       [resolvedInstId]
     );
@@ -92,8 +93,9 @@ export async function POST(request: Request) {
     }
 
     const inst = instRows[0];
-    const computedAmount =
+    const usageAmount =
       Number(inst.student_count || 0) * Number(inst.per_student_fee || 0) + Number(inst.base_fee || 0);
+    const computedAmount = usageAmount > 0 ? usageAmount : Math.max(0, Number(inst.monthly_fee || 0));
     if (!Number.isFinite(computedAmount) || computedAmount <= 0) {
       return NextResponse.json(
         { success: false, error: 'No billable amount is configured for this institution.' },
