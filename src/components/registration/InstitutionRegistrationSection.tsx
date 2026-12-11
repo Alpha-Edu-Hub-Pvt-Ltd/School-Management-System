@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FileText, CalendarDays } from 'lucide-react';
@@ -23,6 +23,18 @@ export default function InstitutionRegistrationSection() {
   // The user explicitly requested: the default MUST be the registration form,
   // and scheduling meeting should be secondary.
   const [activeTab, setActiveTab] = useState<'form' | 'schedule'>('form');
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab') === 'schedule') {
+      setActiveTab('schedule');
+      const el = document.getElementById('register-section');
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 120);
+      }
+    }
+  }, []);
 
   return (
     <section id="register-section" className="relative z-20 bg-[#FAF9F6] py-24 sm:py-32 px-4 sm:px-8 border-t border-slate-200/80">

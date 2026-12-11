@@ -158,10 +158,10 @@ export default function HowSchoolsCanSimplifyAdministrationPage() {
                   Get Started Free
                 </Link>
                 <Link
-                  href="/contact"
+                  href="/register/institution?tab=schedule#register-section"
                   className="px-6 py-3 rounded-xl bg-blue-800/80 hover:bg-blue-800 text-white border border-white/20 font-semibold text-sm transition-colors"
                 >
-                  Talk to Our Education Team
+                  Schedule a Consultation
                 </Link>
               </div>
             </section>
