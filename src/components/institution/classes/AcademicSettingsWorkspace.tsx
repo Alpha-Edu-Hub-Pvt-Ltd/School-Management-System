@@ -2,19 +2,15 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   Briefcase,
-  CalendarClock,
   Check,
   Edit3,
   Layers,
   Loader2,
   Plus,
   RefreshCw,
-  Save,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from 'lucide-react';
@@ -23,7 +19,7 @@ import { useToast } from '@/context/ToastContext';
 import { invalidateClientNavCache } from '@/lib/client-cache';
 
 interface AcademicSettingsWorkspaceProps {
-  onBackToClasses: () => void;
+  onBackToClasses?: () => void;
   onUpdated?: () => void;
 }
 
@@ -54,23 +50,24 @@ interface ClassOption {
   class_label?: string | null;
 }
 
-const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
+function extractGradeNumber(grade: string): number {
+  const m = String(grade || '').match(/(\d+)/);
+  return m ? parseInt(m[1], 10) : 0;
+}
 
 export function AcademicSettingsWorkspace({
-  onBackToClasses,
   onUpdated,
 }: AcademicSettingsWorkspaceProps) {
   const { showToast } = useToast();
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'subjects' | 'designations' | 'session'>('subjects');
+  const [activeTab, setActiveTab] = useState<'subjects' | 'designations'>('subjects');
 
   const [institution, setInstitution] = useState<any>(null);
   const [subjects, setSubjects] = useState<UniversalSubject[]>([]);
   const [designations, setDesignations] = useState<UniversalDesignation[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
-  const [gradingScales, setGradingScales] = useState<any[]>([]);
 
   // Subject search & creation
   const [subjectSearch, setSubjectSearch] = useState('');
@@ -96,7 +93,7 @@ export function AcademicSettingsWorkspace({
     is_elective: false,
   });
 
-  // Bulk class mapping modal/drawer for existing subject
+  // Bulk class mapping modal/panel for existing subject
   const [mappingSubject, setMappingSubject] = useState<UniversalSubject | null>(null);
   const [mappingClassIds, setMappingClassIds] = useState<string[]>([]);
   const [mappingPeriods, setMappingPeriods] = useState(5);
@@ -114,13 +111,6 @@ export function AcademicSettingsWorkspace({
     department: '',
   });
 
-  // Session & Schedule defaults
-  const [sessionForm, setSessionForm] = useState({
-    current_academic_year: '2026-2027',
-    working_days: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as string[],
-    saturday_periods: 4,
-  });
-
   const loadSettings = async () => {
     try {
       setLoading(true);
@@ -132,18 +122,13 @@ export function AcademicSettingsWorkspace({
       setInstitution(data.institution || null);
       setSubjects(data.subjects || []);
       setDesignations(data.designations || []);
-      setClasses(data.classes || []);
-      setGradingScales(data.gradingScales || []);
-
-      const cfg = data.timetableConfig || {};
-      const parsedDays = Array.isArray(cfg.working_days) && cfg.working_days.length > 0
-        ? cfg.working_days
-        : ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
-      setSessionForm({
-        current_academic_year: data.institution?.current_academic_year || '2026-2027',
-        working_days: parsedDays,
-        saturday_periods: typeof cfg.saturday_periods === 'number' ? cfg.saturday_periods : 4,
+      const sortedClasses = [...(data.classes || [])].sort((a, b) => {
+        const ga = extractGradeNumber(a.class_grade);
+        const gb = extractGradeNumber(b.class_grade);
+        if (ga !== gb) return ga - gb;
+        return String(a.section || '').localeCompare(String(b.section || ''));
       });
+      setClasses(sortedClasses);
     } catch (err: any) {
       showToast(err?.message || 'Failed to load academic settings', 'error');
     } finally {
@@ -193,7 +178,7 @@ export function AcademicSettingsWorkspace({
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to create subject');
 
-      showToast(data.message || 'Universal subject created', 'success');
+      showToast(data.message || 'Subject created', 'success');
       setNewSubject({
         name: '',
         code: '',
@@ -208,26 +193,6 @@ export function AcademicSettingsWorkspace({
       notifyParentSync();
     } catch (err: any) {
       showToast(err?.message || 'Failed to create subject', 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleSeedStandardSubjects = async () => {
-    try {
-      setBusy('seed_subjects');
-      const res = await fetch('/api/institution/subjects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed_defaults' }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load standard subjects');
-      showToast(data.message || 'Standard subjects loaded', 'success');
-      await loadSettings();
-      notifyParentSync();
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to load standard subjects', 'error');
     } finally {
       setBusy(null);
     }
@@ -251,7 +216,7 @@ export function AcademicSettingsWorkspace({
       });
       const data = await res.json();
       if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update subject');
-      showToast(data.message || 'Subject updated across institution', 'success');
+      showToast(data.message || 'Subject updated', 'success');
       setEditingSubjectId(null);
       await loadSettings();
       notifyParentSync();
@@ -335,26 +300,6 @@ export function AcademicSettingsWorkspace({
     }
   };
 
-  const handleSeedDesignations = async () => {
-    try {
-      setBusy('seed_desig');
-      const res = await fetch('/api/institution/academic-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'seed_default_designations' }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to load designations');
-      showToast(data.message || 'Standard designations loaded', 'success');
-      await loadSettings();
-      notifyParentSync();
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to load designations', 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const handleSaveDesigEdit = async (id: string) => {
     try {
       setBusy(`save_desig_${id}`);
@@ -400,32 +345,6 @@ export function AcademicSettingsWorkspace({
     }
   };
 
-  const handleSaveSessionDefaults = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setBusy('save_session');
-      const res = await fetch('/api/institution/academic-settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_academic_defaults',
-          current_academic_year: sessionForm.current_academic_year,
-          working_days: sessionForm.working_days,
-          saturday_periods: sessionForm.saturday_periods,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to save session defaults');
-      showToast('Session & weekly schedule defaults saved', 'success');
-      await loadSettings();
-      notifyParentSync();
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to save defaults', 'error');
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const selectClassPreset = (preset: 'all' | '5_8' | '9_10' | '11_12' | 'clear') => {
     if (preset === 'clear') {
       setApplyClassIds([]);
@@ -437,8 +356,7 @@ export function AcademicSettingsWorkspace({
     }
     const matching = classes
       .filter((c) => {
-        const m = String(c.class_grade || '').match(/(\d+)/);
-        const n = m ? parseInt(m[1], 10) : 0;
+        const n = extractGradeNumber(c.class_grade);
         if (preset === '5_8') return n >= 5 && n <= 8;
         if (preset === '9_10') return n >= 9 && n <= 10;
         if (preset === '11_12') return n >= 11 && n <= 12;
@@ -450,34 +368,18 @@ export function AcademicSettingsWorkspace({
 
   return (
     <div className="space-y-5">
-      {/* Workspace Banner & Section Switcher */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onBackToClasses}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Classes</span>
-            </button>
-            <span className="text-[11px] font-semibold text-[#185adb] bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
-              Institution-Wide Catalog
-            </span>
-          </div>
-          <h2 className="text-lg font-bold text-slate-900">Academic Settings &amp; Universal Catalogs</h2>
-          <p className="text-xs text-slate-500">
-            Create and edit universal subjects, faculty designations, and academic session rules once—every dropdown across Classes, Staff Onboarding, Timetable, and Exams updates automatically.
-          </p>
-        </div>
+      {/* Compact Header & Tab Switcher */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 px-5 py-4 flex flex-wrap items-center justify-between gap-4">
+        <h2 className="text-base font-medium text-slate-900 tracking-tight">
+          Academic Settings
+        </h2>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('subjects')}
             className={cn(
-              'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors',
+              'px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
               activeTab === 'subjects'
                 ? 'bg-slate-900 text-white'
                 : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-white'
@@ -491,7 +393,7 @@ export function AcademicSettingsWorkspace({
             type="button"
             onClick={() => setActiveTab('designations')}
             className={cn(
-              'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors',
+              'px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
               activeTab === 'designations'
                 ? 'bg-slate-900 text-white'
                 : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-white'
@@ -500,26 +402,12 @@ export function AcademicSettingsWorkspace({
             <Briefcase className="w-3.5 h-3.5" />
             <span>Designations ({designations.length})</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('session')}
-            className={cn(
-              'px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors',
-              activeTab === 'session'
-                ? 'bg-slate-900 text-white'
-                : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-white'
-            )}
-          >
-            <CalendarClock className="w-3.5 h-3.5" />
-            <span>Session &amp; Week</span>
-          </button>
         </div>
       </div>
 
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-6 space-y-4">
-          <div className="h-5 w-48 skel-bar" />
+          <div className="h-5 w-40 skel-bar" />
           <div className="h-24 w-full skel-bar rounded-xl" />
           <div className="h-40 w-full skel-bar rounded-xl" />
         </div>
@@ -527,34 +415,18 @@ export function AcademicSettingsWorkspace({
         <div className="space-y-5">
           {/* Create Universal Subject + Multi-Class Quick Map */}
           <form onSubmit={handleCreateUniversalSubject} className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Plus className="w-4 h-4 text-[#185adb]" />
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Create Universal Subject</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Add to your campus catalog and optionally attach to multiple classes at once
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy === 'seed_subjects'}
-                onClick={handleSeedStandardSubjects}
-                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#185adb] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{busy === 'seed_subjects' ? 'Loading...' : 'Load Standard Subjects'}</span>
-              </button>
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <Plus className="w-4 h-4 text-[#185adb]" />
+              <h3 className="text-sm font-medium text-slate-900">Create Subject</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-3">
-                <label className="block font-semibold text-slate-700 mb-1">Subject Name *</label>
+                <label className="block font-medium text-slate-700 mb-1">Subject Name *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. Mathematics"
+                  placeholder="Subject name"
                   value={newSubject.name}
                   onChange={(e) => {
                     const name = e.target.value;
@@ -572,10 +444,10 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Code</label>
+                <label className="block font-medium text-slate-700 mb-1">Code</label>
                 <input
                   type="text"
-                  placeholder="MATH"
+                  placeholder="Code"
                   value={newSubject.code}
                   onChange={(e) => setNewSubject({ ...newSubject, code: e.target.value.toUpperCase() })}
                   className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono uppercase focus:outline-none focus:border-[#185adb]"
@@ -583,7 +455,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Category</label>
+                <label className="block font-medium text-slate-700 mb-1">Category</label>
                 <select
                   value={newSubject.category}
                   onChange={(e) => setNewSubject({ ...newSubject, category: e.target.value })}
@@ -598,7 +470,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-1">
-                <label className="block font-semibold text-slate-700 mb-1">Max</label>
+                <label className="block font-medium text-slate-700 mb-1">Max</label>
                 <input
                   type="number"
                   min={1}
@@ -609,7 +481,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-1">
-                <label className="block font-semibold text-slate-700 mb-1">Pass</label>
+                <label className="block font-medium text-slate-700 mb-1">Pass</label>
                 <input
                   type="number"
                   min={0}
@@ -620,7 +492,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-1">
-                <label className="block font-semibold text-slate-700 mb-1">Periods/Wk</label>
+                <label className="block font-medium text-slate-700 mb-1">Periods/Wk</label>
                 <input
                   type="number"
                   min={1}
@@ -644,35 +516,35 @@ export function AcademicSettingsWorkspace({
               </div>
             </div>
 
-            {/* Optional instant mapping to classes */}
+            {/* Optional instant mapping to classes (larger interactive pills) */}
             {classes.length > 0 && (
-              <div className="p-3.5 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-2.5">
+              <div className="p-4 rounded-xl bg-slate-50/70 border border-slate-200/80 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-700">
+                  <span className="font-medium text-slate-700">
                     Map Immediately to Classes ({applyClassIds.length} selected)
                   </span>
-                  <div className="flex items-center gap-1.5 flex-wrap text-[11px]">
-                    <button type="button" onClick={() => selectClassPreset('all')} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
+                  <div className="flex items-center gap-1.5 flex-wrap text-xs">
+                    <button type="button" onClick={() => selectClassPreset('all')} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
                       All ({classes.length})
                     </button>
-                    <button type="button" onClick={() => selectClassPreset('5_8')} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
+                    <button type="button" onClick={() => selectClassPreset('5_8')} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
                       Class 5–8
                     </button>
-                    <button type="button" onClick={() => selectClassPreset('9_10')} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
+                    <button type="button" onClick={() => selectClassPreset('9_10')} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
                       Class 9–10
                     </button>
-                    <button type="button" onClick={() => selectClassPreset('11_12')} className="px-2 py-0.5 rounded-md bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
+                    <button type="button" onClick={() => selectClassPreset('11_12')} className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] text-slate-700 cursor-pointer">
                       Class 11–12
                     </button>
                     {applyClassIds.length > 0 && (
-                      <button type="button" onClick={() => selectClassPreset('clear')} className="px-2 py-0.5 rounded-md text-slate-500 hover:text-red-600 cursor-pointer">
+                      <button type="button" onClick={() => selectClassPreset('clear')} className="px-2.5 py-1 rounded-lg text-slate-500 hover:text-red-600 cursor-pointer">
                         Clear
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {classes.map((cls) => {
                     const checked = applyClassIds.includes(cls.id);
                     const label = cls.class_label || `${cls.class_grade}-${cls.section}`;
@@ -686,13 +558,13 @@ export function AcademicSettingsWorkspace({
                           )
                         }
                         className={cn(
-                          'px-2.5 py-1 rounded-lg border text-[11px] font-medium flex items-center gap-1 cursor-pointer transition-colors',
+                          'px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
                           checked
                             ? 'bg-[#185adb] border-[#185adb] text-white'
-                            : 'bg-white border-slate-200 text-slate-600 hover:border-slate-300'
+                            : 'bg-white border-slate-200 text-slate-700 hover:border-slate-300'
                         )}
                       >
-                        {checked && <Check className="w-3 h-3" />}
+                        {checked && <Check className="w-3.5 h-3.5" />}
                         <span>{label}</span>
                       </button>
                     );
@@ -705,13 +577,13 @@ export function AcademicSettingsWorkspace({
               <button
                 type="submit"
                 disabled={busy === 'create_subject'}
-                className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-medium flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
               >
                 {busy === 'create_subject' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                 <span>
                   {applyClassIds.length > 0
                     ? `Create & Map to ${applyClassIds.length} Class(es)`
-                    : 'Create Universal Subject'}
+                    : 'Create Subject'}
                 </span>
               </button>
             </div>
@@ -722,8 +594,8 @@ export function AcademicSettingsWorkspace({
             <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#185adb]" />
-                <span className="text-sm font-semibold text-slate-900">
-                  All Campus Subjects ({filteredSubjects.length})
+                <span className="text-sm font-medium text-slate-900">
+                  Subjects ({filteredSubjects.length})
                 </span>
               </div>
               <div className="relative w-full sm:w-64">
@@ -740,12 +612,12 @@ export function AcademicSettingsWorkspace({
 
             {filteredSubjects.length === 0 ? (
               <div className="p-10 text-center text-slate-400">
-                No subjects created yet. Create a universal subject above or load the standard subject pack.
+                No subjects created yet. Create a subject above.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
                     <tr>
                       <th className="px-4 py-2.5">Subject Name</th>
                       <th className="px-4 py-2.5">Code</th>
@@ -760,7 +632,7 @@ export function AcademicSettingsWorkspace({
                       const isEditing = editingSubjectId === sub.id;
                       return (
                         <tr key={sub.id} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-2.5 font-semibold text-slate-900">
+                          <td className="px-4 py-2.5 font-medium text-slate-900">
                             {isEditing ? (
                               <input
                                 type="text"
@@ -837,7 +709,7 @@ export function AcademicSettingsWorkspace({
                                 setMappingClassIds(Array.isArray(sub.assigned_class_ids) ? sub.assigned_class_ids : []);
                                 setMappingPeriods(5);
                               }}
-                              className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              className="px-2.5 py-1 rounded-lg bg-sky-50 hover:bg-sky-100 text-[#185adb] font-medium inline-flex items-center gap-1 cursor-pointer"
                             >
                               <Layers className="w-3 h-3" />
                               <span>{sub.assigned_classes_count || 0} Classes</span>
@@ -850,7 +722,7 @@ export function AcademicSettingsWorkspace({
                                   type="button"
                                   disabled={busy === `save_sub_${sub.id}`}
                                   onClick={() => handleSaveSubjectEdit(sub.id)}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium cursor-pointer"
                                 >
                                   Save
                                 </button>
@@ -907,14 +779,9 @@ export function AcademicSettingsWorkspace({
           {mappingSubject && (
             <div className="bg-white rounded-2xl border-2 border-[#185adb]/30 p-5 space-y-4 text-xs shadow-sm">
               <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Map &ldquo;{mappingSubject.name}&rdquo; to Classes
-                  </h4>
-                  <p className="text-[11px] text-slate-500">
-                    Check all classes/sections that should include {mappingSubject.name} in their curriculum
-                  </p>
-                </div>
+                <h4 className="text-sm font-medium text-slate-900">
+                  Map &ldquo;{mappingSubject.name}&rdquo; to Classes
+                </h4>
                 <button
                   type="button"
                   onClick={() => setMappingSubject(null)}
@@ -938,7 +805,7 @@ export function AcademicSettingsWorkspace({
                         )
                       }
                       className={cn(
-                        'px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer',
+                        'px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 cursor-pointer',
                         active
                           ? 'bg-[#185adb] border-[#185adb] text-white'
                           : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-white'
@@ -977,7 +844,7 @@ export function AcademicSettingsWorkspace({
                   type="button"
                   disabled={busy === 'bulk_map' || mappingClassIds.length === 0}
                   onClick={handleBulkMapSave}
-                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold disabled:opacity-50 cursor-pointer"
+                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-medium disabled:opacity-50 cursor-pointer"
                 >
                   {busy === 'bulk_map' ? 'Applying...' : `Apply to ${mappingClassIds.length} Class(es)`}
                 </button>
@@ -985,38 +852,22 @@ export function AcademicSettingsWorkspace({
             </div>
           )}
         </div>
-      ) : activeTab === 'designations' ? (
+      ) : (
         <div className="space-y-5">
           {/* Create Universal Designation */}
           <form onSubmit={handleCreateDesignation} className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 text-xs">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
-              <div className="flex items-center gap-2">
-                <Briefcase className="w-4 h-4 text-[#185adb]" />
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-900">Create Faculty Designation</h3>
-                  <p className="text-[11px] text-slate-500">
-                    Automatically populates Staff Onboarding, Directory Quick-Edit, and Faculty Dossiers
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busy === 'seed_desig'}
-                onClick={handleSeedDesignations}
-                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#185adb] font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>{busy === 'seed_desig' ? 'Loading...' : 'Load Standard Designations'}</span>
-              </button>
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+              <Briefcase className="w-4 h-4 text-[#185adb]" />
+              <h3 className="text-sm font-medium text-slate-900">Create Designation</h3>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
               <div className="sm:col-span-5">
-                <label className="block font-semibold text-slate-700 mb-1">Designation Title *</label>
+                <label className="block font-medium text-slate-700 mb-1">Designation Title *</label>
                 <input
                   type="text"
                   required
-                  placeholder="e.g. PGT Physics, TGT Mathematics, Academic Coordinator"
+                  placeholder="Designation title"
                   value={newDesig.name}
                   onChange={(e) => setNewDesig({ ...newDesig, name: e.target.value })}
                   className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-[#185adb]"
@@ -1024,7 +875,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-3">
-                <label className="block font-semibold text-slate-700 mb-1">Default Staff Role</label>
+                <label className="block font-medium text-slate-700 mb-1">Default Staff Role</label>
                 <select
                   value={newDesig.staff_type}
                   onChange={(e) => setNewDesig({ ...newDesig, staff_type: e.target.value })}
@@ -1039,7 +890,7 @@ export function AcademicSettingsWorkspace({
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Linked Subject (Optional)</label>
+                <label className="block font-medium text-slate-700 mb-1">Linked Subject (Optional)</label>
                 <select
                   value={newDesig.department}
                   onChange={(e) => setNewDesig({ ...newDesig, department: e.target.value })}
@@ -1056,7 +907,7 @@ export function AcademicSettingsWorkspace({
                 <button
                   type="submit"
                   disabled={busy === 'create_desig'}
-                  className="w-full h-9 px-3 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  className="w-full h-9 px-3 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
                   {busy === 'create_desig' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                   <span>Add Designation</span>
@@ -1068,8 +919,8 @@ export function AcademicSettingsWorkspace({
           {/* Designations Table */}
           <div className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden text-xs">
             <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
-              <span className="text-sm font-semibold text-slate-900">
-                Faculty Designations ({designations.length})
+              <span className="text-sm font-medium text-slate-900">
+                Designations ({designations.length})
               </span>
               <button
                 type="button"
@@ -1083,12 +934,12 @@ export function AcademicSettingsWorkspace({
 
             {designations.length === 0 ? (
               <div className="p-10 text-center text-slate-400">
-                No custom designations configured yet. Add one above or load standard designations.
+                No designations configured yet. Add one above.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase">
+                  <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
                     <tr>
                       <th className="px-4 py-2.5">Designation</th>
                       <th className="px-4 py-2.5">Staff Role</th>
@@ -1102,7 +953,7 @@ export function AcademicSettingsWorkspace({
                       const isEditing = editingDesigId === d.id;
                       return (
                         <tr key={d.id} className="hover:bg-slate-50/50">
-                          <td className="px-4 py-2.5 font-semibold text-slate-900">
+                          <td className="px-4 py-2.5 font-medium text-slate-900">
                             {isEditing ? (
                               <input
                                 type="text"
@@ -1156,7 +1007,7 @@ export function AcademicSettingsWorkspace({
                                   type="button"
                                   disabled={busy === `save_desig_${d.id}`}
                                   onClick={() => handleSaveDesigEdit(d.id)}
-                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer"
+                                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium cursor-pointer"
                                 >
                                   Save
                                 </button>
@@ -1206,96 +1057,6 @@ export function AcademicSettingsWorkspace({
             )}
           </div>
         </div>
-      ) : (
-        /* Tab 3: Academic Session & Weekly Schedule Defaults */
-        <form onSubmit={handleSaveSessionDefaults} className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-5 text-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">Session &amp; Working Week Defaults</h3>
-              <p className="text-[11px] text-slate-500">
-                Set active academic session and weekly working days for timetable generation &amp; academic reporting
-              </p>
-            </div>
-            <button
-              type="submit"
-              disabled={busy === 'save_session'}
-              className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{busy === 'save_session' ? 'Saving...' : 'Save Session Rules'}</span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Active Academic Session</label>
-              <input
-                type="text"
-                placeholder="2026-2027"
-                value={sessionForm.current_academic_year}
-                onChange={(e) => setSessionForm({ ...sessionForm, current_academic_year: e.target.value })}
-                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:outline-none focus:border-[#185adb]"
-              />
-            </div>
-
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">Saturday Half-Day Periods</label>
-              <input
-                type="number"
-                min={0}
-                max={10}
-                value={sessionForm.saturday_periods}
-                onChange={(e) => setSessionForm({ ...sessionForm, saturday_periods: Number(e.target.value) || 0 })}
-                className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl font-mono focus:outline-none focus:border-[#185adb]"
-              />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <label className="block font-semibold text-slate-700">Active Working Days</label>
-            <div className="flex flex-wrap gap-2">
-              {WEEKDAYS.map((day) => {
-                const active = sessionForm.working_days.includes(day);
-                return (
-                  <button
-                    key={day}
-                    type="button"
-                    onClick={() =>
-                      setSessionForm((prev) => ({
-                        ...prev,
-                        working_days: prev.working_days.includes(day)
-                          ? prev.working_days.filter((d) => d !== day)
-                          : [...prev.working_days, day],
-                      }))
-                    }
-                    className={cn(
-                      'px-3 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 cursor-pointer',
-                      active
-                        ? 'bg-[#185adb] border-[#185adb] text-white'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white'
-                    )}
-                  >
-                    {active && <Check className="w-3.5 h-3.5" />}
-                    <span>{day}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {gradingScales.length > 0 && (
-            <div className="pt-3 border-t border-slate-100 space-y-2">
-              <div className="font-semibold text-slate-800">Configured Grading Scale</div>
-              <div className="flex flex-wrap gap-2">
-                {gradingScales.map((gs) => (
-                  <span key={gs.id} className="px-2.5 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-700 font-mono text-[11px]">
-                    {gs.grade_letter}: {gs.min_percentage}%–{gs.max_percentage}%
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-        </form>
       )}
     </div>
   );

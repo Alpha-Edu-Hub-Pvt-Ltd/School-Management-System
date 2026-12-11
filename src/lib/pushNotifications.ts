@@ -107,6 +107,7 @@ export async function dispatchInstitutionalPush(
       const messages = chunk.map((to) => ({
         to,
         sound: 'default',
+        badge: 1,
         title: params.title.slice(0, 120),
         body: params.body.slice(0, 240),
         data: {
