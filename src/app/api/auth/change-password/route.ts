@@ -1,12 +1,34 @@
 import { NextResponse } from 'next/server';
-import { getSessionFromCookies } from '@/lib/session';
+import { createSessionToken } from '@/lib/jwt';
+import { authenticateRequest } from '@/lib/mobile-api';
+import { getSessionFromCookies, setSessionCookie } from '@/lib/session';
 import { ChangePasswordSchema } from '@/lib/validations/auth';
-import { changePasswordAction } from '@/actions/auth';
+import { AuthService } from '@/services/auth.service';
+import type { RoleType } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  const validation = ChangePasswordSchema.safeParse(await request.json().catch(() => null));
+  const rawBody = (await request.json().catch(() => null)) as Record<string, unknown> | null;
+  const normalizedBody = rawBody
+    ? {
+        currentPassword:
+          typeof rawBody.currentPassword === 'string'
+            ? rawBody.currentPassword
+            : typeof rawBody.oldPassword === 'string'
+              ? rawBody.oldPassword
+              : '',
+        newPassword: typeof rawBody.newPassword === 'string' ? rawBody.newPassword : '',
+        confirmPassword:
+          typeof rawBody.confirmPassword === 'string'
+            ? rawBody.confirmPassword
+            : typeof rawBody.newPassword === 'string'
+              ? rawBody.newPassword
+              : '',
+      }
+    : null;
+
+  const validation = ChangePasswordSchema.safeParse(normalizedBody);
   if (!validation.success) {
     return NextResponse.json(
       { success: false, error: validation.error.issues[0].message },
@@ -14,10 +36,43 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!(await getSessionFromCookies())) {
-    return NextResponse.json({ success: false, error: 'You must be signed in to change your password.' }, { status: 401 });
+  const cookieSession = await getSessionFromCookies();
+  const bearerSession = cookieSession ? null : await authenticateRequest(request);
+  const userId = cookieSession?.sub || bearerSession?.userId;
+
+  if (!userId) {
+    return NextResponse.json(
+      { success: false, error: 'You must be signed in to change your password.' },
+      { status: 401 }
+    );
   }
 
-  const result = await changePasswordAction(validation.data);
-  return NextResponse.json(result, { status: result.success ? 200 : 400 });
+  const result = await AuthService.changePassword(
+    userId,
+    validation.data.currentPassword,
+    validation.data.newPassword
+  );
+
+  if (!result.success) {
+    return NextResponse.json(result, { status: 400 });
+  }
+
+  const role = (cookieSession?.role || bearerSession?.role || 'STUDENT') as RoleType;
+  const tenantId = cookieSession?.tenantId ?? bearerSession?.tenantId ?? null;
+  const email = cookieSession?.email || bearerSession?.email || '';
+  const updatedToken = await createSessionToken({
+    sub: userId,
+    tenantId,
+    role,
+    email,
+    firstName: cookieSession?.firstName || '',
+    lastName: cookieSession?.lastName || '',
+    mustChangePassword: false,
+  });
+
+  if (cookieSession) {
+    await setSessionCookie(updatedToken);
+  }
+
+  return NextResponse.json({ ...result, token: updatedToken }, { status: 200 });
 }
