@@ -4,7 +4,6 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Search, X, Check } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  DEFAULT_CORE_SUBJECTS,
   DEFAULT_ROMAN_GRADES,
   extractActiveRomanGrades,
   formatSubjectWithRoman,
@@ -65,7 +64,6 @@ export function TeacherSubjectMatrix({
     };
 
     subjectsCatalog.forEach((s) => addBase(s.name));
-    DEFAULT_CORE_SUBJECTS.forEach((s) => addBase(s));
     customAddedSubjects.forEach((s) => addBase(s));
     [...primarySubjects, ...secondarySubjects].forEach((s) => addBase(s));
 
@@ -204,7 +202,14 @@ export function TeacherSubjectMatrix({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {baseSubjects.map((baseSub) => (
+              {baseSubjects.length === 0 ? (
+                <tr>
+                  <td colSpan={Math.max(1, romanGrades.length + 1)} className="px-4 py-6 text-center text-xs text-slate-400">
+                    No subjects designed in database yet — configure subjects under Classes or type a custom subject above.
+                  </td>
+                </tr>
+              ) : (
+                baseSubjects.map((baseSub) => (
                 <tr key={baseSub} className="hover:bg-slate-50/50">
                   <td className="px-3 py-2 font-semibold text-slate-800 bg-white sticky left-0 border-r border-slate-100 whitespace-nowrap">
                     {baseSub}
@@ -250,7 +255,8 @@ export function TeacherSubjectMatrix({
                     );
                   })}
                 </tr>
-              ))}
+              ))
+              )}
             </tbody>
           </table>
         </div>

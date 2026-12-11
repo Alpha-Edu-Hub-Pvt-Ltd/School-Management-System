@@ -9,6 +9,7 @@ import {
   formatTeacherUsername,
   sendFacultyOnboardingEmail,
 } from '@/lib/emailjs';
+import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,12 +29,8 @@ export async function POST(request: Request) {
       );
     }
 
-    // Get current count to generate sequential registration numbers if missing
-    const countRes = await query(
-      'SELECT COUNT(*)::int as count FROM institutional_staff WHERE institution_id = $1;',
-      [instId]
-    );
-    let currentNum = parseInt(countRes[0]?.count || 0, 10);
+    // Allocate globally unique sequential registration numbers if missing
+    let nextSeq = await getNextGlobalStaffSequence();
 
     let insertedCount = 0;
     let emailsSentCount = 0;
@@ -65,7 +62,6 @@ export async function POST(request: Request) {
         continue;
       }
 
-      currentNum++;
       const providedRegNo = (
         row.registration_number ||
         row['Registration Number'] ||
@@ -77,8 +73,9 @@ export async function POST(request: Request) {
         .toString()
         .trim();
 
-      const staffCode = providedRegNo || `FAC-2026-${String(currentNum).padStart(3, '0')}`;
-      const loginUsername = formatTeacherUsername(staffCode);
+      const isManualCode = Boolean(providedRegNo);
+      let staffCode = providedRegNo || formatStaffCode(nextSeq++);
+      let loginUsername = formatTeacherUsername(staffCode);
       const rawPassword = row.password || generateRandomPassword(10);
       const passwordHash = await bcrypt.hash(rawPassword, 12);
 
@@ -88,11 +85,11 @@ export async function POST(request: Request) {
         continue;
       }
       const designation =
-        String(row.designation || row['Designation'] || 'Teacher').trim();
+        String(row.designation || row['Designation'] || '').trim() || 'Teacher';
       const staffType =
-        String(row.staff_type || row['Staff Type'] || 'Teacher').trim();
+        String(row.staff_type || row['Staff Type'] || '').trim() || 'Teacher';
       const department =
-        String(row.department || row['Department'] || 'General').trim();
+        String(row.department || row['Department'] || '').trim() || 'General';
       const employmentType =
         String(row.employment_type || row['Employment Type'] || 'Full-time').trim();
       const monthlySalary =
@@ -143,32 +140,47 @@ export async function POST(request: Request) {
       };
 
       try {
-        const insertRes = await query(
-          `
-          INSERT INTO institutional_staff (
-            institution_id, staff_code, full_name, email, phone, designation,
-            staff_type, department, employment_type, reporting_to, monthly_salary,
-            personal_details, academic_duties, account_access, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, 'active')
-          RETURNING id;
-          `,
-          [
-            instId,
-            staffCode,
-            fullName,
-            personalEmail,
-            phone,
-            designation,
-            staffType,
-            department,
-            employmentType,
-            reportingTo,
-            monthlySalary,
-            JSON.stringify(personalDetails),
-            JSON.stringify(academicDuties),
-            JSON.stringify(accountAccess),
-          ]
-        );
+        let insertRes: any[] = [];
+        for (let attempt = 0; attempt < 5; attempt++) {
+          try {
+            insertRes = await query(
+              `
+              INSERT INTO institutional_staff (
+                institution_id, staff_code, full_name, email, phone, designation,
+                staff_type, department, employment_type, reporting_to, monthly_salary,
+                personal_details, academic_duties, account_access, status
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, 'active')
+              RETURNING id;
+              `,
+              [
+                instId,
+                staffCode,
+                fullName,
+                personalEmail,
+                phone,
+                designation,
+                staffType,
+                department,
+                employmentType,
+                reportingTo,
+                monthlySalary,
+                JSON.stringify(personalDetails),
+                JSON.stringify(academicDuties),
+                JSON.stringify(accountAccess),
+              ]
+            );
+            break;
+          } catch (insErr: any) {
+            if (insErr?.code === '23505' && !isManualCode && attempt < 4) {
+              nextSeq = Math.max(nextSeq, await getNextGlobalStaffSequence());
+              staffCode = formatStaffCode(nextSeq++);
+              loginUsername = formatTeacherUsername(staffCode);
+              accountAccess.login_username = loginUsername;
+              continue;
+            }
+            throw insErr;
+          }
+        }
 
         const insertedId = insertRes[0].id;
         insertedCount++;
@@ -227,6 +239,25 @@ export async function POST(request: Request) {
        WHERE id = $1;`,
       [instId]
     );
+
+    invalidateCache('api_institution_staff_');
+    invalidateCache('api_institution_classes_');
+    invalidateCache('api_institution_data_');
+    invalidateCache('api_dashboard');
+
+    if (insertedCount === 0 && errors.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: errors[0],
+          errors,
+          totalProcessed: staffMembers.length,
+          insertedCount: 0,
+          results: [],
+        },
+        { status: 400 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
