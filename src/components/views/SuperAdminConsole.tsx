@@ -63,24 +63,25 @@ export default function SuperAdminDashboard() {
   } | null>(null);
 
   // Fetch dashboard payload with resilient retry on cold-start
-  const fetchDashboardData = async (retryCount = 0) => {
+  const fetchDashboardData = async (retryCount = 0, forceRefresh = false) => {
     try {
-      const res = await fetch('/api/dashboard');
+      const url = forceRefresh ? '/api/dashboard?refresh=1' : '/api/dashboard';
+      const res = await fetch(url, { cache: 'no-store' });
       if (!res.ok && retryCount < 2) {
         await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1);
+        return fetchDashboardData(retryCount + 1, forceRefresh);
       }
       const json = await res.json();
       if (json.success) {
         setData(json.data);
       } else if (retryCount < 2) {
         await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1);
+        return fetchDashboardData(retryCount + 1, forceRefresh);
       }
     } catch (err) {
       if (retryCount < 2) {
         await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1);
+        return fetchDashboardData(retryCount + 1, forceRefresh);
       }
       console.error('Failed to load dashboard:', err);
     } finally {
@@ -91,7 +92,7 @@ export default function SuperAdminDashboard() {
   // Fetch institutions with resilient retry on cold-start
   const fetchAllInstitutions = async (retryCount = 0) => {
     try {
-      const res = await fetch('/api/institutions');
+      const res = await fetch('/api/institutions', { cache: 'no-store' });
       if (!res.ok && retryCount < 2) {
         await new Promise((r) => setTimeout(r, 1200));
         return fetchAllInstitutions(retryCount + 1);
@@ -122,13 +123,28 @@ export default function SuperAdminDashboard() {
     fetchAllInstitutionsRef.current();
 
     const handleDataChanged = () => {
-      fetchDashboardDataRef.current();
+      fetchDashboardDataRef.current(0, true);
       fetchAllInstitutionsRef.current();
     };
 
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        fetchDashboardDataRef.current(0, true);
+      }
+    };
+
+    const pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        fetchDashboardDataRef.current(0, true);
+      }
+    }, 30000);
+
     window.addEventListener('platform-data-changed', handleDataChanged);
+    document.addEventListener('visibilitychange', handleVisibility);
     return () => {
+      clearInterval(pollTimer);
       window.removeEventListener('platform-data-changed', handleDataChanged);
+      document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
@@ -136,7 +152,7 @@ export default function SuperAdminDashboard() {
     setIsRetrying(true);
     info('Synchronizing platform data with Supabase...');
     try {
-      await Promise.all([fetchDashboardData(0), fetchAllInstitutions(0)]);
+      await Promise.all([fetchDashboardData(0, true), fetchAllInstitutions(0)]);
     } finally {
       setIsRetrying(false);
     }

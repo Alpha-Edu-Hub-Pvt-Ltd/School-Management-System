@@ -8,20 +8,26 @@ interface PlatformGrowthChartProps {
   data: MetricsHistoryPoint[];
 }
 
+function buildFallbackPoints() {
+  const now = new Date();
+  const list: Array<{ month_label: string; active_institutions: number; total_students: number }> = [];
+  for (let offset = 5; offset >= 0; offset--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    list.push({
+      month_label: d.toLocaleString('en-US', { month: 'short' }),
+      active_institutions: 0,
+      total_students: 0,
+    });
+  }
+  return list;
+}
+
 export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }) => {
-  const [selectedRange, setSelectedRange] = useState('Last 6 Months');
+  const [selectedRange, setSelectedRange] = useState<'Last 6 Months' | 'Last 12 Months'>('Last 6 Months');
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  const defaultPoints = [
-    { month_label: 'Jun', active_institutions: 1, total_students: 1 },
-    { month_label: 'Jul', active_institutions: 1, total_students: 1 },
-    { month_label: 'Aug', active_institutions: 1, total_students: 1 },
-    { month_label: 'Sep', active_institutions: 1, total_students: 1 },
-    { month_label: 'Oct', active_institutions: 1, total_students: 1 },
-    { month_label: 'Nov', active_institutions: 1, total_students: 1 },
-  ];
-
-  const points = data && data.length > 0 ? data : defaultPoints;
+  const sourcePoints = data && data.length > 0 ? data : buildFallbackPoints();
+  const points = selectedRange === 'Last 12 Months' ? sourcePoints.slice(-12) : sourcePoints.slice(-6);
 
   // Coordinate mapping for SVG
   const width = 640;
@@ -34,8 +40,9 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
   const chartWidth = width - paddingLeft - paddingRight;
   const chartHeight = height - paddingTop - paddingBottom;
 
-  const vals = points.map((p) => Number(p.active_institutions));
-  const maxVal = Math.max(...vals, 5);
+  const vals = points.map((p) => Number(p.active_institutions || 0));
+  const rawMax = Math.max(...vals, 4);
+  const maxVal = Math.max(4, Math.ceil(rawMax / 4) * 4);
   const minVal = 0;
 
   const getY = (val: number) =>
@@ -88,10 +95,12 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
         {/* Range Selector */}
         <div className="flex items-center gap-2">
           <button
+            type="button"
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs transition-colors cursor-pointer"
-            onClick={() =>
-              setSelectedRange(selectedRange === 'Last 6 Months' ? 'Last 12 Months' : 'Last 6 Months')
-            }
+            onClick={() => {
+              setHoveredIndex(null);
+              setSelectedRange((prev) => (prev === 'Last 6 Months' ? 'Last 12 Months' : 'Last 6 Months'));
+            }}
           >
             <span>{selectedRange}</span>
             <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -189,18 +198,24 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
           })}
 
           {/* Active Tooltip Pill */}
-          {coords[activeIdx] && (
-            <g
-              transform={`translate(${coords[activeIdx].x}, ${coords[activeIdx].y - 28})`}
-              filter="url(#shadow)"
-            >
-              <rect x="-42" y="-13" width="84" height="22" rx="6" fill="#3e83f7" />
-              <polygon points="-5,9 5,9 0,13" fill="#3e83f7" />
-              <text x="0" y="2" textAnchor="middle" className="text-[10px] fill-white font-medium">
-                {coords[activeIdx].active_institutions} Institution{Number(coords[activeIdx].active_institutions) === 1 ? '' : 's'}
-              </text>
-            </g>
-          )}
+          {coords[activeIdx] && (() => {
+            const active = coords[activeIdx];
+            const count = Number(active.active_institutions || 0);
+            const label = `${active.month_label}: ${count} ${count === 1 ? 'Institution' : 'Institutions'}`;
+            const pillW = Math.max(96, label.length * 6.2 + 16);
+            const pillX = Math.max(paddingLeft + pillW / 2, Math.min(width - paddingRight - pillW / 2, active.x));
+            const pillY = Math.max(paddingTop - 8, active.y - 28);
+            const arrowDx = Math.max(-pillW / 2 + 8, Math.min(pillW / 2 - 8, active.x - pillX));
+            return (
+              <g transform={`translate(${pillX}, ${pillY})`} filter="url(#shadow)">
+                <rect x={-pillW / 2} y="-13" width={pillW} height="22" rx="6" fill="#3e83f7" />
+                <polygon points={`${arrowDx - 5},9 ${arrowDx + 5},9 ${arrowDx},13`} fill="#3e83f7" />
+                <text x="0" y="2" textAnchor="middle" className="text-[10px] fill-white font-medium">
+                  {label}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       </div>
     </div>

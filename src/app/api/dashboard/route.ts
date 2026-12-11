@@ -7,14 +7,23 @@ import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_GROWTH_HISTORY = [
-  { id: 19, month_label: 'Jun', month_index: 6, year: 2026, active_institutions: 1, total_students: 1, monthly_revenue: 14999 },
-  { id: 20, month_label: 'Jul', month_index: 7, year: 2026, active_institutions: 1, total_students: 1, monthly_revenue: 14999 },
-  { id: 21, month_label: 'Aug', month_index: 8, year: 2026, active_institutions: 1, total_students: 1, monthly_revenue: 14999 },
-  { id: 22, month_label: 'Sep', month_index: 9, year: 2026, active_institutions: 1, total_students: 1, monthly_revenue: 14999 },
-  { id: 23, month_label: 'Oct', month_index: 10, year: 2026, active_institutions: 1, total_students: 1, monthly_revenue: 14999 },
-  { id: 24, month_label: 'Nov', month_index: 11, year: 2026, active_institutions: 2, total_students: 2, monthly_revenue: 29998 },
-];
+function buildEmptyRollingHistory(months = 12) {
+  const now = new Date();
+  const points = [];
+  for (let offset = months - 1; offset >= 0; offset--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+    points.push({
+      id: months - offset,
+      month_label: d.toLocaleString('en-US', { month: 'short' }),
+      month_index: d.getMonth() + 1,
+      year: d.getFullYear(),
+      active_institutions: 0,
+      total_students: 0,
+      monthly_revenue: 0,
+    });
+  }
+  return points;
+}
 
 const DEFAULT_SYSTEM_HEALTH = [
   { id: 1, service_name: 'API Gateway & Edge Network', status: 'healthy', latency_ms: 18, uptime_percentage: 99.99, last_checked: new Date().toISOString() },
@@ -36,8 +45,10 @@ export async function GET(request: Request) {
   if (!auth.ok) return auth.response;
 
   try {
+    const { searchParams } = new URL(request.url);
+    const forceRefresh = searchParams.get('refresh') === '1';
     const cacheKey = 'api_dashboard_payload';
-    const cached = await getCachedAsync<any>(cacheKey);
+    const cached = forceRefresh ? null : await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -85,14 +96,54 @@ export async function GET(request: Request) {
         }];
       }),
 
-      // 2. Growth history for the interactive chart directly from Supabase
+      // 2. Live rolling 12-month growth series derived directly from institutions & students tables
       query(`
-        SELECT id, month_label, month_index, year, active_institutions, total_students, monthly_revenue
-        FROM platform_metrics_history
-        ORDER BY year ASC, month_index ASC;
+        WITH months AS (
+          SELECT
+            ((gs + INTERVAL '1 month') AT TIME ZONE 'Asia/Kolkata') AS month_end_ts,
+            TO_CHAR(gs, 'Mon') AS month_label,
+            EXTRACT(MONTH FROM gs)::int AS month_index,
+            EXTRACT(YEAR FROM gs)::int AS year,
+            ROW_NUMBER() OVER (ORDER BY gs ASC)::int AS id
+          FROM generate_series(
+            date_trunc('month', (NOW() AT TIME ZONE 'Asia/Kolkata')) - INTERVAL '11 months',
+            date_trunc('month', (NOW() AT TIME ZONE 'Asia/Kolkata')),
+            INTERVAL '1 month'
+          ) AS gs
+        )
+        SELECT
+          m.id,
+          m.month_label,
+          m.month_index,
+          m.year,
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM institutions i
+            WHERE i.created_at < m.month_end_ts
+              AND (
+                COALESCE(i.status, 'active') = 'active'
+                OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
+              )
+          ), 0) AS active_institutions,
+          COALESCE((
+            SELECT COUNT(*)::int
+            FROM institutional_students st
+            WHERE st.created_at < m.month_end_ts
+          ), 0) AS total_students,
+          COALESCE((
+            SELECT SUM(COALESCE(i.monthly_fee, 0))::numeric
+            FROM institutions i
+            WHERE i.created_at < m.month_end_ts
+              AND (
+                COALESCE(i.status, 'active') = 'active'
+                OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
+              )
+          ), 0) AS monthly_revenue
+        FROM months m
+        ORDER BY m.year ASC, m.month_index ASC;
       `).catch((err) => {
-        console.warn('Dashboard growth history fallback:', err.message);
-        return DEFAULT_GROWTH_HISTORY;
+        console.warn('Dashboard live growth history fallback:', err.message);
+        return buildEmptyRollingHistory(12);
       }),
 
       // 3. Recent institutions directly from Supabase with live dynamic counts
@@ -157,6 +208,29 @@ export async function GET(request: Request) {
       time_ago: formatTimeAgo(act.created_at),
     }));
 
+    const normalizedHistory =
+      Array.isArray(growthHistory) && growthHistory.length > 0
+        ? growthHistory.map((pt: any, idx: number, arr: any[]) =>
+            idx === arr.length - 1
+              ? {
+                  ...pt,
+                  active_institutions: activeInstitutions,
+                  total_students: totalStudents,
+                  monthly_revenue: monthlyRevenue,
+                }
+              : pt
+          )
+        : buildEmptyRollingHistory(12).map((pt, idx, arr) =>
+            idx === arr.length - 1
+              ? {
+                  ...pt,
+                  active_institutions: activeInstitutions,
+                  total_students: totalStudents,
+                  monthly_revenue: monthlyRevenue,
+                }
+              : pt
+          );
+
     const payload: DashboardPayload = {
       summary: {
         totalInstitutions,
@@ -170,7 +244,7 @@ export async function GET(request: Request) {
         revenueTrend: `Active MRR`,
         pendingApprovalsCount: pendingCount,
       },
-      growthHistory: growthHistory.length > 0 ? growthHistory : DEFAULT_GROWTH_HISTORY,
+      growthHistory: normalizedHistory,
       recentInstitutions: recentInstitutions || [],
       recentActivities,
       systemHealth: systemHealth.length > 0 ? systemHealth : DEFAULT_SYSTEM_HEALTH,

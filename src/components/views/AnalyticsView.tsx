@@ -13,11 +13,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
   growthHistory,
   institutions,
 }) => {
-  const activeInst = institutions[0];
-  const students = activeInst?.student_count ?? 0;
-  const staff = activeInst?.staff_count ?? 0;
-  const maxCap = activeInst?.max_student_capacity ?? 1000;
-  const capUsage = maxCap > 0 ? Math.round((students / maxCap) * 100) : 0;
+  const activeInstitutions = institutions.filter((i) => i.status === 'active');
+  const activeInst = activeInstitutions[0] || institutions[0];
+  const students = institutions.reduce((sum, i) => sum + Number(i.student_count ?? 0), 0);
+  const staff = institutions.reduce((sum, i) => sum + Number(i.staff_count ?? 0), 0);
+  const maxCap = institutions.reduce((sum, i) => sum + Number(i.max_student_capacity ?? 0), 0);
+  const capUsage = maxCap > 0 ? Math.min(100, Math.round((students / maxCap) * 100)) : 0;
 
   return (
     <div className="space-y-6">
@@ -26,7 +27,9 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
           <span className="text-[11px] font-medium text-slate-400 block">Total Students Hosted</span>
           <span className="text-2xl font-bold text-slate-900 block mt-1">{students}</span>
-          <span className="text-[10px] text-emerald-600 font-medium mt-0.5 block">1 Active Tenant (Test)</span>
+          <span className="text-[10px] text-emerald-600 font-medium mt-0.5 block">
+            {activeInstitutions.length} Active Tenant{activeInstitutions.length === 1 ? '' : 's'}
+          </span>
         </div>
 
         <div className="bg-white/85 backdrop-blur-sm rounded-2xl p-4 border border-slate-200/70 shadow-2xs">
@@ -77,13 +80,16 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({
             6-month historical trajectory of provisioned educational institutions.
           </p>
           <div className="space-y-2 text-xs">
-            {growthHistory.map((g) => (
-              <div key={g.month_label} className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50">
-                <span className="font-medium text-slate-700">{g.month_label} {g.year}</span>
-                <span className="text-slate-500 font-semibold">{g.active_institutions} active institution</span>
-                <span className="text-slate-800 font-bold">₹{parseFloat(g.monthly_revenue.toString()).toLocaleString('en-IN')}</span>
-              </div>
-            ))}
+            {growthHistory.slice(-6).map((g) => {
+              const count = Number(g.active_institutions || 0);
+              return (
+                <div key={`${g.year}-${g.month_index}-${g.month_label}`} className="flex items-center justify-between p-2 rounded-lg hover:bg-slate-50">
+                  <span className="font-medium text-slate-700">{g.month_label} {g.year}</span>
+                  <span className="text-slate-500 font-semibold">{count} active {count === 1 ? 'institution' : 'institutions'}</span>
+                  <span className="text-slate-800 font-bold">₹{parseFloat(g.monthly_revenue.toString()).toLocaleString('en-IN')}</span>
+                </div>
+              );
+            })}
           </div>
         </div>
       </div>
