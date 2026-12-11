@@ -5,6 +5,7 @@ import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { syncClassFeeStructureToStudents } from '@/lib/feeSync';
+import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -145,6 +146,13 @@ export async function POST(request: Request) {
       const result = await recordInstitutionalPayment({
         tenantId: instId, studentId, studentCode, amount: amountPaid, paymentMode, transactionId,
         title, term: term || null, breakdown,
+      });
+
+      await dispatchFeeConfirmationPush({
+        institutionId: instId,
+        studentId: result?.receipt?.student_id || studentId,
+        amountPaid,
+        receiptNumber: result?.receipt?.receipt_number,
       });
 
       invalidateCache('api_institution_students');

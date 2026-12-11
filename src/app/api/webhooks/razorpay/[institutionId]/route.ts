@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { getInstitutionRazorpayWebhookSecret } from '@/lib/security/payment-secrets';
+import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -86,7 +87,7 @@ export async function POST(
       const studentCode = String(notes.student_code || notes.studentCode || '').trim();
 
       if (studentId || studentCode) {
-        await recordInstitutionalPayment({
+        const atomicResult = await recordInstitutionalPayment({
           tenantId: institutionId,
           studentId,
           studentCode,
@@ -95,6 +96,13 @@ export async function POST(
           transactionId: razorpayPaymentId,
           title: String(notes.title || 'Online Fee Payment'),
           breakdown: { 'Online Fee Payment': amountInRupees },
+        });
+
+        await dispatchFeeConfirmationPush({
+          institutionId,
+          studentId: atomicResult?.receipt?.student_id || studentId,
+          amountPaid: amountInRupees,
+          receiptNumber: atomicResult?.receipt?.receipt_number,
         });
       }
     }

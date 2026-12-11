@@ -158,3 +158,32 @@ export async function dispatchInstitutionalPush(
     return { sent: 0, skipped: 0 };
   }
 }
+
+/**
+ * Send a fee receipt confirmation push notification to the student.
+ */
+export async function dispatchFeeConfirmationPush({
+  institutionId,
+  studentId,
+  amountPaid,
+  receiptNumber,
+}: {
+  institutionId: string;
+  studentId?: string | null;
+  amountPaid: number;
+  receiptNumber?: string | null;
+}): Promise<void> {
+  if (!institutionId || !studentId || !amountPaid) return;
+  const formattedAmt = Number(amountPaid).toLocaleString('en-IN');
+  const receiptSuffix = receiptNumber ? ` (${receiptNumber})` : '';
+  await dispatchInstitutionalPush({
+    institutionId,
+    targetRoles: ['STUDENT'],
+    targetUserIds: [studentId],
+    category: 'circular',
+    title: 'Fee Payment Confirmed',
+    body: `Payment of ₹${formattedAmt} has been recorded${receiptSuffix}.`,
+    route: '/(student)/fees',
+    data: { receiptNumber: receiptNumber || undefined, amountPaid },
+  }).catch(() => {});
+}
