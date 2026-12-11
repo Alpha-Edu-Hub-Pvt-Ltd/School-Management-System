@@ -178,13 +178,17 @@ export default function ClassesDirectoryPage() {
     fetchDataRef.current();
   }, [institution?.id]);
 
-  // Support deep link from Cmd+K search (?classId=...)
+  // Support deep link from Cmd+K search or Faculty roster (?classId=...&tab=academics)
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const sp = new URLSearchParams(window.location.search);
       const cid = sp.get('classId');
       if (cid && classes.some((c) => c.id === cid)) {
         setSelectedClassId(cid);
+      }
+      const tab = sp.get('tab');
+      if (tab === 'roster' || tab === 'academics' || tab === 'timetable' || tab === 'activity') {
+        setMainTab(tab);
       }
     }
   }, [classes]);

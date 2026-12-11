@@ -4,10 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
-  Search, Plus, Download, ChevronRight, UserCheck, 
-  GraduationCap, Briefcase, Clock, Mail, Phone, 
-  SlidersHorizontal, RefreshCw, X, CheckCircle2, AlertCircle,
-  Upload, FileSpreadsheet, Key, Copy, Check, Sparkles, ShieldCheck
+  Search, Plus, Download, UserCheck, 
+  GraduationCap, Briefcase, Mail, BookOpen,
+  RefreshCw, X, CheckCircle2, AlertCircle,
+  Upload, FileSpreadsheet, Copy, Check, Sparkles, ShieldCheck
 } from 'lucide-react';
 import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
@@ -92,12 +92,8 @@ export default function StaffDirectoryPage() {
   const [bulkResults, setBulkResults] = useState<any[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // Academic & Homeroom Duties Editor State
-  const [dutiesModalStaff, setDutiesModalStaff] = useState<StaffRecord | null>(null);
-  const [homeroomInput, setHomeroomInput] = useState('');
-  const [subjectsInput, setSubjectsInput] = useState('');
-  const [savingDuties, setSavingDuties] = useState(false);
-  const [classroomOptions, setClassroomOptions] = useState<string[]>([]);
+  // Homeroom lookup by teacher ID (links directly to Class Homeroom & Academic settings)
+  const [homeroomClassByTeacherId, setHomeroomClassByTeacherId] = useState<Record<string, string>>({});
 
   const cacheKey = `staff_${institution?.id || 'default'}`;
 
@@ -154,63 +150,19 @@ export default function StaffDirectoryPage() {
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.classes)) {
-          const opts = d.classes
-            .filter((c: any) => c.class_grade)
-            .map((c: any) => {
-              const g = String(c.class_grade).startsWith('Class') ? c.class_grade : `Class ${c.class_grade}`;
-              return `${g}-${c.section || 'A'}`;
-            });
-          setClassroomOptions(Array.from(new Set(opts)) as string[]);
+          const hrMap: Record<string, string> = {};
+          d.classes.forEach((c: any) => {
+            if (c.homeroom_teacher_id && c.id) {
+              hrMap[String(c.homeroom_teacher_id)] = String(c.id);
+            }
+          });
+          setHomeroomClassByTeacherId(hrMap);
         }
       })
       .catch(() => {});
 
     fetchStaffRef.current();
   }, [cacheKey]);
-
-  const openDutiesModal = (staff: StaffRecord) => {
-    const ad = typeof staff.academic_duties === 'string'
-      ? JSON.parse(staff.academic_duties || '{}')
-      : (staff.academic_duties || {});
-    setDutiesModalStaff(staff);
-    setHomeroomInput(ad.homeroomClass || ad.class_teacher_of || '');
-    const subs = Array.isArray(ad.subjectsTaught) ? ad.subjectsTaught : (Array.isArray(ad.subjects) ? ad.subjects : []);
-    setSubjectsInput(subs.join(', '));
-  };
-
-  const handleSaveAcademicDuties = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!dutiesModalStaff) return;
-    try {
-      setSavingDuties(true);
-      const subjectsArray = subjectsInput
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-
-      const res = await fetch(`/api/institution/staff/${dutiesModalStaff.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          academic_duties: {
-            homeroomClass: homeroomInput.trim() || null,
-            subjectsTaught: subjectsArray,
-          },
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setStaffActionError(null);
-        setDutiesModalStaff(null);
-        invalidateClientNavCache('staff_');
-        await fetchStaff(true);
-      } else {
-        setStaffActionError(json.error || 'Failed to update academic duties');
-      }
-    } finally {
-      setSavingDuties(false);
-    }
-  };
 
   // Compute live preview registration number from API global sequence
   const nextSequentialCode = apiNextStaffCode || `FAC-${new Date().getFullYear()}-${String(staffList.length + 1).padStart(3, '0')}`;
@@ -403,8 +355,12 @@ export default function StaffDirectoryPage() {
     return true;
   });
 
+  const homeroomAssignedCount = staffList.filter(
+    (s) => Boolean(homeroomClassByTeacherId[s.id] || s.academic_duties?.homeroomClassId || s.academic_duties?.homeroomClass)
+  ).length;
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {staffActionError && (
         <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center justify-between shadow-sm">
           <div className="flex items-center gap-2">
@@ -421,20 +377,20 @@ export default function StaffDirectoryPage() {
         </div>
       )}
       {/* 1. Action Controls */}
-      <div className="flex items-center justify-end gap-2.5 flex-wrap pb-2 border-b border-slate-200/60">
+      <div className="flex items-center justify-end gap-2 flex-wrap">
           <button
             onClick={() => fetchStaff(true)}
             title="Refresh Directory"
-            className="p-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-xs hover:bg-slate-50 transition-colors"
+            className="p-2 text-xs font-medium text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors cursor-pointer"
           >
-            <RefreshCw className={cn('w-4 h-4 text-slate-500', loading && 'animate-spin')} />
+            <RefreshCw className={cn('w-3.5 h-3.5 text-slate-500', loading && 'animate-spin')} />
           </button>
 
           <button
             onClick={handleExport}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
+            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-slate-400" />
+            <Download className="w-3.5 h-3.5 text-slate-500" />
             <span>Export</span>
           </button>
 
@@ -448,16 +404,16 @@ export default function StaffDirectoryPage() {
               setBulkResults(null);
               setIsBulkModalOpen(true);
             }}
-            className="px-3.5 py-2 text-xs font-semibold text-[#185adb] bg-sky-50 border border-sky-200 hover:bg-sky-100 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4 text-[#185adb]" />
-            <span>Import Excel / CSV</span>
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>Bulk Upload</span>
           </button>
 
           {/* Dedicated Onboarding Studio Navigation */}
           <Link
             href="/institution/staff/onboard"
-            className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs shadow-sky-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Onboard Faculty Studio</span>
@@ -465,74 +421,80 @@ export default function StaffDirectoryPage() {
         </div>
 
       {/* 2. Stats Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Total Faculty</span>
-            <span className="p-1.5 bg-sky-50 text-[#185adb] border border-sky-100 rounded-lg">
+            <div className="w-7 h-7 rounded-lg bg-sky-50 text-blue-600 flex items-center justify-center">
               <Briefcase className="w-3.5 h-3.5" />
-            </span>
+            </div>
           </div>
-          <span className="text-xl font-bold text-slate-900 block mt-2">{stats.totalFaculty}</span>
-          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Approved quota: 120</span>
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{stats.totalFaculty}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">Active faculty records</span>
+          </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-slate-500">Teaching Staff</span>
-            <span className="p-1.5 bg-emerald-50 text-emerald-600 rounded-lg">
+            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <GraduationCap className="w-3.5 h-3.5" />
-            </span>
+            </div>
           </div>
-          <span className="text-xl font-bold text-slate-900 block mt-2">{stats.teachingStaff}</span>
-          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Active classroom teachers</span>
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-emerald-600 tabular-nums block leading-tight">{stats.teachingStaff}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">Classroom teachers</span>
+          </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Admin & Support</span>
-            <span className="p-1.5 bg-sky-50 text-sky-600 rounded-lg">
+            <span className="text-xs font-medium text-slate-500">Admin &amp; Support</span>
+            <div className="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center">
               <UserCheck className="w-3.5 h-3.5" />
-            </span>
+            </div>
           </div>
-          <span className="text-xl font-bold text-slate-900 block mt-2">{stats.adminSupport}</span>
-          <span className="text-xs text-slate-400 block mt-0.5 font-medium">Coordinators & Operations</span>
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{stats.adminSupport}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">Coordinators &amp; Operations</span>
+          </div>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-500">Email Gateway</span>
-            <span className="p-1.5 bg-sky-50 text-[#185adb] rounded-lg">
-              <Mail className="w-3.5 h-3.5" />
-            </span>
+            <span className="text-xs font-medium text-slate-500">Homeroom Leads</span>
+            <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+              <BookOpen className="w-3.5 h-3.5" />
+            </div>
           </div>
-          <span className="text-xl font-bold text-slate-900 block mt-2">Active</span>
-          <span className="text-xs text-emerald-600 font-semibold block mt-0.5">Automated Gmail Dispatch</span>
+          <div className="mt-2">
+            <span className="text-2xl font-medium text-slate-900 tabular-nums block leading-tight">{homeroomAssignedCount}</span>
+            <span className="text-[11px] text-slate-400 block mt-0.5">Assigned class teachers</span>
+          </div>
         </div>
       </div>
 
       {/* 3. Search and Filter Bar */}
-      <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-3">
-        {/* Search */}
-        <div className="relative flex-1 min-w-[260px]">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+      <div className="bg-white rounded-xl p-2.5 border border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.02)] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="relative flex-1 min-w-[220px]">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search staff by name, username, email, or registration number..."
-            className="w-full pl-10 pr-4 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
+            placeholder="Search faculty name, ID, email, or subject..."
+            className="w-full h-8 pl-9 pr-3 text-xs bg-slate-50/70 border border-slate-200/80 rounded-lg placeholder:text-slate-400 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/15 focus:border-blue-500"
           />
         </div>
 
-        {/* Filter Pills */}
         <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-medium text-slate-600">
           {(['All', 'Teaching', 'Administrative', 'On Leave'] as const).map((opt) => (
             <button
               key={opt}
               onClick={() => setFilter(opt)}
               className={cn(
-                'px-3 py-1.5 rounded-lg transition-colors cursor-pointer',
+                'px-3 py-1 rounded-lg transition-colors cursor-pointer text-[11px]',
                 filter === opt ? 'bg-white text-[#185adb] font-semibold shadow-2xs' : 'hover:text-slate-900'
               )}
             >
@@ -542,132 +504,146 @@ export default function StaffDirectoryPage() {
         </div>
       </div>
 
-      {/* 4. Staff Directory Table */}
-      <div className="bg-white rounded-2xl border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200/90 bg-slate-50/80 text-xs font-semibold text-slate-500 uppercase tracking-wider">
-                <th className="py-3 px-4">Faculty Member</th>
-                <th className="py-3 px-4">Registration & Login Username</th>
-                <th className="py-3 px-4">Personal Gmail</th>
-                <th className="py-3 px-4">Department & Role</th>
-                <th className="py-3 px-4">Account Access</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Action</th>
+      {/* 4. Clean Institutional Faculty Directory Table */}
+      <div className="bg-white rounded-2xl border border-slate-200/75 shadow-[0_1px_3px_rgba(15,23,42,0.03)] overflow-hidden">
+        <div className="overflow-x-auto max-h-[70vh] overflow-y-auto relative">
+          <table className="w-full text-left text-xs border-collapse">
+            <thead className="sticky top-0 z-10 bg-slate-50/95 text-slate-500 font-medium uppercase tracking-wider text-[11px] border-b border-slate-200/80 select-none">
+              <tr>
+                <th className="py-2.5 px-2.5 w-10 text-center border-r border-slate-100">#</th>
+                <th className="py-2.5 px-3 w-[135px] border-r border-slate-100">Faculty ID</th>
+                <th className="py-2.5 px-3 min-w-[175px] border-r border-slate-100">Faculty</th>
+                <th className="py-2.5 px-3 min-w-[195px] border-r border-slate-100">Email &amp; Phone</th>
+                <th className="py-2.5 px-3 min-w-[140px] border-r border-slate-100">Subject &amp; Role</th>
+                <th className="py-2.5 px-3 w-[95px] border-r border-slate-100">Status</th>
+                <th className="py-2.5 px-2.5 w-[78px] text-center">Homeroom</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-xs text-slate-700">
+            <tbody className="divide-y divide-slate-100 font-normal">
               {loading ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
-                    <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[#185adb]" />
-                    <span>Loading verified staff records...</span>
-                  </td>
-                </tr>
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={`staff-skel-${idx}`}>
+                    <td className="py-3 px-2.5 text-center border-r border-slate-100"><div className="h-3 w-4 skel-bar mx-auto" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-24 skel-bar" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-32 skel-bar" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-3.5 w-36 skel-bar" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-3.5 w-24 skel-bar" /></td>
+                    <td className="py-3 px-3 border-r border-slate-100"><div className="h-4 w-14 skel-bar rounded-full" /></td>
+                    <td className="py-3 px-2.5 text-center"><div className="h-4 w-6 skel-bar mx-auto" /></td>
+                  </tr>
+                ))
               ) : filteredStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-slate-400">
+                  <td colSpan={7} className="py-12 text-center text-slate-400 text-xs">
                     No faculty found matching the criteria. Click &quot;Onboard Faculty Studio&quot; to register teachers.
                   </td>
                 </tr>
               ) : (
-                filteredStaff.map((staff) => {
-                  const loginUsername =
-                    staff.account_access?.login_username ||
-                    `${staff.staff_code.replace(/\s+/g, '')}@alphaeduhub.in`.toLowerCase();
+                filteredStaff.map((staff, idx) => {
+                  const profileHref = `/institution/staff/${encodeURIComponent(staff.staff_code || staff.id)}`;
+                  const homeroomClassId =
+                    homeroomClassByTeacherId[staff.id] || staff.academic_duties?.homeroomClassId || '';
+                  const homeroomHref = homeroomClassId
+                    ? `/institution/classes?classId=${encodeURIComponent(homeroomClassId)}&tab=academics`
+                    : '/institution/classes?tab=academics';
+                  const isActive = staff.status === 'active';
 
                   return (
-                    <tr key={staff.id} className="hover:bg-slate-50/80 transition-colors">
-                      {/* Name & Avatar */}
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-xl bg-sky-100 text-[#185adb] flex items-center justify-center font-bold text-xs">
-                            {staff.full_name
-                              .split(' ')
-                              .map((n) => n[0])
-                              .join('')
-                              .slice(0, 2)}
-                          </div>
-                          <div>
-                            <span className="font-semibold text-slate-900 block leading-tight text-xs">
-                              {staff.full_name}
-                            </span>
-                            <span className="text-xs text-slate-400 block mt-0.5">{staff.designation}</span>
-                          </div>
-                        </div>
+                    <tr
+                      key={staff.id}
+                      onClick={() => router.push(profileHref)}
+                      className="hover:bg-sky-50/40 transition-colors text-xs cursor-pointer"
+                    >
+                      <td className="py-2.5 px-2.5 text-center text-[11px] text-slate-400 tabular-nums border-r border-slate-100">
+                        {idx + 1}
                       </td>
 
-                      {/* Registration & Login Username */}
-                      <td className="py-3.5 px-4">
-                        <span className="font-mono font-semibold text-[#185adb] block text-xs">
-                          {loginUsername}
-                        </span>
-                        <span className="text-xs text-slate-400 font-mono block mt-0.5">
-                          ID: {staff.staff_code}
-                        </span>
+                      {/* Short Faculty ID Badge */}
+                      <td className="py-2.5 px-3 text-[11px] font-medium whitespace-nowrap border-r border-slate-100 tabular-nums">
+                        <Link
+                          href={profileHref}
+                          onClick={(e) => e.stopPropagation()}
+                          className="px-2 py-0.5 rounded-md bg-sky-50/80 hover:bg-sky-100 text-[#185adb] border border-sky-200/70 inline-block font-mono transition-colors"
+                        >
+                          {staff.staff_code}
+                        </Link>
                       </td>
 
-                      {/* Gmail */}
-                      <td className="py-3.5 px-4">
-                        <span className="text-slate-800 flex items-center gap-1.5 text-xs font-medium">
-                          <Mail className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{staff.email}</span>
-                        </span>
-                        <span className="text-xs text-slate-400 block mt-0.5">{staff.phone}</span>
-                      </td>
-
-                      {/* Department & Staff Type */}
-                      <td className="py-3.5 px-4">
-                        <span className="font-semibold text-slate-800 block text-xs">{staff.department}</span>
-                        <span className="text-xs text-slate-400 block mt-0.5">{staff.staff_type}</span>
-                        {(staff.academic_duties?.homeroomClass || staff.academic_duties?.class_teacher_of) && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
-                            Homeroom: {staff.academic_duties.homeroomClass || staff.academic_duties.class_teacher_of}
+                      {/* Clickable Faculty Name & Designation */}
+                      <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100">
+                        <Link
+                          href={profileHref}
+                          onClick={(e) => e.stopPropagation()}
+                          className="group/name block"
+                        >
+                          <span className="font-medium text-slate-900 text-xs group-hover/name:text-[#185adb] transition-colors block truncate max-w-[190px]">
+                            {staff.full_name}
                           </span>
-                        )}
+                          <span className="text-[11px] text-slate-400 block truncate max-w-[190px] mt-0.5">
+                            {staff.designation || staff.staff_type || 'Faculty'}
+                          </span>
+                        </Link>
                       </td>
 
-                      {/* Account Access & Email Dispatch Status */}
-                      <td className="py-3.5 px-4">
-                        {staff.account_access?.email_dispatched ? (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-100">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Email Sent
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-full">
-                            <Key className="w-3 h-3 text-slate-400" /> Active Pass
-                          </span>
-                        )}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3.5 px-4">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-100/60">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          {staff.status === 'active' ? 'Active' : staff.status}
+                      {/* Email & Phone */}
+                      <td className="py-2.5 px-3 text-xs border-r border-slate-100">
+                        <span className="text-slate-700 font-medium block text-[11px] truncate max-w-[205px]">
+                          {staff.email || '—'}
+                        </span>
+                        <span className="text-slate-400 text-[11px] tabular-nums block mt-0.5">
+                          {staff.phone || '—'}
                         </span>
                       </td>
 
-                      {/* Actions */}
-                      <td className="py-3.5 px-4 text-right">
-                        <div className="inline-flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openDutiesModal(staff)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <span>Homeroom</span>
-                          </button>
-                          <Link
-                            href={`/institution/staff/${staff.staff_code}`}
-                            onClick={(e) => e.stopPropagation()}
-                            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold text-[#185adb] bg-sky-50 hover:bg-sky-100 border border-sky-200/70 rounded-lg transition-colors cursor-pointer"
-                          >
-                            <span>Dossier</span>
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          </Link>
-                        </div>
+                      {/* Subject / Department & Role (No Homeroom pill clutter) */}
+                      <td className="py-2.5 px-3 border-r border-slate-100 whitespace-nowrap">
+                        <span className="font-medium text-slate-800 block text-xs truncate max-w-[155px]">
+                          {staff.department || 'General'}
+                        </span>
+                        <span className="text-[11px] text-slate-400 block mt-0.5">
+                          {staff.staff_type || 'Teacher'}
+                        </span>
+                      </td>
+
+                      {/* Compact Status Pill */}
+                      <td className="py-2.5 px-3 border-r border-slate-100 whitespace-nowrap">
+                        <span
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium border',
+                            isActive
+                              ? 'bg-emerald-50/80 text-emerald-700 border-emerald-200/70'
+                              : 'bg-amber-50/80 text-amber-700 border-amber-200/70'
+                          )}
+                        >
+                          <span
+                            className={cn(
+                              'w-1.5 h-1.5 rounded-full',
+                              isActive ? 'bg-emerald-500' : 'bg-amber-500'
+                            )}
+                          />
+                          {isActive ? 'Active' : staff.status}
+                        </span>
+                      </td>
+
+                      {/* Simple Icon -> Class Homeroom & Academic Settings */}
+                      <td className="py-2.5 px-2.5 text-center" onClick={(e) => e.stopPropagation()}>
+                        <Link
+                          href={homeroomHref}
+                          title={
+                            homeroomClassId
+                              ? 'Open assigned class homeroom & academic settings'
+                              : 'Configure class homeroom in Academics'
+                          }
+                          aria-label="Open class homeroom academic settings"
+                          className={cn(
+                            'inline-flex items-center justify-center w-7 h-7 rounded-lg border transition-colors',
+                            homeroomClassId
+                              ? 'bg-sky-50/80 text-[#185adb] border-sky-200/80 hover:bg-sky-100'
+                              : 'bg-slate-50 text-slate-400 border-slate-200/80 hover:text-[#185adb] hover:border-sky-200 hover:bg-sky-50/50'
+                          )}
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />
+                        </Link>
                       </td>
                     </tr>
                   );
@@ -1210,74 +1186,6 @@ export default function StaffDirectoryPage() {
         </div>
       )}
 
-      {/* Academic & Homeroom Duties Modal */}
-      {dutiesModalStaff && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-md p-5 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Assign Homeroom & Subjects</h3>
-                <p className="text-[11px] text-slate-500">{dutiesModalStaff.full_name} ({dutiesModalStaff.staff_code})</p>
-              </div>
-              <button onClick={() => setDutiesModalStaff(null)} className="p-1 rounded-lg text-slate-400 hover:bg-slate-100">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveAcademicDuties} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Homeroom Class (Marks Lock)</label>
-                <div className="space-y-1.5">
-                  <select
-                    value={classroomOptions.includes(homeroomInput) ? homeroomInput : '__custom__'}
-                    onChange={(e) => {
-                      if (e.target.value !== '__custom__') setHomeroomInput(e.target.value);
-                    }}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-semibold"
-                  >
-                    <option value="">None (No Homeroom)</option>
-                    {classroomOptions.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                    <option value="__custom__">Custom / Manual Entry</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={homeroomInput}
-                    onChange={(e) => setHomeroomInput(e.target.value)}
-                    placeholder="e.g. Class 10-A"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">Subjects Taught (comma-separated)</label>
-                <input
-                  type="text"
-                  value={subjectsInput}
-                  onChange={(e) => setSubjectsInput(e.target.value)}
-                  placeholder="e.g. Mathematics, Physics"
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
-                />
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 flex justify-end gap-2">
-                <button type="button" onClick={() => setDutiesModalStaff(null)} className="px-4 py-2 rounded-xl text-slate-600">
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingDuties}
-                  className="px-5 py-2 rounded-xl bg-[#185adb] text-white font-bold disabled:opacity-50"
-                >
-                  {savingDuties ? 'Saving...' : 'Save Duties'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
