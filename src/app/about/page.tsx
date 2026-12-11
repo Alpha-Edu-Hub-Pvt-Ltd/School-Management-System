@@ -630,10 +630,10 @@ export default function AboutPage() {
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <Link
-                  href="/contact"
+                  href="/register/institution?tab=schedule#register-section"
                   className="px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 text-white border border-white/15 font-semibold text-sm transition-colors"
                 >
-                  Contact Sales
+                  Schedule Meeting
                 </Link>
               </div>
             </div>

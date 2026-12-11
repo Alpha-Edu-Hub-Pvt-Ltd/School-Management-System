@@ -167,10 +167,10 @@ export default function GuidesIndexPage() {
                 Get Started
               </Link>
               <Link
-                href="/contact"
+                href="/register/institution?tab=schedule#register-section"
                 className="px-6 py-3 rounded-xl bg-blue-700/60 hover:bg-blue-700 text-white border border-white/20 font-semibold text-sm transition-colors"
               >
-                Schedule a Demo
+                Schedule a Meeting
               </Link>
             </div>
           </div>
