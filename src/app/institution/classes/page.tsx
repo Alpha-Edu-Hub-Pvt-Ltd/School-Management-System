@@ -161,7 +161,11 @@ export default function ClassesDirectoryPage() {
         if (list.length > 0 && (!selectedClassId || !list.some((c: any) => c.id === selectedClassId))) {
           setSelectedClassId(list[0].id);
         }
+      } else {
+        setInlineError(json.error || 'Failed to load classes');
       }
+    } catch (err: any) {
+      setInlineError(err?.message || 'Unable to load classes from database');
     } finally {
       setLoading(false);
     }
@@ -478,6 +482,8 @@ export default function ClassesDirectoryPage() {
       } else {
         notify(json.error || 'Setup failed', 'error');
       }
+    } catch (err: any) {
+      notify(err?.message || 'Unable to save grades', 'error');
     } finally {
       setBusy(null);
     }
@@ -499,6 +505,8 @@ export default function ClassesDirectoryPage() {
       } else {
         notify(json.error || 'Failed to add section', 'error');
       }
+    } catch (err: any) {
+      notify(err?.message || 'Unable to add section', 'error');
     } finally {
       setBusy(null);
     }

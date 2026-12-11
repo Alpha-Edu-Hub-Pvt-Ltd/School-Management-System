@@ -535,12 +535,14 @@ export async function POST(request: Request) {
       const totalCount = rosterEntries.length;
 
       await query(
-        `INSERT INTO platform_activities (type, description, status, created_at)
-         VALUES ($1, $2, $3, NOW())`,
+        `INSERT INTO platform_activities (type, title, description, color, institution_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
         [
           'teacher_attendance_saved',
+          'Faculty Attendance Recorded',
           `Attendance recorded for ${class_name || 'Class'} (${period || 'Morning Session'}) on ${date || 'Today'}: ${presentCount} Present, ${absentCount} Absent, ${lateExcusedCount} Late/Excused out of ${totalCount} students`,
-          'success',
+          'emerald',
+          auth.actor.tenantId || null,
         ]
       ).catch(() => {});
 
@@ -621,12 +623,14 @@ export async function POST(request: Request) {
 
     if (action === 'save_marks') {
       await query(
-        `INSERT INTO platform_activities (type, description, status, created_at)
-         VALUES ($1, $2, $3, NOW())`,
+        `INSERT INTO platform_activities (type, title, description, color, institution_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW())`,
         [
           'teacher_marks_recorded',
+          'Exam Marks Submitted',
           `Assessment scores submitted for evaluation by staff ${staff_id || 'faculty'}`,
-          'success',
+          'blue',
+          auth.actor.tenantId || null,
         ]
       ).catch(() => {});
 
