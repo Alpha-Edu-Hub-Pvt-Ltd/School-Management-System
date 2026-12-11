@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useToast } from '@/context/ToastContext';
 import ModalPortal from '@/components/ui/ModalPortal';
 
 const MONTHS = [
@@ -15,6 +16,7 @@ const MONTHS = [
 
 export default function PayrollModule() {
   const { institution } = useInstitution();
+  const { showToast } = useToast();
   const [payslips, setPayslips] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -105,10 +107,15 @@ export default function PayrollModule() {
         body: JSON.stringify({ action: 'generate_single', ...form }),
       });
       const data = await res.json();
-      if (data.success) {
-        setIsModalOpen(false);
-        fetchPayroll();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to generate payslip', 'error');
+        return;
       }
+      showToast('Payslip generated', 'success');
+      setIsModalOpen(false);
+      fetchPayroll();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate payslip', 'error');
     } finally {
       setBusy(false);
     }
@@ -127,7 +134,14 @@ export default function PayrollModule() {
         }),
       });
       const data = await res.json();
-      if (data.success) fetchPayroll();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to generate batch payroll', 'error');
+        return;
+      }
+      showToast(data.message || `Generated ${data.count || 0} payslip(s)`, 'success');
+      fetchPayroll();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to generate batch payroll', 'error');
     } finally {
       setBusy(false);
     }

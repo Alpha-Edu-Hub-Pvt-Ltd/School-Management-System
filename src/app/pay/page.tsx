@@ -103,9 +103,11 @@ function PaymentContent() {
   const staffCount = parseInt(institution.staff_count?.toString() || '0', 10);
   const perStudentCharge = parseFloat(institution.per_student_fee?.toString() || '0');
   const baseFee = parseFloat(institution.base_fee?.toString() || '0');
+  const monthlyFee = parseFloat(institution.monthly_fee?.toString() || '0');
 
-  // "if no amount is set by the institions then consider the set amount 0"
-  const totalAmount = studentCount * perStudentCharge + baseFee;
+  // Compute usage charge first, falling back to fixed flat monthly plan fee when usage rate is 0
+  const usageAmount = studentCount * perStudentCharge + baseFee;
+  const totalAmount = usageAmount > 0 ? usageAmount : Math.max(0, monthlyFee);
 
   const nextDueDate = institution.next_due_date
     ? new Date(institution.next_due_date).toLocaleDateString('en-IN', {

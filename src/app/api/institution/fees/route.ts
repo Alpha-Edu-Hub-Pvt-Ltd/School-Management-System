@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
+import { syncClassFeeStructureToStudents } from '@/lib/feeSync';
 
 export const dynamic = 'force-dynamic';
 
@@ -146,9 +147,13 @@ export async function POST(request: Request) {
         title, term: term || null, breakdown,
       });
 
-      invalidateCache('api_institution_students_');
-      invalidateCache('api_institution_classes_');
-      invalidateCache('api_institution_data_');
+      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache(`students:${instId}`);
+      invalidateCache('api_institution_classes');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache('api_institution_data');
+      invalidateCache('api_dashboard');
 
       return NextResponse.json({
         success: true,
@@ -215,41 +220,65 @@ export async function POST(request: Request) {
         structure = ins[0];
       }
 
-      return NextResponse.json({ success: true, feeStructure: structure });
+      const shouldSync = body.apply_to_students !== false;
+      const syncRes = shouldSync
+        ? await syncClassFeeStructureToStudents({
+            instId,
+            classId,
+            classGrade: cls.class_grade,
+            totalAnnualFee: totalAnnual,
+          })
+        : { updatedStudentIds: [], updatedCount: 0 };
+
+      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache(`students:${instId}`);
+      invalidateCache('api_institution_classes');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache('api_institution_data');
+      invalidateCache('api_dashboard');
+
+      return NextResponse.json({
+        success: true,
+        feeStructure: structure,
+        syncedStudents: syncRes.updatedCount,
+      });
     }
 
     if (action === 'apply_class_dues') {
       const classId = body.class_id;
       const amount = Number(body.amount);
-      if (!classId || !isValidUUID(classId) || !amount || isNaN(amount) || amount < 0) {
+      if (!classId || !isValidUUID(classId) || body.amount === undefined || body.amount === null || isNaN(amount) || amount < 0) {
         return NextResponse.json({ success: false, error: 'Valid class and fee amount required' }, { status: 400 });
       }
 
-      const updStudents = await query(
-        `UPDATE institutional_students
-         SET fee_amount_due = $3,
-             fee_status = CASE WHEN $3 > 0 THEN 'due' ELSE 'paid' END,
-             updated_at = NOW()
-         WHERE institution_id = $1 AND class_id = $2 AND status = 'active'
-         RETURNING id;`,
-        [instId, classId, amount]
+      const clsRows = await query(
+        `SELECT id, class_grade FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [classId, instId]
       );
+      if (clsRows.length === 0) {
+        return NextResponse.json({ success: false, error: 'Class not found' }, { status: 404 });
+      }
 
-      await query(
-        `UPDATE institutional_class_enrollments
-         SET fee_amount_due = $3,
-             fee_status = CASE WHEN $3 > 0 THEN 'due' ELSE 'paid' END,
-             updated_at = NOW()
-         WHERE institution_id = $1 AND class_id = $2 AND status = 'ACTIVE';`,
-        [instId, classId, amount]
-      );
+      const syncRes = await syncClassFeeStructureToStudents({
+        instId,
+        classId,
+        classGrade: clsRows[0].class_grade,
+        totalAnnualFee: amount,
+      });
 
+      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
+      invalidateCache('api_institution_classes');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache('api_institution_data');
+      invalidateCache('api_dashboard');
 
       return NextResponse.json({
         success: true,
-        updatedCount: updStudents.length,
-        message: `Updated dues for ${updStudents.length} students`,
+        updatedCount: syncRes.updatedCount,
+        message: `Updated dues for ${syncRes.updatedCount} students`,
       });
     }
 

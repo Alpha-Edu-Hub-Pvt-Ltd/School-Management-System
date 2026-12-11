@@ -6,6 +6,11 @@ import { invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 import { DEFAULT_GRADE_CURRICULUM } from '@/lib/timetableGenerator';
+import {
+  computeFeeStatus,
+  resolveClassFeeAmount,
+  syncClassFeeStructureToStudents,
+} from '@/lib/feeSync';
 
 export const dynamic = 'force-dynamic';
 
@@ -879,20 +884,26 @@ export async function POST(request: Request) {
       const sp = Number(sports_activity_fee) || 0;
       const total = t + d + lab + lib + sp;
 
+      const clsMeta = await query<{ class_grade: string }>(
+        `SELECT class_grade FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [class_id, instId]
+      );
+      const resolvedGrade = class_grade || clsMeta[0]?.class_grade || null;
+
       const existing = await query(
-        `SELECT id FROM institutional_fee_structures WHERE institution_id = $1 AND class_id = $2 LIMIT 1;`,
-        [instId, class_id]
+        `SELECT id FROM institutional_fee_structures WHERE institution_id = $1 AND (class_id = $2 OR ($3::text IS NOT NULL AND LOWER(TRIM(class_grade)) = LOWER(TRIM($3::text)))) LIMIT 1;`,
+        [instId, class_id, resolvedGrade]
       );
 
       let feeRow: any;
       if (existing.length > 0) {
         const upd = await query(
           `UPDATE institutional_fee_structures
-           SET class_grade = $1, academic_year = $2, tuition_fee = $3, development_fee = $4,
-               laboratory_fee = $5, library_fee = $6, sports_activity_fee = $7, total_annual_fee = $8
-           WHERE id = $9 AND institution_id = $10
+           SET class_id = $1, class_grade = $2, academic_year = $3, tuition_fee = $4, development_fee = $5,
+               laboratory_fee = $6, library_fee = $7, sports_activity_fee = $8, total_annual_fee = $9
+           WHERE id = $10 AND institution_id = $11
            RETURNING *;`,
-          [class_grade, academic_year, t, d, lab, lib, sp, total, existing[0].id, instId]
+          [class_id, resolvedGrade, academic_year, t, d, lab, lib, sp, total, existing[0].id, instId]
         );
         feeRow = upd[0];
       } else {
@@ -903,13 +914,28 @@ export async function POST(request: Request) {
           )
           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
           RETURNING *;`,
-          [instId, class_id, class_grade, academic_year, t, d, lab, lib, sp, total]
+          [instId, class_id, resolvedGrade, academic_year, t, d, lab, lib, sp, total]
         );
         feeRow = ins[0];
       }
 
+      const syncRes = await syncClassFeeStructureToStudents({
+        instId,
+        classId: class_id,
+        classGrade: resolvedGrade,
+        totalAnnualFee: total,
+      });
+
       invalidateCache('api_institution_');
-      return NextResponse.json({ success: true, feeStructure: feeRow, message: 'Fee structure saved' });
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache(`students:${instId}`);
+      invalidateCache('api_dashboard');
+      return NextResponse.json({
+        success: true,
+        feeStructure: feeRow,
+        syncedStudents: syncRes.updatedCount,
+        message: 'Fee structure saved',
+      });
     }
 
     // 4. BATCH INVITE VIA SUPABASE RPC send_class_invitations
@@ -978,11 +1004,12 @@ export async function POST(request: Request) {
       ).catch(fallbackOnOptionalError([]));
       const activeSessionYear = instRows[0]?.current_academic_year || cls.academic_year || '2026-2027';
 
-      const feeRes = await query(
-        `SELECT total_annual_fee FROM institutional_fee_structures WHERE institution_id = $1 AND class_id = $2 LIMIT 1;`,
-        [instId, class_id]
-      );
-      const classFeeTotal = Number(feeRes[0]?.total_annual_fee || 0);
+      const resolvedFee = await resolveClassFeeAmount({
+        instId,
+        classId: class_id,
+        classGrade: cls.class_grade,
+      });
+      const classFeeTotal = Number(resolvedFee || 0);
 
       let enrolledCount = 0;
       for (const item of students) {
@@ -1005,13 +1032,19 @@ export async function POST(request: Request) {
         let existingDue = Number(stuRows[0]?.fee_amount_due || 0);
         if (existingPaid === 0 && existingDue === 0 && classFeeTotal > 0) {
           existingDue = classFeeTotal;
-          await query(
-            `UPDATE institutional_students SET fee_amount_due = $1, fee_status = 'due', updated_at = NOW() WHERE id = $2;`,
-            [classFeeTotal, stuId]
-          );
         }
 
-        const feeStatus = existingDue <= 0 && existingPaid > 0 ? 'paid' : existingPaid > 0 && existingDue > 0 ? 'partial' : existingDue > 0 ? 'due' : 'paid';
+        const feeStatus = computeFeeStatus({
+          feeAmountDue: existingDue,
+          feeAmountPaid: existingPaid,
+        });
+
+        await query(
+          `UPDATE institutional_students
+           SET fee_amount_due = $1, fee_status = $2, updated_at = NOW()
+           WHERE id = $3;`,
+          [existingDue, feeStatus, stuId]
+        );
 
         await query(
           `INSERT INTO institutional_class_enrollments (
@@ -1223,6 +1256,20 @@ export async function POST(request: Request) {
         );
         if (stuRows.length === 0) continue;
         const st = stuRows[0];
+        const targetClassFee = await resolveClassFeeAmount({
+          instId,
+          classId: target_class_id,
+          classGrade: targetCls.class_grade,
+        });
+        const existingPaid = Number(st.fee_amount_paid || 0);
+        let nextDue = Number(st.fee_amount_due || 0);
+        if (existingPaid === 0 && nextDue === 0 && targetClassFee && targetClassFee > 0) {
+          nextDue = targetClassFee;
+        }
+        const nextFeeStatus = computeFeeStatus({
+          feeAmountDue: nextDue,
+          feeAmountPaid: existingPaid,
+        });
 
         await query(
           `INSERT INTO institutional_class_enrollments (
@@ -1231,24 +1278,31 @@ export async function POST(request: Request) {
            )
            VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
            ON CONFLICT (institution_id, class_id, student_id, academic_year)
-           DO UPDATE SET status = 'ACTIVE', accepted_at = NOW(), updated_at = NOW();`,
+           DO UPDATE SET
+             status = 'ACTIVE',
+             fee_amount_paid = EXCLUDED.fee_amount_paid,
+             fee_amount_due = EXCLUDED.fee_amount_due,
+             fee_status = EXCLUDED.fee_status,
+             accepted_at = NOW(),
+             updated_at = NOW();`,
           [
             instId,
             target_class_id,
             stuId,
             sessionYear,
             st.roll_number || null,
-            Number(st.fee_amount_paid || 0),
-            Number(st.fee_amount_due || 0),
-            st.fee_status || 'due',
+            existingPaid,
+            nextDue,
+            nextFeeStatus,
           ]
         );
 
         await query(
           `UPDATE institutional_students
-           SET class_id = $1, class_grade = $2, section = $3, updated_at = NOW()
-           WHERE id = $4 AND institution_id = $5;`,
-          [target_class_id, targetCls.class_grade, targetCls.section, stuId, instId]
+           SET class_id = $1, class_grade = $2, section = $3,
+               fee_amount_due = $4, fee_status = $5, updated_at = NOW()
+           WHERE id = $6 AND institution_id = $7;`,
+          [target_class_id, targetCls.class_grade, targetCls.section, nextDue, nextFeeStatus, stuId, instId]
         );
         moved++;
       }

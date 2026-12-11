@@ -58,10 +58,11 @@ export async function POST(request: Request) {
     const studentCount = parseInt(inst.student_count?.toString() || '0', 10);
     const perStudentFee = parseFloat(inst.per_student_fee?.toString() || '0');
     const baseFee = parseFloat(inst.base_fee?.toString() || '0');
+    const monthlyFee = parseFloat(inst.monthly_fee?.toString() || '0');
 
-    // Charge strictly as per student set by super admin (+ base fee if set)
-    // "if no amount is set by the institions then consider the set amount 0"
-    const calculatedAmount = studentCount * perStudentFee + baseFee;
+    // Compute per-student usage pricing first; fall back to flat plan monthly_fee if usage rate is 0
+    const usageAmount = studentCount * perStudentFee + baseFee;
+    const calculatedAmount = usageAmount > 0 ? usageAmount : Math.max(0, monthlyFee);
 
     // If 0, no amount is due
     if (calculatedAmount <= 0) {

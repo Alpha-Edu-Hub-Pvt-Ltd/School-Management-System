@@ -32,6 +32,7 @@ export async function GET(request: Request) {
           last_paid_at, last_paid_amount, next_due_date,
           COALESCE(per_student_fee, 0)::numeric as per_student_fee,
           COALESCE(base_fee, 0)::numeric as base_fee,
+          COALESCE(monthly_fee, 0)::numeric as monthly_fee,
           max_student_capacity, max_staff_capacity,
           (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
           (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id) as staff_count
@@ -64,7 +65,9 @@ export async function GET(request: Request) {
     const staffCount = parseInt(inst.staff_count || 0, 10);
     const perStudentFee = parseFloat(inst.per_student_fee || 0);
     const baseFee = parseFloat(inst.base_fee || 0);
-    const monthlyRunRate = studentCount * perStudentFee + baseFee;
+    const monthlyFee = parseFloat(inst.monthly_fee || 0);
+    const usageRunRate = studentCount * perStudentFee + baseFee;
+    const monthlyRunRate = usageRunRate > 0 ? usageRunRate : Math.max(0, monthlyFee);
 
     const payload = {
       success: true,
@@ -77,6 +80,7 @@ export async function GET(request: Request) {
         staff_count: staffCount,
         per_student_fee: perStudentFee,
         base_fee: baseFee,
+        monthly_fee: monthlyFee,
         monthly_run_rate: monthlyRunRate,
         next_due_date: inst.next_due_date,
         last_paid_at: inst.last_paid_at,

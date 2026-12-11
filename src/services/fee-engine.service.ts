@@ -168,11 +168,14 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
     }
 
     const { rows: [student, duplicate] } = await client.query(
-      `SELECT id, class_id, full_name, class_grade, section, fee_amount_paid, fee_amount_due, fee_status
-       FROM institutional_students
-       WHERE institution_id::text = $1
-         AND (CASE WHEN $2::text IS NOT NULL THEN id::text = $2 ELSE student_code = $3 END)
-       ORDER BY id LIMIT 2 FOR UPDATE;`,
+      `SELECT s.id, s.class_id, s.student_code, s.full_name, s.class_grade, s.section,
+              s.fee_amount_paid, s.fee_amount_due, s.fee_status,
+              COALESCE(i.current_academic_year, '2026-2027') as academic_year
+       FROM institutional_students s
+       LEFT JOIN institutions i ON i.id = s.institution_id
+       WHERE s.institution_id::text = $1
+         AND (CASE WHEN $2::text IS NOT NULL THEN s.id::text = $2 ELSE s.student_code = $3 END)
+       ORDER BY s.id LIMIT 2 FOR UPDATE OF s;`,
       [payment.tenantId, payment.studentId, payment.studentCode || null]
     );
     if (duplicate) throw new FeePaymentError('Student code identifies more than one student', 409);
@@ -193,15 +196,44 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
       }
     }
 
+    const receiptNumber = `RCP-${randomUUID()}`;
+    const resolvedTitle = payment.title?.trim() || 'Institutional Fee Payment';
+
     const { rows: [balance] } = await client.query(
       `UPDATE institutional_students
        SET fee_amount_paid = COALESCE(fee_amount_paid, 0) + $3,
            fee_amount_due = GREATEST(0, COALESCE(fee_amount_due, 0) - $3),
            fee_status = CASE WHEN COALESCE(fee_amount_due, 0) <= $3 THEN 'paid' ELSE 'partial' END,
+           fee_history = COALESCE(fee_history, '[]'::jsonb) || jsonb_build_array(
+             jsonb_build_object(
+               'id', $4::text,
+               'receipt_number', $4::text,
+               'title', $5::text,
+               'term', $6::text,
+               'amount', $3::numeric,
+               'amount_paid', $3::numeric,
+               'payment_mode', $7::text,
+               'transaction_id', $8::text,
+               'remarks', $9::text,
+               'status', 'PAID',
+               'date', CURRENT_DATE::text,
+               'created_at', NOW()::text
+             )
+           ),
            updated_at = NOW()
        WHERE institution_id::text = $1 AND id = $2
        RETURNING fee_amount_paid, fee_amount_due, fee_status;`,
-      [payment.tenantId, student.id, amount]
+      [
+        payment.tenantId,
+        student.id,
+        amount,
+        receiptNumber,
+        resolvedTitle,
+        payment.term ?? null,
+        payment.paymentMode,
+        payment.transactionId || null,
+        payment.remarks ?? null,
+      ]
     );
     await client.query(
       `UPDATE institutional_class_enrollments
@@ -220,16 +252,36 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
     );
     const { rows: [receipt] } = await client.query(
       `INSERT INTO institutional_fee_receipts (
-         institution_id, student_id, class_id, receipt_number, student_name, class_grade, section,
-         amount_paid, payment_mode, transaction_id, title, term, breakdown, remarks, status
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, 'paid')
+         institution_id, student_id, student_code, class_id, receipt_number,
+         title, term, payment_date, payment_mode, transaction_id,
+         amount_paid, payment_status, breakdown, academic_year
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, CURRENT_DATE, $8, $9, $10, 'PAID', $11::jsonb, $12)
        RETURNING *;`,
-      [payment.tenantId, student.id, student.class_id, `RCP-${randomUUID()}`, student.full_name, student.class_grade,
-       student.section, amount, payment.paymentMode, payment.transactionId || null, payment.title ?? null, payment.term ?? null,
-       JSON.stringify(payment.breakdown ?? {}), payment.remarks ?? null]
+      [
+        payment.tenantId,
+        student.id,
+        student.student_code || payment.studentCode || null,
+        student.class_id || null,
+        receiptNumber,
+        resolvedTitle,
+        payment.term ?? null,
+        payment.paymentMode,
+        payment.transactionId || null,
+        amount,
+        JSON.stringify(payment.breakdown ?? {}),
+        student.academic_year || '2026-2027',
+      ]
     );
     await client.query('COMMIT');
-    return { ...balance, receipt };
+    return {
+      ...balance,
+      receipt: {
+        ...receipt,
+        student_name: student.full_name,
+        class_grade: student.class_grade,
+        section: student.section,
+      },
+    };
   } catch (error) {
     await client.query('ROLLBACK').catch(() => undefined);
     throw error;

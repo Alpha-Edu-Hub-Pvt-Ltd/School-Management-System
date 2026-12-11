@@ -110,7 +110,7 @@ export default function FeesModulePage() {
     laboratory_fee: '0',
     library_fee: '0',
     sports_activity_fee: '0',
-    applyToStudents: false,
+    applyToStudents: true,
   });
 
   const loadFees = async () => {
@@ -180,6 +180,7 @@ export default function FeesModulePage() {
           laboratory_fee: lab,
           library_fee: library,
           sports_activity_fee: sports,
+          apply_to_students: structForm.applyToStudents,
         }),
       });
       const data = await res.json();
@@ -187,19 +188,12 @@ export default function FeesModulePage() {
         throw new Error(data.error || 'Failed to save structure');
       }
 
-      if (structForm.applyToStudents) {
-        await fetch('/api/institution/fees', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'apply_class_dues',
-            class_id: structForm.class_id,
-            amount: total,
-          }),
-        });
-      }
-
-      showToast('Fee structure saved', 'success');
+      showToast(
+        structForm.applyToStudents && typeof data.syncedStudents === 'number'
+          ? `Fee structure saved & synced to ${data.syncedStudents} student(s)`
+          : 'Fee structure saved',
+        'success'
+      );
       setIsStructOpen(false);
       loadFees();
     } catch (err: any) {
@@ -414,7 +408,9 @@ export default function FeesModulePage() {
                 filteredStudents.map((s) => {
                   const due = Number(s.fee_amount_due || 0);
                   const paid = Number(s.fee_amount_paid || 0);
-                  const isPaid = due <= 0 && String(s.fee_status).toLowerCase() === 'paid';
+                  const feeStatus = String(s.fee_status || 'unpaid').toLowerCase();
+                  const isPaid = due <= 0 && feeStatus === 'paid';
+                  const statusLabel = isPaid ? 'Paid' : feeStatus === 'partial' ? 'Partial' : due > 0 ? 'Due' : 'Unpaid';
                   return (
                     <tr key={s.id} className="hover:bg-slate-50/60">
                       <td className="py-3 px-4">
@@ -430,11 +426,11 @@ export default function FeesModulePage() {
                         <span
                           className={cn(
                             'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold',
-                            isPaid ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'
+                            isPaid ? 'bg-emerald-50 text-emerald-700' : due > 0 ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'
                           )}
                         >
                           {isPaid ? <CheckCircle2 className="w-3 h-3" /> : <Clock className="w-3 h-3" />}
-                          <span>{isPaid ? 'Paid' : 'Due'}</span>
+                          <span>{statusLabel}</span>
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">

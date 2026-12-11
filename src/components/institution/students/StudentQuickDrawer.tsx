@@ -191,9 +191,19 @@ export function StudentQuickDrawer({
                     <div className="flex items-center gap-2 mt-1">
                       <span className={cn(
                         'px-2 py-0.5 rounded-full text-xs font-bold',
-                        drawerForm.fee_status === 'paid' ? 'bg-emerald-600 text-white' : 'bg-rose-600 text-white'
+                        drawerForm.fee_status === 'paid' && drawerForm.fee_amount_due <= 0
+                          ? 'bg-emerald-600 text-white'
+                          : drawerForm.fee_amount_due > 0
+                          ? 'bg-rose-600 text-white'
+                          : 'bg-amber-600 text-white'
                       )}>
-                        {drawerForm.fee_status === 'paid' ? 'Paid (Cleared)' : 'Outstanding Due'}
+                        {drawerForm.fee_status === 'paid' && drawerForm.fee_amount_due <= 0
+                          ? 'Paid (Cleared)'
+                          : drawerForm.fee_status === 'partial'
+                          ? 'Partial'
+                          : drawerForm.fee_amount_due > 0
+                          ? 'Outstanding Due'
+                          : 'Unpaid'}
                       </span>
                     </div>
                   </div>
@@ -213,8 +223,10 @@ export function StudentQuickDrawer({
                       onChange={(e) => setDrawerForm((prev) => ({ ...prev, fee_status: e.target.value }))}
                       className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
                     >
-                      <option value="paid">Paid</option>
+                      <option value="unpaid">Unpaid</option>
                       <option value="due">Due</option>
+                      <option value="partial">Partial</option>
+                      <option value="paid">Paid</option>
                     </select>
                   </div>
 

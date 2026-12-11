@@ -51,6 +51,7 @@ interface BillingOverview {
   staff_count: number;
   per_student_fee: number;
   base_fee: number;
+  monthly_fee?: number;
   monthly_run_rate: number;
   next_due_date?: string;
   last_paid_at?: string;
@@ -256,7 +257,11 @@ export default function CampusBillingPage() {
               ₹{(billing?.monthly_run_rate || 0).toLocaleString('en-IN')}
             </div>
             <span className="text-[11px] text-slate-400 font-medium block mt-0.5">
-              ₹{billing?.per_student_fee || 0}/student + ₹{billing?.base_fee || 0} base
+              {Number(billing?.per_student_fee || 0) === 0 &&
+              Number(billing?.base_fee || 0) === 0 &&
+              Number(billing?.monthly_fee || 0) > 0
+                ? `Fixed ${billing?.plan_id || 'plan'} license`
+                : `₹${billing?.per_student_fee || 0}/student + ₹${billing?.base_fee || 0} base`}
             </span>
           </div>
         </div>

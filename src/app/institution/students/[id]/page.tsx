@@ -17,9 +17,25 @@ interface FeeTransaction {
   id: string;
   date: string;
   amount: number;
-  method: string;
-  receipt_no: string;
+  amount_paid?: number;
+  method?: string;
+  payment_mode?: string;
+  receipt_no?: string;
+  receipt_number?: string;
+  title?: string;
   remarks?: string;
+}
+
+interface ClassFeeStructureInfo {
+  id: string;
+  class_grade?: string;
+  academic_year?: string;
+  tuition_fee?: number | string;
+  development_fee?: number | string;
+  laboratory_fee?: number | string;
+  library_fee?: number | string;
+  sports_activity_fee?: number | string;
+  total_annual_fee?: number | string;
 }
 
 interface GrievanceItem {
@@ -71,6 +87,8 @@ interface StudentRecord {
   fee_amount_due?: number;
   fee_amount_paid?: number;
   fee_history?: FeeTransaction[];
+  fee_receipts?: any[];
+  class_fee_structure?: ClassFeeStructureInfo | null;
   grievances?: GrievanceItem[];
   remarks?: RemarkItem[];
   status: string;
@@ -233,50 +251,49 @@ export default function StudentDossierPage() {
     const paymentAmount = parseFloat(newPayment.amount);
     if (!paymentAmount || paymentAmount <= 0) return;
 
-    const newTx: FeeTransaction = {
-      id: `TX-${Date.now()}`,
-      date: new Date().toISOString().slice(0, 10),
-      amount: paymentAmount,
-      method: newPayment.method,
-      receipt_no: newPayment.receipt_no || `REC-${Date.now().toString().slice(-6)}`,
-      remarks: newPayment.remarks || 'Tuition fee installment',
-    };
-
-    const currentHistory = Array.isArray(student.fee_history) ? student.fee_history : [];
-    const updatedHistory = [newTx, ...currentHistory];
-    const currentDue = student.fee_amount_due || 0;
-    const currentPaid = student.fee_amount_paid || 0;
-    const updatedDue = Math.max(0, currentDue - paymentAmount);
-    const updatedPaid = currentPaid + paymentAmount;
-    const updatedFeeStatus = updatedDue === 0 ? 'paid' : 'due';
-
     try {
       setIsSaving(true);
-      const res = await fetch(`/api/institution/students/${studentId}`, {
-        method: 'PUT',
+      const res = await fetch('/api/institution/fees', {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          fee_status: updatedFeeStatus,
-          fee_amount_due: updatedDue,
-          fee_amount_paid: updatedPaid,
-          fee_history: updatedHistory,
+          action: 'record_payment',
+          student_id: studentId,
+          student_code: student.student_code,
+          amount_paid: paymentAmount,
+          payment_mode: newPayment.method,
+          transaction_id: newPayment.receipt_no?.trim() || undefined,
+          title: newPayment.remarks?.trim() || 'Institutional Fee Payment',
         }),
       });
       const data = await res.json();
-      if (data.success) {
-        setStudent(data.student);
-        setSaveSuccess(`Payment of ₹${paymentAmount.toLocaleString('en-IN')} logged. Receipt #${newTx.receipt_no} issued.`);
-        setNewPayment({
-          amount: updatedDue > 0 ? String(updatedDue) : '0',
-          method: 'UPI',
-          receipt_no: `REC-${Date.now().toString().slice(-6)}`,
-          remarks: '',
-        });
-        window.dispatchEvent(new CustomEvent('platform-data-changed'));
-        setTimeout(() => setSaveSuccess(null), 3000);
+      if (!res.ok || !data.success) {
+        setError(data.error || 'Failed to record payment');
+        return;
       }
+
+      invalidateClientNavCache(`student_dossier_${studentId}`);
+      const detailRes = await fetch(`/api/institution/students/${studentId}`);
+      const detailJson = await detailRes.json();
+      if (detailJson.success && detailJson.student) {
+        setStudent(detailJson.student);
+      }
+
+      const issuedReceipt = data.receipt?.receipt_number || newPayment.receipt_no || 'Generated';
+      const remainingDue = Number(data.result?.fee_amount_due ?? Math.max(0, (student.fee_amount_due || 0) - paymentAmount));
+      setError(null);
+      setSaveSuccess(`Payment of ₹${paymentAmount.toLocaleString('en-IN')} logged. Receipt #${issuedReceipt} issued.`);
+      setNewPayment({
+        amount: remainingDue > 0 ? String(remainingDue) : '',
+        method: 'UPI',
+        receipt_no: '',
+        remarks: 'Term tuition installment',
+      });
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      setTimeout(() => setSaveSuccess(null), 3500);
     } catch (err: any) {
       console.error(err);
+      setError(err?.message || 'Unable to record fee payment');
     } finally {
       setIsSaving(false);
     }
@@ -830,12 +847,27 @@ export default function StudentDossierPage() {
                   Reconciled receipts, installment collections, and outstanding dues balance
                 </p>
               </div>
-              <span className={cn(
-                'px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider',
-                student.fee_status === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
-              )}>
-                {student.fee_status === 'paid' ? 'Paid in Full' : 'Dues Outstanding'}
-              </span>
+              {(() => {
+                const paidAmt = Number(student.fee_amount_paid || 0);
+                const dueAmt = Number(student.fee_amount_due || 0);
+                const normalizedStatus = String(student.fee_status || 'unpaid').toLowerCase();
+                const isPaidFull = normalizedStatus === 'paid' && dueAmt <= 0;
+                const badgeText = isPaidFull
+                  ? 'Paid in Full'
+                  : normalizedStatus === 'partial'
+                  ? 'Partially Paid'
+                  : dueAmt > 0
+                  ? 'Dues Outstanding'
+                  : 'Unpaid';
+                return (
+                  <span className={cn(
+                    'px-3 py-1 rounded-xl text-xs font-bold uppercase tracking-wider',
+                    isPaidFull ? 'bg-emerald-100 text-emerald-800' : dueAmt > 0 ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800'
+                  )}>
+                    {badgeText}
+                  </span>
+                );
+              })()}
             </div>
 
             {/* Fee Overview Cards */}
@@ -843,7 +875,7 @@ export default function StudentDossierPage() {
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
                 <span className="text-xs font-medium text-slate-500">Total Term Paid</span>
                 <span className="text-2xl font-bold text-emerald-600 block mt-1">
-                  ₹{(student.fee_amount_paid || 45000).toLocaleString('en-IN')}
+                  ₹{Number(student.fee_amount_paid || 0).toLocaleString('en-IN')}
                 </span>
                 <span className="text-[11px] text-slate-400 mt-1 block">Deposited into school account</span>
               </div>
@@ -851,7 +883,7 @@ export default function StudentDossierPage() {
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
                 <span className="text-xs font-medium text-slate-500">Outstanding Fee Balance</span>
                 <span className="text-2xl font-bold text-rose-600 block mt-1">
-                  ₹{(student.fee_amount_due || 0).toLocaleString('en-IN')}
+                  ₹{Number(student.fee_amount_due || 0).toLocaleString('en-IN')}
                 </span>
                 <span className="text-[11px] text-slate-400 mt-1 block">Pending from legal guardian</span>
               </div>
@@ -859,11 +891,38 @@ export default function StudentDossierPage() {
               <div className="p-5 rounded-2xl bg-slate-50 border border-slate-200/80">
                 <span className="text-xs font-medium text-slate-500">Payment Status</span>
                 <span className="text-lg font-bold text-slate-900 block mt-1 capitalize">
-                  {student.fee_status === 'paid' ? 'Account Clear' : 'Installment Notice Sent'}
+                  {student.fee_status === 'paid' && Number(student.fee_amount_due || 0) <= 0
+                    ? 'Account Clear'
+                    : student.fee_status === 'partial'
+                    ? 'Partial Installment Paid'
+                    : Number(student.fee_amount_due || 0) > 0
+                    ? 'Installment Due'
+                    : 'Unpaid / Awaiting Fee Setup'}
                 </span>
-                <span className="text-[11px] text-slate-400 mt-1 block">Term 1 (2026-27)</span>
+                <span className="text-[11px] text-slate-400 mt-1 block">
+                  {student.class_fee_structure?.academic_year || '2026-2027'}
+                </span>
               </div>
             </div>
+
+            {student.class_fee_structure && (
+              <div className="p-4 rounded-2xl bg-sky-50/60 border border-sky-200/70 flex flex-wrap items-center justify-between gap-4 text-xs">
+                <div>
+                  <span className="font-bold text-slate-900 block">
+                    Class Fee Structure ({student.class_fee_structure.class_grade || student.class_grade})
+                  </span>
+                  <span className="text-slate-500">
+                    Tuition ₹{Number(student.class_fee_structure.tuition_fee || 0).toLocaleString('en-IN')} · Dev ₹{Number(student.class_fee_structure.development_fee || 0).toLocaleString('en-IN')} · Lab ₹{Number(student.class_fee_structure.laboratory_fee || 0).toLocaleString('en-IN')} · Library ₹{Number(student.class_fee_structure.library_fee || 0).toLocaleString('en-IN')} · Sports ₹{Number(student.class_fee_structure.sports_activity_fee || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] text-slate-500 block">Annual Total</span>
+                  <span className="text-sm font-bold text-[#185adb]">
+                    ₹{Number(student.class_fee_structure.total_annual_fee || 0).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Log Payment Form */}
             <div className="bg-slate-50/70 p-5 rounded-2xl border border-slate-200/80 space-y-3">
@@ -943,12 +1002,22 @@ export default function StudentDossierPage() {
                   <tbody className="divide-y divide-slate-100">
                     {student.fee_history && student.fee_history.length > 0 ? (
                       student.fee_history.map((tx) => (
-                        <tr key={tx.id} className="hover:bg-slate-50/60">
-                          <td className="py-3 px-4 font-mono text-slate-600">{tx.date}</td>
-                          <td className="py-3 px-4 font-mono font-bold text-blue-600">{tx.receipt_no}</td>
-                          <td className="py-3 px-4 font-medium text-slate-700">{tx.method}</td>
-                          <td className="py-3 px-4 font-bold text-emerald-600">₹{tx.amount.toLocaleString('en-IN')}</td>
-                          <td className="py-3 px-4 text-slate-500">{tx.remarks || 'Term fees'}</td>
+                        <tr key={tx.id || tx.receipt_number || tx.receipt_no} className="hover:bg-slate-50/60">
+                          <td className="py-3 px-4 font-mono text-slate-600">
+                            {String(tx.date || '').slice(0, 10) || '—'}
+                          </td>
+                          <td className="py-3 px-4 font-mono font-bold text-blue-600">
+                            {tx.receipt_number || tx.receipt_no || '—'}
+                          </td>
+                          <td className="py-3 px-4 font-medium text-slate-700">
+                            {tx.payment_mode || tx.method || 'Online'}
+                          </td>
+                          <td className="py-3 px-4 font-bold text-emerald-600">
+                            ₹{Number(tx.amount_paid ?? tx.amount ?? 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 px-4 text-slate-500">
+                            {tx.title || tx.remarks || 'Term fees'}
+                          </td>
                         </tr>
                       ))
                     ) : (
