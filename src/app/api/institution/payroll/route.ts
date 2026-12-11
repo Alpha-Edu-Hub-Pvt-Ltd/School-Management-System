@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -99,6 +100,15 @@ export async function POST(request: Request) {
            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'DISBURSED', $11, NOW());`,
           [instId, st.id, month.number, billingYear, basicPay, hra, specialAllowance, pfDeduction, taxDeduction, netSalary, ref]
         );
+        await dispatchInstitutionalPush({
+          institutionId: instId,
+          targetRoles: ['TEACHER'],
+          targetUserIds: [st.id],
+          category: 'circular',
+          title: 'Salary Slip Published',
+          body: `Your payslip for ${month.name} ${billingYear} (₹${netSalary.toLocaleString('en-IN')}) is ready.`,
+          route: '/(teacher)/payroll',
+        }).catch(() => {});
         createdCount++;
       }
 
@@ -167,6 +177,18 @@ export async function POST(request: Request) {
       ]
     );
 
+    if (statusNorm === 'DISBURSED') {
+      await dispatchInstitutionalPush({
+        institutionId: instId,
+        targetRoles: ['TEACHER'],
+        targetUserIds: [staff_id],
+        category: 'circular',
+        title: 'Salary Slip Published',
+        body: `Your payslip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been disbursed.`,
+        route: '/(teacher)/payroll',
+      }).catch(() => {});
+    }
+
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, payslip: inserted[0], message: 'Payslip created' });
   } catch (err: any) {
@@ -204,6 +226,19 @@ export async function PATCH(request: Request) {
 
     if (!updated.length) {
       return NextResponse.json({ success: false, error: 'Payslip not found' }, { status: 404 });
+    }
+
+    if (norm === 'DISBURSED' && updated[0]?.staff_id) {
+      const mLabel = getPayrollMonth(updated[0].billing_month)?.name || updated[0].billing_month;
+      await dispatchInstitutionalPush({
+        institutionId: instId,
+        targetRoles: ['TEACHER'],
+        targetUserIds: [String(updated[0].staff_id)],
+        category: 'circular',
+        title: 'Salary Disbursed',
+        body: `Your salary slip for ${mLabel} ${updated[0].billing_year} (₹${Number(updated[0].net_salary || 0).toLocaleString('en-IN')}) has been marked disbursed.`,
+        route: '/(teacher)/payroll',
+      }).catch(() => {});
     }
 
     invalidateCache('api_teacher_');

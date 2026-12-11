@@ -6,6 +6,7 @@ import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engine.service';
+import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -150,6 +151,13 @@ export async function POST(request: Request) {
       term: effectiveTerm || null,
       breakdown: { [effectiveTitle]: paidAmountRupees },
       remarks: effectiveEmail ? `Receipt sent to ${effectiveEmail}` : 'Office online payment',
+    });
+
+    await dispatchFeeConfirmationPush({
+      institutionId: instId,
+      studentId: atomicResult?.receipt?.student_id || studentId,
+      amountPaid: paidAmountRupees,
+      receiptNumber: atomicResult?.receipt?.receipt_number,
     });
 
     invalidateCache('api_institution_students_');

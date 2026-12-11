@@ -6,11 +6,14 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useToast } from '@/context/ToastContext';
 
 export default function LeaveManagementModule() {
   const { institution } = useInstitution();
+  const { showToast } = useToast();
   const [leaves, setLeaves] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
+  const [students, setStudents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'TEACHER' | 'STUDENT'>('TEACHER');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
@@ -20,6 +23,7 @@ export default function LeaveManagementModule() {
   const [busy, setBusy] = useState(false);
 
   const [form, setForm] = useState({
+    applicant_type: 'TEACHER' as 'TEACHER' | 'STUDENT',
     applicant_id: '',
     leave_type: 'Casual Leave',
     start_date: new Date().toISOString().slice(0, 10),
@@ -43,13 +47,18 @@ export default function LeaveManagementModule() {
       setLoading(true);
       const res = await fetch('/api/institution/leaves');
       const data = await res.json();
-      if (data.success) {
-        setLeaves(data.leaves || []);
-        setStaff(data.staff || []);
-        if ((data.staff || []).length > 0 && !form.applicant_id) {
-          setForm((prev) => ({ ...prev, applicant_id: data.staff[0].id }));
-        }
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to load leaves', 'error');
+        return;
       }
+      setLeaves(data.leaves || []);
+      setStaff(data.staff || []);
+      setStudents(data.students || []);
+      if ((data.staff || []).length > 0 && !form.applicant_id) {
+        setForm((prev) => ({ ...prev, applicant_id: data.staff[0].id }));
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to load leaves', 'error');
     } finally {
       setLoading(false);
     }
@@ -64,19 +73,28 @@ export default function LeaveManagementModule() {
 
   const handleApplyLeave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.applicant_id) return;
+    if (!form.applicant_id) {
+      showToast('Please select an applicant', 'error');
+      return;
+    }
     try {
       setBusy(true);
       const res = await fetch('/api/institution/leaves', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...form, applicant_type: 'TEACHER' }),
+        body: JSON.stringify(form),
       });
       const data = await res.json();
-      if (data.success) {
-        setIsAddOpen(false);
-        fetchLeaves();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to submit leave', 'error');
+        return;
       }
+      showToast(data.message || 'Leave submitted', 'success');
+      setIsAddOpen(false);
+      setForm((prev) => ({ ...prev, reason: '' }));
+      fetchLeaves();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to submit leave', 'error');
     } finally {
       setBusy(false);
     }
@@ -97,11 +115,16 @@ export default function LeaveManagementModule() {
         }),
       });
       const data = await res.json();
-      if (data.success) {
-        setReviewTarget(null);
-        setReviewRemarks('');
-        fetchLeaves();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to update leave status', 'error');
+        return;
       }
+      showToast(data.message || 'Leave updated', 'success');
+      setReviewTarget(null);
+      setReviewRemarks('');
+      fetchLeaves();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update leave status', 'error');
     } finally {
       setBusy(false);
     }
@@ -266,25 +289,69 @@ export default function LeaveManagementModule() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
           <div className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-slate-900">Record Faculty Leave</h3>
+              <h3 className="text-sm font-semibold text-slate-900">Record Leave Application</h3>
               <button onClick={() => setIsAddOpen(false)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleApplyLeave} className="p-5 space-y-3.5 text-xs">
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Faculty *</label>
+                <label className="block font-semibold text-slate-700 mb-1">Applicant Role *</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['TEACHER', 'STUDENT'] as const).map((role) => (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => {
+                        const firstId =
+                          role === 'TEACHER' ? staff[0]?.id || '' : students[0]?.id || '';
+                        setForm((prev) => ({
+                          ...prev,
+                          applicant_type: role,
+                          applicant_id: firstId,
+                        }));
+                      }}
+                      className={cn(
+                        'py-2 rounded-xl border text-xs font-semibold cursor-pointer transition-colors',
+                        form.applicant_type === role
+                          ? 'bg-slate-900 border-slate-900 text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-white'
+                      )}
+                    >
+                      {role === 'TEACHER' ? 'Faculty / Staff' : 'Student'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  {form.applicant_type === 'TEACHER' ? 'Faculty *' : 'Student *'}
+                </label>
                 <select
                   required
                   value={form.applicant_id}
                   onChange={(e) => setForm({ ...form, applicant_id: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl font-medium"
                 >
-                  {staff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.staff_code})
-                    </option>
-                  ))}
+                  {form.applicant_type === 'TEACHER' ? (
+                    staff.length === 0 ? (
+                      <option value="">No active faculty</option>
+                    ) : (
+                      staff.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.full_name} ({s.staff_code})
+                        </option>
+                      ))
+                    )
+                  ) : students.length === 0 ? (
+                    <option value="">No active students</option>
+                  ) : (
+                    students.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.full_name} ({st.student_code}{st.class_grade ? ` • ${st.class_grade}-${st.section || ''}` : ''})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
               <div className="grid grid-cols-3 gap-2.5">

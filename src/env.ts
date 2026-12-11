@@ -12,6 +12,7 @@ export const env = createEnv({
     RAZORPAY_KEY_ID: z.string().min(1).optional(),
     RAZORPAY_KEY_SECRET: z.string().min(1).optional(),
     RAZORPAY_WEBHOOK_SECRET: z.string().min(1).optional(),
+    PAYMENT_ENCRYPTION_KEY: z.string().min(32).optional(),
     RESEND_API_KEY: z.string().min(1).optional(),
     WHATSAPP_API_TOKEN: z.string().optional(),
     WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),

@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,10 +13,10 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({ success: true, leaves: [], staff: [] });
+      return NextResponse.json({ success: true, leaves: [], staff: [], students: [] });
     }
 
-    const [leaves, staff] = await Promise.all([
+    const [leaves, staff, students] = await Promise.all([
       query(
         `SELECT l.*,
                 s.designation as staff_designation,
@@ -35,9 +36,16 @@ export async function GET(request: Request) {
          ORDER BY full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, student_code, full_name, class_grade, section
+         FROM institutional_students
+         WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
+         ORDER BY full_name ASC;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
-    return NextResponse.json({ success: true, leaves, staff });
+    return NextResponse.json({ success: true, leaves, staff, students });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Failed to load leaves' },
@@ -156,8 +164,24 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Leave request not found' }, { status: 404 });
     }
 
+    const leaveRow = updated[0];
+    if ((normStatus === 'APPROVED' || normStatus === 'REJECTED') && leaveRow?.applicant_id) {
+      const isStudent = String(leaveRow.applicant_type || '').toUpperCase() === 'STUDENT';
+      const decisionLabel = normStatus === 'APPROVED' ? 'Approved' : 'Rejected';
+      await dispatchInstitutionalPush({
+        institutionId: instId,
+        targetRoles: [isStudent ? 'STUDENT' : 'TEACHER'],
+        targetUserIds: [String(leaveRow.applicant_id)],
+        category: 'circular',
+        title: `Leave Request ${decisionLabel}`,
+        body: `Your ${leaveRow.leave_type || 'leave'} request (${leaveRow.start_date} – ${leaveRow.end_date}) was ${decisionLabel.toLowerCase()}.`,
+        route: isStudent ? '/notices' : '/(teacher)/leaves',
+        data: { leaveId: leaveRow.id, status: normStatus },
+      }).catch(() => {});
+    }
+
     invalidateCache('api_teacher_');
-    return NextResponse.json({ success: true, leave: updated[0], message: `Leave ${normStatus.toLowerCase()}` });
+    return NextResponse.json({ success: true, leave: leaveRow, message: `Leave ${normStatus.toLowerCase()}` });
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err.message || 'Update failed' },

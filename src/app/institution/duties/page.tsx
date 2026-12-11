@@ -1,16 +1,21 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  Briefcase, Plus, CheckCircle2, Clock, MapPin,
-  Check, X, User, Loader2
+  Briefcase,
+  CheckCircle2,
+  Loader2,
+  MapPin,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { ModulePageSkeleton } from '@/components/institution/ModulePageSkeleton';
 import { useInstitution } from '@/context/InstitutionContext';
-import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
+import { useToast } from '@/context/ToastContext';
 
 interface DutyItem {
   id: string;
+  staff_id: string;
   staff_name: string;
   staff_code: string;
   duty_type: string;
@@ -22,11 +27,19 @@ interface DutyItem {
 
 export default function DutiesModule() {
   const { institution } = useInstitution();
+  const { showToast } = useToast();
+
   const [staff, setStaff] = useState<any[]>([]);
   const [duties, setDuties] = useState<DutyItem[]>([]);
+  const [stats, setStats] = useState({
+    activeCount: 0,
+    staffAssignedCount: 0,
+    locationsCovered: 0,
+    completionRate: null as number | null,
+  });
   const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [toast, setToast] = useState(false);
 
   const [newDuty, setNewDuty] = useState({
     staff_id: '',
@@ -36,36 +49,25 @@ export default function DutiesModule() {
     frequency: 'Daily (Mon – Fri)',
   });
 
-  const cacheKey = `duties_${institution?.id || 'default'}`;
-
-  const fetchDutiesData = (force = false) => {
-    if (!force && hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<{ staff: any[]; duties: DutyItem[] }>(cacheKey);
-      if (cached) {
-        setStaff(cached.staff);
-        setDuties(cached.duties);
-        if (cached.staff.length > 0) {
-          setNewDuty((prev) => ({ ...prev, staff_id: cached.staff[0].id }));
-        }
-        setLoading(false);
-        return;
+  const fetchDutiesData = async () => {
+    try {
+      setLoading(true);
+      const res = await fetch('/api/institution/duties', { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to load duties');
       }
+      setStaff(data.staff || []);
+      setDuties(data.duties || []);
+      if (data.stats) setStats(data.stats);
+      if ((data.staff || []).length > 0 && !newDuty.staff_id) {
+        setNewDuty((prev) => ({ ...prev, staff_id: data.staff[0].id }));
+      }
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to load staff duties', 'error');
+    } finally {
+      setLoading(false);
     }
-    setLoading(true);
-    fetch('/api/institution/staff')
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.staff) {
-          setStaff(data.staff);
-          if (data.staff.length > 0) {
-            setNewDuty((prev) => ({ ...prev, staff_id: data.staff[0].id }));
-          }
-          setDuties([]);
-          setClientNavCache(cacheKey, { staff: data.staff, duties: [] });
-        }
-      })
-      .catch((err) => console.error(err))
-      .finally(() => setLoading(false));
   };
 
   const fetchDutiesRef = useRef(fetchDutiesData);
@@ -73,112 +75,180 @@ export default function DutiesModule() {
 
   useEffect(() => {
     fetchDutiesRef.current();
-  }, [cacheKey]);
+  }, [institution?.id]);
 
-  const handleAssignDuty = (e: React.FormEvent) => {
+  const handleAssignDuty = async (e: React.FormEvent) => {
     e.preventDefault();
-    const selectedStaff = staff.find((s) => s.id === newDuty.staff_id) || staff[0];
-    if (!selectedStaff) return;
-
-    const duty: DutyItem = {
-      id: `dt-${Date.now()}`,
-      staff_name: selectedStaff.full_name,
-      staff_code: selectedStaff.staff_code,
-      duty_type: newDuty.duty_type,
-      location: newDuty.location,
-      time_slot: newDuty.time_slot,
-      frequency: newDuty.frequency,
-      status: 'active',
-    };
-
-    setDuties((prev) => [duty, ...prev]);
-    setIsModalOpen(false);
-    setToast(true);
-    setTimeout(() => setToast(false), 3000);
+    if (!newDuty.staff_id) {
+      showToast('Please select a faculty member', 'error');
+      return;
+    }
+    try {
+      setBusy(true);
+      const res = await fetch('/api/institution/duties', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(newDuty),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to assign duty');
+      }
+      showToast(data.message || 'Duty assigned', 'success');
+      setIsModalOpen(false);
+      await fetchDutiesData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to assign duty', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const primaryStaff = staff[0]?.full_name || 'Active Faculty';
+  const handleToggleStatus = async (duty: DutyItem) => {
+    const nextStatus = duty.status === 'active' ? 'completed' : 'active';
+    try {
+      const res = await fetch('/api/institution/duties', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: duty.id, status: nextStatus }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to update duty');
+      }
+      showToast(data.message || 'Duty updated', 'success');
+      await fetchDutiesData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update duty', 'error');
+    }
+  };
+
+  const handleDeleteDuty = async (duty: DutyItem) => {
+    try {
+      const res = await fetch(`/api/institution/duties?id=${duty.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Failed to delete duty');
+      }
+      showToast('Duty removed', 'success');
+      await fetchDutiesData();
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to remove duty', 'error');
+    }
+  };
 
   return (
     <>
       <ModulePageSkeleton
         title="Staff Duties & Responsibilities"
-        subtitle="Digital duty roster, assembly oversight, ground supervision, bus in-charge, and event duties"
+        subtitle="Persisted campus duty roster, assembly oversight, ground supervision, and event duties"
         primaryActionLabel="Assign Duty"
         onPrimaryAction={() => setIsModalOpen(true)}
         searchPlaceholder="Filter duties by staff member, event, or location..."
-        filterOptions={['Active Duties', 'Today\'s Roster', 'Completed']}
+        filterOptions={[]}
         stats={[
-          { label: 'Duties Active Today', value: duties.length.toString(), subtext: 'Scheduled shifts' },
-          { label: 'Staff Assigned', value: staff.length.toString(), subtext: primaryStaff },
-          { label: 'Locations Covered', value: '2', subtext: 'Main Courtyard & Room 204' },
-          { label: 'Compliance Rate', value: '100%', subtext: 'Roster verified' },
+          {
+            label: 'Active Duties',
+            value: stats.activeCount.toString(),
+            subtext: `${duties.length} total scheduled`,
+          },
+          {
+            label: 'Staff Assigned',
+            value: stats.staffAssignedCount.toString(),
+            subtext: `of ${staff.length} active faculty`,
+          },
+          {
+            label: 'Locations Covered',
+            value: stats.locationsCovered.toString(),
+            subtext: stats.locationsCovered > 0 ? 'Distinct campus zones' : 'No active zones',
+          },
+          {
+            label: 'Completion Rate',
+            value: stats.completionRate !== null ? `${stats.completionRate}%` : '—',
+            subtext: duties.length > 0 ? 'Based on logged roster' : 'No duties logged yet',
+          },
         ]}
-        columns={[
-          { header: 'Assigned Staff', accessor: 'staff' },
-          { header: 'Duty Type & Role', accessor: 'role' },
-          { header: 'Location / Area', accessor: 'location' },
-          { header: 'Time Slot & Date', accessor: 'slot' },
-          { header: 'Frequency', accessor: 'frequency' },
-        ]}
+        columns={[]}
       >
         <div className="space-y-4">
-          {toast && (
-            <div className="p-3 mx-4 mt-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-800 flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
-              <span>Staff duty roster updated and published for current academic cycle.</span>
-            </div>
-          )}
-
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="bg-slate-50/60 border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-4">Assigned Faculty</th>
-                  <th className="py-3 px-4">Duty Type & Role</th>
+                  <th className="py-3 px-4">Duty Type &amp; Role</th>
                   <th className="py-3 px-4">Supervision Location</th>
                   <th className="py-3 px-4">Time Window</th>
                   <th className="py-3 px-4">Frequency</th>
-                  <th className="py-3 px-4 text-right">Duty Status</th>
+                  <th className="py-3 px-4 text-right">Status &amp; Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {duties.length === 0 ? (
+                {loading ? (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-slate-400">
-                      {loading ? 'Loading staff duty roster...' : 'No staff duties assigned in roster.'}
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      <Loader2 className="w-5 h-5 animate-spin mx-auto text-[#185adb] mb-2" />
+                      <span>Loading staff duty roster...</span>
+                    </td>
+                  </tr>
+                ) : duties.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-400">
+                      No staff duties assigned yet. Click &ldquo;Assign Duty&rdquo; to create one.
                     </td>
                   </tr>
                 ) : (
-                  duties.map((d) => (
-                    <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
-                      <td className="py-3.5 px-4">
-                        <p className="font-semibold text-slate-800 text-sm">{d.staff_name}</p>
-                        <p className="text-[11px] text-slate-400">{d.staff_code}</p>
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-800">
-                        {d.duty_type}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-600">
-                        <div className="flex items-center gap-1.5">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{d.location}</span>
-                        </div>
-                      </td>
-                      <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
-                        {d.time_slot}
-                      </td>
-                      <td className="py-3.5 px-4 text-slate-500">
-                        {d.frequency}
-                      </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-100">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                          Active
-                        </span>
-                      </td>
-                    </tr>
-                  ))
+                  duties.map((d) => {
+                    const isActive = String(d.status || 'active').toLowerCase() === 'active';
+                    return (
+                      <tr key={d.id} className="hover:bg-slate-50/50 transition-colors">
+                        <td className="py-3.5 px-4">
+                          <p className="font-semibold text-slate-800 text-sm">{d.staff_name}</p>
+                          <p className="text-[11px] text-slate-400 font-mono">{d.staff_code}</p>
+                        </td>
+                        <td className="py-3.5 px-4 font-medium text-slate-800">{d.duty_type}</td>
+                        <td className="py-3.5 px-4 text-slate-600">
+                          <div className="flex items-center gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 text-slate-400" />
+                            <span>{d.location}</span>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-semibold text-slate-800">
+                          {d.time_slot}
+                        </td>
+                        <td className="py-3.5 px-4 text-slate-500">{d.frequency}</td>
+                        <td className="py-3.5 px-4 text-right">
+                          <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(d)}
+                              className={
+                                isActive
+                                  ? 'inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 cursor-pointer'
+                                  : 'inline-flex items-center gap-1 text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-lg border border-slate-200 cursor-pointer'
+                              }
+                              title="Click to toggle status"
+                            >
+                              {isActive ? (
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              ) : (
+                                <CheckCircle2 className="w-3 h-3 text-slate-500" />
+                              )}
+                              <span>{isActive ? 'Active' : 'Completed'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteDuty(d)}
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                              title="Remove duty"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -202,7 +272,7 @@ export default function DutiesModule() {
               </div>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                className="w-8 h-8 rounded-full text-slate-400 hover:text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -212,20 +282,25 @@ export default function DutiesModule() {
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Select Faculty Member</label>
                 <select
+                  required
                   value={newDuty.staff_id}
                   onChange={(e) => setNewDuty({ ...newDuty, staff_id: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-sky-500/20"
                 >
-                  {staff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.staff_code} • {s.designation})
-                    </option>
-                  ))}
+                  {staff.length === 0 ? (
+                    <option value="">No active faculty found</option>
+                  ) : (
+                    staff.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.full_name} ({s.staff_code}{s.designation ? ` • ${s.designation}` : ''})
+                      </option>
+                    ))
+                  )}
                 </select>
               </div>
 
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">Duty Type & Role</label>
+                <label className="block font-semibold text-slate-700 mb-1">Duty Type &amp; Role</label>
                 <input
                   type="text"
                   required
@@ -273,15 +348,16 @@ export default function DutiesModule() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition-colors"
+                  className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 hover:bg-slate-50 font-semibold transition-colors cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold shadow-xs transition-colors"
+                  disabled={busy || !newDuty.staff_id}
+                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold shadow-xs transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  Confirm Duty
+                  {busy ? 'Saving...' : 'Confirm Duty'}
                 </button>
               </div>
             </form>
