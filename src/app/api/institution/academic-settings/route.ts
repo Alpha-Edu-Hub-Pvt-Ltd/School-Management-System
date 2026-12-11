@@ -7,17 +7,6 @@ import { ensureCanonicalSubject, syncClassSubjectsJsonb } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_SCHOOL_DESIGNATIONS = [
-  { name: 'PGT Faculty', staff_type: 'Teacher', department: '' },
-  { name: 'TGT Faculty', staff_type: 'Teacher', department: '' },
-  { name: 'PRT Teacher', staff_type: 'Teacher', department: '' },
-  { name: 'Senior Subject Lecturer', staff_type: 'Teacher', department: '' },
-  { name: 'Head of Department (HOD)', staff_type: 'HOD', department: '' },
-  { name: 'Academic Coordinator', staff_type: 'Coordinator', department: '' },
-  { name: 'Lab Technical Instructor', staff_type: 'Teacher', department: '' },
-  { name: 'Physical Education Instructor', staff_type: 'Teacher', department: '' },
-];
-
 export async function GET(request: Request) {
   try {
     const auth = await requireInstitutionTenant(request);
@@ -342,28 +331,7 @@ export async function POST(request: Request) {
       });
     }
 
-    // 4. Optional Standard Designations Seed
-    if (action === 'seed_default_designations') {
-      let inserted = 0;
-      for (const item of DEFAULT_SCHOOL_DESIGNATIONS) {
-        const rows = await query(
-          `INSERT INTO institutional_designations (institution_id, name, staff_type, department)
-           VALUES ($1, $2, $3, $4)
-           ON CONFLICT (institution_id, name) DO UPDATE SET is_active = true, updated_at = NOW()
-           RETURNING id;`,
-          [instId, item.name, item.staff_type, item.department || null]
-        );
-        if (rows.length > 0) inserted++;
-      }
-      invalidateCache('api_institution_');
-      return NextResponse.json({
-        success: true,
-        count: inserted,
-        message: `Loaded ${inserted} standard designations`,
-      });
-    }
-
-    // 5. Save Academic Session & Schedule Defaults
+    // 4. Save Academic Session & Schedule Defaults
     if (action === 'save_academic_defaults') {
       const currentAcademicYear = body.current_academic_year
         ? String(body.current_academic_year).trim()

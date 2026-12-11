@@ -204,19 +204,9 @@ export function ClassAcademicsTab({
               <button
                 type="button"
                 onClick={onOpenAcademicSettings}
-                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#185adb] text-[11px] font-semibold cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 border border-sky-200 text-[#185adb] text-[11px] font-medium cursor-pointer"
               >
                 Academic Settings
-              </button>
-            )}
-            {subjectsCatalog.length < 5 && (
-              <button
-                type="button"
-                onClick={handleSeedStandardSubjects}
-                disabled={busy === 'seed_sub'}
-                className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
-              >
-                {busy === 'seed_sub' ? 'Loading...' : 'Load Standard Subjects'}
               </button>
             )}
           </div>

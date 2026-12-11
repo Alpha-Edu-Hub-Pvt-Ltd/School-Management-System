@@ -5,7 +5,7 @@ import Link from 'next/link';
 import {
   Plus, X, Loader2, RefreshCw, Trash2, CheckCircle2,
   AlertCircle, ExternalLink, Search, Copy, UserPlus,
-  ArrowRightLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2
+  ArrowRightLeft, ArrowLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -957,32 +957,33 @@ export default function ClassesDirectoryPage() {
       {/* Action Toolbar */}
       <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
         <div className="flex items-center gap-2">
-          <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-medium">
-            {groupedGrades.length} Grades
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-white border border-slate-200 text-slate-700 text-xs font-medium">
-            {classes.length} Sections
-          </span>
-          <span className="px-2.5 py-1 rounded-full bg-sky-50 text-[#185adb] border border-sky-200 text-xs font-medium">
-            {activeSessionYear || '—'}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
+          {showAcademicSettings && (
+            <button
+              type="button"
+              onClick={() => setShowAcademicSettings(false)}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to Classes</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowAcademicSettings((prev) => !prev)}
             aria-pressed={showAcademicSettings}
             className={cn(
-              'px-3.5 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
+              'px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
               showAcademicSettings
                 ? 'bg-slate-900 border-slate-900 text-white'
                 : 'bg-white border-slate-200 hover:border-[#185adb] text-slate-700 hover:text-[#185adb]'
             )}
           >
             <Settings2 className="w-3.5 h-3.5" />
-            <span>{showAcademicSettings ? 'View Classes' : 'Academic Settings'}</span>
+            <span>Academic Settings</span>
           </button>
+        </div>
+
+        <div className="flex items-center gap-2">
           {classes.length > 0 && !showAcademicSettings && (
             <button
               type="button"
