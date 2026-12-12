@@ -14,6 +14,7 @@ import {
 import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 import { useToast } from '@/context/ToastContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { BulkStudentUploadModal } from '@/components/institution/students/BulkStudentUploadModal';
@@ -64,6 +65,30 @@ export default function StudentsModule() {
   const router = useRouter();
   const { institution } = useInstitution();
   const { showToast } = useToast();
+  const { role } = useRoleAuth();
+  const [deletingStudentId, setDeletingStudentId] = useState<string | null>(null);
+
+  const deleteStudent = async (student: StudentRecord) => {
+    if (!window.confirm(`Delete ${student.full_name}? Fees, marks and attendance history will be preserved.`)) return;
+    setDeletingStudentId(student.id);
+    try {
+      const response = await fetch(`/api/institution/students/${student.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not delete student');
+      cachedStudentsList = null;
+      cachedStudentsStats = null;
+      invalidateClientNavCache('students_');
+      invalidateClientNavCache(`student_dossier_${student.id}`);
+      setStudents((current) => current.filter(({ id }) => id !== student.id));
+      setSelectedIds((current) => new Set(Array.from(current).filter((id) => id !== student.id)));
+      showToast('Student deleted. Historical records were preserved.', 'success');
+      await fetchStudents(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete student', 'error');
+    } finally {
+      setDeletingStudentId(null);
+    }
+  };
 
   const [students, setStudents] = useState<StudentRecord[]>(() => cachedStudentsList || []);
   const [stats, setStats] = useState(() => cachedStudentsStats || {
@@ -723,6 +748,19 @@ export default function StudentsModule() {
                         >
                           {stu.student_code}
                         </Link>
+                        {role === 'institution_admin' && (
+                          <button
+                            type="button"
+                            className="ml-2 text-rose-700 hover:underline disabled:opacity-50"
+                            disabled={deletingStudentId !== null}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void deleteStudent(stu);
+                            }}
+                          >
+                            {deletingStudentId === stu.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        )}
                       </td>
 
                       <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100">

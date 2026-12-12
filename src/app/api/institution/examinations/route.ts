@@ -57,7 +57,7 @@ export async function GET(request: Request) {
         COALESCE(
           (SELECT COUNT(DISTINCT s.id)::int 
            FROM institutional_students s 
-           WHERE s.institution_id = e.institution_id 
+           WHERE s.deleted_at IS NULL AND s.institution_id = e.institution_id
              AND s.class_grade = ANY(ARRAY(SELECT jsonb_array_elements_text(e.target_grades)))),
           0
         ) as eligible_students_count,
@@ -176,20 +176,20 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT DISTINCT class_grade FROM institutional_students 
-         WHERE institution_id = $1 AND class_grade IS NOT NULL AND TRIM(class_grade) != ''
+         WHERE deleted_at IS NULL AND institution_id = $1 AND class_grade IS NOT NULL AND TRIM(class_grade) != ''
          ORDER BY class_grade ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT DISTINCT section FROM institutional_students 
-         WHERE institution_id = $1 AND section IS NOT NULL AND TRIM(section) != ''
+         WHERE deleted_at IS NULL AND institution_id = $1 AND section IS NOT NULL AND TRIM(section) != ''
          ORDER BY section ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT c.id, c.class_grade as assigned_grade, c.section as assigned_section,
                 c.class_label, c.room_number, c.homeroom_teacher_id, c.subjects,
-                (SELECT COUNT(*)::int FROM institutional_students st WHERE st.class_id = c.id AND st.status = 'active') as student_count
+                (SELECT COUNT(*)::int FROM institutional_students st WHERE st.deleted_at IS NULL AND st.class_id = c.id AND st.status = 'active') as student_count
          FROM institutional_classes c
          WHERE c.institution_id = $1 AND c.is_active = true
          ORDER BY c.class_grade ASC, c.section ASC;`,

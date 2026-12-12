@@ -42,7 +42,7 @@ export async function GET(request: Request) {
       query<{ class_grade: string; section: string; count: string }>(
         `SELECT class_grade, section, COUNT(*)::text as count
          FROM institutional_students
-         WHERE institution_id = $1
+         WHERE deleted_at IS NULL AND institution_id = $1
          GROUP BY class_grade, section;`,
         [institutionId]
       ),
@@ -228,7 +228,7 @@ export async function POST(request: Request) {
     if (grade) {
       const stuCountRes = await query(
         `SELECT COUNT(*)::text as count FROM institutional_students
-         WHERE institution_id = $1 AND status = 'active' AND (class_grade ILIKE $2 OR class_grade ILIKE $3) ${section ? 'AND section ILIKE $4' : ''};`,
+         WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active' AND (class_grade ILIKE $2 OR class_grade ILIKE $3) ${section ? 'AND section ILIKE $4' : ''};`,
         section ? [institutionId, `%${grade}%`, `Class ${grade}`, section] : [institutionId, `%${grade}%`, `Class ${grade}`]
       );
       if (stuCountRes.length && Number(stuCountRes[0].count) > 0) {

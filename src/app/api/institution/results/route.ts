@@ -134,7 +134,7 @@ export async function GET(request: Request) {
 
     // 3. Total enrolled students count for eligibility baseline
     const totalStudentsResult = await query(
-      `SELECT COUNT(*)::int as count FROM institutional_students WHERE institution_id = $1;`,
+      `SELECT COUNT(*)::int as count FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1;`,
       [instId]
     );
     const totalEnrolled = totalStudentsResult[0]?.count || 0;

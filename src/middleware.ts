@@ -107,6 +107,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       requestHeaders.set('x-tenant-slug', slug);
     }
 
+    const isApiRoute = pathname.startsWith('/api/');
+
     // 2. Auth Session Resolution (Direct Session Token or Bearer Token)
     const authHeader = request.headers.get('authorization');
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
@@ -126,7 +128,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       }
     }
 
-    const isApiRoute = pathname.startsWith('/api/');
     const isAuthenticated = Boolean(session);
 
     // CSRF protection for cookie-authenticated mutating API requests
@@ -186,6 +187,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       isSuperAdminRoute(request) ||
       (isInstitutionRoute(request) && !isPublicInstitutionSubpath(pathname)) ||
       isNewTeacherRoute(request);
+
+    if (session?.mustChangePassword && (isProtected || (isApiRoute && !pathname.startsWith('/api/auth/')))) {
+      if (isApiRoute) {
+        return NextResponse.json({ success: false, error: 'Change your password to continue.' }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL('/change-password', request.url));
+    }
 
     if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
