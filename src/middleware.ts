@@ -136,7 +136,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       const originHeader = request.headers.get('origin');
       const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
       const hasSessionCookie = Boolean(
-        request.cookies.get(SESSION_COOKIE_NAME)?.value || request.cookies.get('alpha_session')?.value
+        request.cookies.get(SESSION_COOKIE_NAME)?.value ||
+        request.cookies.get('alpha_session')?.value ||
+        request.cookies.get('refresh_token')?.value
       );
 
       if (hasSessionCookie && secFetchSite === 'cross-site') {
