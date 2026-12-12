@@ -1,6 +1,6 @@
 import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getDbPool, getHttpErrorStatus } from '@/lib/db';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -220,8 +220,8 @@ export async function POST(request: Request) {
     };
 
     let resolvedClassId: string | null = class_id && isValidUUID(class_id) ? class_id : null;
-    let resolvedGrade = class_grade;
-    let resolvedSection = section;
+    let resolvedGrade = class_grade ?? '';
+    let resolvedSection = section ?? '';
 
     if (resolvedClassId) {
       const clsRows = await query(
@@ -252,41 +252,58 @@ export async function POST(request: Request) {
       ? String(fee_status).toLowerCase()
       : computeFeeStatus({ feeAmountDue: resolvedFeeDue, feeAmountPaid: resolvedFeePaid });
 
-    const res = await query(
-      `
-      INSERT INTO institutional_students (
-        institution_id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
-        dob, gender, blood_group, parent_name, parent_phone, parent_email, emergency_contact, address, fee_status,
-        fee_amount_due, fee_amount_paid, fee_history, grievances, remarks,
-        attendance_percentage, status, account_access, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', $20, NOW(), NOW())
-      RETURNING *;
-      `,
-      [
-        instId,
-        student_code,
-        full_name,
-        assignedEmail,
-        resolvedClassId,
-        resolvedGrade,
-        resolvedSection,
-        assignedRoll,
-        dob,
-        gender,
-        blood_group,
-        cleanParentName,
-        cleanParentPhone,
-        parent_email,
-        emergency_contact || parent_phone,
-        address,
-        resolvedFeeStatus,
-        resolvedFeeDue,
-        resolvedFeePaid,
-        JSON.stringify(account_access),
-      ]
-    );
-
-    const insertedStudent = res[0];
+    const client = await getDbPool().connect();
+    let insertedStudent;
+    try {
+      await client.query('BEGIN');
+      const res = await client.query(
+        `
+        INSERT INTO institutional_students (
+          institution_id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
+          dob, gender, blood_group, parent_name, parent_phone, parent_email, emergency_contact, address, fee_status,
+          fee_amount_due, fee_amount_paid, fee_history, grievances, remarks,
+          attendance_percentage, status, account_access, created_at, updated_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, '[]'::jsonb, '[]'::jsonb, '[]'::jsonb, 100.0, 'active', $20, NOW(), NOW())
+        RETURNING *;
+        `,
+        [
+          instId,
+          student_code,
+          full_name,
+          assignedEmail,
+          resolvedClassId,
+          resolvedGrade,
+          resolvedSection,
+          assignedRoll,
+          dob,
+          gender,
+          blood_group,
+          cleanParentName,
+          cleanParentPhone,
+          parent_email,
+          emergency_contact || parent_phone,
+          address,
+          resolvedFeeStatus,
+          resolvedFeeDue,
+          resolvedFeePaid,
+          JSON.stringify(account_access),
+        ]
+      );
+      insertedStudent = res.rows[0];
+      // Update student_count in institutions table
+      await client.query(
+        `UPDATE institutions
+         SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1 AND deleted_at IS NULL)
+         WHERE id = $1;`,
+        [instId]
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
 
     // Determine target recipient Gmail for credentials
     // Priority: entered student personal Gmail -> parent email
@@ -330,14 +347,6 @@ export async function POST(request: Request) {
         );
       }
     }
-
-    // Update student_count in institutions table
-    await query(
-      `UPDATE institutions 
-       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1 AND deleted_at IS NULL)
-       WHERE id = $1;`,
-      [instId]
-    );
 
     // Invalidate affected caches immediately
     invalidateCache(`api_institution_students_${instId}`);

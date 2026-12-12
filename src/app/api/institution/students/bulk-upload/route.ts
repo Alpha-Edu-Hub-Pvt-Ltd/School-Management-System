@@ -76,8 +76,8 @@ export async function POST(request: Request) {
       currentNum++;
       const studentCode = String(s.student_code || s.registration_id || `${yearPrefix}${currentNum}`).trim();
       let resolvedClassId: string | null = s.class_id && isValidUUID(String(s.class_id)) ? String(s.class_id) : null;
-      let classGrade = s.class_grade || s.class || null;
-      let section = s.section || null;
+      let classGrade = s.class_grade || s.class || '';
+      let section = s.section || '';
       if (resolvedClassId) {
         const clsRows = await query(
           `SELECT id, class_grade, section FROM institutional_classes WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
