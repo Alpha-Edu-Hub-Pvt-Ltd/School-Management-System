@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import assert from 'node:assert/strict';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { createSessionToken } from '@/lib/jwt';
@@ -6,22 +7,44 @@ import { createSessionToken as createInstitutionalToken } from '@/lib/auth/sessi
 import { revokeAllUserSessions, isSessionRevoked, resetMemoryRevocationStore } from '@/lib/session-revocation';
 import { Role } from '@/types';
 
-test('revocation rejects both session formats in API guards', async () => {
+test('revocation rejects canonical JWT and unexpired legacy HMAC sessions in API guards', async (t) => {
+  useActiveAccountFixtures(t, [{ userId: TEST_USER_ID, tenantId: TEST_TENANT_ID, type: 'staff' }]);
   resetMemoryRevocationStore();
-  const userId = 'revocation-unit-test-user';
-  const jwt = await createSessionToken({ sub: userId, role: Role.ADMIN, tenantId: null, email: 'qa@example.invalid' });
-  const institutionalToken = await createInstitutionalToken({
-    userId, role: 'institution_admin', name: 'QA', email: 'qa@example.invalid',
-    issuedAt: Date.now(), expiresAt: Date.now() + 60_000,
+
+  const jwt = await createSessionToken({
+    sub: TEST_USER_ID,
+    role: Role.TEACHER,
+    tenantId: TEST_TENANT_ID,
+    email: 'qa@example.invalid',
   });
-  for (const cookie of [`session_token=${jwt}`, `alpha_session=${institutionalToken}`]) {
-    assert.equal((await authenticateRequest(new Request('http://localhost', { headers: { cookie } })))?.userId, userId);
+  const legacyToken = await createInstitutionalToken({
+    userId: TEST_USER_ID,
+    role: 'faculty',
+    name: 'QA',
+    email: 'qa@example.invalid',
+    institutionId: TEST_TENANT_ID,
+    issuedAt: Date.now(),
+    expiresAt: Date.now() + 60_000,
+  });
+
+  for (const cookie of [`session_token=${jwt}`, `alpha_session=${legacyToken}`]) {
+    assert.equal((await authenticateRequest(new Request('http://localhost', { headers: { cookie } })))?.userId, TEST_USER_ID);
   }
-  await revokeAllUserSessions(userId);
-  for (const cookie of [`session_token=${jwt}`, `alpha_session=${institutionalToken}`]) {
+
+  // A bad canonical credential must not downgrade to a still-valid legacy cookie.
+  const downgradeAttempt = new Request('http://localhost', {
+    headers: { cookie: `session_token=invalid.jwt.token; alpha_session=${legacyToken}` },
+  });
+  assert.equal(await authenticateRequest(downgradeAttempt), null);
+
+  await revokeAllUserSessions(TEST_USER_ID);
+  for (const cookie of [`session_token=${jwt}`, `alpha_session=${legacyToken}`]) {
     assert.equal(await authenticateRequest(new Request('http://localhost', { headers: { cookie } })), null);
   }
 });
+
+const TEST_USER_ID = '33333333-3333-4333-8333-333333333332';
+const TEST_TENANT_ID = '11111111-1111-4111-8111-111111111111';
 
 test('fail-closed mode rejects sessions and throws on revocation during Redis outage', async (t) => {
   if (process.env.REDIS_URL) {
