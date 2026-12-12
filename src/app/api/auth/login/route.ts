@@ -148,18 +148,21 @@ export async function POST(request: Request) {
       redirectUrl = '/new-teacher';
     }
 
-    const supabaseClaimToken = await signSupabaseMobileClaim({
-      userId: result.user.userId,
-      institutionId: result.user.tenantId,
-      role: result.user.role,
-    }).catch(() => null);
+    // Browser sessions are authenticated by HttpOnly cookies. Do not expose
+    // the bearer JWT or a mobile Supabase claim to JavaScript in web responses.
+    const supabaseClaimToken = isExplicitWebLogin
+      ? null
+      : await signSupabaseMobileClaim({
+          userId: result.user.userId,
+          institutionId: result.user.tenantId,
+          role: result.user.role,
+        }).catch(() => null);
 
     const cookieOptions = getSessionCookieOptions(result.maxAgeSeconds);
 
     const response = NextResponse.json({
       success: true,
-      token: result.token,
-      supabaseClaimToken,
+      ...(isExplicitWebLogin ? {} : { token: result.token, supabaseClaimToken }),
       user: result.user,
       redirectUrl,
     });
