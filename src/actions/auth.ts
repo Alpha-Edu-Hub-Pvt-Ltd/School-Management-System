@@ -125,9 +125,11 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   try {
-    const { cookies: getCookies } = await import('next/headers');
-    const cookieStore = await getCookies();
+    const cookieStore = await cookies();
 
+    // New sign-ins use only the canonical HttpOnly session_token JWT.
+    // Keep the non-authentication tenant hint for client-side tenant selection;
+    // API authorization always derives tenant scope from the verified JWT.
     if (isInstitutionalAdmin || isInstitutionalTeacher) {
       const activeInstId = result.user.tenantId || '';
       if (activeInstId) {
@@ -138,35 +140,19 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
           maxAge: result.maxAgeSeconds || 86400,
         });
       }
-
-      const { createSessionToken: createInstitutionalToken } = await import('@/lib/auth/session');
-      let sessionPayload: any = {
-        userId: result.user.userId,
-        name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Institution Admin',
-        email: result.user.email,
-        role: 'institution_admin',
-        institutionId: activeInstId,
-        institutionName: result.user.firstName || 'Institution',
-        issuedAt: Date.now(),
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-      };
-      if (isInstitutionalTeacher) {
-        sessionPayload = {
-          ...sessionPayload,
-          name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
-          role: 'faculty',
-        };
-      }
-      const instToken = await createInstitutionalToken(sessionPayload);
-      cookieStore.set('alpha_session', instToken, {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: result.maxAgeSeconds || 86400,
-      });
     }
+
+    // Expire the old HMAC credential on successful re-authentication.
+    cookieStore.set('alpha_session', '', {
+      path: '/',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 0,
+      expires: new Date(0),
+    });
   } catch (err) {
-    console.error('[Institutional Session Error]:', err);
+    console.error('[Institutional Session Cleanup Error]:', err);
   }
 
   return {
