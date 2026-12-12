@@ -247,6 +247,7 @@ export function getTenantDb(tenantId: string) {
         },
         async upsert({ model, args }) {
           if (isGlobalModel(model)) return (prisma as any)[model].upsert(args);
+          const include = 'include' in args ? args.include : undefined;
           return prisma.$transaction(async (tx) => {
             const existing = await (tx as any)[model].findFirst({
               where: { ...(args.where || {}), tenantId },
@@ -256,13 +257,13 @@ export function getTenantDb(tenantId: string) {
                 where: { id: existing.id },
                 data: args.update,
                 select: args.select,
-                include: args.include,
+                ...(include ? { include } : {}),
               });
             } else {
               return (tx as any)[model].create({
                 data: { ...(args.create || {}), tenantId },
                 select: args.select,
-                include: args.include,
+                ...(include ? { include } : {}),
               });
             }
           });
