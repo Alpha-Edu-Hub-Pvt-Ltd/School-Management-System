@@ -502,7 +502,7 @@ export default function SuperAdminDashboard() {
                   <PlatformGrowthChart data={data?.growthHistory || []} />
 
                   <RecentInstitutionsTable
-                    institutions={allInstitutions}
+                    institutions={data?.recentInstitutions || []}
                     onViewAll={() => setCurrentTab('institutions')}
                     onSetCapacity={(inst) => setSelectedInstForCapacity(inst)}
                     onToggleStatus={handleToggleStatus}
