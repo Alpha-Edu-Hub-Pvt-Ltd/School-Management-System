@@ -26,9 +26,17 @@ import {
   type VerifyLoginOtpInput,
 } from '@/lib/validations/auth';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { resolveTenantByHostname } from '@/lib/tenant';
 import type { AuthResult } from '@/types';
+
+async function clearRefreshCookie() {
+  (await cookies()).set('refresh_token', '', {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  });
+}
 
 /**
  * Server Action for authenticating users.
@@ -114,6 +122,10 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   await setSessionCookie(result.token, result.maxAgeSeconds);
+  (await cookies()).set('alpha_session', '', {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  });
 
   if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
     try {
@@ -133,6 +145,7 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     } catch (error) {
       console.error('[SERVER ACTION REFRESH TOKEN ISSUE ERROR]', error);
       await clearSessionCookie();
+      await clearRefreshCookie();
       return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
     }
   }
@@ -240,6 +253,7 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
     } catch (error) {
       console.error('[OTP REFRESH TOKEN ISSUE ERROR]', error);
       await clearSessionCookie();
+      await clearRefreshCookie();
       return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
     }
   }
@@ -257,11 +271,18 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
  * Server Action to sign out current user by revoking all sessions, purging the session cookie and redirecting to /login.
  */
 export async function logoutAction(): Promise<void> {
+  const cookieStore = await cookies();
   const session = await getSessionFromCookies();
-  if (session) await revokeAllUserSessions(session.sub);
+  const refreshToken = cookieStore.get('refresh_token')?.value;
+  if (session) {
+    await revokeAllUserSessions(session.sub);
+  } else if (refreshToken) {
+    await revokeRefreshTokenFamily(refreshToken);
+  }
 
   await clearSessionCookie();
-  (await cookies()).delete('alpha_session');
+  cookieStore.delete('alpha_session');
+  cookieStore.delete('refresh_token');
   redirect('/login');
 }
 
