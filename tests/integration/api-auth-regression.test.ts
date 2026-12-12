@@ -192,6 +192,20 @@ test('Role escalation and cross-tenant spoofing are blocked with 403', async (t)
   );
 });
 
+test('Browser authentication responses never expose access JWTs in JSON', () => {
+  const loginRoute = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/api/auth/login/route.ts'),
+    'utf8',
+  );
+  const changePasswordRoute = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/app/api/auth/change-password/route.ts'),
+    'utf8',
+  );
+
+  assert.match(loginRoute, /isExplicitWebLogin \? \{\} : \{ token: result\.token, supabaseClaimToken \}/);
+  assert.match(changePasswordRoute, /cookieSession \? \{\} : \{ token: updatedToken \}/);
+});
+
 test('Static audit: every sensitive API route under src/app/api enforces auth', () => {
   const apiRoot = path.resolve(process.cwd(), 'src/app/api');
   const publicAllowlist = new Set([
