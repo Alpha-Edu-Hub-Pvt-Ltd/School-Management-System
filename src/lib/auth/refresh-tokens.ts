@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'crypto';
 import { getDbPool } from '@/lib/db';
-import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { isSessionRevoked, revokeAllUserSessions } from '@/lib/session-revocation';
 import type { RoleType } from '@/types';
 
 export interface RefreshIdentity {
@@ -120,7 +120,7 @@ export async function rotateRefreshToken(
     await client.query('BEGIN');
     const selected = await client.query(
       `SELECT id, subject_id, tenant_id, role, email, first_name, last_name,
-              must_change_password, family_id, expires_at, consumed_at, revoked_at
+              must_change_password, family_id, expires_at, consumed_at, revoked_at, created_at
        FROM auth_refresh_tokens
        WHERE token_hash = $1
        FOR UPDATE;`,
@@ -143,8 +143,12 @@ export async function rotateRefreshToken(
       mustChangePassword: row.must_change_password === true,
     };
     const expired = new Date(row.expires_at).getTime() <= Date.now();
+    const sessionRevoked = await isSessionRevoked(
+      identity.userId,
+      new Date(row.created_at).getTime() / 1000
+    );
 
-    if (row.consumed_at || row.revoked_at || expired) {
+    if (row.consumed_at || row.revoked_at || expired || sessionRevoked) {
       await client.query(
         `UPDATE auth_refresh_tokens
          SET revoked_at = COALESCE(revoked_at, NOW())
