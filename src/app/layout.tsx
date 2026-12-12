@@ -195,7 +195,6 @@ import { Suspense } from 'react';
 import { Analytics } from '@vercel/analytics/next';
 import { SpeedInsights } from '@vercel/speed-insights/next';
 import OfflineProvider from '@/components/offline/OfflineProvider';
-import RouteProgressBar from '@/components/navigation/RouteProgressBar';
 
 export default function RootLayout({
   children,
@@ -213,9 +212,6 @@ export default function RootLayout({
         />
       </head>
       <body className="font-sans min-h-screen bg-brand-subtle text-brand-dark antialiased" suppressHydrationWarning>
-        <Suspense fallback={null}>
-          <RouteProgressBar />
-        </Suspense>
         <OfflineProvider>
           <ToastProvider>
             {children}
