@@ -23,6 +23,7 @@ import { getRoleDefaultPath, isRouteAllowedForRole } from '@/lib/session';
 import { Role } from '@/types';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { getRefreshTokenLifetime } from '@/lib/auth/refresh-tokens';
+import { POST as requestAccountDeletion } from '@/app/api/auth/delete-account/route';
 
 test('JWT session token roundtrip and tamper rejection', async () => {
   const token = await createSessionToken(
@@ -128,6 +129,15 @@ test('Refresh token lifetime is role-bounded', () => {
   assert.equal(getRefreshTokenLifetime(Role.ADMIN), 30 * 24 * 60 * 60);
   assert.equal(getRefreshTokenLifetime(Role.TEACHER), 90 * 24 * 60 * 60);
   assert.equal(getRefreshTokenLifetime(Role.STUDENT), 90 * 24 * 60 * 60);
+});
+
+test('Account deletion requests reject anonymous callers before accepting a target email', async () => {
+  const response = await requestAccountDeletion(new Request('https://schoolerp.in/api/auth/delete-account', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'victim@example.com', reason: 'test' }),
+  }));
+  assert.equal(response.status, 401);
 });
 
 test('Credential sanitization strips password_hash and temporary_password', () => {
