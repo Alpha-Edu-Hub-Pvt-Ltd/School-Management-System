@@ -5,14 +5,14 @@ export const studentStatuses: readonly string[] = [
 ];
 
 export function isAccountDisabled(status: string): boolean {
-  return ['inactive', 'suspended', 'disabled', 'deactivated'].includes(status.trim().toLowerCase());
+  return ['inactive', 'suspended', 'disabled', 'deactivated', 'terminated', 'resigned', 'transferred', 'graduated'].includes(status.trim().toLowerCase());
 }
 
 /** Read live account state so a long-lived token cannot bypass deactivation. */
 export async function canUseAccount(userId: string, role: string, tenantId: string | null) {
   const normalizedRole = role.toUpperCase();
   const student = ['STUDENT', 'PARENT'].includes(normalizedRole);
-  const staff = ['TEACHER', 'FACULTY'].includes(normalizedRole);
+  const staff = ['TEACHER', 'FACULTY', 'ACCOUNTANT'].includes(normalizedRole);
   const institutionAdmin = ['ADMIN', 'INSTITUTION_ADMIN'].includes(normalizedRole);
 
   if (institutionAdmin) {
