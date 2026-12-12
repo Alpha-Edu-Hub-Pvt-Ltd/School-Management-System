@@ -3,6 +3,9 @@ export type { UserSession };
 
 import { requireSigningSecret } from './signing-secret';
 export const SESSION_COOKIE_NAME = 'alpha_session';
+const LEGACY_SESSION_MAX_LIFETIME_MS = 366 * 24 * 60 * 60 * 1000;
+const TENANT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const LEGACY_ROLES = new Set<UserSession['role']>(['super_admin', 'institution_admin', 'faculty']);
 
 /**
  * Universal HMAC-SHA256 signature generator using Web Crypto API.
@@ -53,30 +56,58 @@ export async function createSessionToken(session: UserSession): Promise<string> 
  * Rejects any tampered token (Integrity pillar).
  */
 export async function verifySessionToken(token: string | undefined): Promise<UserSession | null> {
-  if (!token) return null;
+  if (!token || token.length > 4096) return null;
 
   try {
     const parts = token.split('.');
     if (parts.length !== 2) return null;
 
     const [payloadB64, providedSig] = parts;
-    const expectedSig = await signPayload(payloadB64, requireSigningSecret('SESSION_SECRET'));
+    if (!/^[A-Za-z0-9_-]+$/.test(payloadB64)) return null;
 
+    const expectedSig = await signPayload(payloadB64, requireSigningSecret('SESSION_SECRET'));
     if (!constantTimeEqualHex(expectedSig, providedSig)) {
-      console.warn('[Security Warning] Tampered session token detected under CIA Integrity check.');
+      console.warn('[Security Warning] Tampered legacy session token detected.');
       return null;
     }
 
     const payloadJson = Buffer.from(payloadB64, 'base64url').toString('utf-8');
-    const session: UserSession = JSON.parse(payloadJson);
+    // Reject non-canonical base64url encodings before trusting the decoded claims.
+    if (Buffer.from(payloadJson, 'utf-8').toString('base64url') !== payloadB64) return null;
 
-    // Verify expiration
-    if (Date.now() > session.expiresAt) {
+    const session = JSON.parse(payloadJson) as Partial<UserSession>;
+    const now = Date.now();
+    if (
+      !session ||
+      typeof session !== 'object' ||
+      typeof session.userId !== 'string' ||
+      session.userId.trim().length === 0 ||
+      typeof session.name !== 'string' ||
+      typeof session.email !== 'string' ||
+      !session.role ||
+      !LEGACY_ROLES.has(session.role) ||
+      typeof session.issuedAt !== 'number' ||
+      !Number.isFinite(session.issuedAt) ||
+      typeof session.expiresAt !== 'number' ||
+      !Number.isFinite(session.expiresAt) ||
+      session.issuedAt > now + 60_000 ||
+      session.expiresAt <= now ||
+      session.expiresAt <= session.issuedAt ||
+      session.expiresAt - session.issuedAt > LEGACY_SESSION_MAX_LIFETIME_MS
+    ) return null;
+
+    if (session.role === 'super_admin') {
+      if (session.institutionId !== undefined && session.institutionId !== '') return null;
+    } else if (
+      typeof session.institutionId !== 'string' ||
+      !TENANT_UUID_REGEX.test(session.institutionId)
+    ) {
       return null;
     }
 
-    return session;
-  } catch (err) {
+    if (session.institutionName !== undefined && typeof session.institutionName !== 'string') return null;
+    return session as UserSession;
+  } catch {
     return null;
   }
 }
