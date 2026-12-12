@@ -8,6 +8,7 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   setSessionCookie,
   clearSessionCookie,
+  getSessionCookieOptions,
   getSessionFromCookies,
   getRoleDefaultPath,
   createSessionToken,
@@ -25,6 +26,7 @@ import {
   type VerifyLoginOtpInput,
 } from '@/lib/validations/auth';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { resolveTenantByHostname } from '@/lib/tenant';
 import type { AuthResult } from '@/types';
 
@@ -113,6 +115,28 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
 
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+    try {
+      const refresh = await issueRefreshToken({
+        userId: result.user.userId,
+        tenantId: result.user.tenantId,
+        role: result.user.role,
+        email: result.user.email,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        mustChangePassword: result.mustChangePassword,
+      }, { ipAddress, userAgent });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    } catch (error) {
+      console.error('[SERVER ACTION REFRESH TOKEN ISSUE ERROR]', error);
+      await clearSessionCookie();
+      return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
+    }
+  }
+
   const isInstitutionalAdmin = result.user.role === 'ADMIN';
   const isInstitutionalTeacher =
     result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
@@ -197,6 +221,28 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
 
   // Set HTTP-only secure cookie with role-tailored TTL
   await setSessionCookie(result.token, result.maxAgeSeconds);
+
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+    try {
+      const refresh = await issueRefreshToken({
+        userId: result.user.userId,
+        tenantId: result.user.tenantId,
+        role: result.user.role,
+        email: result.user.email,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        mustChangePassword: result.mustChangePassword,
+      }, { ipAddress, userAgent });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    } catch (error) {
+      console.error('[OTP REFRESH TOKEN ISSUE ERROR]', error);
+      await clearSessionCookie();
+      return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
+    }
+  }
 
   const redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
 
@@ -367,6 +413,21 @@ export async function changePasswordAction(
       mustChangePassword: false,
     });
     await setSessionCookie(updatedToken);
+    if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+      const refresh = await issueRefreshToken({
+        userId: session.sub,
+        tenantId: session.tenantId,
+        role: session.role,
+        email: session.email,
+        firstName: session.firstName,
+        lastName: session.lastName,
+        mustChangePassword: false,
+      });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    }
   }
 
   return result;
