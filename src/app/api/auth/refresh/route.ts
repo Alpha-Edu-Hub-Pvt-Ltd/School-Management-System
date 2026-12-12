@@ -4,6 +4,7 @@ import { canUseAccount } from '@/lib/auth/account-status';
 import { getHttpErrorStatus } from '@/lib/db';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME, getSessionMaxAgeForRole } from '@/lib/session';
 import { revokeAllRefreshTokensForUser, rotateRefreshToken } from '@/lib/auth/refresh-tokens';
+import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -81,9 +82,11 @@ async function handleRefresh(request: Request, redirectTo?: string) {
 
     const identity = rotation.identity;
     const accountIsUsable = await canUseAccount(identity.userId, identity.role, identity.tenantId);
-    if (!accountIsUsable) {
+    const superAdminIsStillAuthorized =
+      identity.role !== 'SUPER_ADMIN' || isAuthorizedSuperAdminEmail(identity.email);
+    if (!accountIsUsable || !superAdminIsStillAuthorized) {
       await revokeAllRefreshTokensForUser(identity.userId);
-      return redirectFailure('This account is no longer active.', 401);
+      return redirectFailure('This account is no longer active or authorized.', 401);
     }
 
     const session = getSessionMaxAgeForRole(identity.role);
