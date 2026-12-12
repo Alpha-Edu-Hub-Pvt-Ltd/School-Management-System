@@ -23,7 +23,7 @@ export async function canUseAccount(userId: string, role: string, tenantId: stri
       'SELECT status FROM institutions WHERE id::text = $1 LIMIT 1',
       [tenantId],
     );
-    return rows.length > 0 && !isAccountDisabled(rows[0].status || 'active');
+    return rows.length > 0 && String(rows[0].status || '').trim().toLowerCase() === 'active';
   }
 
   if (!student && !staff) return true;
