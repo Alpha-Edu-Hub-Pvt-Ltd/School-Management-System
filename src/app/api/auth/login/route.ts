@@ -165,6 +165,12 @@ export async function POST(request: Request) {
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
+    // Remove the legacy HMAC cookie on new sign-ins; legacy sessions remain
+    // verifiable only for users who have not signed in again yet.
+    response.cookies.set('alpha_session', '', {
+      ...getSessionCookieOptions(0),
+      expires: new Date(0),
+    });
 
     // Enable refresh-cookie issuance only after the accompanying database
     // migration has been applied in the deployment environment.
