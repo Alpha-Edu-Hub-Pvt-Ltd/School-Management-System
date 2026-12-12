@@ -1,5 +1,6 @@
 import { DatabaseUnavailableError } from '@/lib/db';
-import { SESSION_COOKIE_NAME, verifySessionToken } from './auth/session';
+import { SESSION_COOKIE_NAME as LEGACY_SESSION_COOKIE_NAME, verifySessionToken as verifyLegacySessionToken } from './auth/session';
+import { verifySessionToken as verifyJwtSessionToken } from '@/lib/jwt';
 import { getCachedAsync, setCached } from '@/lib/cache';
 import { headers } from 'next/headers';
 import { query, fallbackOnOptionalError } from '@/lib/db';
@@ -181,14 +182,23 @@ export async function resolveTenant(
         targetId = cookieInstId.trim();
       }
 
-      // 4. Session Token Cookie: alpha_session
+      // 4. Canonical JWT session. The client-visible tenant cookie above is
+      // only a selection hint; the signed session remains the authority.
       if (!targetId) {
-        const sessionToken = extractCookieValue(cookieHeader, SESSION_COOKIE_NAME);
-        if (sessionToken) {
-          const session = await verifySessionToken(sessionToken);
-          if (session?.institutionId) {
-            targetId = session.institutionId;
-          }
+        const jwtToken = extractCookieValue(cookieHeader, 'session_token');
+        if (jwtToken) {
+          const session = await verifyJwtSessionToken(jwtToken);
+          if (session?.tenantId) targetId = session.tenantId;
+        }
+      }
+
+      // 5. Compatibility only: accept an unexpired legacy HMAC session while
+      // old sessions naturally age out. New sign-ins never issue this format.
+      if (!targetId) {
+        const legacyToken = extractCookieValue(cookieHeader, LEGACY_SESSION_COOKIE_NAME);
+        if (legacyToken) {
+          const legacySession = await verifyLegacySessionToken(legacyToken);
+          if (legacySession?.institutionId) targetId = legacySession.institutionId;
         }
       }
     }
