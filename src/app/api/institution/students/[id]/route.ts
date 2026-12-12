@@ -54,7 +54,7 @@ export async function GET(
       LEFT JOIN institutions i ON s.institution_id = i.id
       WHERE s.id = $1 AND s.deleted_at IS NULL\n        AND ($2::text IS NULL OR s.institution_id::text = $2::text);
       `,
-      [id]
+      [id, tenantScope]
     );
 
     if (students.length === 0) {
