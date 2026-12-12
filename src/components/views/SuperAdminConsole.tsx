@@ -163,7 +163,7 @@ export default function SuperAdminDashboard() {
     void fetchDashboardDataRef.current();
 
     const handleDataChanged = () => {
-      void fetchDashboardDataRef.current(true);
+      void fetchDashboardDataRef.current();
       if (institutionsLoadedRef.current) {
         void fetchAllInstitutionsRef.current();
       }
