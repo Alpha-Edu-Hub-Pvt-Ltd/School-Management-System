@@ -87,11 +87,11 @@ async function main(){
   await db.query(`UPDATE institutions SET current_academic_year = '2026-2027' WHERE id = $1`, [school]);
   await db.query(`
     INSERT INTO institutional_timetable_master
-      (institution_id, academic_year, status, class_name, grade, section, day_of_week, period_number, subject)
-    VALUES ($1, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Mathematics'),
-           ($1, '2026-2027', 'draft', 'Class 7 - A', 'Class 7', 'A', 'Monday', 2, 'Draft subject'),
-           ($1, '2026-2027', 'published', 'Class 7 - B', 'Class 7', 'B', 'Monday', 1, 'Other section'),
-           ($2, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Other school');
+      (institution_id, academic_year, status, class_name, grade, section, day_of_week, period_number, subject, room_number, start_time, end_time, time_slot, teacher_name)
+    VALUES ($1, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Mathematics', 'Local 1', '08:00', '08:45', '08:00 - 08:45', 'Synthetic Teacher'),
+           ($1, '2026-2027', 'draft', 'Class 7 - A', 'Class 7', 'A', 'Monday', 2, 'Draft subject', 'Local 1', '08:00', '08:45', '08:00 - 08:45', 'Synthetic Teacher'),
+           ($1, '2026-2027', 'published', 'Class 7 - B', 'Class 7', 'B', 'Monday', 1, 'Other section', 'Local 1', '08:00', '08:45', '08:00 - 08:45', 'Synthetic Teacher'),
+           ($2, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Other school', 'Local 1', '08:00', '08:45', '08:00 - 08:45', 'Synthetic Teacher');
   `, [school, schoolB]);
   await db.query(`
     INSERT INTO institutional_notices (institution_id, title, content, target_audience, status)
