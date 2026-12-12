@@ -14,6 +14,7 @@ const VALID_ROLES = new Set<string>([
   'STUDENT',
 ]);
 const MAX_SESSION_LIFETIME_SECONDS = 366 * 24 * 60 * 60;
+const TENANT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function getJwtSecretKey(): Uint8Array {
   return new TextEncoder().encode(requireSigningSecret('JWT_SECRET'));
@@ -78,7 +79,9 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
     const tenantId = payload.role === 'SUPER_ADMIN' && rawTenantId === 'global-platform-superadmin'
       ? null
       : rawTenantId;
-    if (payload.role !== 'SUPER_ADMIN' && (!tenantId || tenantId.trim().length === 0)) return null;
+    if (payload.role !== 'SUPER_ADMIN' && (
+      typeof tenantId !== 'string' || !TENANT_UUID_REGEX.test(tenantId)
+    )) return null;
     if (payload.role === 'SUPER_ADMIN' && tenantId !== null) return null;
 
     if (payload.email !== undefined && typeof payload.email !== 'string') return null;
