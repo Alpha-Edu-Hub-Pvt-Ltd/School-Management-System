@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createSessionToken, verifySessionToken } from '@/lib/jwt';
+import { SignJWT } from 'jose';
+import { createSessionToken, verifySessionToken, getJwtSecretKey, JWT_ISSUER, JWT_AUDIENCE } from '@/lib/jwt';
 import { sanitizeAccountAccess, sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import {
   decryptPaymentSecret,
@@ -45,6 +46,55 @@ test('JWT session token roundtrip and tamper rejection', async () => {
   const tampered = `${parts[0]}.${parts[1]}.invalid_signature`;
   assert.equal(await verifySessionToken(tampered), null);
   assert.equal(await verifySessionToken('not.a.jwt'), null);
+});
+
+test('JWT issuer, audience, registered claims and role are validated', async () => {
+  const baseClaims = {
+    sub: 'user-issuer-test',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    role: Role.ADMIN,
+    email: 'admin@school.edu',
+    mustChangePassword: false,
+  };
+
+  const valid = await createSessionToken(baseClaims, '1h');
+  assert.equal((await verifySessionToken(valid))?.sub, baseClaims.sub);
+
+  const wrongIssuer = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer('https://attacker.example')
+    .setAudience(JWT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(wrongIssuer), null);
+
+  const wrongAudience = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(JWT_ISSUER)
+    .setAudience('untrusted-client')
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(wrongAudience), null);
+
+  const unknownRole = await new SignJWT({ ...baseClaims, role: 'ROOT_EVERYTHING' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(unknownRole), null);
+
+  // Compatibility: existing sessions without either registered claim remain
+  // valid until their existing expiry; a partially migrated pair is rejected.
+  const legacyToken = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal((await verifySessionToken(legacyToken))?.sub, baseClaims.sub);
 });
 
 test('Credential sanitization strips password_hash and temporary_password', () => {
