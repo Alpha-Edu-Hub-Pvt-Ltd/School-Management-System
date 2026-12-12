@@ -58,9 +58,6 @@ interface StudentRecord {
 
 type BulkModalType = 'class_change' | 'group_assign' | 'fee_update' | 'none';
 
-let cachedStudentsList: StudentRecord[] | null = null;
-let cachedStudentsStats: any = null;
-
 export default function StudentsModule() {
   const router = useRouter();
   const { institution } = useInstitution();
@@ -75,8 +72,6 @@ export default function StudentsModule() {
       const response = await fetch(`/api/institution/students/${student.id}`, { method: 'DELETE' });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not delete student');
-      cachedStudentsList = null;
-      cachedStudentsStats = null;
       invalidateClientNavCache('students_');
       invalidateClientNavCache(`student_dossier_${student.id}`);
       setStudents((current) => current.filter(({ id }) => id !== student.id));
@@ -90,8 +85,8 @@ export default function StudentsModule() {
     }
   };
 
-  const [students, setStudents] = useState<StudentRecord[]>(() => cachedStudentsList || []);
-  const [stats, setStats] = useState(() => cachedStudentsStats || {
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [stats, setStats] = useState({
     totalStudents: 0,
     boysCount: 0,
     girlsCount: 0,
@@ -102,7 +97,7 @@ export default function StudentsModule() {
     openGrievances: 0,
     avgAttendance: '0.0%',
   });
-  const [loading, setLoading] = useState(() => !cachedStudentsList);
+  const [loading, setLoading] = useState(true);
 
   // Search & Filters
   const [search, setSearch] = useState('');
@@ -140,15 +135,13 @@ export default function StudentsModule() {
       if (!force && hasClientNavCache(cacheKey)) {
         const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
         if (cached) {
-          cachedStudentsList = cached.students;
-          cachedStudentsStats = cached.stats;
-          setStudents(cached.students);
+              setStudents(cached.students);
           setStats(cached.stats);
           setLoading(false);
           return;
         }
       }
-      if (!students.length && !cachedStudentsList) setLoading(true);
+      if (!students.length) setLoading(true);
       const [res, classesRes] = await Promise.all([
         fetch('/api/institution/students'),
         fetch('/api/institution/classes'),
@@ -161,10 +154,9 @@ export default function StudentsModule() {
         }
       }
       if (data.success) {
-        cachedStudentsList = data.students || [];
-        cachedStudentsStats = data.stats || null;
-        setClientNavCache(cacheKey, { students: cachedStudentsList, stats: cachedStudentsStats });
-        setStudents(cachedStudentsList || []);
+        const nextStudents = data.students || [];
+        setClientNavCache(cacheKey, { students: nextStudents, stats: data.stats });
+        setStudents(nextStudents);
         if (data.stats) {
           setStats(data.stats);
         }
@@ -183,8 +175,6 @@ export default function StudentsModule() {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
       if (cached) {
-        cachedStudentsList = cached.students;
-        cachedStudentsStats = cached.stats;
         setStudents(cached.students);
         setStats(cached.stats);
         setLoading(false);

@@ -102,40 +102,29 @@ test.describe('Alpha Edu Hub Critical E2E User Journeys', () => {
     await expect(page.getByRole('status')).toContainText('Use the Mobile App for Student Dashboard');
   });
 
-  test('2. Public contact lead submission submits payload to /api/contact and renders confirmation', async ({ page }) => {
-    let capturedBody: Record<string, any> | null = null;
-    await page.route('**/api/contact', async (route) => {
-      if (route.request().method() === 'POST') {
-        capturedBody = route.request().postDataJSON();
-        await route.fulfill({
-          status: 201,
-          contentType: 'application/json',
-          body: JSON.stringify({
-            success: true,
-            inquiryId: '77777777-7777-4777-8777-777777777777',
-            message: 'Inquiry submitted successfully.',
-          }),
-        });
-        return;
-      }
-      await route.continue();
+  test('2. Public contact opens consultation scheduling and submits the selected slot', async ({ page }) => {
+    let capturedBody: Record<string, unknown> | null = null;
+    await page.route('**/api/onboarding/schedule', async (route) => {
+      capturedBody = route.request().postDataJSON();
+      await route.fulfill({ json: { success: true } });
     });
 
     await page.goto('/contact');
-    await expect(page.getByRole('heading', { name: /Send an Inquiry/i })).toBeVisible();
+    await expect(page).toHaveURL(/register\/institution\?tab=schedule/);
+    await expect(page.getByRole('heading', { name: '30 min VIP Consultation' })).toBeVisible();
+    await page.getByRole('button', { name: '02:00 PM', exact: true }).click();
+    await page.getByPlaceholder('Dr. Ramesh Sharma').fill('Dr. Meera Nair');
+    await page.getByPlaceholder('Green Valley High School').fill('St. Xavier Academy');
+    await page.getByPlaceholder('principal@school.edu.in').fill('meera@stxavier.edu.in');
+    await page.getByPlaceholder('+91 98765 43210').fill('+91 98111 22334');
+    await page.getByRole('button', { name: 'Confirm Consultation' }).click();
 
-    await page.fill('input[name="name"]', 'Dr. Meera Nair');
-    await page.fill('input[name="school"]', 'St. Xavier Academy');
-    await page.fill('input[name="email"]', 'meera@stxavier.edu.in');
-    await page.fill('input[name="phone"]', '+91 98111 22334');
-    await page.fill('textarea[name="message"]', 'Requesting multi-campus demo for 1800 students.');
-    await page.getByRole('button', { name: /Send Message/i }).click();
-
-    await expect(page.getByRole('heading', { name: 'Inquiry Received' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Consultation requested' })).toBeVisible();
     expect(capturedBody).toMatchObject({
-      name: 'Dr. Meera Nair',
-      school: 'St. Xavier Academy',
-      email: 'meera@stxavier.edu.in',
+      contact_name: 'Dr. Meera Nair',
+      institution_name: 'St. Xavier Academy',
+      contact_email: 'meera@stxavier.edu.in',
+      time_slot: '02:00 PM',
     });
   });
 
