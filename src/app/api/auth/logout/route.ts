@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
-import { revokeAllRefreshTokensForUser, revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
+import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
 
 export const dynamic = 'force-dynamic';
 
@@ -46,8 +46,8 @@ async function finishLogout(request: Request, response: NextResponse) {
   try {
     if (actor) {
       await revokeAllUserSessions(actor.userId);
-      await revokeAllRefreshTokensForUser(actor.userId);
-    } else if (refreshToken) {
+    }
+    if (refreshToken) {
       await revokeRefreshTokenFamily(refreshToken);
     }
   } catch {
