@@ -68,14 +68,14 @@ export async function GET(request: Request) {
                 TO_CHAR(scheduled_date, 'YYYY-MM-DD') AS scheduled_date
          FROM institutional_schedules
          WHERE institution_id = $1
-         ORDER BY scheduled_date ASC NULLS LAST, created_at ASC;`,
+         ORDER BY scheduled_date ASC NULLS LAST, created_at ASC\n         LIMIT 100;`,
         [instId]
       ),
       query(
         `SELECT id, TO_CHAR(event_date, 'YYYY-MM-DD') AS event_date, title, description, event_type, created_at
          FROM public.institutional_calendar_events
          WHERE institution_id = $1
-         ORDER BY event_date ASC, created_at ASC;`,
+         ORDER BY event_date ASC, created_at ASC\n         LIMIT 100;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
@@ -86,7 +86,7 @@ export async function GET(request: Request) {
          FROM institutional_notices
          WHERE institution_id = $1
            AND COALESCE(status, 'active') <> 'archived'
-         ORDER BY COALESCE(is_banner, false) DESC, COALESCE(is_pinned, false) DESC, created_at DESC;`,
+         ORDER BY COALESCE(is_banner, false) DESC, COALESCE(is_pinned, false) DESC, created_at DESC\n         LIMIT 30;`,
         [instId]
       ),
       query(
