@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { Role, type RoleType, type UserSession } from '@/types';
 import {
   createSessionToken,
@@ -202,7 +203,8 @@ export async function POST(request: Request) {
     }
 
     const userId = dbUser?.id || `usr-google-${Date.now()}`;
-    const tenantId = dbUser?.tenantId || null;
+    // Platform-root identities must not carry an institution tenant claim.
+    const tenantId = userRole === Role.SUPER_ADMIN ? null : (dbUser?.tenantId || null);
 
     const [firstName, ...lastNames] = name.split(' ');
     const userFirstName = dbUser?.firstName || firstName || 'Google';
@@ -242,6 +244,38 @@ export async function POST(request: Request) {
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, token, cookieOptions);
+
+    if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+      try {
+        const refresh = await issueRefreshToken({
+          userId,
+          tenantId,
+          role: userRole,
+          email,
+          firstName: userFirstName,
+          lastName: userLastName,
+          mustChangePassword: false,
+        }, {
+          userAgent: request.headers.get('user-agent') || undefined,
+          ipAddress: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || undefined,
+        });
+        response.cookies.set('refresh_token', refresh.token, {
+          ...getSessionCookieOptions(refresh.maxAgeSeconds),
+          sameSite: 'lax',
+        });
+      } catch (refreshError) {
+        console.error('[GOOGLE REFRESH TOKEN ISSUE ERROR]', refreshError);
+        return NextResponse.json(
+          { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' },
+          { status: 503, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+    }
+
+    response.cookies.set('alpha_session', '', {
+      ...getSessionCookieOptions(0),
+      expires: new Date(0),
+    });
     return response;
   } catch (err: unknown) {
     const errMsg = (err as any)?.message || String(err) || 'Google authentication failed.';
