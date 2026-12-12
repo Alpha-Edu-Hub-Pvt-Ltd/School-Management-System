@@ -13,6 +13,19 @@ export async function canUseAccount(userId: string, role: string, tenantId: stri
   const normalizedRole = role.toUpperCase();
   const student = ['STUDENT', 'PARENT'].includes(normalizedRole);
   const staff = ['TEACHER', 'FACULTY'].includes(normalizedRole);
+  const institutionAdmin = ['ADMIN', 'INSTITUTION_ADMIN'].includes(normalizedRole);
+
+  if (institutionAdmin) {
+    // Institution-admin identities are represented by the institution row itself.
+    // Bind both subject and tenant to that row and re-check live status on each request.
+    if (!tenantId || userId !== tenantId) return false;
+    const rows = await query<{ status: string | null }>(
+      'SELECT status FROM institutions WHERE id::text = $1 LIMIT 1',
+      [tenantId],
+    );
+    return rows.length > 0 && !isAccountDisabled(rows[0].status || 'active');
+  }
+
   if (!student && !staff) return true;
   if (!tenantId) return false;
 
