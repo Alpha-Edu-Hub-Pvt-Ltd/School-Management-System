@@ -33,7 +33,6 @@ export async function GET(request: Request) {
         `SELECT id, student_code, full_name, class_grade, section, roll_number
          FROM institutional_students
          WHERE institution_id = $1 AND deleted_at IS NULL
-           AND status = 'active'
            AND ($2 = '' OR full_name ILIKE $3 OR student_code ILIKE $3 OR COALESCE(class_grade, '') ILIKE $3)
          ORDER BY full_name ASC
          LIMIT 8;`,

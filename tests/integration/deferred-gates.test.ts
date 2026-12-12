@@ -1,3 +1,4 @@
+import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSessionToken } from '@/lib/jwt';
@@ -8,7 +9,10 @@ import { POST as studentCreateLink } from '@/app/api/student/fees/razorpay/creat
 import { POST as studentVerifyPayment } from '@/app/api/student/fees/razorpay/verify-payment/route';
 import { POST as billingCreateOrder } from '@/app/api/institution/billing/create-order/route';
 
-test('deferred external flows remain disabled for customers when ENABLE_GOOGLE_OAUTH and ENABLE_RAZORPAY_CHECKOUT are unset', async () => {
+test('deferred external flows remain disabled for customers when ENABLE_GOOGLE_OAUTH and ENABLE_RAZORPAY_CHECKOUT are unset', async (t) => {
+  useActiveAccountFixtures(t, [
+    { userId: '55555555-5555-4555-8555-555555555551', tenantId: '11111111-1111-4111-8111-111111111111', type: 'student' },
+  ]);
   const prevGoogle = process.env.ENABLE_GOOGLE_OAUTH;
   const prevRazorpay = process.env.ENABLE_RAZORPAY_CHECKOUT;
   delete process.env.ENABLE_GOOGLE_OAUTH;
