@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { createSessionToken } from '@/lib/jwt';
 import { authenticateRequest } from '@/lib/mobile-api';
-import { getSessionFromCookies, setSessionCookie } from '@/lib/session';
+import { getSessionFromCookies, setSessionCookie, getSessionCookieOptions } from '@/lib/session';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
+import { cookies } from 'next/headers';
 import { ChangePasswordSchema } from '@/lib/validations/auth';
 import { AuthService } from '@/services/auth.service';
 import type { RoleType } from '@/types';
@@ -72,6 +74,26 @@ export async function POST(request: Request) {
 
   if (cookieSession) {
     await setSessionCookie(updatedToken);
+
+    if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+      const refresh = await issueRefreshToken({
+        userId,
+        tenantId,
+        role,
+        email,
+        firstName: cookieSession.firstName || '',
+        lastName: cookieSession.lastName || '',
+        mustChangePassword: false,
+      }, {
+        userAgent: request.headers.get('user-agent') || undefined,
+        ipAddress: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || undefined,
+      });
+      const cookieStore = await cookies();
+      cookieStore.set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    }
   }
 
   return NextResponse.json({ ...result, token: updatedToken }, { status: 200 });
