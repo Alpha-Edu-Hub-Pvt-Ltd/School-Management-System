@@ -23,3 +23,14 @@
 
 ## Remaining Benchmarking Scope
 - High-volume PostgreSQL `EXPLAIN ANALYZE` latency profiling under multi-thousand-row production-scale school datasets (current verified WSL dataset uses the synthetic two-school fixture).
+
+
+## Additional dashboard performance work (pending CI and staging benchmarks)
+
+- Super Admin's initial dashboard load now uses the ten recent institutions already included in its dashboard payload. The full institution roster is fetched only when the Institutions, Subscriptions, Payments, or Analytics tabs need it, or when a full export is requested.
+- Platform growth history now uses grouped month-level aggregates rather than multiple correlated count/sum subqueries for every month. Output fields and the existing archived-institution snapshot rule are preserved.
+- Account active-state lookups use a five-second server cache to avoid repeating the same status query during dashboard bootstrap. Session revocation remains a separate authorization check on each request.
+- The session endpoint tells the client whether a refresh cookie is present. The client skips the extra refresh HTTP round trip when there is no refresh credential to rotate.
+- Super Admin data-change events now rely on the existing cache invalidation path instead of always forcing a cold dashboard query.
+
+These are code-level optimizations. Their real impact must be measured in staging using browser navigation timings, API `Server-Timing` headers, PostgreSQL query timings and representative production-sized tenant data. No new production latency benchmark is claimed by this report.
