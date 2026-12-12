@@ -128,7 +128,7 @@ export async function GET(request: Request) {
             )::numeric AS monthly_revenue
           FROM months m
           LEFT JOIN institutions i ON i.created_at < m.month_end_ts
-          GROUP BY m.id
+          GROUP BY m.id, m.month_end_ts
         ),
         student_history AS (
           SELECT
@@ -138,7 +138,7 @@ export async function GET(request: Request) {
             )::int AS total_students
           FROM months m
           LEFT JOIN institutional_students st ON st.created_at < m.month_end_ts
-          GROUP BY m.id
+          GROUP BY m.id, m.month_end_ts
         )
         SELECT
           m.id,
