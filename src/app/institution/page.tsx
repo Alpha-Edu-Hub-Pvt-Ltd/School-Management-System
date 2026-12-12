@@ -159,7 +159,9 @@ export default function InstitutionalDashboard() {
     const pending = (async () => {
       try {
         const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-        const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || institutionData?.id || 'default';
+        const scopeId = getDashboardScope();
+        const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') ||
+          (scopeId !== 'default' ? scopeId : institutionData?.id || 'default');
         const cacheKey = `dashboard_${urlInstId}`;
 
         if (!force && hasClientNavCache(cacheKey)) {
@@ -210,8 +212,7 @@ export default function InstitutionalDashboard() {
   fetchDataRef.current = fetchData;
 
   useEffect(() => {
-    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || 'default';
+    const urlInstId = getDashboardScope();
     const cacheKey = `dashboard_${urlInstId}`;
 
     const cached = hasClientNavCache(cacheKey) ? getClientNavCache<any>(cacheKey) : null;
