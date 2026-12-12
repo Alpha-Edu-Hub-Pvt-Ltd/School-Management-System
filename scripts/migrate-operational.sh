@@ -10,5 +10,5 @@ fi
 
 for migration in prisma/operational/*.sql; do
   printf 'Applying %s\n' "$migration"
-  PGDATABASE="$database_url" psql -X -v ON_ERROR_STOP=1 --single-transaction --file "$migration"
+  psql --dbname="$database_url" -X -v ON_ERROR_STOP=1 --single-transaction --file "$migration"
 done
