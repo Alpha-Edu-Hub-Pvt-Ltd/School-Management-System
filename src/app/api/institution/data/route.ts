@@ -48,7 +48,8 @@ export async function GET(request: Request) {
       });
     }
 
-    // Fetch institution profile, schedules, calendar events, notices, and aggregated student telemetry in 1 single round-trip
+    // Fetch institution profile, schedules, calendar events, notices, and aggregated student telemetry concurrently.
+    const dbStartedAt = Date.now();
     const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult] = await Promise.all([
       query(
         `SELECT 
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
       ),
     ]);
 
+    const dbDurationMs = Date.now() - dbStartedAt;
     const institution = inst[0] || null;
     const schedules: any[] = schedulesResult;
     const calendarEvents: any[] = calendarEventsResult;
@@ -142,7 +144,7 @@ export async function GET(request: Request) {
     const response = NextResponse.json(payload, {
       headers: {
         'X-Cache': 'MISS',
-        'Server-Timing': 'db;desc="Database Query Roundtrip"',
+        'Server-Timing': `db;dur=${dbDurationMs};desc="Institution dashboard database queries"`,
       },
     });
 
