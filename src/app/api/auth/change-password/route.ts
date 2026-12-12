@@ -59,8 +59,20 @@ export async function POST(request: Request) {
     return NextResponse.json(result, { status: 400 });
   }
 
-  const role = (cookieSession?.role || bearerSession?.role || 'STUDENT') as RoleType;
-  const tenantId = cookieSession?.tenantId ?? bearerSession?.tenantId ?? null;
+  const rawRole = String(cookieSession?.role || bearerSession?.role || 'STUDENT').toUpperCase();
+  const roleMap: Record<string, RoleType> = {
+    SUPER_ADMIN: 'SUPER_ADMIN',
+    ADMIN: 'ADMIN',
+    INSTITUTION_ADMIN: 'ADMIN',
+    ACCOUNTANT: 'ACCOUNTANT',
+    TEACHER: 'TEACHER',
+    FACULTY: 'TEACHER',
+    STUDENT: 'STUDENT',
+    PARENT: 'PARENT',
+  };
+  const role = roleMap[rawRole] || 'STUDENT';
+  const rawTenantId = cookieSession?.tenantId ?? bearerSession?.tenantId ?? null;
+  const tenantId = role === 'SUPER_ADMIN' ? null : rawTenantId;
   const email = cookieSession?.email || bearerSession?.email || '';
   const updatedToken = await createSessionToken({
     sub: userId,
