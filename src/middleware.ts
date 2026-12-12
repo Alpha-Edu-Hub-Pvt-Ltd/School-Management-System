@@ -197,6 +197,18 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       return NextResponse.redirect(new URL('/change-password', request.url));
     }
 
+    if (
+      isProtected &&
+      !isAuthenticated &&
+      !isApiRoute &&
+      process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true' &&
+      request.cookies.get('refresh_token')?.value
+    ) {
+      const refreshUrl = new URL('/api/auth/refresh', request.url);
+      refreshUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(refreshUrl);
+    }
+
     if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
         return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
