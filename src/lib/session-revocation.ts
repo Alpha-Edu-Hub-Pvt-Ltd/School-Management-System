@@ -19,7 +19,7 @@ export function resetMemoryRevocationStore(): void {
  */
 export async function revokeAllUserSessions(
   userId: string,
-  options?: { failClosed?: boolean }
+  options?: { failClosed?: boolean; skipRefreshDb?: boolean }
 ): Promise<void> {
   const now = Date.now() / 1000;
   const key = `revoked_before:${userId}`;
@@ -30,7 +30,7 @@ export async function revokeAllUserSessions(
 
   // Attempt persistent refresh revocation even if Redis is unavailable. This
   // ensures replay/password-reset revocation survives across app instances.
-  if (refreshEnabled) {
+  if (refreshEnabled && !options?.skipRefreshDb) {
     try {
       await getDbPool().query(
         `UPDATE auth_refresh_tokens
