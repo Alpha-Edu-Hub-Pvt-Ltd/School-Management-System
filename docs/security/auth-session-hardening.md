@@ -2,12 +2,13 @@
 
 ## Session format
 
-New browser sign-ins issue the canonical `session_token` JWT only. The legacy HMAC `alpha_session` format remains accepted as a compatibility path for existing sessions, but new password and Google sign-ins clear that cookie. A present but invalid JWT is never reinterpreted as a legacy HMAC token.
+New browser sign-ins issue the canonical `session_token` JWT only, including the password, server-action, OTP, Google and Supabase callback paths. New sign-ins expire the legacy `alpha_session` cookie rather than issuing another HMAC credential. The legacy HMAC format remains accepted only as a compatibility path for already-issued, unexpired sessions; it is not reissued and its verifier validates the payload shape, role, tenant UUID and expiry. A present but invalid JWT is never reinterpreted as a legacy HMAC token. Tenant resolution now checks the signed JWT before using the legacy HMAC fallback.
 
 New JWTs are signed with HS256 and include:
 - issuer: `https://alphaeduhub.in`
 - audience: `alphaeduhub-web`
 - required subject, issued-at and expiry claims
+- tenant UUID for every tenant-scoped role; Super Admin tokens must use `tenantId: null`
 - an allowlisted application role and a well-formed tenant claim
 
 JWTs issued before issuer/audience enforcement are accepted only when both claims are absent. A token with only one of the two claims, the wrong issuer/audience, an unknown role, or an invalid tenant claim is rejected. The old Super Admin tenant sentinel `global-platform-superadmin` is normalized to `null` during the compatibility window.
@@ -18,7 +19,7 @@ The new opaque refresh-token family table is introduced by:
 
 `prisma/migrations/20261213000100_auth_refresh_token_rotation/migration.sql`
 
-Refresh tokens are random, HttpOnly cookie credentials. Only SHA-256 hashes are stored. Rotation locks the current token row, marks it consumed and inserts its replacement in one database transaction. Reuse of a consumed token revokes the whole family and revokes the user's access sessions. Logout, password reset and password change also revoke refresh credentials.
+Refresh tokens are random, HttpOnly cookie credentials. Only SHA-256 hashes are stored. Rotation locks the current token row, marks it consumed and inserts its replacement in one database transaction. Reuse of a consumed token revokes the whole family and revokes the user's access sessions. Logout, password reset and password change also revoke refresh credentials. Refresh rechecks account status and the Super Admin email allowlist before issuing a replacement access token. The password, server-action, OTP, Google and Supabase callback sign-in paths issue refresh credentials when the feature flag is enabled.
 
 Access-token lifetimes remain governed by the existing role policy. Refresh lifetimes are 30 days for platform/institution admins and accountants, and 90 days for teachers, students and parents. The refresh cookie is not exposed to browser JavaScript.
 
