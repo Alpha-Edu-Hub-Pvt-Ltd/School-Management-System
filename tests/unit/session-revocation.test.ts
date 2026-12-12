@@ -3,7 +3,10 @@ import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import assert from 'node:assert/strict';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { createSessionToken } from '@/lib/jwt';
-import { createSessionToken as createInstitutionalToken } from '@/lib/auth/session';
+import {
+  createSessionToken as createInstitutionalToken,
+  verifySessionToken as verifyLegacySessionToken,
+} from '@/lib/auth/session';
 import { revokeAllUserSessions, isSessionRevoked, resetMemoryRevocationStore } from '@/lib/session-revocation';
 import { Role } from '@/types';
 
@@ -30,6 +33,18 @@ test('revocation rejects canonical JWT and unexpired legacy HMAC sessions in API
     issuedAt: Date.now(),
     expiresAt: Date.now() + 60_000,
   });
+  const expiredLegacyToken = await createInstitutionalToken({
+    userId: TEST_USER_ID,
+    role: 'faculty',
+    name: 'QA',
+    email: 'qa@example.invalid',
+    institutionId: TEST_TENANT_ID,
+    issuedAt: Date.now() - 120_000,
+    expiresAt: Date.now() - 60_000,
+  });
+  assert.ok(await verifyLegacySessionToken(legacyToken));
+  assert.equal(await verifyLegacySessionToken(expiredLegacyToken), null);
+  assert.equal(await verifyLegacySessionToken(`${legacyToken.slice(0, -1)}x`), null);
 
   for (const cookie of [`session_token=${jwt}`, `alpha_session=${legacyToken}`]) {
     assert.equal((await authenticateRequest(new Request('http://localhost', { headers: { cookie } })))?.userId, TEST_USER_ID);
