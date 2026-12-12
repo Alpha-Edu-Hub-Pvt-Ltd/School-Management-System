@@ -31,6 +31,9 @@ export async function GET(
     if (!adminAuth.ok && !isSelfStudent) {
       return adminAuth.response;
     }
+    const tenantScope = adminAuth.ok
+      ? (adminAuth.actor.isSuperAdmin ? null : adminAuth.actor.tenantId)
+      : (mobileAuth?.tenantId || null);
 
     const students = await query(
       `
@@ -49,9 +52,9 @@ export async function GET(
         i.name as institution_name
       FROM institutional_students s
       LEFT JOIN institutions i ON s.institution_id = i.id
-      WHERE s.id = $1 AND s.deleted_at IS NULL;
+      WHERE s.id = $1 AND s.deleted_at IS NULL\n        AND ($2::text IS NULL OR s.institution_id::text = $2::text);
       `,
-      [id]
+      [id, tenantScope]
     );
 
     if (students.length === 0) {
@@ -153,12 +156,14 @@ export async function PUT(
       return NextResponse.json({ success: false, error: 'Invalid student status' }, { status: 400 });
     }
 
+    const tenantScope = auth.actor.isSuperAdmin ? null : auth.actor.tenantId;
     const existing = await query(
       `SELECT s.*, i.name as institution_name 
        FROM institutional_students s
        LEFT JOIN institutions i ON s.institution_id = i.id
-       WHERE s.id = $1 AND s.deleted_at IS NULL;`,
-      [id]
+       WHERE s.id = $1 AND s.deleted_at IS NULL
+         AND ($2::text IS NULL OR s.institution_id::text = $2::text);`,
+      [id, tenantScope]
     );
     if (existing.length === 0) {
       return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });

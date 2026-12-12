@@ -1,4 +1,5 @@
 import { ensureRedisConnected } from '@/lib/redis';
+import { getDbPool } from '@/lib/db';
 
 const REVOCATION_TTL_SECONDS = 365 * 24 * 60 * 60; // Longest supported session lifetime
 
@@ -18,35 +19,49 @@ export function resetMemoryRevocationStore(): void {
  */
 export async function revokeAllUserSessions(
   userId: string,
-  options?: { failClosed?: boolean }
+  options?: { failClosed?: boolean; skipRefreshDb?: boolean }
 ): Promise<void> {
   const now = Date.now() / 1000;
   const key = `revoked_before:${userId}`;
+  const refreshEnabled = process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true';
   const shouldFailClosed =
-    options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
+    options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true' || refreshEnabled);
+  const failures: Error[] = [];
 
-  const client = await ensureRedisConnected();
-  if (client) {
+  // Attempt persistent refresh revocation even if Redis is unavailable. This
+  // ensures replay/password-reset revocation survives across app instances.
+  if (refreshEnabled && !options?.skipRefreshDb) {
     try {
-      await client.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
-      memoryRevocationStore.set(userId, {
-        revokedBefore: now,
-        expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
-      });
-      return;
-    } catch {
-      if (shouldFailClosed) {
-        throw new Error('Failed to revoke sessions: Redis unavailable (fail-closed)');
-      }
+      await getDbPool().query(
+        `UPDATE auth_refresh_tokens
+         SET revoked_at = COALESCE(revoked_at, NOW())
+         WHERE subject_id = $1 AND revoked_at IS NULL;`,
+        [userId]
+      );
+    } catch (error) {
+      failures.push(error instanceof Error ? error : new Error('Refresh token revocation failed'));
     }
-  } else if (shouldFailClosed) {
-    throw new Error('Failed to revoke sessions: Redis unavailable (fail-closed)');
+  }
+
+  try {
+    const client = await ensureRedisConnected();
+    if (client) {
+      await client.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
+    } else {
+      failures.push(new Error(shouldFailClosed ? 'Redis unavailable (fail-closed)' : 'Redis unavailable'));
+    }
+  } catch (error) {
+    failures.push(error instanceof Error ? error : new Error('Redis session revocation failed'));
   }
 
   memoryRevocationStore.set(userId, {
     revokedBefore: now,
     expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
   });
+
+  if (shouldFailClosed && failures.length > 0) {
+    throw new Error(`Failed to revoke sessions: ${failures.map((failure) => failure.message).join('; ')}`);
+  }
 }
 
 /**
@@ -66,7 +81,10 @@ export async function isSessionRevoked(
 
   const key = `revoked_before:${userId}`;
   const shouldFailClosed =
-    options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
+    options?.failClosed ?? (
+      process.env.REDIS_FAIL_CLOSED === 'true' ||
+      process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true'
+    );
 
   const client = await ensureRedisConnected();
   if (client) {

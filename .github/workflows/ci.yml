@@ -30,6 +30,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -97,6 +106,12 @@ jobs:
             docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < "$migration"
           done
 
+      - name: Apply refresh-token migration
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < prisma/migrations/20261213000100_auth_refresh_token_rotation/migration.sql
+
       - name: TypeScript type-checking
         run: npx tsc --noEmit
 
@@ -105,6 +120,13 @@ jobs:
 
       - name: Run unit & security integration tests
         run: npm test
+
+      - name: Run refresh-token rotation and replay integration tests
+        env:
+          AUTH_REFRESH_TOKENS_ENABLED: 'true'
+          REDIS_URL: redis://127.0.0.1:6379
+          REDIS_FAIL_CLOSED: 'true'
+        run: node -r tsconfig-paths/register --import tsx --test tests/integration/refresh-token-rotation.test.ts
 
       - name: Production Next.js build check
         run: npm run build

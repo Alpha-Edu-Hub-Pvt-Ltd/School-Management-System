@@ -149,6 +149,20 @@ test('Edge middleware blocks cross-origin and cross-site mutating API requests (
   const crossOriginRes = await middleware(crossOriginReq);
   assert.equal(crossOriginRes.status, 403);
 
+  // An Authorization header must not disable CSRF checks when the request
+  // also carries the browser's cookie session.
+  const cookieAndBearerCrossOrigin = new NextRequest('http://localhost:3000/api/institution/notices', {
+    method: 'POST',
+    headers: {
+      cookie: `session_token=${adminToken}`,
+      authorization: `Bearer ${adminToken}`,
+      origin: 'https://evil-attacker.example.com',
+      host: 'localhost:3000',
+    },
+  });
+  const cookieAndBearerRes = await middleware(cookieAndBearerCrossOrigin);
+  assert.equal(cookieAndBearerRes.status, 403);
+
   const crossSiteFetchReq = new NextRequest('http://localhost:3000/api/institution/notices', {
     method: 'DELETE',
     headers: {
@@ -171,4 +185,27 @@ test('Edge middleware blocks cross-origin and cross-site mutating API requests (
   });
   const sameOriginRes = await middleware(sameOriginReq);
   assert.equal(sameOriginRes.status, 200);
+
+  const refreshCookieCrossOrigin = new NextRequest('http://localhost:3000/api/auth/refresh', {
+    method: 'POST',
+    headers: {
+      cookie: 'refresh_token=opaque-refresh-credential',
+      origin: 'https://evil-attacker.example.com',
+      host: 'localhost:3000',
+      'sec-fetch-site': 'cross-site',
+    },
+  });
+  const refreshCsrfRes = await middleware(refreshCookieCrossOrigin);
+  assert.equal(refreshCsrfRes.status, 403);
+
+  const refreshCookieCrossSiteWithoutOrigin = new NextRequest('http://localhost:3000/api/auth/refresh', {
+    method: 'POST',
+    headers: {
+      cookie: 'refresh_token=opaque-refresh-credential',
+      host: 'localhost:3000',
+      'sec-fetch-site': 'cross-site',
+    },
+  });
+  const refreshNoOriginRes = await middleware(refreshCookieCrossSiteWithoutOrigin);
+  assert.equal(refreshNoOriginRes.status, 403);
 });

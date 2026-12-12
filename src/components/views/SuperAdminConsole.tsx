@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Calendar,
   Building,
@@ -23,18 +24,50 @@ import { RecentInstitutionsTable } from '@/components/RecentInstitutionsTable';
 import { QuickActionsCard } from '@/components/QuickActionsCard';
 import { RecentActivityCard } from '@/components/RecentActivityCard';
 import { AddInstitutionModal } from '@/components/AddInstitutionModal';
-import { ProvisionInstitutionScreen } from '@/components/views/ProvisionInstitutionScreen';
 import { SetCapacityModal } from '@/components/SetCapacityModal';
-import { InstitutionsView } from '@/components/InstitutionsView';
-import { OnboardingView } from '@/components/views/OnboardingView';
-import { SubscriptionsView } from '@/components/views/SubscriptionsView';
-import { PaymentsView } from '@/components/views/PaymentsView';
-import { AnalyticsView } from '@/components/views/AnalyticsView';
-import { PlatformUsersView } from '@/components/views/PlatformUsersView';
-import { PlatformSettingsView } from '@/components/views/PlatformSettingsView';
-import { AuditLogsView } from '@/components/views/AuditLogsView';
-import { PlatformSupportView } from '@/components/views/PlatformSupportView';
 import { DashboardSkeleton } from '@/components/DashboardSkeleton';
+
+const tabLoading = () => <DashboardSkeleton />;
+const ProvisionInstitutionScreen = dynamic(
+  () => import('@/components/views/ProvisionInstitutionScreen').then((m) => m.ProvisionInstitutionScreen),
+  { ssr: false, loading: tabLoading }
+);
+const InstitutionsView = dynamic(
+  () => import('@/components/InstitutionsView').then((m) => m.InstitutionsView),
+  { ssr: false, loading: tabLoading }
+);
+const OnboardingView = dynamic(
+  () => import('@/components/views/OnboardingView').then((m) => m.OnboardingView),
+  { ssr: false, loading: tabLoading }
+);
+const SubscriptionsView = dynamic(
+  () => import('@/components/views/SubscriptionsView').then((m) => m.SubscriptionsView),
+  { ssr: false, loading: tabLoading }
+);
+const PaymentsView = dynamic(
+  () => import('@/components/views/PaymentsView').then((m) => m.PaymentsView),
+  { ssr: false, loading: tabLoading }
+);
+const AnalyticsView = dynamic(
+  () => import('@/components/views/AnalyticsView').then((m) => m.AnalyticsView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformUsersView = dynamic(
+  () => import('@/components/views/PlatformUsersView').then((m) => m.PlatformUsersView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformSettingsView = dynamic(
+  () => import('@/components/views/PlatformSettingsView').then((m) => m.PlatformSettingsView),
+  { ssr: false, loading: tabLoading }
+);
+const AuditLogsView = dynamic(
+  () => import('@/components/views/AuditLogsView').then((m) => m.AuditLogsView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformSupportView = dynamic(
+  () => import('@/components/views/PlatformSupportView').then((m) => m.PlatformSupportView),
+  { ssr: false, loading: tabLoading }
+);
 import { useToast } from '@/context/ToastContext';
 import { DashboardPayload, Institution } from '@/types';
 
@@ -62,55 +95,61 @@ export default function SuperAdminDashboard() {
     domain?: string;
   } | null>(null);
 
-  // Fetch dashboard payload with resilient retry on cold-start
-  const fetchDashboardData = async (retryCount = 0, forceRefresh = false) => {
-    try {
-      const url = forceRefresh ? '/api/dashboard?refresh=1' : '/api/dashboard';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok && retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
-      }
-      const json = await res.json();
-      if (json.success) {
+  // Keep dashboard requests single-flight. The server already caches the payload;
+  // automatic retry loops and 30-second forced refreshes made cold loads and normal
+  // navigation wait on repeated full database queries.
+  const dashboardRequestRef = React.useRef<Promise<void> | null>(null);
+  const institutionsRequestRef = React.useRef<Promise<Institution[]> | null>(null);
+  const institutionsLoadedRef = React.useRef(false);
+  const lastDashboardFetchAtRef = React.useRef(0);
+
+  const fetchDashboardData = async (forceRefresh = false) => {
+    if (dashboardRequestRef.current) return dashboardRequestRef.current;
+
+    const pending = (async () => {
+      try {
+        const url = forceRefresh ? '/api/dashboard?refresh=1' : '/api/dashboard';
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Dashboard request failed (${res.status})`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Dashboard data unavailable');
         setData(json.data);
-      } else if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
+        lastDashboardFetchAtRef.current = Date.now();
+      } catch (err) {
+        console.error('Failed to load dashboard:', err);
+      } finally {
+        setLoading(false);
+        dashboardRequestRef.current = null;
       }
-    } catch (err) {
-      if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
-      }
-      console.error('Failed to load dashboard:', err);
-    } finally {
-      setLoading(false);
-    }
+    })();
+
+    dashboardRequestRef.current = pending;
+    return pending;
   };
 
-  // Fetch institutions with resilient retry on cold-start
-  const fetchAllInstitutions = async (retryCount = 0) => {
-    try {
-      const res = await fetch('/api/institutions', { cache: 'no-store' });
-      if (!res.ok && retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
+  const fetchAllInstitutions = async (): Promise<Institution[]> => {
+    if (institutionsRequestRef.current) return institutionsRequestRef.current;
+
+    const pending = (async () => {
+      try {
+        const res = await fetch('/api/institutions', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Institutions request failed (${res.status})`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Institution list unavailable');
+        const institutions = (json.institutions || []) as Institution[];
+        setAllInstitutions(institutions);
+        institutionsLoadedRef.current = true;
+        return institutions;
+      } catch (err) {
+        console.error('Failed to load all institutions:', err);
+        return [];
+      } finally {
+        institutionsRequestRef.current = null;
       }
-      const json = await res.json();
-      if (json.success) {
-        setAllInstitutions(json.institutions || []);
-      } else if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
-      }
-    } catch (err) {
-      if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
-      }
-      console.error('Failed to load all institutions:', err);
-    }
+    })();
+
+    institutionsRequestRef.current = pending;
+    return pending;
   };
 
   const fetchDashboardDataRef = React.useRef(fetchDashboardData);
@@ -119,40 +158,54 @@ export default function SuperAdminDashboard() {
   fetchAllInstitutionsRef.current = fetchAllInstitutions;
 
   useEffect(() => {
-    fetchDashboardDataRef.current();
-    fetchAllInstitutionsRef.current();
+    // The dashboard API already returns its ten most recent institutions.
+    // Defer the full, potentially large institution roster until a tab needs it.
+    void fetchDashboardDataRef.current();
 
     const handleDataChanged = () => {
-      fetchDashboardDataRef.current(0, true);
-      fetchAllInstitutionsRef.current();
+      void fetchDashboardDataRef.current();
+      if (institutionsLoadedRef.current) {
+        void fetchAllInstitutionsRef.current();
+      }
     };
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        fetchDashboardDataRef.current(0, true);
+      // Refresh only after a meaningful stale interval, not on every tab focus.
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastDashboardFetchAtRef.current > 120000
+      ) {
+        void fetchDashboardDataRef.current();
       }
     };
-
-    const pollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        fetchDashboardDataRef.current(0, true);
-      }
-    }, 30000);
 
     window.addEventListener('platform-data-changed', handleDataChanged);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      clearInterval(pollTimer);
       window.removeEventListener('platform-data-changed', handleDataChanged);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, []);
 
+  useEffect(() => {
+    if (
+      ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab) &&
+      !institutionsLoadedRef.current
+    ) {
+      void fetchAllInstitutionsRef.current();
+    }
+  }, [currentTab]);
+
   const handleRefresh = async () => {
     setIsRetrying(true);
     info('Synchronizing platform data with Supabase...');
     try {
-      await Promise.all([fetchDashboardData(0, true), fetchAllInstitutions(0)]);
+      const needsFullRoster = institutionsLoadedRef.current ||
+        ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab);
+      await Promise.all([
+        fetchDashboardData(true),
+        ...(needsFullRoster ? [fetchAllInstitutions()] : []),
+      ]);
     } finally {
       setIsRetrying(false);
     }
@@ -189,15 +242,18 @@ export default function SuperAdminDashboard() {
   };
 
   // Export report
-  const handleGenerateReport = () => {
+  const handleGenerateReport = async () => {
     if (!data) return;
     try {
+      const institutions = institutionsLoadedRef.current
+        ? allInstitutions
+        : await fetchAllInstitutionsRef.current();
       const reportData = {
         generatedAt: new Date().toISOString(),
         superAdmin: 'Platform Administrator',
         summary: data.summary,
-        institutionsCount: allInstitutions.length,
-        institutions: allInstitutions.map((i) => ({
+        institutionsCount: institutions.length,
+        institutions: institutions.map((i) => ({
           name: i.name,
           location: i.location,
           plan: i.plan_id,
@@ -260,7 +316,7 @@ export default function SuperAdminDashboard() {
           setCurrentTab(tab);
         }}
         pendingCount={data?.summary?.pendingApprovalsCount ?? 0}
-        activeInstitution={allInstitutions[0] || null}
+        activeInstitution={allInstitutions[0] || data?.recentInstitutions?.[0] || null}
       />
 
       {/* 2. Main Content Wrapper */}
@@ -319,7 +375,7 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'institutions' ? (
             /* Dedicated Institutions View */
             <InstitutionsView
-              institutions={allInstitutions}
+              institutions={allInstitutions.length > 0 ? allInstitutions : (data?.recentInstitutions || [])}
               onAddInstitution={() => {
                 setProvisioningInitialData(null);
                 setIsProvisioningScreen(true);
@@ -446,7 +502,7 @@ export default function SuperAdminDashboard() {
                   <PlatformGrowthChart data={data?.growthHistory || []} />
 
                   <RecentInstitutionsTable
-                    institutions={allInstitutions}
+                    institutions={data?.recentInstitutions || []}
                     onViewAll={() => setCurrentTab('institutions')}
                     onSetCapacity={(inst) => setSelectedInstForCapacity(inst)}
                     onToggleStatus={handleToggleStatus}

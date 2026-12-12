@@ -8,6 +8,7 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import {
   setSessionCookie,
   clearSessionCookie,
+  getSessionCookieOptions,
   getSessionFromCookies,
   getRoleDefaultPath,
   createSessionToken,
@@ -25,8 +26,17 @@ import {
   type VerifyLoginOtpInput,
 } from '@/lib/validations/auth';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { resolveTenantByHostname } from '@/lib/tenant';
 import type { AuthResult } from '@/types';
+
+async function clearRefreshCookie() {
+  (await cookies()).set('refresh_token', '', {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  });
+}
 
 /**
  * Server Action for authenticating users.
@@ -112,6 +122,33 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   await setSessionCookie(result.token, result.maxAgeSeconds);
+  (await cookies()).set('alpha_session', '', {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  });
+
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+    try {
+      const refresh = await issueRefreshToken({
+        userId: result.user.userId,
+        tenantId: result.user.tenantId,
+        role: result.user.role,
+        email: result.user.email,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        mustChangePassword: result.mustChangePassword,
+      }, { ipAddress, userAgent });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    } catch (error) {
+      console.error('[SERVER ACTION REFRESH TOKEN ISSUE ERROR]', error);
+      await clearSessionCookie();
+      await clearRefreshCookie();
+      return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
+    }
+  }
 
   const isInstitutionalAdmin = result.user.role === 'ADMIN';
   const isInstitutionalTeacher =
@@ -125,9 +162,11 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   }
 
   try {
-    const { cookies: getCookies } = await import('next/headers');
-    const cookieStore = await getCookies();
+    const cookieStore = await cookies();
 
+    // New sign-ins use only the canonical HttpOnly session_token JWT.
+    // Keep the non-authentication tenant hint for client-side tenant selection;
+    // API authorization always derives tenant scope from the verified JWT.
     if (isInstitutionalAdmin || isInstitutionalTeacher) {
       const activeInstId = result.user.tenantId || '';
       if (activeInstId) {
@@ -138,35 +177,19 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
           maxAge: result.maxAgeSeconds || 86400,
         });
       }
-
-      const { createSessionToken: createInstitutionalToken } = await import('@/lib/auth/session');
-      let sessionPayload: any = {
-        userId: result.user.userId,
-        name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Institution Admin',
-        email: result.user.email,
-        role: 'institution_admin',
-        institutionId: activeInstId,
-        institutionName: result.user.firstName || 'Institution',
-        issuedAt: Date.now(),
-        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-      };
-      if (isInstitutionalTeacher) {
-        sessionPayload = {
-          ...sessionPayload,
-          name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
-          role: 'faculty',
-        };
-      }
-      const instToken = await createInstitutionalToken(sessionPayload);
-      cookieStore.set('alpha_session', instToken, {
-        path: '/',
-        httpOnly: true,
-        sameSite: 'lax',
-        maxAge: result.maxAgeSeconds || 86400,
-      });
     }
+
+    // Expire the old HMAC credential on successful re-authentication.
+    cookieStore.set('alpha_session', '', {
+      path: '/',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      maxAge: 0,
+      expires: new Date(0),
+    });
   } catch (err) {
-    console.error('[Institutional Session Error]:', err);
+    console.error('[Institutional Session Cleanup Error]:', err);
   }
 
   return {
@@ -212,6 +235,29 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
   // Set HTTP-only secure cookie with role-tailored TTL
   await setSessionCookie(result.token, result.maxAgeSeconds);
 
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+    try {
+      const refresh = await issueRefreshToken({
+        userId: result.user.userId,
+        tenantId: result.user.tenantId,
+        role: result.user.role,
+        email: result.user.email,
+        firstName: result.user.firstName,
+        lastName: result.user.lastName,
+        mustChangePassword: result.mustChangePassword,
+      }, { ipAddress, userAgent });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    } catch (error) {
+      console.error('[OTP REFRESH TOKEN ISSUE ERROR]', error);
+      await clearSessionCookie();
+      await clearRefreshCookie();
+      return { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' };
+    }
+  }
+
   const redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
 
   return {
@@ -225,11 +271,18 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
  * Server Action to sign out current user by revoking all sessions, purging the session cookie and redirecting to /login.
  */
 export async function logoutAction(): Promise<void> {
+  const cookieStore = await cookies();
   const session = await getSessionFromCookies();
-  if (session) await revokeAllUserSessions(session.sub);
+  const refreshToken = cookieStore.get('refresh_token')?.value;
+  if (session) {
+    await revokeAllUserSessions(session.sub);
+  } else if (refreshToken) {
+    await revokeRefreshTokenFamily(refreshToken);
+  }
 
   await clearSessionCookie();
-  (await cookies()).delete('alpha_session');
+  cookieStore.delete('alpha_session');
+  cookieStore.delete('refresh_token');
   redirect('/login');
 }
 
@@ -381,6 +434,21 @@ export async function changePasswordAction(
       mustChangePassword: false,
     });
     await setSessionCookie(updatedToken);
+    if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+      const refresh = await issueRefreshToken({
+        userId: session.sub,
+        tenantId: session.tenantId,
+        role: session.role,
+        email: session.email,
+        firstName: session.firstName,
+        lastName: session.lastName,
+        mustChangePassword: false,
+      });
+      (await cookies()).set('refresh_token', refresh.token, {
+        ...getSessionCookieOptions(refresh.maxAgeSeconds),
+        sameSite: 'lax',
+      });
+    }
   }
 
   return result;

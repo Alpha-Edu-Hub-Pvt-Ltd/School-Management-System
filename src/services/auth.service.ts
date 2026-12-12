@@ -781,7 +781,15 @@ export class AuthService {
         student: 'UPDATE institutional_students SET account_access = $1::jsonb, updated_at = NOW() WHERE id = $2',
       };
       await client.query(accountUpdate[account.kind], [JSON.stringify(updatedMeta), account.id]);
-      await revokeAllUserSessions(account.id);
+      await revokeAllUserSessions(account.id, { skipRefreshDb: true });
+      if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+        await client.query(
+          `UPDATE auth_refresh_tokens
+           SET revoked_at = COALESCE(revoked_at, NOW())
+           WHERE subject_id = $1 AND revoked_at IS NULL;`,
+          [account.id]
+        );
+      }
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);

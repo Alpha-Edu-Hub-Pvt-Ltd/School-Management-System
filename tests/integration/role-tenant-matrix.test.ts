@@ -69,7 +69,10 @@ async function authedRequest(
   });
 }
 
-test('Accountant role is classified distinctly and scoped to finance routes in their own school', async () => {
+test('Accountant role is classified distinctly and scoped to finance routes in their own school', async (t) => {
+  useActiveAccountFixtures(t, [
+    { userId: ACCOUNTANT_A, tenantId: SCHOOL_A, type: 'staff' },
+  ]);
   const req = await authedRequest('http://localhost:3000/api/institution/fees', {
     role: Role.ACCOUNTANT,
     sub: ACCOUNTANT_A,
@@ -238,6 +241,7 @@ test('Parent and Student roles are isolated from institution/teacher portals and
 
 test('Teacher ownership and two-school campus isolation are enforced', async (t) => {
   useActiveAccountFixtures(t, [
+    { userId: SCHOOL_A, tenantId: SCHOOL_A, type: 'institution' },
     { userId: TEACHER_A, tenantId: SCHOOL_A, type: 'staff' },
   ]);
   const teacherReq = await authedRequest('http://localhost:3000/api/teacher/profile', {
@@ -261,7 +265,7 @@ test('Teacher ownership and two-school campus isolation are enforced', async (t)
   // Admin of School A cannot spoof School B via header or query
   const adminSpoofReq = await authedRequest('http://localhost:3000/api/institution/students', {
     role: Role.ADMIN,
-    sub: 'admin-school-a',
+    sub: SCHOOL_A,
     tenantId: SCHOOL_A,
     headers: { 'x-institution-id': SCHOOL_B },
   });

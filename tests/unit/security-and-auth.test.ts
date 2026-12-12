@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { createSessionToken, verifySessionToken } from '@/lib/jwt';
+import { SignJWT } from 'jose';
+import { createSessionToken, verifySessionToken, getJwtSecretKey, JWT_ISSUER, JWT_AUDIENCE } from '@/lib/jwt';
 import { sanitizeAccountAccess, sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import {
   decryptPaymentSecret,
@@ -20,6 +21,9 @@ import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
 import { getRoleDefaultPath, isRouteAllowedForRole } from '@/lib/session';
 import { Role } from '@/types';
+import { authenticateRequest } from '@/lib/auth/guards';
+import { getRefreshTokenLifetime } from '@/lib/auth/refresh-tokens';
+import { POST as requestAccountDeletion } from '@/app/api/auth/delete-account/route';
 
 test('JWT session token roundtrip and tamper rejection', async () => {
   const token = await createSessionToken(
@@ -45,6 +49,95 @@ test('JWT session token roundtrip and tamper rejection', async () => {
   const tampered = `${parts[0]}.${parts[1]}.invalid_signature`;
   assert.equal(await verifySessionToken(tampered), null);
   assert.equal(await verifySessionToken('not.a.jwt'), null);
+});
+
+test('JWT issuer, audience, registered claims and role are validated', async () => {
+  const baseClaims = {
+    sub: 'user-issuer-test',
+    tenantId: '11111111-1111-4111-8111-111111111111',
+    role: Role.ADMIN,
+    email: 'admin@school.edu',
+    mustChangePassword: false,
+  };
+
+  const valid = await createSessionToken(baseClaims, '1h');
+  assert.equal((await verifySessionToken(valid))?.sub, baseClaims.sub);
+
+  const wrongIssuer = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer('https://attacker.example')
+    .setAudience(JWT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(wrongIssuer), null);
+
+  const wrongAudience = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(JWT_ISSUER)
+    .setAudience('untrusted-client')
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(wrongAudience), null);
+
+  const unknownRole = await new SignJWT({ ...baseClaims, role: 'ROOT_EVERYTHING' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal(await verifySessionToken(unknownRole), null);
+
+  // Compatibility: existing sessions without either registered claim remain
+  // valid until their existing expiry; a partially migrated pair is rejected.
+  const legacyToken = await new SignJWT(baseClaims)
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  assert.equal((await verifySessionToken(legacyToken))?.sub, baseClaims.sub);
+
+  const legacySuperAdmin = await new SignJWT({
+    sub: 'legacy-super-admin',
+    tenantId: 'global-platform-superadmin',
+    role: Role.SUPER_ADMIN,
+    email: 'root@alphaeduhub.in',
+    mustChangePassword: false,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  const normalizedSuperAdmin = await verifySessionToken(legacySuperAdmin);
+  assert.equal(normalizedSuperAdmin?.role, Role.SUPER_ADMIN);
+  assert.equal(normalizedSuperAdmin?.tenantId, null);
+});
+
+test('Invalid canonical JWT cannot fall back to a stale legacy HMAC cookie', async () => {
+  const request = new Request('https://schoolerp.in/api/auth/session', {
+    headers: {
+      cookie: 'session_token=not.a.valid.jwt; alpha_session=legacy.payload.signature',
+    },
+  });
+  assert.equal(await authenticateRequest(request), null);
+});
+
+test('Refresh token lifetime is role-bounded', () => {
+  assert.equal(getRefreshTokenLifetime(Role.SUPER_ADMIN), 30 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.ADMIN), 30 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.TEACHER), 90 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.STUDENT), 90 * 24 * 60 * 60);
+});
+
+test('Account deletion requests reject anonymous callers before accepting a target email', async () => {
+  const response = await requestAccountDeletion(new Request('https://schoolerp.in/api/auth/delete-account', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'victim@example.com', reason: 'test' }),
+  }));
+  assert.equal(response.status, 401);
 });
 
 test('Credential sanitization strips password_hash and temporary_password', () => {
