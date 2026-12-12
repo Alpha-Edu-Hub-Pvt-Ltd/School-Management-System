@@ -1,5 +1,8 @@
 'use client';
 
+import { useRoleAuth } from '@/context/RoleAuthContext';
+import { useToast } from '@/context/ToastContext';
+
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -99,6 +102,27 @@ interface StudentRecord {
 export default function StudentDossierPage() {
   const params = useParams();
   const router = useRouter();
+  const { role } = useRoleAuth();
+  const { showToast } = useToast();
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDeleteStudent = async () => {
+    if (!student || !window.confirm(`Delete ${student.full_name}? Fees, marks and attendance history will be preserved.`)) return;
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`/api/institution/students/${student.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not delete student');
+      invalidateClientNavCache('students_');
+      invalidateClientNavCache(`student_dossier_${student.id}`);
+      showToast('Student deleted. Historical records were preserved.', 'success');
+      router.replace('/institution/students');
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete student', 'error');
+    } finally {
+      setIsDeleting(false);
+    }
+  };
   const { institution } = useInstitution();
   const studentId = params?.id as string;
 
@@ -478,6 +502,16 @@ export default function StudentDossierPage() {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {role === 'institution_admin' && (
+            <button
+              type="button"
+              onClick={handleDeleteStudent}
+              disabled={isDeleting || isSaving}
+              className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-xl hover:bg-rose-50 disabled:opacity-50"
+            >
+              {isDeleting ? 'Deleting…' : 'Delete'}
+            </button>
+          )}
           <button
             onClick={() => window.print()}
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
@@ -771,6 +805,8 @@ export default function StudentDossierPage() {
                   className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-900 font-medium text-sm focus:outline-none"
                 >
                   <option value="active">Active Enrolment</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="suspended">Suspended</option>
                   <option value="on_leave">Medical / Term Leave</option>
                   <option value="transferred">Transferred</option>
                   <option value="graduated">Graduated Alumni</option>

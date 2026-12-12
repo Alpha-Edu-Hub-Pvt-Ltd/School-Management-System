@@ -1,3 +1,4 @@
+import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -69,7 +70,7 @@ export async function GET(request: Request) {
         COALESCE(account_access, '{}'::jsonb) as account_access,
         status, created_at, updated_at
       FROM institutional_students
-      WHERE institution_id = $1
+      WHERE institution_id = $1 AND deleted_at IS NULL
       ORDER BY created_at DESC, full_name ASC;
       `,
       [instId]
@@ -333,7 +334,7 @@ export async function POST(request: Request) {
     // Update student_count in institutions table
     await query(
       `UPDATE institutions 
-       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1)
+       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1 AND deleted_at IS NULL)
        WHERE id = $1;`,
       [instId]
     );
@@ -467,7 +468,7 @@ export async function PATCH(request: Request) {
         `UPDATE institutional_students 
          SET remarks = remarks || jsonb_build_array(jsonb_build_object('type', 'group_tag', 'tag', $1::text, 'assigned_at', NOW()::text)),
              updated_at = NOW()
-         WHERE institution_id = $2 AND id = ANY($3::uuid[]);`,
+         WHERE institution_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL;`,
         [group_tag, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
@@ -498,11 +499,14 @@ export async function PATCH(request: Request) {
 
     if (action === 'bulk_status_change') {
       const { status } = body;
-      const cleanStatus = status || 'active';
+      if (!studentStatuses.includes(status)) {
+        return NextResponse.json({ success: false, error: 'Invalid student status' }, { status: 400 });
+      }
+      const cleanStatus = status;
       await query(
         `UPDATE institutional_students 
          SET status = $1, updated_at = NOW()
-         WHERE institution_id = $2 AND id = ANY($3::uuid[]);`,
+         WHERE institution_id = $2 AND id = ANY($3::uuid[]) AND deleted_at IS NULL;`,
         [cleanStatus, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
@@ -517,7 +521,7 @@ export async function PATCH(request: Request) {
       const targets = await query(
         `SELECT id, full_name, student_code, class_grade, section, roll_number, parent_name, student_email, parent_email, account_access
          FROM institutional_students
-         WHERE institution_id = $1 AND id = ANY($2::uuid[]);`,
+         WHERE institution_id = $1 AND id = ANY($2::uuid[]) AND deleted_at IS NULL;`,
         [instId, validIds]
       );
 

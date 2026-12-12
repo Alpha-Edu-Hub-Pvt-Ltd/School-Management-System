@@ -1,3 +1,4 @@
+import { isAccountDisabled } from '@/lib/auth/account-status';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
@@ -176,7 +177,7 @@ async function resolvePgAuthAccounts(
             s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name
      FROM institutional_students s
      LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE ($2::text IS NULL OR s.institution_id::text = $2)
+     WHERE s.deleted_at IS NULL AND ($2::text IS NULL OR s.institution_id::text = $2)
        AND (
          LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER($1)
          OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
@@ -273,7 +274,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
             s.institution_id, s.account_access, COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
      FROM institutional_students s
      LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE s.id::text = $1 OR LOWER(COALESCE(s.student_email, '')) = LOWER($1)
+     WHERE s.deleted_at IS NULL AND (s.id::text = $1 OR LOWER(COALESCE(s.student_email, '')) = LOWER($1))
      LIMIT 1;`,
     [userId]
   );
@@ -441,7 +442,7 @@ export class AuthService {
       };
     }
 
-    if (account.status.toLowerCase() === 'inactive' || account.status.toLowerCase() === 'suspended') {
+    if (isAccountDisabled(account.status)) {
       return {
         success: false,
         error: 'This account has been deactivated. Please contact your school administrator.',
@@ -568,7 +569,7 @@ export class AuthService {
     memoryOtpStore.delete(challengeKey);
 
     const account = await resolvePgAuthAccountById(challenge.userId);
-    if (!account || account.status.toLowerCase() === 'inactive') {
+    if (!account || isAccountDisabled(account.status)) {
       return {
         success: false,
         error: 'User account is inactive or not found.',
@@ -670,7 +671,7 @@ export class AuthService {
     }
 
     const account = await resolvePgAuthAccount(normalizedEmail, tenantId);
-    if (!account || account.status.toLowerCase() === 'inactive') {
+    if (!account || isAccountDisabled(account.status)) {
       return {
         success: true,
         message: 'If an active account exists with this email, a verification code has been dispatched.',
@@ -729,7 +730,7 @@ export class AuthService {
     const normalizedEmail = email.toLowerCase().trim();
     const account = await resolvePgAuthAccount(normalizedEmail, tenantId);
 
-    if (!account || account.status.toLowerCase() === 'inactive') {
+    if (!account || isAccountDisabled(account.status)) {
       return { success: false, error: 'Invalid or expired verification request.' };
     }
 
@@ -811,7 +812,7 @@ export class AuthService {
   ): Promise<{ success: boolean; message?: string; error?: string }> {
     try {
       const account = await resolvePgAuthAccountById(userId);
-      if (!account) {
+      if (!account || isAccountDisabled(account.status)) {
         return { success: false, error: 'User account not found or deactivated.' };
       }
       if (account.mustResetPassword) {

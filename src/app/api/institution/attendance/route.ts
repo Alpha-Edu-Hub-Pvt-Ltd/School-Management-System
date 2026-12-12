@@ -190,7 +190,7 @@ export async function POST(request: Request) {
     }>(
       `SELECT id, student_code, class_id
        FROM institutional_students
-       WHERE institution_id = $1 AND id = ANY($2::uuid[]);`,
+       WHERE deleted_at IS NULL AND institution_id = $1 AND id = ANY($2::uuid[]);`,
       [instId, studentIds]
     );
     const stuMap = new Map(studentRows.map((s) => [s.id, s]));
