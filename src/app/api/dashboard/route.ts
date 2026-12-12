@@ -59,6 +59,7 @@ export async function GET(request: Request) {
     }
 
     // Concurrently fetch all dashboard datasets from Supabase with error-isolated fallbacks
+    const dbStartedAt = Date.now();
     const [
       instRes,
       growthHistory,
@@ -205,6 +206,7 @@ export async function GET(request: Request) {
       }),
     ]);
 
+    const dbDurationMs = Date.now() - dbStartedAt;
     const summaryRow = instRes[0];
     const totalInstitutions = parseInt(summaryRow?.total_count || '0', 10);
     const activeInstitutions = parseInt(summaryRow?.active_count || '0', 10);
@@ -267,7 +269,7 @@ export async function GET(request: Request) {
     return NextResponse.json(responseData, {
       headers: {
         'X-Cache': 'MISS',
-        'Server-Timing': 'db;desc="Database Query Roundtrip"',
+        'Server-Timing': `db;dur=${dbDurationMs};desc="Dashboard database queries"`,
       },
     });
   } catch (error: any) {
