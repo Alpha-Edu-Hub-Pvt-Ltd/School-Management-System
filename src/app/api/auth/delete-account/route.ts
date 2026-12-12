@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
-import { authenticateRequest } from '@/lib/mobile-api';
+import { authenticateRequest } from '@/lib/auth/guards';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { isValidUUID } from '@/lib/tenant';
 
