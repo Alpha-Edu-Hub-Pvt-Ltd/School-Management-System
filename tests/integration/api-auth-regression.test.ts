@@ -136,38 +136,39 @@ test('Unauthenticated requests are rejected with 401 across all protected APIs',
 
 test('Role escalation and cross-tenant spoofing are blocked with 403', async (t) => {
   useActiveAccountFixtures(t, [
+    { userId: TENANT_A, tenantId: TENANT_A, type: 'institution' },
     { userId: TEACHER_A, tenantId: TENANT_A, type: 'staff' },
     { userId: STUDENT_A, tenantId: TENANT_A, type: 'student' },
   ]);
   // Institution admin cannot access super-admin endpoints
   assert.equal(
-    (await getInstitutions(await makeAuthedRequest('http://localhost:3000/api/institutions', { role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A }))).status,
+    (await getInstitutions(await makeAuthedRequest('http://localhost:3000/api/institutions', { role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A }))).status,
     403
   );
   assert.equal(
-    (await getDashboard(await makeAuthedRequest('http://localhost:3000/api/dashboard', { role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A }))).status,
+    (await getDashboard(await makeAuthedRequest('http://localhost:3000/api/dashboard', { role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A }))).status,
     403
   );
   assert.equal(
-    (await getSystemHealth(await makeAuthedRequest('http://localhost:3000/api/system-health', { role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A }))).status,
+    (await getSystemHealth(await makeAuthedRequest('http://localhost:3000/api/system-health', { role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A }))).status,
     403
   );
   assert.equal(
-    (await postProvision(await makeAuthedRequest('http://localhost:3000/api/institution/provision-fresh', { method: 'POST', role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A, body: {} }))).status,
+    (await postProvision(await makeAuthedRequest('http://localhost:3000/api/institution/provision-fresh', { method: 'POST', role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A, body: {} }))).status,
     403
   );
 
   // Institution admin of TENANT_A cannot switch or spoof TENANT_B
   assert.equal(
-    (await postSwitch(await makeAuthedRequest('http://localhost:3000/api/institution/switch', { method: 'POST', role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A, body: { institutionId: TENANT_B } }))).status,
+    (await postSwitch(await makeAuthedRequest('http://localhost:3000/api/institution/switch', { method: 'POST', role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A, body: { institutionId: TENANT_B } }))).status,
     403
   );
   assert.equal(
-    (await getStudents(await makeAuthedRequest(`http://localhost:3000/api/institution/students?institutionId=${TENANT_B}`, { role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A }))).status,
+    (await getStudents(await makeAuthedRequest(`http://localhost:3000/api/institution/students?institutionId=${TENANT_B}`, { role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A }))).status,
     403
   );
   assert.equal(
-    (await createBillingOrder(await makeAuthedRequest('http://localhost:3000/api/institution/billing/create-order', { method: 'POST', role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A, body: { institution_id: TENANT_B } }))).status,
+    (await createBillingOrder(await makeAuthedRequest('http://localhost:3000/api/institution/billing/create-order', { method: 'POST', role: 'ADMIN', sub: TENANT_A, tenantId: TENANT_A, body: { institution_id: TENANT_B } }))).status,
     403
   );
 
@@ -212,6 +213,7 @@ test('Static audit: every sensitive API route under src/app/api enforces auth', 
     'auth/callback/supabase/route.ts',
     'auth/forgot-password/route.ts',
     'auth/reset-password/route.ts',
+    'auth/refresh/route.ts',
     'auth/google/route.ts',
     'auth/login/route.ts',
     'auth/logout/route.ts',
