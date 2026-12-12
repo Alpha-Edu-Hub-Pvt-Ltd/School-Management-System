@@ -112,7 +112,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     // 2. Auth Session Resolution (Direct Session Token or Bearer Token)
     const authHeader = request.headers.get('authorization');
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
-    const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value || bearerToken;
+    const cookieSessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value || null;
+    const sessionCookie = cookieSessionToken || bearerToken;
+    // A bearer header does not convert a cookie-authenticated request into a
+    // bearer-only request. This prevents an extra Authorization header from
+    // bypassing CSRF checks when the browser also sends its session cookie.
+    const isBearerOnlyRequest = !cookieSessionToken && Boolean(bearerToken);
     let session: JWTPayload | null = null;
 
     if (sessionCookie) {
@@ -132,7 +137,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
     // CSRF protection for cookie-authenticated mutating API requests
     const isMutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method.toUpperCase());
-    if (isApiRoute && isMutatingMethod && !pathname.startsWith('/api/webhooks/') && !bearerToken) {
+    if (isApiRoute && isMutatingMethod && !pathname.startsWith('/api/webhooks/') && !isBearerOnlyRequest) {
       const originHeader = request.headers.get('origin');
       const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
       const hasSessionCookie = Boolean(
