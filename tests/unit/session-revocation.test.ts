@@ -84,6 +84,6 @@ test('fail-closed mode rejects sessions and throws on revocation during Redis ou
   // With failClosed, revokeAllUserSessions throws so callers (e.g. logout) can surface 503
   await assert.rejects(
     () => revokeAllUserSessions(userId, { failClosed: true }),
-    /Redis unavailable \(fail-closed\)/
+    /Failed to revoke sessions: Redis unavailable/
   );
 });
