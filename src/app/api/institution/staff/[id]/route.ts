@@ -38,7 +38,8 @@ export async function GET(
         documents, performance, account_access, career_history,
         created_at, updated_at
       FROM institutional_staff
-      WHERE staff_code = $1 OR id::text = $1
+      WHERE (staff_code = $1 OR id::text = $1)
+        AND ($2::text IS NULL OR institution_id::text = $2::text)
       ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
       LIMIT 1;
       `,
@@ -165,7 +166,8 @@ export async function PUT(
 
     const existing = await query(
       `SELECT * FROM institutional_staff
-       WHERE staff_code = $1 OR id::text = $1
+       WHERE (staff_code = $1 OR id::text = $1)
+        AND ($2::text IS NULL OR institution_id::text = $2::text)
        ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
        LIMIT 1;`,
       [id, auth.actor.tenantId || null]

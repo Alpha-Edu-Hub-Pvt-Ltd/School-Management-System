@@ -112,7 +112,12 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     // 2. Auth Session Resolution (Direct Session Token or Bearer Token)
     const authHeader = request.headers.get('authorization');
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7).trim() : null;
-    const sessionCookie = request.cookies.get(SESSION_COOKIE_NAME)?.value || bearerToken;
+    const cookieSessionToken = request.cookies.get(SESSION_COOKIE_NAME)?.value || null;
+    const sessionCookie = cookieSessionToken || bearerToken;
+    // A bearer header does not convert a cookie-authenticated request into a
+    // bearer-only request. This prevents an extra Authorization header from
+    // bypassing CSRF checks when the browser also sends its session cookie.
+    const isBearerOnlyRequest = !cookieSessionToken && Boolean(bearerToken);
     let session: JWTPayload | null = null;
 
     if (sessionCookie) {
@@ -132,11 +137,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
     // CSRF protection for cookie-authenticated mutating API requests
     const isMutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method.toUpperCase());
-    if (isApiRoute && isMutatingMethod && !pathname.startsWith('/api/webhooks/') && !bearerToken) {
+    if (isApiRoute && isMutatingMethod && !pathname.startsWith('/api/webhooks/') && !isBearerOnlyRequest) {
       const originHeader = request.headers.get('origin');
       const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
       const hasSessionCookie = Boolean(
-        request.cookies.get(SESSION_COOKIE_NAME)?.value || request.cookies.get('alpha_session')?.value
+        request.cookies.get(SESSION_COOKIE_NAME)?.value ||
+        request.cookies.get('alpha_session')?.value ||
+        request.cookies.get('refresh_token')?.value
       );
 
       if (hasSessionCookie && secFetchSite === 'cross-site') {
@@ -195,6 +202,18 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       return NextResponse.redirect(new URL('/change-password', request.url));
     }
 
+    if (
+      isProtected &&
+      !isAuthenticated &&
+      !isApiRoute &&
+      process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true' &&
+      request.cookies.get('refresh_token')?.value
+    ) {
+      const refreshUrl = new URL('/api/auth/refresh', request.url);
+      refreshUrl.searchParams.set('next', `${pathname}${request.nextUrl.search}`);
+      return NextResponse.redirect(refreshUrl);
+    }
+
     if (isProtected && !isAuthenticated) {
       if (isApiRoute) {
         return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
@@ -233,8 +252,19 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       },
     });
   } catch (err) {
+    // Authentication middleware must fail closed. Continuing the request here could
+    // bypass route checks when token verification or security configuration fails.
     console.error('[MIDDLEWARE EXECUTION ERROR]:', err);
-    return NextResponse.next();
+    if (request.nextUrl.pathname.startsWith('/api/')) {
+      return NextResponse.json(
+        { success: false, error: 'Security checks are temporarily unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    return new NextResponse('Security checks are temporarily unavailable.', {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' },
+    });
   }
 }
 

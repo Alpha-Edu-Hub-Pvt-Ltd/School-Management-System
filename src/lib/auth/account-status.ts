@@ -1,26 +1,50 @@
 import { query } from '@/lib/db';
+import { getCachedAsync, setCached } from '@/lib/cache';
 
 export const studentStatuses: readonly string[] = [
   'active', 'inactive', 'suspended', 'on_leave', 'transferred', 'graduated',
 ];
 
 export function isAccountDisabled(status: string): boolean {
-  return ['inactive', 'suspended', 'disabled', 'deactivated'].includes(status.trim().toLowerCase());
+  return ['inactive', 'suspended', 'disabled', 'deactivated', 'terminated', 'resigned', 'transferred', 'graduated'].includes(status.trim().toLowerCase());
 }
 
 /** Read live account state so a long-lived token cannot bypass deactivation. */
 export async function canUseAccount(userId: string, role: string, tenantId: string | null) {
   const normalizedRole = role.toUpperCase();
   const student = ['STUDENT', 'PARENT'].includes(normalizedRole);
-  const staff = ['TEACHER', 'FACULTY'].includes(normalizedRole);
-  if (!student && !staff) return true;
-  if (!tenantId) return false;
+  const staff = ['TEACHER', 'FACULTY', 'ACCOUNTANT'].includes(normalizedRole);
+  const institutionAdmin = ['ADMIN', 'INSTITUTION_ADMIN'].includes(normalizedRole);
 
-  const rows = await query<{ status: string | null }>(
-    student
-      ? 'SELECT status FROM institutional_students WHERE id::text = $1 AND institution_id::text = $2 AND deleted_at IS NULL'
-      : 'SELECT status FROM institutional_staff WHERE id::text = $1 AND institution_id::text = $2',
-    [userId, tenantId],
-  );
-  return rows.length > 0 && !isAccountDisabled(rows[0].status || 'active');
+  if (!student && !staff && !institutionAdmin) return true;
+
+  // A short server-side cache removes repeated account-status round trips during
+  // dashboard boot (session check + several API calls). Revocation remains a
+  // separate per-request check, and deactivation visibility is bounded to 5s.
+  const cacheKey = `auth:account-status:${normalizedRole}:${tenantId || 'none'}:${userId}`;
+  const cached = await getCachedAsync<boolean>(cacheKey);
+  if (cached !== null) return cached;
+
+  let allowed = false;
+  if (institutionAdmin) {
+    // Institution-admin identities are represented by the institution row itself.
+    if (tenantId && userId === tenantId) {
+      const rows = await query<{ status: string | null }>(
+        'SELECT status FROM institutions WHERE id::text = $1 LIMIT 1',
+        [tenantId],
+      );
+      allowed = rows.length > 0 && String(rows[0].status || '').trim().toLowerCase() === 'active';
+    }
+  } else if (tenantId) {
+    const rows = await query<{ status: string | null }>(
+      student
+        ? 'SELECT status FROM institutional_students WHERE id::text = $1 AND institution_id::text = $2 AND deleted_at IS NULL'
+        : 'SELECT status FROM institutional_staff WHERE id::text = $1 AND institution_id::text = $2',
+      [userId, tenantId],
+    );
+    allowed = rows.length > 0 && !isAccountDisabled(rows[0].status || 'active');
+  }
+
+  setCached(cacheKey, allowed, 5);
+  return allowed;
 }

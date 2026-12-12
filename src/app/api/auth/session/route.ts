@@ -10,10 +10,16 @@ export async function GET(request: Request) {
     userId: actor.userId, name: actor.name || actor.email, email: actor.email,
     role: actor.role, institutionId: actor.tenantId,
   };
+  const cookieHeader = request.headers.get('cookie') || '';
+  const refreshAvailable = !user && /(?:^|;\s*)refresh_token=/.test(cookieHeader);
+
   return NextResponse.json({
     success: true,
     authenticated: Boolean(user),
     user,
     permissions: user ? ROLE_PERMISSIONS[user.role as UserRole] ?? [] : [],
+    refreshAvailable,
+  }, {
+    headers: { 'Cache-Control': 'private, no-store' },
   });
 }

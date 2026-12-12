@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
 
 export const dynamic = 'force-dynamic';
 
 const COOKIES_TO_CLEAR = [
   'session_token',
+  'refresh_token',
   'aeh_session',
   'alpha_session',
   'alpha_active_institution_id',
@@ -27,14 +29,32 @@ function expireAllAuthCookies(response: NextResponse) {
   }
 }
 
+function readRefreshCookie(request: Request): string | null {
+  const header = request.headers.get('cookie') || '';
+  for (const part of header.split(';')) {
+    const separator = part.indexOf('=');
+    if (separator < 0 || part.slice(0, separator).trim() !== 'refresh_token') continue;
+    const value = part.slice(separator + 1).trim();
+    try { return decodeURIComponent(value); } catch { return value; }
+  }
+  return null;
+}
+
 async function finishLogout(request: Request, response: NextResponse) {
   const actor = await authenticateRequest(request);
-  if (actor) {
-    try {
+  const refreshToken = readRefreshCookie(request);
+  try {
+    if (actor) {
       await revokeAllUserSessions(actor.userId);
-    } catch {
-      response = NextResponse.json({ success: false, error: 'Session revocation is temporarily unavailable.' }, { status: 503 });
     }
+    if (refreshToken) {
+      await revokeRefreshTokenFamily(refreshToken);
+    }
+  } catch {
+    response = NextResponse.json(
+      { success: false, error: 'Session revocation is temporarily unavailable.' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } }
+    );
   }
   expireAllAuthCookies(response);
   return response;

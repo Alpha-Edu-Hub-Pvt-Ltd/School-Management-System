@@ -1,7 +1,7 @@
 import type { TestContext } from 'node:test';
 import { DatabaseUnavailableError } from '@/lib/db';
 
-type Fixture = { userId: string; tenantId: string; type: 'student' | 'staff' };
+type Fixture = { userId: string; tenantId: string; type: 'student' | 'staff' | 'institution' };
 
 /** These guard tests use signed, synthetic principals without a real database. */
 export function useActiveAccountFixtures(t: TestContext, fixtures: Fixture[]) {
@@ -9,12 +9,23 @@ export function useActiveAccountFixtures(t: TestContext, fixtures: Fixture[]) {
   const previous = globalThis.__supabaseDbPool;
   globalThis.__supabaseDbPool = {
     async query(sql: string, params: string[]) {
-      const relation = /^SELECT status FROM institutional_(students|staff) WHERE /.exec(sql)?.[1];
+      const relation = /^SELECT status FROM (institutions|institutional_students|institutional_staff)\s+WHERE\b/i.exec(sql.trim())?.[1]?.toLowerCase();
       if (!relation) throw new DatabaseUnavailableError();
-      const type = relation === 'students' ? 'student' : 'staff';
-      const exists = fixtures.some((fixture) =>
-        fixture.type === type && fixture.userId === params[0] && fixture.tenantId === params[1],
-      );
+
+      // Institution-admin status is looked up by the institution row ID alone.
+      // Student/staff status is scoped by both account ID and institution ID.
+      const exists = relation === 'institutions'
+        ? fixtures.some((fixture) =>
+            fixture.type === 'institution' &&
+            fixture.userId === params[0] &&
+            fixture.tenantId === params[0],
+          )
+        : fixtures.some((fixture) =>
+            fixture.type === (relation === 'institutional_students' ? 'student' : 'staff') &&
+            fixture.userId === params[0] &&
+            fixture.tenantId === params[1],
+          );
+
       return { rows: exists ? [{ status: 'active' }] : [] };
     },
   };

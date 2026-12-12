@@ -32,6 +32,10 @@ export async function authenticateRequest(
       };
     }
 
+    // A malformed/expired JWT must not be reinterpreted as a legacy HMAC
+    // credential. Two-part HMAC tokens remain accepted only for older clients.
+    if (bearerToken.split('.').length === 3) return null;
+
     try {
       const { verifySessionToken: verifyInstToken } = await import('@/lib/auth/session');
       const instSession = await verifyInstToken(bearerToken);

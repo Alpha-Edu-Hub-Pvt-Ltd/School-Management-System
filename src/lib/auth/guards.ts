@@ -54,33 +54,36 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   const sessionJwt = getCookieFromRequest(request, 'session_token') || bearer;
 
   if (sessionJwt) {
+    // A present but invalid primary JWT must never fall back to a weaker legacy
+    // cookie. This prevents stale alpha_session cookies masking revoked JWTs.
     const payload = await verifyRootJwtToken(sessionJwt);
-    if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
-      if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
-      const normalized = String(payload.role || '').toUpperCase();
-      const mappedRole: VerifiedActor['role'] =
-        normalized === 'SUPER_ADMIN'
-          ? 'super_admin'
-          : normalized === 'ADMIN'
-          ? 'institution_admin'
-          : normalized === 'ACCOUNTANT'
-          ? 'accountant'
-          : normalized === 'TEACHER'
-          ? 'faculty'
-          : normalized === 'PARENT'
-          ? 'parent'
-          : 'student';
+    if (!payload) return null;
 
-      return {
-        userId: payload.sub,
-        name: [payload.firstName, payload.lastName].filter(Boolean).join(' '),
-        email: payload.email || '',
-        role: mappedRole,
-        isSuperAdmin: normalized === 'SUPER_ADMIN',
-        isInstitutionAdmin: normalized === 'ADMIN',
-        tenantId: payload.tenantId || null,
-      };
-    }
+    const issuedAt = payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat;
+    if (await isSessionRevoked(payload.sub, issuedAt)) return null;
+    if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
+
+    const normalized = payload.role.toUpperCase();
+    const roleMap: Record<string, VerifiedActor['role']> = {
+      SUPER_ADMIN: 'super_admin',
+      ADMIN: 'institution_admin',
+      ACCOUNTANT: 'accountant',
+      TEACHER: 'faculty',
+      PARENT: 'parent',
+      STUDENT: 'student',
+    };
+    const mappedRole = roleMap[normalized];
+    if (!mappedRole) return null;
+
+    return {
+      userId: payload.sub,
+      name: [payload.firstName, payload.lastName].filter(Boolean).join(' '),
+      email: payload.email || '',
+      role: mappedRole,
+      isSuperAdmin: normalized === 'SUPER_ADMIN',
+      isInstitutionAdmin: normalized === 'ADMIN',
+      tenantId: payload.tenantId || null,
+    };
   }
 
   const alphaSessionCookie = getCookieFromRequest(request, 'alpha_session');
@@ -182,10 +185,13 @@ export async function requireInstitutionTenant(
   }
 
   if (actor.isSuperAdmin) {
-    const tenant = await resolveTenant(
-      request,
-      explicitTargetId && isValidUUID(explicitTargetId) ? explicitTargetId : null
-    );
+    if (explicitTargetId && !isValidUUID(explicitTargetId)) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Invalid institution ID' }, { status: 400 }),
+      };
+    }
+    const tenant = await resolveTenant(request, explicitTargetId || null);
     return { ok: true, actor, instId: tenant.id, tenant };
   }
 

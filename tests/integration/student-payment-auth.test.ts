@@ -8,10 +8,10 @@ import { Role } from '@/types';
 
 test('student payment routes reject sessions for staff before contacting Razorpay', async (t) => {
   useActiveAccountFixtures(t, [
-    { userId: 'staff-test-user', tenantId: 'qa-campus', type: 'staff' },
+    { userId: '33333333-3333-4333-8333-333333333332', tenantId: '11111111-1111-4111-8111-111111111111', type: 'staff' },
   ]);
   const token = await createSessionToken({
-    sub: 'staff-test-user', role: Role.TEACHER, tenantId: 'qa-campus', email: 'staff@example.invalid',
+    sub: '33333333-3333-4333-8333-333333333332', role: Role.TEACHER, tenantId: '11111111-1111-4111-8111-111111111111', email: 'staff@example.invalid',
   });
   for (const handler of [createLink, verifyPayment]) {
     const response = await handler(new Request('http://localhost/api/student/fees', {

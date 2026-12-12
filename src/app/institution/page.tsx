@@ -30,7 +30,20 @@ import { getNoticeAudienceLabel, getNoticeVisualStyle } from '@/lib/notices';
 import NoticeComposerModal from '@/components/institution/notices/NoticeComposerModal';
 import AcademicCalendarCard from '@/components/institution/AcademicCalendarCard';
 
-let cachedDashboardData: any = null;
+const dashboardDataByTenant = new Map<string, any>();
+
+function getDashboardScope(): string {
+  if (typeof window === 'undefined') return 'default';
+  const params = new URLSearchParams(window.location.search);
+  const fromUrl = params.get('institutionId') || params.get('institution_id');
+  if (fromUrl) return fromUrl;
+  const cookieMatch = document.cookie.match(/(?:^|;\\s*)alpha_active_institution_id=([^;]+)/);
+  return cookieMatch?.[1] ? decodeURIComponent(cookieMatch[1]) : 'default';
+}
+
+function getCachedDashboardData(): any {
+  return dashboardDataByTenant.get(getDashboardScope()) || null;
+}
 
 export default function InstitutionalDashboard() {
   const { showToast } = useToast();
@@ -39,31 +52,31 @@ export default function InstitutionalDashboard() {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return [];
+      if (urlInstId && !getCachedDashboardData()) return [];
     }
-    return cachedDashboardData?.calendarEvents || [];
+    return getCachedDashboardData()?.calendarEvents || [];
   });
   const [notices, setNotices] = useState<any[]>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return [];
+      if (urlInstId && !getCachedDashboardData()) return [];
     }
-    return cachedDashboardData?.notices || [];
+    return getCachedDashboardData()?.notices || [];
   });
   const [institutionData, setInstitutionData] = useState<any>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return null;
+      if (urlInstId && !getCachedDashboardData()) return null;
     }
-    return cachedDashboardData?.institution || null;
+    return getCachedDashboardData()?.institution || null;
   });
   const [liveStats, setLiveStats] = useState<any>(() => {
     if (typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id');
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) {
+      if (urlInstId && !getCachedDashboardData()) {
         return {
           studentCount: 0,
           staffCount: 0,
@@ -73,7 +86,7 @@ export default function InstitutionalDashboard() {
         };
       }
     }
-    return cachedDashboardData?.stats || {
+    return getCachedDashboardData()?.stats || {
       studentCount: 0,
       staffCount: 0,
       classesCount: 0,
@@ -87,9 +100,9 @@ export default function InstitutionalDashboard() {
       const urlInstId = urlParams.get('institutionId') || urlParams.get('institution_id') || 'default';
       const cacheKey = `dashboard_${urlInstId}`;
       if (hasClientNavCache(cacheKey)) return false;
-      if (urlInstId && cachedDashboardData?.institution?.id !== urlInstId) return true;
+      if (urlInstId && !getCachedDashboardData()) return true;
     }
-    return !cachedDashboardData;
+    return !getCachedDashboardData();
   });
 
   const [isOnboardingDismissed, setIsOnboardingDismissed] = useState(() => {
@@ -138,76 +151,84 @@ export default function InstitutionalDashboard() {
     setBannerIndex(0);
   };
 
+  const dataRequestRef = React.useRef<Promise<void> | null>(null);
+
   const fetchData = async (force = false) => {
-    try {
-      const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || institutionData?.id || 'default';
-      const cacheKey = `dashboard_${urlInstId}`;
+    if (dataRequestRef.current) return dataRequestRef.current;
 
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<any>(cacheKey);
-        if (cached) {
-          cachedDashboardData = cached;
-          setCalendarEvents(cached.calendarEvents || []);
-          setNotices(cached.notices || []);
-          setInstitutionData(cached.institution);
-          if (cached.stats) setLiveStats(cached.stats);
-          setLoading(false);
-          return;
+    const pending = (async () => {
+      try {
+        const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const scopeId = getDashboardScope();
+        const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') ||
+          (scopeId !== 'default' ? scopeId : institutionData?.id || 'default');
+        const cacheKey = `dashboard_${urlInstId}`;
+
+        if (!force && hasClientNavCache(cacheKey)) {
+          const cached = getClientNavCache<any>(cacheKey);
+          if (cached) {
+            dashboardDataByTenant.set(urlInstId, cached);
+            setCalendarEvents(cached.calendarEvents || []);
+            setNotices(cached.notices || []);
+            setInstitutionData(cached.institution);
+            if (cached.stats) setLiveStats(cached.stats);
+            setLoading(false);
+            return;
+          }
         }
-      }
 
-      if (urlInstId && typeof document !== 'undefined' && urlInstId !== 'default') {
-        document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
-      }
-      if (!cachedDashboardData && !hasClientNavCache(cacheKey)) {
-        setLoading(true);
-      }
-      const endpoint = urlInstId && urlInstId !== 'default' ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}` : '/api/institution/data';
-      const res = await fetch(endpoint);
-      const data = await res.json();
-      if (data.success) {
-        cachedDashboardData = data;
+        if (urlInstId && typeof document !== 'undefined' && urlInstId !== 'default') {
+          document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
+        }
+        if (!getCachedDashboardData() && !hasClientNavCache(cacheKey)) setLoading(true);
+
+        const endpoint = urlInstId && urlInstId !== 'default'
+          ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}`
+          : '/api/institution/data';
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Institution dashboard request failed (${res.status})`);
+        const data = await res.json();
+
+        if (!data.success) throw new Error(data.error || 'Institution dashboard data unavailable');
+        dashboardDataByTenant.set(urlInstId, data);
         setClientNavCache(cacheKey, data);
         setCalendarEvents(data.calendarEvents || []);
         setNotices(data.notices || []);
         setInstitutionData(data.institution);
-        if (data.stats) {
-          setLiveStats(data.stats);
-        }
+        if (data.stats) setLiveStats(data.stats);
+      } catch (err) {
+        console.error('Error fetching institutional dashboard data:', err);
+      } finally {
+        setLoading(false);
+        dataRequestRef.current = null;
       }
-    } catch (err) {
-      console.error('Error fetching institutional dashboard data:', err);
-    } finally {
-      setLoading(false);
-    }
+    })();
+
+    dataRequestRef.current = pending;
+    return pending;
   };
 
   const fetchDataRef = React.useRef(fetchData);
   fetchDataRef.current = fetchData;
 
   useEffect(() => {
-    const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-    const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || 'default';
+    const urlInstId = getDashboardScope();
     const cacheKey = `dashboard_${urlInstId}`;
 
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<any>(cacheKey);
-      if (cached) {
-        cachedDashboardData = cached;
-        setCalendarEvents(cached.calendarEvents || []);
-        setNotices(cached.notices || []);
-        setInstitutionData(cached.institution);
-        if (cached.stats) setLiveStats(cached.stats);
-        setLoading(false);
-        return;
-      }
+    const cached = hasClientNavCache(cacheKey) ? getClientNavCache<any>(cacheKey) : null;
+    if (cached) {
+      dashboardDataByTenant.set(urlInstId, cached);
+      setCalendarEvents(cached.calendarEvents || []);
+      setNotices(cached.notices || []);
+      setInstitutionData(cached.institution);
+      if (cached.stats) setLiveStats(cached.stats);
+      setLoading(false);
+    } else {
+      void fetchDataRef.current();
     }
 
-    fetchDataRef.current();
-
     const handleDataChanged = () => {
-      fetchDataRef.current(true);
+      void fetchDataRef.current(true);
     };
 
     window.addEventListener('platform-data-changed', handleDataChanged);
