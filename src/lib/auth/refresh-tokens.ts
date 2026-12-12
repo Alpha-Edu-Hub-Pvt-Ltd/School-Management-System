@@ -156,8 +156,8 @@ export async function rotateRefreshToken(
         [row.family_id]
       );
       await client.query('COMMIT');
-      if (row.consumed_at) replayUserId = identity.userId;
-      result = { ok: false, replayDetected: Boolean(row.consumed_at), userId: identity.userId };
+      if (row.consumed_at || sessionRevoked) replayUserId = identity.userId;
+      result = { ok: false, replayDetected: Boolean(row.consumed_at || sessionRevoked), userId: identity.userId };
     } else {
       const consumed = await client.query(
         `UPDATE auth_refresh_tokens
