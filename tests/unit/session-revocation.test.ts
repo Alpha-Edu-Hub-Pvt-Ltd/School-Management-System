@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { randomUUID } from 'crypto';
 import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import assert from 'node:assert/strict';
 import { authenticateRequest } from '@/lib/auth/guards';
@@ -62,7 +63,7 @@ test('revocation rejects canonical JWT and unexpired legacy HMAC sessions in API
   }
 });
 
-const TEST_USER_ID = '33333333-3333-4333-8333-333333333332';
+const TEST_USER_ID = randomUUID();
 const TEST_TENANT_ID = '11111111-1111-4111-8111-111111111111';
 
 test('fail-closed mode rejects sessions and throws on revocation during Redis outage', async (t) => {
