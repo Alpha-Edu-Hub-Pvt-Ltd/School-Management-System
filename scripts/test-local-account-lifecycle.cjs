@@ -84,6 +84,32 @@ async function main(){
     tokens[role]=(await login(identity[role],reset,via)).token;
     console.log(role+' first change, old session, OTP delivery, OTP reuse, new password verified');
   }
+  await db.query(`UPDATE institutions SET current_academic_year = '2026-2027' WHERE id = $1`, [school]);
+  await db.query(`
+    INSERT INTO institutional_timetable_master
+      (institution_id, academic_year, status, class_name, grade, section, day_of_week, period_number, subject)
+    VALUES ($1, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Mathematics'),
+           ($1, '2026-2027', 'draft', 'Class 7 - A', 'Class 7', 'A', 'Monday', 2, 'Draft subject'),
+           ($1, '2026-2027', 'published', 'Class 7 - B', 'Class 7', 'B', 'Monday', 1, 'Other section'),
+           ($2, '2026-2027', 'published', 'Class 7 - A', 'Class 7', 'A', 'Monday', 1, 'Other school');
+  `, [school, schoolB]);
+  await db.query(`
+    INSERT INTO institutional_notices (institution_id, title, content, target_audience, status)
+    VALUES ($1, 'Student notice', 'Synthetic content', 'students', 'active'),
+           ($1, 'Teacher notice', 'Synthetic content', 'staff', 'active'),
+           ($1, 'Archived notice', 'Synthetic content', 'all', 'archived'),
+           ($2, 'Other tenant', 'Synthetic content', 'all', 'active');
+  `, [school, schoolB]);
+  const studentAuth = { token: tokens.student };
+  const timetable = await call('/api/student/timetable', studentAuth);
+  assert.deepEqual(timetable.schedule['Class 7 - A'].Monday.map((slot) => slot.subject), ['Mathematics']);
+  assert.deepEqual(Object.keys(timetable.schedule), ['Class 7 - A']);
+  assert.equal((await call('/api/student/attendance', studentAuth)).attendedDays, 1);
+  assert.deepEqual((await call('/api/mobile/notices', studentAuth)).notices.map((n) => n.title), ['Student notice']);
+  assert.deepEqual((await call('/api/mobile/notices', { token: tokens.teacher })).notices.map((n) => n.title), ['Teacher notice']);
+  await call('/api/student/timetable', { token: tokens.teacher, expected: 403 });
+  await call('/api/student/attendance', { expected: 401 });
+  console.log('Mobile timetable, attendance and notice endpoints verified with local records');
   const studentPath='/api/institution/students/'+student;
   const admin={token:tokens.admin};
   await call('/api/institution/students/'+studentB,{...admin,method:'DELETE',expected:404});
