@@ -78,9 +78,6 @@ jobs:
           NEXT_PUBLIC_APP_DOMAIN=localhost:3000
           NEXT_PUBLIC_APP_URL=http://localhost:3000
           NEXT_PUBLIC_APP_NAME=Alpha Edu Hub
-          AUTH_REFRESH_TOKENS_ENABLED=true
-          REDIS_URL=redis://127.0.0.1:6379
-          REDIS_FAIL_CLOSED=true
           EOF
 
       - name: Secret-leak guard (no committed env files or live private keys)
@@ -123,6 +120,13 @@ jobs:
 
       - name: Run unit & security integration tests
         run: npm test
+
+      - name: Run refresh-token rotation and replay integration tests
+        env:
+          AUTH_REFRESH_TOKENS_ENABLED: 'true'
+          REDIS_URL: redis://127.0.0.1:6379
+          REDIS_FAIL_CLOSED: 'true'
+        run: node -r tsconfig-paths/register --import tsx --test tests/integration/refresh-token-rotation.test.ts
 
       - name: Production Next.js build check
         run: npm run build
