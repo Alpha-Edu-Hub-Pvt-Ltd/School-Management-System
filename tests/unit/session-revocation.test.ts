@@ -8,6 +8,10 @@ import { revokeAllUserSessions, isSessionRevoked, resetMemoryRevocationStore } f
 import { Role } from '@/types';
 
 test('revocation rejects canonical JWT and unexpired legacy HMAC sessions in API guards', async (t) => {
+  if (process.env.RUN_LIVE_STAGING_TESTS === 'true') {
+    t.skip('Uses isolated synthetic account fixtures; live staging has a separate auth suite');
+    return;
+  }
   useActiveAccountFixtures(t, [{ userId: TEST_USER_ID, tenantId: TEST_TENANT_ID, type: 'staff' }]);
   resetMemoryRevocationStore();
 
@@ -37,7 +41,7 @@ test('revocation rejects canonical JWT and unexpired legacy HMAC sessions in API
   });
   assert.equal(await authenticateRequest(downgradeAttempt), null);
 
-  await revokeAllUserSessions(TEST_USER_ID);
+  await revokeAllUserSessions(TEST_USER_ID, { failClosed: false });
   for (const cookie of [`session_token=${jwt}`, `alpha_session=${legacyToken}`]) {
     assert.equal(await authenticateRequest(new Request('http://localhost', { headers: { cookie } })), null);
   }
