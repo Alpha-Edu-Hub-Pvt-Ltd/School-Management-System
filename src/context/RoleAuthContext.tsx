@@ -44,7 +44,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       // If the access JWT has expired but the HttpOnly refresh cookie is still
       // valid, rotate it once and retry session resolution without interrupting
       // the current portal.
-      if (data.success && !data.authenticated) {
+      if (data.success && !data.authenticated && data.refreshAvailable === true) {
         const refresh = await fetch('/api/auth/refresh', {
           method: 'POST',
           cache: 'no-store',
