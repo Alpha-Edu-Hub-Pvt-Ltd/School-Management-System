@@ -3,12 +3,25 @@ import type { JWTPayload, RoleType } from '@/types';
 
 import { requireSigningSecret } from '@/lib/auth/signing-secret';
 
+export const JWT_ISSUER = 'https://alphaeduhub.in';
+export const JWT_AUDIENCE = 'alphaeduhub-web';
+const VALID_ROLES = new Set<string>([
+  'SUPER_ADMIN',
+  'ADMIN',
+  'TEACHER',
+  'ACCOUNTANT',
+  'PARENT',
+  'STUDENT',
+]);
+const MAX_SESSION_LIFETIME_SECONDS = 366 * 24 * 60 * 60;
+
 export function getJwtSecretKey(): Uint8Array {
   return new TextEncoder().encode(requireSigningSecret('JWT_SECRET'));
 }
 
 /**
- * Creates a signed JWT session token with customizable expiration time (e.g. '7d', '24h', '4h').
+ * Creates a signed JWT session token. Newly issued tokens always carry an
+ * explicit issuer and audience; legacy tokens remain verifiable during rollout.
  */
 export async function createSessionToken(
   payload: Omit<JWTPayload, 'iat' | 'exp'>,
@@ -16,40 +29,71 @@ export async function createSessionToken(
 ): Promise<string> {
   const key = getJwtSecretKey();
   return new SignJWT({ ...payload, issuedAtMs: Date.now() })
-    .setProtectedHeader({ alg: 'HS256' })
+    .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime(expiresIn)
     .sign(key);
 }
 
 /**
- * Verifies and decodes a signed JWT session token.
- * Returns null if token is expired, corrupted, tampered with, or signature is invalid.
+ * Verifies signature, registered claims, application claims, role and tenant
+ * context. Tokens issued before issuer/audience enforcement are accepted only
+ * when BOTH claims are absent, allowing a bounded compatibility rollout.
  */
 export async function verifySessionToken(token: string): Promise<JWTPayload | null> {
-  if (!token || typeof token !== 'string') return null;
+  if (!token || typeof token !== 'string' || token.length > 8192) return null;
 
   try {
     const key = getJwtSecretKey();
-    const { payload } = await jwtVerify(token, key, {
+    const { payload, protectedHeader } = await jwtVerify(token, key, {
       algorithms: ['HS256'],
     });
 
-    if (!payload.sub || typeof payload.sub !== 'string') {
-      return null;
-    }
-    if (!payload.role || typeof payload.role !== 'string') {
-      return null;
+    if (protectedHeader.typ !== undefined && protectedHeader.typ !== 'JWT') return null;
+    if (typeof payload.sub !== 'string' || payload.sub.trim().length === 0) return null;
+    if (typeof payload.role !== 'string' || !VALID_ROLES.has(payload.role)) return null;
+    if (typeof payload.iat !== 'number' || !Number.isFinite(payload.iat)) return null;
+    if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) return null;
+
+    const now = Math.floor(Date.now() / 1000);
+    if (payload.iat > now + 60 || payload.exp <= payload.iat) return null;
+    if (payload.exp - payload.iat > MAX_SESSION_LIFETIME_SECONDS) return null;
+
+    // Accept pre-hardening tokens only when both registered claims are absent.
+    const hasIssuer = payload.iss !== undefined;
+    const hasAudience = payload.aud !== undefined;
+    if (hasIssuer !== hasAudience) return null;
+    if (hasIssuer) {
+      if (payload.iss !== JWT_ISSUER) return null;
+      const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+      if (!audiences.includes(JWT_AUDIENCE)) return null;
     }
 
+    const tenantId = payload.tenantId;
+    if (tenantId !== null && typeof tenantId !== 'string') return null;
+    if (payload.role !== 'SUPER_ADMIN' && (!tenantId || tenantId.trim().length === 0)) return null;
+    if (payload.role === 'SUPER_ADMIN' && tenantId !== null) return null;
+
+    if (payload.email !== undefined && typeof payload.email !== 'string') return null;
+    if (payload.firstName !== undefined && typeof payload.firstName !== 'string') return null;
+    if (payload.lastName !== undefined && typeof payload.lastName !== 'string') return null;
+    if (payload.mustChangePassword !== undefined && typeof payload.mustChangePassword !== 'boolean') return null;
+    if (payload.issuedAtMs !== undefined && (
+      typeof payload.issuedAtMs !== 'number' ||
+      !Number.isFinite(payload.issuedAtMs) ||
+      Math.abs(payload.issuedAtMs / 1000 - payload.iat) > 60
+    )) return null;
+
     return {
-      sub: payload.sub as string,
-      tenantId: (payload.tenantId as string) || null,
+      sub: payload.sub,
+      tenantId: tenantId as string | null,
       role: payload.role as RoleType,
       email: (payload.email as string) || '',
       firstName: payload.firstName as string | undefined,
       lastName: payload.lastName as string | undefined,
-      mustChangePassword: Boolean(payload.mustChangePassword),
+      mustChangePassword: payload.mustChangePassword === true,
       issuedAtMs: typeof payload.issuedAtMs === 'number' ? payload.issuedAtMs : undefined,
       iat: payload.iat,
       exp: payload.exp,
