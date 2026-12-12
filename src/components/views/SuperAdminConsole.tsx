@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import {
   Calendar,
   Building,
@@ -23,18 +24,50 @@ import { RecentInstitutionsTable } from '@/components/RecentInstitutionsTable';
 import { QuickActionsCard } from '@/components/QuickActionsCard';
 import { RecentActivityCard } from '@/components/RecentActivityCard';
 import { AddInstitutionModal } from '@/components/AddInstitutionModal';
-import { ProvisionInstitutionScreen } from '@/components/views/ProvisionInstitutionScreen';
 import { SetCapacityModal } from '@/components/SetCapacityModal';
-import { InstitutionsView } from '@/components/InstitutionsView';
-import { OnboardingView } from '@/components/views/OnboardingView';
-import { SubscriptionsView } from '@/components/views/SubscriptionsView';
-import { PaymentsView } from '@/components/views/PaymentsView';
-import { AnalyticsView } from '@/components/views/AnalyticsView';
-import { PlatformUsersView } from '@/components/views/PlatformUsersView';
-import { PlatformSettingsView } from '@/components/views/PlatformSettingsView';
-import { AuditLogsView } from '@/components/views/AuditLogsView';
-import { PlatformSupportView } from '@/components/views/PlatformSupportView';
 import { DashboardSkeleton } from '@/components/DashboardSkeleton';
+
+const tabLoading = () => <DashboardSkeleton />;
+const ProvisionInstitutionScreen = dynamic(
+  () => import('@/components/views/ProvisionInstitutionScreen').then((m) => m.ProvisionInstitutionScreen),
+  { ssr: false, loading: tabLoading }
+);
+const InstitutionsView = dynamic(
+  () => import('@/components/InstitutionsView').then((m) => m.InstitutionsView),
+  { ssr: false, loading: tabLoading }
+);
+const OnboardingView = dynamic(
+  () => import('@/components/views/OnboardingView').then((m) => m.OnboardingView),
+  { ssr: false, loading: tabLoading }
+);
+const SubscriptionsView = dynamic(
+  () => import('@/components/views/SubscriptionsView').then((m) => m.SubscriptionsView),
+  { ssr: false, loading: tabLoading }
+);
+const PaymentsView = dynamic(
+  () => import('@/components/views/PaymentsView').then((m) => m.PaymentsView),
+  { ssr: false, loading: tabLoading }
+);
+const AnalyticsView = dynamic(
+  () => import('@/components/views/AnalyticsView').then((m) => m.AnalyticsView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformUsersView = dynamic(
+  () => import('@/components/views/PlatformUsersView').then((m) => m.PlatformUsersView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformSettingsView = dynamic(
+  () => import('@/components/views/PlatformSettingsView').then((m) => m.PlatformSettingsView),
+  { ssr: false, loading: tabLoading }
+);
+const AuditLogsView = dynamic(
+  () => import('@/components/views/AuditLogsView').then((m) => m.AuditLogsView),
+  { ssr: false, loading: tabLoading }
+);
+const PlatformSupportView = dynamic(
+  () => import('@/components/views/PlatformSupportView').then((m) => m.PlatformSupportView),
+  { ssr: false, loading: tabLoading }
+);
 import { useToast } from '@/context/ToastContext';
 import { DashboardPayload, Institution } from '@/types';
 
