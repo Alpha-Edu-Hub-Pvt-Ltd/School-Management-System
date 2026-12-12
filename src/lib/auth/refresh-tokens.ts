@@ -187,7 +187,7 @@ export async function rotateRefreshToken(
 }
 
 export async function revokeAllRefreshTokensForUser(userId: string): Promise<void> {
-  if (!userId) return;
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED !== 'true' || !userId) return;
   await getDbPool().query(
     `UPDATE auth_refresh_tokens
      SET revoked_at = COALESCE(revoked_at, NOW())
@@ -197,7 +197,7 @@ export async function revokeAllRefreshTokensForUser(userId: string): Promise<voi
 }
 
 export async function revokeRefreshTokenFamily(token: string): Promise<void> {
-  if (!token || token.length > 256) return;
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED !== 'true' || !token || token.length > 256) return;
   await getDbPool().query(
     `UPDATE auth_refresh_tokens
      SET revoked_at = COALESCE(revoked_at, NOW())
