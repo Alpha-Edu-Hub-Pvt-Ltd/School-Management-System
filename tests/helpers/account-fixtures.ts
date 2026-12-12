@@ -9,7 +9,7 @@ export function useActiveAccountFixtures(t: TestContext, fixtures: Fixture[]) {
   const previous = globalThis.__supabaseDbPool;
   globalThis.__supabaseDbPool = {
     async query(sql: string, params: string[]) {
-      const relation = /^SELECT status FROM (institutions|institutional_students|institutional_staff)\\s+WHERE\\b/.exec(sql)?.[1];
+      const relation = /^SELECT status FROM (institutions|institutional_students|institutional_staff)\s+WHERE\b/i.exec(sql.trim())?.[1]?.toLowerCase();
       if (!relation) throw new DatabaseUnavailableError();
 
       // Institution-admin status is looked up by the institution row ID alone.
