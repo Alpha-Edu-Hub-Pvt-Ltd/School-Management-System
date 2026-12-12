@@ -6,6 +6,7 @@ import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -165,10 +166,37 @@ export async function POST(request: Request) {
 
     response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
 
-    // New logins use the canonical HttpOnly session_token JWT only.
-    // Existing alpha_session cookies remain temporarily verifiable by the
-    // compatibility path in authenticateRequest until their 24-hour expiry.
+    // Enable refresh-cookie issuance only after the accompanying database
+    // migration has been applied in the deployment environment.
+    if (isExplicitWebLogin && process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+      try {
+        const refresh = await issueRefreshToken(
+          {
+            userId: result.user.userId,
+            tenantId: result.user.tenantId,
+            role: result.user.role,
+            email: result.user.email,
+            firstName: result.user.firstName,
+            lastName: result.user.lastName,
+            mustChangePassword: result.mustChangePassword,
+          },
+          { ipAddress, userAgent }
+        );
+        response.cookies.set('refresh_token', refresh.token, {
+          ...getSessionCookieOptions(refresh.maxAgeSeconds),
+          sameSite: 'lax',
+        });
+      } catch (refreshError) {
+        console.error('[AUTH REFRESH TOKEN ISSUE ERROR]', refreshError);
+        return NextResponse.json(
+          { success: false, error: 'Secure session storage is temporarily unavailable. Please try again.' },
+          { status: 503, headers: { 'Cache-Control': 'no-store' } }
+        );
+      }
+    }
 
+    // Existing alpha_session cookies remain temporarily verifiable by the
+    // compatibility path until their existing expiry; new sessions use JWT only.
     return response;
   } catch (err: unknown) {
     const rawMsg = (err as Error)?.message || String(err) || '';
