@@ -1,4 +1,5 @@
 import { ensureRedisConnected } from '@/lib/redis';
+import { getDbPool } from '@/lib/db';
 
 const REVOCATION_TTL_SECONDS = 365 * 24 * 60 * 60; // Longest supported session lifetime
 
@@ -29,11 +30,6 @@ export async function revokeAllUserSessions(
   if (client) {
     try {
       await client.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
-      memoryRevocationStore.set(userId, {
-        revokedBefore: now,
-        expiresAt: Date.now() + REVOCATION_TTL_SECONDS * 1000,
-      });
-      return;
     } catch {
       if (shouldFailClosed) {
         throw new Error('Failed to revoke sessions: Redis unavailable (fail-closed)');
@@ -41,6 +37,17 @@ export async function revokeAllUserSessions(
     }
   } else if (shouldFailClosed) {
     throw new Error('Failed to revoke sessions: Redis unavailable (fail-closed)');
+  }
+
+  // Keep opaque refresh credentials in step with JWT revocation. When the
+  // feature is enabled, a DB failure must fail the revocation operation closed.
+  if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+    await getDbPool().query(
+      `UPDATE auth_refresh_tokens
+       SET revoked_at = COALESCE(revoked_at, NOW())
+       WHERE subject_id = $1 AND revoked_at IS NULL;`,
+      [userId]
+    );
   }
 
   memoryRevocationStore.set(userId, {
