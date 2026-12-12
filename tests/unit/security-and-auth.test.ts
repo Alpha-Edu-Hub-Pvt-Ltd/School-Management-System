@@ -97,6 +97,21 @@ test('JWT issuer, audience, registered claims and role are validated', async () 
     .setExpirationTime('1h')
     .sign(getJwtSecretKey());
   assert.equal((await verifySessionToken(legacyToken))?.sub, baseClaims.sub);
+
+  const legacySuperAdmin = await new SignJWT({
+    sub: 'legacy-super-admin',
+    tenantId: 'global-platform-superadmin',
+    role: Role.SUPER_ADMIN,
+    email: 'root@alphaeduhub.in',
+    mustChangePassword: false,
+  })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuedAt()
+    .setExpirationTime('1h')
+    .sign(getJwtSecretKey());
+  const normalizedSuperAdmin = await verifySessionToken(legacySuperAdmin);
+  assert.equal(normalizedSuperAdmin?.role, Role.SUPER_ADMIN);
+  assert.equal(normalizedSuperAdmin?.tenantId, null);
 });
 
 test('Invalid canonical JWT cannot fall back to a stale legacy HMAC cookie', async () => {
