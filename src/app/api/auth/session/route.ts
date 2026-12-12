@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     role: actor.role, institutionId: actor.tenantId,
   };
   const cookieHeader = request.headers.get('cookie') || '';
-  const refreshAvailable = !user && /(?:^|;\\s*)refresh_token=/.test(cookieHeader);
+  const refreshAvailable = !user && /(?:^|;\s*)refresh_token=/.test(cookieHeader);
 
   return NextResponse.json({
     success: true,
