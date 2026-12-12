@@ -165,55 +165,9 @@ export async function POST(request: Request) {
 
     response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
 
-    // Issue institutional session cookies for Admin / Faculty flows
-    if (isInstitutionalAdmin || isInstitutionalTeacher) {
-      const activeInstId = result.user.tenantId || '';
-      if (activeInstId) {
-        response.cookies.set('alpha_active_institution_id', activeInstId, {
-          path: '/',
-          httpOnly: false,
-          sameSite: 'lax',
-          maxAge: result.maxAgeSeconds || 86400,
-        });
-      }
-
-      try {
-        const { createSessionToken: createInstitutionalToken } = await import('@/lib/auth/session');
-
-        let sessionPayload: {
-          userId: string;
-          name: string;
-          email: string;
-          role: string;
-          institutionId: string;
-          institutionName: string;
-          issuedAt: number;
-          expiresAt: number;
-        } = {
-          userId: result.user.userId,
-          name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Institution Admin',
-          email: result.user.email,
-          role: 'institution_admin',
-          institutionId: activeInstId,
-          institutionName: result.user.firstName || 'Institution',
-          issuedAt: Date.now(),
-          expiresAt: Date.now() + 24 * 60 * 60 * 1000,
-        };
-
-        if (isInstitutionalTeacher) {
-          sessionPayload = {
-            ...sessionPayload,
-            name: `${result.user.firstName} ${result.user.lastName}`.trim() || 'Faculty Member',
-            role: 'faculty',
-          };
-        }
-
-        const instToken = await createInstitutionalToken(sessionPayload as any);
-        response.cookies.set('alpha_session', instToken, getSessionCookieOptions(result.maxAgeSeconds || 86400));
-      } catch (e) {
-        console.error('[Institutional Session Cookie Error]:', e);
-      }
-    }
+    // New logins use the canonical HttpOnly session_token JWT only.
+    // Existing alpha_session cookies remain temporarily verifiable by the
+    // compatibility path in authenticateRequest until their 24-hour expiry.
 
     return response;
   } catch (err: unknown) {
