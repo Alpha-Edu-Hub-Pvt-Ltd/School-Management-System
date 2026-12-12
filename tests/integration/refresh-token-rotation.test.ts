@@ -1,8 +1,9 @@
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'crypto';
 
 import { getDbPool } from '@/lib/db';
+import { redis } from '@/lib/redis';
 import {
   getRefreshTokenLifetime,
   issueRefreshToken,
@@ -59,3 +60,10 @@ test('refresh tokens rotate once; reuse revokes the full token family', async (t
     );
   }
 });
+
+if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true' && process.env.REDIS_URL) {
+  after(async () => {
+    redis?.disconnect();
+    await getDbPool().end();
+  });
+}
