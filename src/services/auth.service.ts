@@ -782,12 +782,6 @@ export class AuthService {
       };
       await client.query(accountUpdate[account.kind], [JSON.stringify(updatedMeta), account.id]);
       await revokeAllUserSessions(account.id);
-      await client.query(
-        `UPDATE auth_refresh_tokens
-         SET revoked_at = COALESCE(revoked_at, NOW())
-         WHERE subject_id = $1 AND revoked_at IS NULL;`,
-        [account.id]
-      );
       await client.query('COMMIT');
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined);
@@ -841,12 +835,6 @@ export class AuthService {
 
       const newHash = await this.hashPassword(newPassword);
       await revokeAllUserSessions(account.id);
-      await queryPg(
-        `UPDATE auth_refresh_tokens
-         SET revoked_at = COALESCE(revoked_at, NOW())
-         WHERE subject_id = $1 AND revoked_at IS NULL;`,
-        [account.id]
-      );
       const updatedMeta = {
         ...account.rawJsonMeta,
         password_hash: newHash,
