@@ -58,7 +58,7 @@ export async function GET(request: Request) {
         `SELECT id, student_code, full_name, class_id, class_grade, section, roll_number,
                 fee_status, fee_amount_due, fee_amount_paid, status
          FROM institutional_students
-         WHERE institution_id = $1 AND status = 'active'
+         WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active'
          ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),

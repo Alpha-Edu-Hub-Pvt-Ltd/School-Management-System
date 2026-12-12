@@ -118,9 +118,9 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
 
   let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
-  if (isInstitutionalAdmin) {
+  if (!result.mustChangePassword && isInstitutionalAdmin) {
     redirectUrl = '/institution';
-  } else if (isInstitutionalTeacher) {
+  } else if (!result.mustChangePassword && isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
   }
 

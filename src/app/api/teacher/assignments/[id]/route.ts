@@ -41,7 +41,7 @@ export async function GET(
     const students = await query(
       `SELECT id, student_code, full_name, roll_number, attendance_percentage, status
        FROM institutional_students
-       WHERE institution_id = $1 AND (class_grade ILIKE $2 OR class_grade ILIKE $3)
+       WHERE deleted_at IS NULL AND institution_id = $1 AND (class_grade ILIKE $2 OR class_grade ILIKE $3)
        ${section ? 'AND section ILIKE $4' : ''}
        ORDER BY roll_number ASC;`,
       section

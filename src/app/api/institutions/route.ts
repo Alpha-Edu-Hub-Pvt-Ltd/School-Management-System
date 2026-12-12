@@ -32,7 +32,7 @@ export async function GET(request: Request) {
       SELECT 
         id, name, slug, domain, location, city, state, contact_email, 
         contact_phone, status, plan_id,
-        COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id), student_count) as student_count,
+        COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id), student_count) as student_count,
         COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count,
         max_student_capacity, max_staff_capacity, logo_icon, monthly_fee,
         per_student_fee, base_fee, payment_status, next_due_date, last_paid_at, last_paid_amount, billing_cycle,

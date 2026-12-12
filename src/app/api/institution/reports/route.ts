@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         `SELECT s.student_code, s.full_name, s.student_email, s.class_grade, s.section, s.roll_number,
                 s.parent_name, s.parent_phone, s.fee_status, s.fee_amount_due, s.attendance_percentage
          FROM institutional_students s
-         WHERE s.institution_id = $1 AND s.status = 'active'
+         WHERE s.deleted_at IS NULL AND s.institution_id = $1 AND s.status = 'active'
          ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,
         [instId]
       );
@@ -160,7 +160,7 @@ export async function GET(request: Request) {
     }
 
     const [rostersCnt, attCnt, resultsCnt, receiptsCnt] = await Promise.all([
-      query(`SELECT COUNT(*)::int AS c FROM institutional_students WHERE institution_id = $1 AND status = 'active';`, [instId]).catch(() => [{ c: 0 }]),
+      query(`SELECT COUNT(*)::int AS c FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active';`, [instId]).catch(() => [{ c: 0 }]),
       query(`SELECT COUNT(*)::int AS c FROM institutional_attendance_records WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
       query(`SELECT COUNT(*)::int AS c FROM institutional_exam_marks WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
       query(`SELECT COUNT(*)::int AS c FROM institutional_fee_receipts WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),

@@ -80,7 +80,7 @@ export async function GET(request: Request) {
           COUNT(*)::text as total_count,
           COUNT(CASE WHEN status = 'active' THEN 1 END)::text as active_count,
           COUNT(CASE WHEN status = 'pending' THEN 1 END)::text as pending_count,
-          COALESCE((SELECT COUNT(*) FROM institutional_students), 0)::text as total_students,
+          COALESCE((SELECT COUNT(*) FROM institutional_students WHERE deleted_at IS NULL), 0)::text as total_students,
           COALESCE((SELECT COUNT(*) FROM institutional_staff), 0)::text as total_staff,
           COALESCE(SUM(CASE WHEN status = 'active' THEN monthly_fee ELSE 0 END), 0)::text as total_revenue
         FROM institutions;
@@ -129,6 +129,7 @@ export async function GET(request: Request) {
             SELECT COUNT(*)::int
             FROM institutional_students st
             WHERE st.created_at < m.month_end_ts
+              AND (st.deleted_at IS NULL OR st.deleted_at >= m.month_end_ts)
           ), 0) AS total_students,
           COALESCE((
             SELECT SUM(COALESCE(i.monthly_fee, 0))::numeric
@@ -151,7 +152,7 @@ export async function GET(request: Request) {
         SELECT 
           id, name, slug, domain, location, city, state, contact_email, 
           contact_phone, status, plan_id,
-          COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id), student_count) as student_count,
+          COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id), student_count) as student_count,
           COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count, 
           max_student_capacity, max_staff_capacity, logo_icon, monthly_fee, 
           notes, created_at, updated_at

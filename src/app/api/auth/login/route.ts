@@ -138,8 +138,10 @@ export async function POST(request: Request) {
     const isInstitutionalTeacher =
       result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
 
-    let redirectUrl = result.mustChangePassword ? '/change-password' : '/login';
-    if (isInstitutionalAdmin) {
+    let redirectUrl = '/login';
+    if (result.mustChangePassword) {
+      redirectUrl = '/change-password';
+    } else if (isInstitutionalAdmin) {
       redirectUrl = '/institution';
     } else if (isInstitutionalTeacher) {
       redirectUrl = '/new-teacher';
