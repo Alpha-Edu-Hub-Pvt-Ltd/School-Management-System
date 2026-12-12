@@ -19,11 +19,10 @@ test('refresh-token lifetime policy is role-specific', () => {
 
 test('refresh tokens rotate once; reuse revokes the full token family', async (t) => {
   if (
-    process.env.RUN_LIVE_STAGING_TESTS !== 'true' ||
     process.env.AUTH_REFRESH_TOKENS_ENABLED !== 'true' ||
     !process.env.REDIS_URL
   ) {
-    t.skip('Requires migrated staging database, refresh-token feature flag, and Redis');
+    t.skip('Requires the refresh-token migration, feature flag, and Redis');
     return;
   }
 
