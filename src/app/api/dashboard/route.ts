@@ -110,37 +110,46 @@ export async function GET(request: Request) {
             date_trunc('month', (NOW() AT TIME ZONE 'Asia/Kolkata')),
             INTERVAL '1 month'
           ) AS gs
+        ),
+        institution_history AS (
+          SELECT
+            m.id,
+            COUNT(i.id) FILTER (
+              WHERE COALESCE(i.status, 'active') = 'active'
+                OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
+            )::int AS active_institutions,
+            COALESCE(
+              SUM(COALESCE(i.monthly_fee, 0)) FILTER (
+                WHERE COALESCE(i.status, 'active') = 'active'
+                  OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
+              ),
+              0
+            )::numeric AS monthly_revenue
+          FROM months m
+          LEFT JOIN institutions i ON i.created_at < m.month_end_ts
+          GROUP BY m.id
+        ),
+        student_history AS (
+          SELECT
+            m.id,
+            COUNT(st.id) FILTER (
+              WHERE st.deleted_at IS NULL OR st.deleted_at >= m.month_end_ts
+            )::int AS total_students
+          FROM months m
+          LEFT JOIN institutional_students st ON st.created_at < m.month_end_ts
+          GROUP BY m.id
         )
         SELECT
           m.id,
           m.month_label,
           m.month_index,
           m.year,
-          COALESCE((
-            SELECT COUNT(*)::int
-            FROM institutions i
-            WHERE i.created_at < m.month_end_ts
-              AND (
-                COALESCE(i.status, 'active') = 'active'
-                OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
-              )
-          ), 0) AS active_institutions,
-          COALESCE((
-            SELECT COUNT(*)::int
-            FROM institutional_students st
-            WHERE st.created_at < m.month_end_ts
-              AND (st.deleted_at IS NULL OR st.deleted_at >= m.month_end_ts)
-          ), 0) AS total_students,
-          COALESCE((
-            SELECT SUM(COALESCE(i.monthly_fee, 0))::numeric
-            FROM institutions i
-            WHERE i.created_at < m.month_end_ts
-              AND (
-                COALESCE(i.status, 'active') = 'active'
-                OR (COALESCE(i.status, 'active') = 'archived' AND COALESCE(i.updated_at, NOW()) >= m.month_end_ts)
-              )
-          ), 0) AS monthly_revenue
+          COALESCE(ih.active_institutions, 0) AS active_institutions,
+          COALESCE(sh.total_students, 0) AS total_students,
+          COALESCE(ih.monthly_revenue, 0) AS monthly_revenue
         FROM months m
+        LEFT JOIN institution_history ih ON ih.id = m.id
+        LEFT JOIN student_history sh ON sh.id = m.id
         ORDER BY m.year ASC, m.month_index ASC;
       `).catch((err) => {
         console.warn('Dashboard live growth history fallback:', err.message);
