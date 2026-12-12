@@ -14,7 +14,7 @@ const TENANT_ID = '11111111-1111-4111-8111-111111111111';
 const USER_ID = '33333333-3333-4333-8333-333333333333';
 
 async function signClaims(
-  claims: Record<string, unknown>,
+  claims: Record<string, any>,
   options: { issuer?: string | null; audience?: string | null } = {},
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
