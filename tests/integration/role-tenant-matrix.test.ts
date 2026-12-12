@@ -1,3 +1,4 @@
+import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NextRequest } from 'next/server';
@@ -161,7 +162,11 @@ test('Edge middleware restricts Accountant to finance subpaths within /instituti
   }
 });
 
-test('Parent and Student roles are isolated from institution/teacher portals and other students', async () => {
+test('Parent and Student roles are isolated from institution/teacher portals and other students', async (t) => {
+  useActiveAccountFixtures(t, [
+    { userId: STUDENT_A, tenantId: SCHOOL_A, type: 'student' },
+    { userId: PARENT_A, tenantId: SCHOOL_A, type: 'student' },
+  ]);
   for (const role of [Role.PARENT, Role.STUDENT]) {
     const sub = role === Role.PARENT ? PARENT_A : STUDENT_A;
 
@@ -231,7 +236,10 @@ test('Parent and Student roles are isolated from institution/teacher portals and
   }
 });
 
-test('Teacher ownership and two-school campus isolation are enforced', async () => {
+test('Teacher ownership and two-school campus isolation are enforced', async (t) => {
+  useActiveAccountFixtures(t, [
+    { userId: TEACHER_A, tenantId: SCHOOL_A, type: 'staff' },
+  ]);
   const teacherReq = await authedRequest('http://localhost:3000/api/teacher/profile', {
     role: Role.TEACHER,
     sub: TEACHER_A,

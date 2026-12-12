@@ -120,8 +120,8 @@ export async function GET(request: Request) {
       query(
         `SELECT e.*, st.full_name as student_name, st.student_code, st.student_email
          FROM institutional_class_enrollments e
-         JOIN institutional_students st ON st.id = e.student_id
-         WHERE e.institution_id = $1
+         JOIN institutional_students st ON st.id = e.student_id AND st.institution_id = e.institution_id
+         WHERE e.institution_id = $1 AND st.deleted_at IS NULL
          ORDER BY e.roll_number ASC NULLS LAST, st.full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),

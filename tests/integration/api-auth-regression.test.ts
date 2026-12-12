@@ -1,3 +1,4 @@
+import { useActiveAccountFixtures } from '../helpers/account-fixtures';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -133,7 +134,11 @@ test('Unauthenticated requests are rejected with 401 across all protected APIs',
   }
 });
 
-test('Role escalation and cross-tenant spoofing are blocked with 403', async () => {
+test('Role escalation and cross-tenant spoofing are blocked with 403', async (t) => {
+  useActiveAccountFixtures(t, [
+    { userId: TEACHER_A, tenantId: TENANT_A, type: 'staff' },
+    { userId: STUDENT_A, tenantId: TENANT_A, type: 'student' },
+  ]);
   // Institution admin cannot access super-admin endpoints
   assert.equal(
     (await getInstitutions(await makeAuthedRequest('http://localhost:3000/api/institutions', { role: 'ADMIN', sub: 'admin-1', tenantId: TENANT_A }))).status,
