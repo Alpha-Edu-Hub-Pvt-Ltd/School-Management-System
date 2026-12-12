@@ -81,7 +81,10 @@ export async function isSessionRevoked(
 
   const key = `revoked_before:${userId}`;
   const shouldFailClosed =
-    options?.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
+    options?.failClosed ?? (
+      process.env.REDIS_FAIL_CLOSED === 'true' ||
+      process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true'
+    );
 
   const client = await ensureRedisConnected();
   if (client) {
