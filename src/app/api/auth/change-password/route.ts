@@ -108,5 +108,10 @@ export async function POST(request: Request) {
     }
   }
 
-  return NextResponse.json({ ...result, token: updatedToken }, { status: 200 });
+  // Cookie-authenticated browsers already received the replacement JWT in
+  // an HttpOnly cookie; only bearer/mobile clients need the token in JSON.
+  return NextResponse.json({
+    ...result,
+    ...(cookieSession ? {} : { token: updatedToken }),
+  }, { status: 200, headers: { 'Cache-Control': 'no-store' } });
 }
