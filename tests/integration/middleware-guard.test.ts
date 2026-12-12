@@ -171,4 +171,16 @@ test('Edge middleware blocks cross-origin and cross-site mutating API requests (
   });
   const sameOriginRes = await middleware(sameOriginReq);
   assert.equal(sameOriginRes.status, 200);
+
+  const refreshCookieCrossOrigin = new NextRequest('http://localhost:3000/api/auth/refresh', {
+    method: 'POST',
+    headers: {
+      cookie: 'refresh_token=opaque-refresh-credential',
+      origin: 'https://evil-attacker.example.com',
+      host: 'localhost:3000',
+      'sec-fetch-site': 'cross-site',
+    },
+  });
+  const refreshCsrfRes = await middleware(refreshCookieCrossOrigin);
+  assert.equal(refreshCsrfRes.status, 403);
 });
