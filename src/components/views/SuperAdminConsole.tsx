@@ -62,55 +62,56 @@ export default function SuperAdminDashboard() {
     domain?: string;
   } | null>(null);
 
-  // Fetch dashboard payload with resilient retry on cold-start
-  const fetchDashboardData = async (retryCount = 0, forceRefresh = false) => {
-    try {
-      const url = forceRefresh ? '/api/dashboard?refresh=1' : '/api/dashboard';
-      const res = await fetch(url, { cache: 'no-store' });
-      if (!res.ok && retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
-      }
-      const json = await res.json();
-      if (json.success) {
+  // Keep dashboard requests single-flight. The server already caches the payload;
+  // automatic retry loops and 30-second forced refreshes made cold loads and normal
+  // navigation wait on repeated full database queries.
+  const dashboardRequestRef = React.useRef<Promise<void> | null>(null);
+  const institutionsRequestRef = React.useRef<Promise<void> | null>(null);
+  const lastDashboardFetchAtRef = React.useRef(0);
+
+  const fetchDashboardData = async (forceRefresh = false) => {
+    if (dashboardRequestRef.current) return dashboardRequestRef.current;
+
+    const pending = (async () => {
+      try {
+        const url = forceRefresh ? '/api/dashboard?refresh=1' : '/api/dashboard';
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Dashboard request failed (${res.status})`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Dashboard data unavailable');
         setData(json.data);
-      } else if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
+        lastDashboardFetchAtRef.current = Date.now();
+      } catch (err) {
+        console.error('Failed to load dashboard:', err);
+      } finally {
+        setLoading(false);
+        dashboardRequestRef.current = null;
       }
-    } catch (err) {
-      if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchDashboardData(retryCount + 1, forceRefresh);
-      }
-      console.error('Failed to load dashboard:', err);
-    } finally {
-      setLoading(false);
-    }
+    })();
+
+    dashboardRequestRef.current = pending;
+    return pending;
   };
 
-  // Fetch institutions with resilient retry on cold-start
-  const fetchAllInstitutions = async (retryCount = 0) => {
-    try {
-      const res = await fetch('/api/institutions', { cache: 'no-store' });
-      if (!res.ok && retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
-      }
-      const json = await res.json();
-      if (json.success) {
+  const fetchAllInstitutions = async () => {
+    if (institutionsRequestRef.current) return institutionsRequestRef.current;
+
+    const pending = (async () => {
+      try {
+        const res = await fetch('/api/institutions', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Institutions request failed (${res.status})`);
+        const json = await res.json();
+        if (!json.success) throw new Error(json.error || 'Institution list unavailable');
         setAllInstitutions(json.institutions || []);
-      } else if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
+      } catch (err) {
+        console.error('Failed to load all institutions:', err);
+      } finally {
+        institutionsRequestRef.current = null;
       }
-    } catch (err) {
-      if (retryCount < 2) {
-        await new Promise((r) => setTimeout(r, 1200));
-        return fetchAllInstitutions(retryCount + 1);
-      }
-      console.error('Failed to load all institutions:', err);
-    }
+    })();
+
+    institutionsRequestRef.current = pending;
+    return pending;
   };
 
   const fetchDashboardDataRef = React.useRef(fetchDashboardData);
@@ -119,30 +120,26 @@ export default function SuperAdminDashboard() {
   fetchAllInstitutionsRef.current = fetchAllInstitutions;
 
   useEffect(() => {
-    fetchDashboardDataRef.current();
-    fetchAllInstitutionsRef.current();
+    void Promise.all([fetchDashboardDataRef.current(), fetchAllInstitutionsRef.current()]);
 
     const handleDataChanged = () => {
-      fetchDashboardDataRef.current(0, true);
-      fetchAllInstitutionsRef.current();
+      void fetchDashboardDataRef.current(true);
+      void fetchAllInstitutionsRef.current();
     };
 
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        fetchDashboardDataRef.current(0, true);
+      // Refresh only after a meaningful stale interval, not on every tab focus.
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - lastDashboardFetchAtRef.current > 120000
+      ) {
+        void fetchDashboardDataRef.current();
       }
     };
-
-    const pollTimer = setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        fetchDashboardDataRef.current(0, true);
-      }
-    }, 30000);
 
     window.addEventListener('platform-data-changed', handleDataChanged);
     document.addEventListener('visibilitychange', handleVisibility);
     return () => {
-      clearInterval(pollTimer);
       window.removeEventListener('platform-data-changed', handleDataChanged);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
@@ -152,7 +149,7 @@ export default function SuperAdminDashboard() {
     setIsRetrying(true);
     info('Synchronizing platform data with Supabase...');
     try {
-      await Promise.all([fetchDashboardData(0, true), fetchAllInstitutions(0)]);
+      await Promise.all([fetchDashboardData(true), fetchAllInstitutions()]);
     } finally {
       setIsRetrying(false);
     }
