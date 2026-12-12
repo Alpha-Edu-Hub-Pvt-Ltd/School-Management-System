@@ -23,6 +23,22 @@ async function signPayload(data: string, secret: string): Promise<string> {
 }
 
 /**
+ * Compare fixed-format HMAC hex digests without data-dependent early exit.
+ * Reject malformed or differently sized signatures before the comparison loop.
+ */
+function constantTimeEqualHex(expected: string, provided: string): boolean {
+  if (!/^[0-9a-f]{64}$/i.test(expected) || !/^[0-9a-f]{64}$/i.test(provided)) {
+    return false;
+  }
+
+  let difference = 0;
+  for (let index = 0; index < 64; index += 1) {
+    difference |= expected.charCodeAt(index) ^ provided.charCodeAt(index);
+  }
+  return difference === 0;
+}
+
+/**
  * Issues a cryptographically signed session token.
  */
 export async function createSessionToken(session: UserSession): Promise<string> {
@@ -46,8 +62,7 @@ export async function verifySessionToken(token: string | undefined): Promise<Use
     const [payloadB64, providedSig] = parts;
     const expectedSig = await signPayload(payloadB64, requireSigningSecret('SESSION_SECRET'));
 
-    // Constant-time comparison check
-    if (expectedSig !== providedSig) {
+    if (!constantTimeEqualHex(expectedSig, providedSig)) {
       console.warn('[Security Warning] Tampered session token detected under CIA Integrity check.');
       return null;
     }
