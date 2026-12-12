@@ -149,6 +149,20 @@ test('Edge middleware blocks cross-origin and cross-site mutating API requests (
   const crossOriginRes = await middleware(crossOriginReq);
   assert.equal(crossOriginRes.status, 403);
 
+  // An Authorization header must not disable CSRF checks when the request
+  // also carries the browser's cookie session.
+  const cookieAndBearerCrossOrigin = new NextRequest('http://localhost:3000/api/institution/notices', {
+    method: 'POST',
+    headers: {
+      cookie: `session_token=${adminToken}`,
+      authorization: `Bearer ${adminToken}`,
+      origin: 'https://evil-attacker.example.com',
+      host: 'localhost:3000',
+    },
+  });
+  const cookieAndBearerRes = await middleware(cookieAndBearerCrossOrigin);
+  assert.equal(cookieAndBearerRes.status, 403);
+
   const crossSiteFetchReq = new NextRequest('http://localhost:3000/api/institution/notices', {
     method: 'DELETE',
     headers: {
