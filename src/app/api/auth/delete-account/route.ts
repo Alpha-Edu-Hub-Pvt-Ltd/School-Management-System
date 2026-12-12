@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
+import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,6 +33,13 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const authenticatedEmail = String(auth.email || '').trim().toLowerCase();
     const requestedEmail = String(body.email || authenticatedEmail).trim().toLowerCase();
+
+    if (!isValidUUID(auth.userId)) {
+      return NextResponse.json(
+        { success: false, error: 'This account cannot be linked to a deletion request. Contact support.' },
+        { status: 400 }
+      );
+    }
 
     if (!authenticatedEmail || requestedEmail !== authenticatedEmail) {
       return NextResponse.json(
