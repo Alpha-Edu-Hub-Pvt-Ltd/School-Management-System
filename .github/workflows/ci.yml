@@ -16,6 +16,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_pass
+          POSTGRES_DB: ci_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_user -d ci_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,36 +52,24 @@ jobs:
       - name: Install dependencies cleanly
         run: npm ci
 
-      - name: Inject CI environment variables from GitHub Secrets (with safe test fallbacks)
-        env:
-          SECRET_DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SECRET_DIRECT_URL: ${{ secrets.DIRECT_URL }}
-          SECRET_SUPABASE_DATABASE_URL: ${{ secrets.SUPABASE_DATABASE_URL }}
-          SECRET_NEXT_PUBLIC_API_KEY: ${{ secrets.NEXT_PUBLIC_API_KEY }}
-          SECRET_JWT_SECRET: ${{ secrets.JWT_SECRET }}
-          SECRET_JWT_REFRESH_SECRET: ${{ secrets.JWT_REFRESH_SECRET }}
-          SECRET_SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
-          SECRET_NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
-          SECRET_NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          SECRET_NEXT_PUBLIC_APP_DOMAIN: ${{ secrets.NEXT_PUBLIC_APP_DOMAIN }}
-          SECRET_NEXT_PUBLIC_APP_URL: ${{ secrets.NEXT_PUBLIC_APP_URL }}
+      - name: Configure isolated test environment
         run: |
-          {
-            echo "NODE_ENV=production"
-            echo "SKIP_ENV_VALIDATION=true"
-            echo "DATABASE_URL=${SECRET_DATABASE_URL:-postgresql://ci_user:ci_pass@localhost:5432/ci_db}"
-            echo "DIRECT_URL=${SECRET_DIRECT_URL:-postgresql://ci_user:ci_pass@localhost:5432/ci_db}"
-            echo "SUPABASE_DATABASE_URL=${SECRET_SUPABASE_DATABASE_URL:-postgresql://ci_user:ci_pass@localhost:5432/ci_db}"
-            echo "NEXT_PUBLIC_API_KEY=${SECRET_NEXT_PUBLIC_API_KEY:-ci-dummy-public-api-key}"
-            echo "JWT_SECRET=${SECRET_JWT_SECRET:-ci-test-jwt-secret-must-be-at-least-32-chars-long}"
-            echo "JWT_REFRESH_SECRET=${SECRET_JWT_REFRESH_SECRET:-ci-test-jwt-refresh-secret-at-least-32-chars}"
-            echo "SESSION_SECRET=${SECRET_SESSION_SECRET:-ci-test-session-secret-key-at-least-32-chars}"
-            echo "NEXT_PUBLIC_SUPABASE_URL=${SECRET_NEXT_PUBLIC_SUPABASE_URL:-https://placeholder.supabase.co}"
-            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=${SECRET_NEXT_PUBLIC_SUPABASE_ANON_KEY:-ci-dummy-anon-key}"
-            echo "NEXT_PUBLIC_APP_DOMAIN=${SECRET_NEXT_PUBLIC_APP_DOMAIN:-localhost:3000}"
-            echo "NEXT_PUBLIC_APP_URL=${SECRET_NEXT_PUBLIC_APP_URL:-http://localhost:3000}"
-            echo "NEXT_PUBLIC_APP_NAME=Alpha Edu Hub"
-          } >> "$GITHUB_ENV"
+          cat >> "$GITHUB_ENV" <<'EOF'
+          NODE_ENV=production
+          SKIP_ENV_VALIDATION=true
+          DATABASE_URL=postgresql://ci_user:ci_pass@127.0.0.1:5432/ci_db
+          DIRECT_URL=postgresql://ci_user:ci_pass@127.0.0.1:5432/ci_db
+          SUPABASE_DATABASE_URL=postgresql://ci_user:ci_pass@127.0.0.1:5432/ci_db
+          NEXT_PUBLIC_API_KEY=ci-dummy-public-api-key
+          JWT_SECRET=ci-test-jwt-secret-must-be-at-least-32-chars-long
+          JWT_REFRESH_SECRET=ci-test-jwt-refresh-secret-at-least-32-chars
+          SESSION_SECRET=ci-test-session-secret-key-at-least-32-chars
+          NEXT_PUBLIC_SUPABASE_URL=https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY=ci-dummy-anon-key
+          NEXT_PUBLIC_APP_DOMAIN=localhost:3000
+          NEXT_PUBLIC_APP_URL=http://localhost:3000
+          NEXT_PUBLIC_APP_NAME=Alpha Edu Hub
+          EOF
 
       - name: Secret-leak guard (no committed env files or live private keys)
         run: |
@@ -85,11 +88,15 @@ jobs:
       - name: Generate Prisma Client
         run: npx prisma generate
 
-      - name: Validate SQL operational migrations are non-empty and idempotent
+      - name: Apply operational schema and seed Playwright accounts
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
         run: |
-          for f in prisma/operational/*.sql; do
-            test -s "$f"
+          for migration in prisma/operational/*.sql; do
+            echo "Applying $migration"
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < "$migration"
           done
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < tests/e2e/fixtures.sql
 
       - name: TypeScript type-checking
         run: npx tsc --noEmit
