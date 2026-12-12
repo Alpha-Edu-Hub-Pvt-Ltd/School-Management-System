@@ -21,6 +21,8 @@ import { getCached, setCached, invalidateCache } from '@/lib/cache';
 import { rateLimit, resetMemoryRateLimiter } from '@/lib/rate-limit';
 import { getRoleDefaultPath, isRouteAllowedForRole } from '@/lib/session';
 import { Role } from '@/types';
+import { authenticateRequest } from '@/lib/auth/guards';
+import { getRefreshTokenLifetime } from '@/lib/auth/refresh-tokens';
 
 test('JWT session token roundtrip and tamper rejection', async () => {
   const token = await createSessionToken(
@@ -95,6 +97,22 @@ test('JWT issuer, audience, registered claims and role are validated', async () 
     .setExpirationTime('1h')
     .sign(getJwtSecretKey());
   assert.equal((await verifySessionToken(legacyToken))?.sub, baseClaims.sub);
+});
+
+test('Invalid canonical JWT cannot fall back to a stale legacy HMAC cookie', async () => {
+  const request = new Request('https://schoolerp.in/api/auth/session', {
+    headers: {
+      cookie: 'session_token=not.a.valid.jwt; alpha_session=legacy.payload.signature',
+    },
+  });
+  assert.equal(await authenticateRequest(request), null);
+});
+
+test('Refresh token lifetime is role-bounded', () => {
+  assert.equal(getRefreshTokenLifetime(Role.SUPER_ADMIN), 30 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.ADMIN), 30 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.TEACHER), 90 * 24 * 60 * 60);
+  assert.equal(getRefreshTokenLifetime(Role.STUDENT), 90 * 24 * 60 * 60);
 });
 
 test('Credential sanitization strips password_hash and temporary_password', () => {
