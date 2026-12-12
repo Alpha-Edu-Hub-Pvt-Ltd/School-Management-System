@@ -30,6 +30,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
 
     steps:
       - name: Checkout repository
@@ -69,6 +78,9 @@ jobs:
           NEXT_PUBLIC_APP_DOMAIN=localhost:3000
           NEXT_PUBLIC_APP_URL=http://localhost:3000
           NEXT_PUBLIC_APP_NAME=Alpha Edu Hub
+          AUTH_REFRESH_TOKENS_ENABLED=true
+          REDIS_URL=redis://127.0.0.1:6379
+          REDIS_FAIL_CLOSED=true
           EOF
 
       - name: Secret-leak guard (no committed env files or live private keys)
@@ -96,6 +108,12 @@ jobs:
             echo "Applying $migration"
             docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < "$migration"
           done
+
+      - name: Apply refresh-token migration
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < prisma/migrations/20261213000100_auth_refresh_token_rotation/migration.sql
 
       - name: TypeScript type-checking
         run: npx tsc --noEmit
