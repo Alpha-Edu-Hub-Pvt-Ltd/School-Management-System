@@ -150,7 +150,7 @@ export const prisma =
 
 globalForPrisma.prisma = prisma;
 
-const GLOBAL_MODELS = new Set(['SubscriptionPlan', 'Tenant', 'RefreshToken']);
+const GLOBAL_MODELS = new Set(['SubscriptionPlan', 'Tenant', 'RefreshToken', 'AuthRefreshToken']);
 
 function isGlobalModel(model: string): boolean {
   return GLOBAL_MODELS.has(model);
