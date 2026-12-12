@@ -138,49 +138,59 @@ export default function InstitutionalDashboard() {
     setBannerIndex(0);
   };
 
+  const dataRequestRef = React.useRef<Promise<void> | null>(null);
+
   const fetchData = async (force = false) => {
-    try {
-      const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-      const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || institutionData?.id || 'default';
-      const cacheKey = `dashboard_${urlInstId}`;
+    if (dataRequestRef.current) return dataRequestRef.current;
 
-      if (!force && hasClientNavCache(cacheKey)) {
-        const cached = getClientNavCache<any>(cacheKey);
-        if (cached) {
-          cachedDashboardData = cached;
-          setCalendarEvents(cached.calendarEvents || []);
-          setNotices(cached.notices || []);
-          setInstitutionData(cached.institution);
-          if (cached.stats) setLiveStats(cached.stats);
-          setLoading(false);
-          return;
+    const pending = (async () => {
+      try {
+        const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+        const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || institutionData?.id || 'default';
+        const cacheKey = `dashboard_${urlInstId}`;
+
+        if (!force && hasClientNavCache(cacheKey)) {
+          const cached = getClientNavCache<any>(cacheKey);
+          if (cached) {
+            cachedDashboardData = cached;
+            setCalendarEvents(cached.calendarEvents || []);
+            setNotices(cached.notices || []);
+            setInstitutionData(cached.institution);
+            if (cached.stats) setLiveStats(cached.stats);
+            setLoading(false);
+            return;
+          }
         }
-      }
 
-      if (urlInstId && typeof document !== 'undefined' && urlInstId !== 'default') {
-        document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
-      }
-      if (!cachedDashboardData && !hasClientNavCache(cacheKey)) {
-        setLoading(true);
-      }
-      const endpoint = urlInstId && urlInstId !== 'default' ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}` : '/api/institution/data';
-      const res = await fetch(endpoint);
-      const data = await res.json();
-      if (data.success) {
+        if (urlInstId && typeof document !== 'undefined' && urlInstId !== 'default') {
+          document.cookie = `alpha_active_institution_id=${urlInstId}; path=/; max-age=2592000; SameSite=Lax`;
+        }
+        if (!cachedDashboardData && !hasClientNavCache(cacheKey)) setLoading(true);
+
+        const endpoint = urlInstId && urlInstId !== 'default'
+          ? `/api/institution/data?institutionId=${encodeURIComponent(urlInstId)}`
+          : '/api/institution/data';
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`Institution dashboard request failed (${res.status})`);
+        const data = await res.json();
+
+        if (!data.success) throw new Error(data.error || 'Institution dashboard data unavailable');
         cachedDashboardData = data;
         setClientNavCache(cacheKey, data);
         setCalendarEvents(data.calendarEvents || []);
         setNotices(data.notices || []);
         setInstitutionData(data.institution);
-        if (data.stats) {
-          setLiveStats(data.stats);
-        }
+        if (data.stats) setLiveStats(data.stats);
+      } catch (err) {
+        console.error('Error fetching institutional dashboard data:', err);
+      } finally {
+        setLoading(false);
+        dataRequestRef.current = null;
       }
-    } catch (err) {
-      console.error('Error fetching institutional dashboard data:', err);
-    } finally {
-      setLoading(false);
-    }
+    })();
+
+    dataRequestRef.current = pending;
+    return pending;
   };
 
   const fetchDataRef = React.useRef(fetchData);
@@ -191,23 +201,20 @@ export default function InstitutionalDashboard() {
     const urlInstId = urlParams?.get('institutionId') || urlParams?.get('institution_id') || 'default';
     const cacheKey = `dashboard_${urlInstId}`;
 
-    if (hasClientNavCache(cacheKey)) {
-      const cached = getClientNavCache<any>(cacheKey);
-      if (cached) {
-        cachedDashboardData = cached;
-        setCalendarEvents(cached.calendarEvents || []);
-        setNotices(cached.notices || []);
-        setInstitutionData(cached.institution);
-        if (cached.stats) setLiveStats(cached.stats);
-        setLoading(false);
-        return;
-      }
+    const cached = hasClientNavCache(cacheKey) ? getClientNavCache<any>(cacheKey) : null;
+    if (cached) {
+      cachedDashboardData = cached;
+      setCalendarEvents(cached.calendarEvents || []);
+      setNotices(cached.notices || []);
+      setInstitutionData(cached.institution);
+      if (cached.stats) setLiveStats(cached.stats);
+      setLoading(false);
+    } else {
+      void fetchDataRef.current();
     }
 
-    fetchDataRef.current();
-
     const handleDataChanged = () => {
-      fetchDataRef.current(true);
+      void fetchDataRef.current(true);
     };
 
     window.addEventListener('platform-data-changed', handleDataChanged);
