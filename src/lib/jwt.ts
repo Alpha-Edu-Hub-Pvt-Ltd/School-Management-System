@@ -71,8 +71,13 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
       if (!audiences.includes(JWT_AUDIENCE)) return null;
     }
 
-    const tenantId = payload.tenantId;
-    if (tenantId !== null && typeof tenantId !== 'string') return null;
+    const rawTenantId = payload.tenantId;
+    if (rawTenantId !== null && typeof rawTenantId !== 'string') return null;
+    // Older Super Admin OAuth tokens used this sentinel before root identities
+    // were normalized to tenantId=null. Accept only that exact legacy value.
+    const tenantId = payload.role === 'SUPER_ADMIN' && rawTenantId === 'global-platform-superadmin'
+      ? null
+      : rawTenantId;
     if (payload.role !== 'SUPER_ADMIN' && (!tenantId || tenantId.trim().length === 0)) return null;
     if (payload.role === 'SUPER_ADMIN' && tenantId !== null) return null;
 
