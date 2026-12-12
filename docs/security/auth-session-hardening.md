@@ -50,3 +50,9 @@ The account-deletion request endpoint was tightened: it now requires an authenti
 The Super Admin page now renders its shell directly instead of waiting for a client-only dynamic import. Secondary portal tabs are split into lazy-loaded chunks. Dashboard and institution-list fetches are single-flight, retry delays were removed, and the Super Admin's forced 30-second refresh loop was removed; visibility refreshes only after a two-minute stale interval. Institution dashboard requests are deduplicated, the update listener remains attached when client cache is present, and the client-side dashboard cache is keyed by active tenant.
 
 These changes reduce avoidable browser chunk loading and duplicate API/database work. Actual production latency still needs to be measured with browser timings and database query metrics after deployment.
+
+
+## Browser credential exposure and CSRF
+
+- Browser login and cookie-authenticated password-change responses do not return the access JWT in JSON. The JWT remains in the HttpOnly cookie; bearer/mobile clients retain their explicit token response.
+- CSRF middleware treats `session_token`, `alpha_session` and `refresh_token` as cookie credentials. A bearer header does not bypass CSRF checks when a browser session cookie is also present, and cross-site refresh requests are rejected even when the Origin header is absent.
