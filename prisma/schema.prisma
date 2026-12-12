@@ -189,8 +189,8 @@ model AuthRefreshToken {
   revokedAt          DateTime? @db.Timestamptz(6) @map("revoked_at")
   createdAt          DateTime  @default(now()) @db.Timestamptz(6) @map("created_at")
 
-  @@index([subjectId, expiresAt])
-  @@index([familyId])
+  @@index([subjectId, expiresAt], map: "auth_refresh_tokens_subject_expiry_idx")
+  @@index([familyId], map: "auth_refresh_tokens_family_idx")
   @@map("auth_refresh_tokens")
 }
 
