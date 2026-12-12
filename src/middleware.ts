@@ -233,8 +233,19 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       },
     });
   } catch (err) {
+    // Authentication middleware must fail closed. Continuing the request here could
+    // bypass route checks when token verification or security configuration fails.
     console.error('[MIDDLEWARE EXECUTION ERROR]:', err);
-    return NextResponse.next();
+    if (request.nextUrl.pathname.startsWith('/api/')) {
+      return NextResponse.json(
+        { success: false, error: 'Security checks are temporarily unavailable.' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } }
+      );
+    }
+    return new NextResponse('Security checks are temporarily unavailable.', {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' },
+    });
   }
 }
 
