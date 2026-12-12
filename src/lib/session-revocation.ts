@@ -48,7 +48,7 @@ export async function revokeAllUserSessions(
     if (client) {
       await client.set(key, now.toString(), 'EX', REVOCATION_TTL_SECONDS);
     } else {
-      failures.push(new Error('Redis unavailable'));
+      failures.push(new Error(shouldFailClosed ? 'Redis unavailable (fail-closed)' : 'Redis unavailable'));
     }
   } catch (error) {
     failures.push(error instanceof Error ? error : new Error('Redis session revocation failed'));
