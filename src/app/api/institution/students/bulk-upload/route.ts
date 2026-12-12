@@ -212,7 +212,7 @@ export async function POST(request: Request) {
     // Update student_count in institutions
     await query(
       `UPDATE institutions 
-       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1)
+       SET student_count = (SELECT COUNT(*) FROM institutional_students WHERE institution_id = $1 AND deleted_at IS NULL)
        WHERE id = $1;`,
       [instId]
     );

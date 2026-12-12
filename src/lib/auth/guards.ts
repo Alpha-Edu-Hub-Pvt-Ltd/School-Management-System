@@ -1,3 +1,4 @@
+import { canUseAccount } from '@/lib/auth/account-status';
 import { isSessionRevoked } from '@/lib/session-revocation';
 import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
@@ -55,6 +56,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   if (sessionJwt) {
     const payload = await verifyRootJwtToken(sessionJwt);
     if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
+      if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
       const normalized = String(payload.role || '').toUpperCase();
       const mappedRole: VerifiedActor['role'] =
         normalized === 'SUPER_ADMIN'
@@ -85,6 +87,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   if (alphaSessionCookie) {
     const instSession = await verifyInstitutionalToken(alphaSessionCookie);
     if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
+      if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null))) return null;
       return {
         userId: instSession.userId,
         name: instSession.name,

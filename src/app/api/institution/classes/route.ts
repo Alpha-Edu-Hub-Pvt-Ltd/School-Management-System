@@ -106,7 +106,7 @@ export async function GET(request: Request) {
                 COALESCE(grievances, '[]'::jsonb) as grievances,
                 COALESCE(remarks, '[]'::jsonb) as remarks
          FROM institutional_students
-         WHERE institution_id = $1 AND status = 'active'
+         WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -120,8 +120,8 @@ export async function GET(request: Request) {
       query(
         `SELECT e.*, st.full_name as student_name, st.student_code, st.student_email
          FROM institutional_class_enrollments e
-         JOIN institutional_students st ON st.id = e.student_id
-         WHERE e.institution_id = $1
+         JOIN institutional_students st ON st.id = e.student_id AND st.institution_id = e.institution_id
+         WHERE e.institution_id = $1 AND st.deleted_at IS NULL
          ORDER BY e.roll_number ASC NULLS LAST, st.full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -1025,7 +1025,7 @@ export async function POST(request: Request) {
         );
 
         const stuRows = await query(
-          `SELECT fee_amount_paid, fee_amount_due FROM institutional_students WHERE id = $1 LIMIT 1;`,
+          `SELECT fee_amount_paid, fee_amount_due FROM institutional_students WHERE deleted_at IS NULL AND id = $1 LIMIT 1;`,
           [stuId]
         );
         const existingPaid = Number(stuRows[0]?.fee_amount_paid || 0);
@@ -1251,7 +1251,7 @@ export async function POST(request: Request) {
         );
 
         const stuRows = await query(
-          `SELECT roll_number, fee_amount_paid, fee_amount_due, fee_status FROM institutional_students WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+          `SELECT roll_number, fee_amount_paid, fee_amount_due, fee_status FROM institutional_students WHERE deleted_at IS NULL AND id = $1 AND institution_id = $2 LIMIT 1;`,
           [stuId, instId]
         );
         if (stuRows.length === 0) continue;

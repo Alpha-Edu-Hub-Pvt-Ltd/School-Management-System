@@ -1,6 +1,6 @@
 # Alpha Edu Hub
 
-Multi-tenant school management for institution administrators, faculty, and platform operators. The web application uses Next.js 14, React, TypeScript, Prisma, and PostgreSQL. Students and parents use the mobile portal.
+Multi-tenant school management for institution administrators, faculty, and platform operators. The web application uses Next.js 16, React, TypeScript, Prisma, and PostgreSQL. Students and parents use the mobile portal.
 
 ## Local setup
 
@@ -44,7 +44,7 @@ The Playwright journeys use API fixtures. Use an isolated PostgreSQL installatio
 4. After confirming the backup, apply the forced-reset script to the operational database. The query prints the exact number of rows it updated.
 
 ```sh
-PGDATABASE="$SUPABASE_DATABASE_URL" psql -X -v ON_ERROR_STOP=1 --single-transaction --file scripts/force-institution-password-reset.sql
+psql --dbname="$SUPABASE_DATABASE_URL" -X -v ON_ERROR_STOP=1 --single-transaction --file scripts/force-institution-password-reset.sql
 ```
 
 An affected administrator must use **Forgot Password** to set a new password. The script preserves institution rows and non-password note fields. A repeat run reports zero updates once all plaintext values are blanked.

@@ -77,7 +77,7 @@ export async function POST(request: Request) {
     const instRows = await query(
       `SELECT 
         id, name, plan_id,
-        (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
+        (SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id) as student_count,
         COALESCE(per_student_fee, 0)::numeric as per_student_fee,
         COALESCE(base_fee, 0)::numeric as base_fee,
         COALESCE(monthly_fee, 0)::numeric as monthly_fee

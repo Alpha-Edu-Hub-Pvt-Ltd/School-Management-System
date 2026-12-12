@@ -14,6 +14,7 @@ import {
 import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 import { useToast } from '@/context/ToastContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { BulkStudentUploadModal } from '@/components/institution/students/BulkStudentUploadModal';
@@ -57,16 +58,35 @@ interface StudentRecord {
 
 type BulkModalType = 'class_change' | 'group_assign' | 'fee_update' | 'none';
 
-let cachedStudentsList: StudentRecord[] | null = null;
-let cachedStudentsStats: any = null;
-
 export default function StudentsModule() {
   const router = useRouter();
   const { institution } = useInstitution();
   const { showToast } = useToast();
+  const { role } = useRoleAuth();
+  const [deletingStudentId, setDeletingStudentId] = useState<string | null>(null);
 
-  const [students, setStudents] = useState<StudentRecord[]>(() => cachedStudentsList || []);
-  const [stats, setStats] = useState(() => cachedStudentsStats || {
+  const deleteStudent = async (student: StudentRecord) => {
+    if (!window.confirm(`Delete ${student.full_name}? Fees, marks and attendance history will be preserved.`)) return;
+    setDeletingStudentId(student.id);
+    try {
+      const response = await fetch(`/api/institution/students/${student.id}`, { method: 'DELETE' });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not delete student');
+      invalidateClientNavCache('students_');
+      invalidateClientNavCache(`student_dossier_${student.id}`);
+      setStudents((current) => current.filter(({ id }) => id !== student.id));
+      setSelectedIds((current) => new Set(Array.from(current).filter((id) => id !== student.id)));
+      showToast('Student deleted. Historical records were preserved.', 'success');
+      await fetchStudents(true);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Could not delete student', 'error');
+    } finally {
+      setDeletingStudentId(null);
+    }
+  };
+
+  const [students, setStudents] = useState<StudentRecord[]>([]);
+  const [stats, setStats] = useState({
     totalStudents: 0,
     boysCount: 0,
     girlsCount: 0,
@@ -77,7 +97,7 @@ export default function StudentsModule() {
     openGrievances: 0,
     avgAttendance: '0.0%',
   });
-  const [loading, setLoading] = useState(() => !cachedStudentsList);
+  const [loading, setLoading] = useState(true);
 
   // Search & Filters
   const [search, setSearch] = useState('');
@@ -115,15 +135,13 @@ export default function StudentsModule() {
       if (!force && hasClientNavCache(cacheKey)) {
         const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
         if (cached) {
-          cachedStudentsList = cached.students;
-          cachedStudentsStats = cached.stats;
-          setStudents(cached.students);
+              setStudents(cached.students);
           setStats(cached.stats);
           setLoading(false);
           return;
         }
       }
-      if (!students.length && !cachedStudentsList) setLoading(true);
+      if (!students.length) setLoading(true);
       const [res, classesRes] = await Promise.all([
         fetch('/api/institution/students'),
         fetch('/api/institution/classes'),
@@ -136,10 +154,9 @@ export default function StudentsModule() {
         }
       }
       if (data.success) {
-        cachedStudentsList = data.students || [];
-        cachedStudentsStats = data.stats || null;
-        setClientNavCache(cacheKey, { students: cachedStudentsList, stats: cachedStudentsStats });
-        setStudents(cachedStudentsList || []);
+        const nextStudents = data.students || [];
+        setClientNavCache(cacheKey, { students: nextStudents, stats: data.stats });
+        setStudents(nextStudents);
         if (data.stats) {
           setStats(data.stats);
         }
@@ -158,8 +175,6 @@ export default function StudentsModule() {
     if (hasClientNavCache(cacheKey)) {
       const cached = getClientNavCache<{ students: StudentRecord[]; stats: any }>(cacheKey);
       if (cached) {
-        cachedStudentsList = cached.students;
-        cachedStudentsStats = cached.stats;
         setStudents(cached.students);
         setStats(cached.stats);
         setLoading(false);
@@ -723,6 +738,19 @@ export default function StudentsModule() {
                         >
                           {stu.student_code}
                         </Link>
+                        {role === 'institution_admin' && (
+                          <button
+                            type="button"
+                            className="ml-2 text-rose-700 hover:underline disabled:opacity-50"
+                            disabled={deletingStudentId !== null}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void deleteStudent(stu);
+                            }}
+                          >
+                            {deletingStudentId === stu.id ? 'Deleting…' : 'Delete'}
+                          </button>
+                        )}
                       </td>
 
                       <td className="py-2.5 px-3 whitespace-nowrap border-r border-slate-100">

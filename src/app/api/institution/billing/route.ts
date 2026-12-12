@@ -34,7 +34,7 @@ export async function GET(request: Request) {
           COALESCE(base_fee, 0)::numeric as base_fee,
           COALESCE(monthly_fee, 0)::numeric as monthly_fee,
           max_student_capacity, max_staff_capacity,
-          (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = institutions.id) as student_count,
+          (SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id) as student_count,
           (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id) as staff_count
          FROM institutions 
          WHERE id = $1 LIMIT 1;`,

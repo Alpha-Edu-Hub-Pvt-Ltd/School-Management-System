@@ -54,7 +54,7 @@ export async function GET(request: Request) {
         `SELECT 
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
           i.contact_email, i.contact_phone, i.status, i.plan_id, i.app_display_name,
-          (SELECT COUNT(*)::int FROM institutional_students WHERE institution_id = i.id) as student_count,
+          (SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = i.id) as student_count,
           (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = i.id) as staff_count,
           i.max_student_capacity, i.max_staff_capacity, i.monthly_fee,
           i.per_student_fee, i.base_fee, i.payment_status, i.next_due_date, i.last_paid_at, i.last_paid_amount, i.billing_cycle
@@ -97,7 +97,7 @@ export async function GET(request: Request) {
           COUNT(CASE WHEN fee_status = 'paid' THEN 1 END)::int as paid_count,
           COALESCE(SUM(fee_amount_paid), 0)::numeric as total_fees_paid
          FROM institutional_students
-         WHERE institution_id = $1;`,
+         WHERE deleted_at IS NULL AND institution_id = $1;`,
         [instId]
       ),
     ]);

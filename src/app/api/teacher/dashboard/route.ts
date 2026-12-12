@@ -62,7 +62,7 @@ export async function GET(request: Request) {
       query(
         `SELECT id, student_code, full_name, class_grade, section, roll_number, attendance_percentage, fee_status, status
          FROM institutional_students
-         WHERE institution_id = $1
+         WHERE deleted_at IS NULL AND institution_id = $1
          ORDER BY roll_number ASC;`,
         [institutionId]
       ),

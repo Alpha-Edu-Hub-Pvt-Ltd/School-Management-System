@@ -1,3 +1,4 @@
+import { canUseAccount } from '@/lib/auth/account-status';
 import { cache } from 'react';
 import { cookies } from 'next/headers';
 import type { JWTPayload, RoleType } from '@/types';
@@ -125,7 +126,7 @@ export const getSessionFromCookies = safeCache(async function getSessionFromCook
     if (revoked) return null;
   }
 
-  return payload;
+  return (await canUseAccount(payload.sub, payload.role, payload.tenantId)) ? payload : null;
 });
 
 /**

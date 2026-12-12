@@ -1,3 +1,4 @@
+import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
@@ -48,7 +49,7 @@ export async function GET(
         i.name as institution_name
       FROM institutional_students s
       LEFT JOIN institutions i ON s.institution_id = i.id
-      WHERE s.id = $1;
+      WHERE s.id = $1 AND s.deleted_at IS NULL;
       `,
       [id]
     );
@@ -148,12 +149,15 @@ export async function PUT(
     }
 
     const body = await request.json();
+    if (body.status !== undefined && !studentStatuses.includes(body.status)) {
+      return NextResponse.json({ success: false, error: 'Invalid student status' }, { status: 400 });
+    }
 
     const existing = await query(
       `SELECT s.*, i.name as institution_name 
        FROM institutional_students s
        LEFT JOIN institutions i ON s.institution_id = i.id
-       WHERE s.id = $1;`, 
+       WHERE s.id = $1 AND s.deleted_at IS NULL;`,
       [id]
     );
     if (existing.length === 0) {
@@ -310,7 +314,7 @@ export async function PUT(
         attendance_percentage = $23,
         account_access = $24::jsonb,
         updated_at = NOW()
-      WHERE id = $25
+      WHERE id = $25 AND deleted_at IS NULL
       RETURNING *;
       `,
       [
@@ -371,5 +375,42 @@ export async function PUT(
   } catch (error: any) {
     console.error('Error updating student by ID:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    if (!auth.ok) return auth.response;
+    const { id } = await params;
+    if (!isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
+    }
+
+    // Only an institution administrator can remove students from their directory.
+    if (auth.actor.role !== 'institution_admin' || !auth.actor.tenantId) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+
+    const deleted = await query(
+      `UPDATE institutional_students
+       SET deleted_at = NOW(), updated_at = NOW()
+       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL
+       RETURNING id;`,
+      [id, auth.actor.tenantId]
+    );
+    if (deleted.length === 0) {
+      return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
+    }
+
+    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_']) {
+      invalidateCache(prefix);
+    }
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    return NextResponse.json({ success: false, error: 'Could not delete student' }, { status: getHttpErrorStatus(error) });
   }
 }
