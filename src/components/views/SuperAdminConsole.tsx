@@ -99,7 +99,8 @@ export default function SuperAdminDashboard() {
   // automatic retry loops and 30-second forced refreshes made cold loads and normal
   // navigation wait on repeated full database queries.
   const dashboardRequestRef = React.useRef<Promise<void> | null>(null);
-  const institutionsRequestRef = React.useRef<Promise<void> | null>(null);
+  const institutionsRequestRef = React.useRef<Promise<Institution[]> | null>(null);
+  const institutionsLoadedRef = React.useRef(false);
   const lastDashboardFetchAtRef = React.useRef(0);
 
   const fetchDashboardData = async (forceRefresh = false) => {
@@ -126,7 +127,7 @@ export default function SuperAdminDashboard() {
     return pending;
   };
 
-  const fetchAllInstitutions = async () => {
+  const fetchAllInstitutions = async (): Promise<Institution[]> => {
     if (institutionsRequestRef.current) return institutionsRequestRef.current;
 
     const pending = (async () => {
@@ -135,9 +136,13 @@ export default function SuperAdminDashboard() {
         if (!res.ok) throw new Error(`Institutions request failed (${res.status})`);
         const json = await res.json();
         if (!json.success) throw new Error(json.error || 'Institution list unavailable');
-        setAllInstitutions(json.institutions || []);
+        const institutions = (json.institutions || []) as Institution[];
+        setAllInstitutions(institutions);
+        institutionsLoadedRef.current = true;
+        return institutions;
       } catch (err) {
         console.error('Failed to load all institutions:', err);
+        return [];
       } finally {
         institutionsRequestRef.current = null;
       }
@@ -153,11 +158,15 @@ export default function SuperAdminDashboard() {
   fetchAllInstitutionsRef.current = fetchAllInstitutions;
 
   useEffect(() => {
-    void Promise.all([fetchDashboardDataRef.current(), fetchAllInstitutionsRef.current()]);
+    // The dashboard API already returns its ten most recent institutions.
+    // Defer the full, potentially large institution roster until a tab needs it.
+    void fetchDashboardDataRef.current();
 
     const handleDataChanged = () => {
       void fetchDashboardDataRef.current(true);
-      void fetchAllInstitutionsRef.current();
+      if (institutionsLoadedRef.current) {
+        void fetchAllInstitutionsRef.current();
+      }
     };
 
     const handleVisibility = () => {
@@ -178,11 +187,25 @@ export default function SuperAdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    if (
+      ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab) &&
+      !institutionsLoadedRef.current
+    ) {
+      void fetchAllInstitutionsRef.current();
+    }
+  }, [currentTab]);
+
   const handleRefresh = async () => {
     setIsRetrying(true);
     info('Synchronizing platform data with Supabase...');
     try {
-      await Promise.all([fetchDashboardData(true), fetchAllInstitutions()]);
+      const needsFullRoster = institutionsLoadedRef.current ||
+        ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab);
+      await Promise.all([
+        fetchDashboardData(true),
+        ...(needsFullRoster ? [fetchAllInstitutions()] : []),
+      ]);
     } finally {
       setIsRetrying(false);
     }
@@ -219,15 +242,18 @@ export default function SuperAdminDashboard() {
   };
 
   // Export report
-  const handleGenerateReport = () => {
+  const handleGenerateReport = async () => {
     if (!data) return;
     try {
+      const institutions = institutionsLoadedRef.current
+        ? allInstitutions
+        : await fetchAllInstitutionsRef.current();
       const reportData = {
         generatedAt: new Date().toISOString(),
         superAdmin: 'Platform Administrator',
         summary: data.summary,
-        institutionsCount: allInstitutions.length,
-        institutions: allInstitutions.map((i) => ({
+        institutionsCount: institutions.length,
+        institutions: institutions.map((i) => ({
           name: i.name,
           location: i.location,
           plan: i.plan_id,
@@ -290,7 +316,7 @@ export default function SuperAdminDashboard() {
           setCurrentTab(tab);
         }}
         pendingCount={data?.summary?.pendingApprovalsCount ?? 0}
-        activeInstitution={allInstitutions[0] || null}
+        activeInstitution={allInstitutions[0] || data?.recentInstitutions?.[0] || null}
       />
 
       {/* 2. Main Content Wrapper */}
@@ -349,7 +375,7 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'institutions' ? (
             /* Dedicated Institutions View */
             <InstitutionsView
-              institutions={allInstitutions}
+              institutions={allInstitutions.length > 0 ? allInstitutions : (data?.recentInstitutions || [])}
               onAddInstitution={() => {
                 setProvisioningInitialData(null);
                 setIsProvisioningScreen(true);
