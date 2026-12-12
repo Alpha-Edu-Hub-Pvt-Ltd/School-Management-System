@@ -38,8 +38,23 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const fetchSession = async () => {
     try {
-      const res = await fetch('/api/auth/session');
-      const data = await res.json();
+      let res = await fetch('/api/auth/session', { cache: 'no-store' });
+      let data = await res.json();
+
+      // If the access JWT has expired but the HttpOnly refresh cookie is still
+      // valid, rotate it once and retry session resolution without interrupting
+      // the current portal.
+      if (data.success && !data.authenticated) {
+        const refresh = await fetch('/api/auth/refresh', {
+          method: 'POST',
+          cache: 'no-store',
+        });
+        if (refresh.ok) {
+          res = await fetch('/api/auth/session', { cache: 'no-store' });
+          data = await res.json();
+        }
+      }
+
       setUser(data.success && data.authenticated ? data.user : null);
     } catch (err) {
       console.error('Failed to load role auth session:', err);
