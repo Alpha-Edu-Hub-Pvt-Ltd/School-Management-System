@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
+import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import {
   createSessionToken,
   getSessionCookieOptions,
@@ -149,7 +150,7 @@ export async function GET(request: Request) {
       const sessionToken = await createSessionToken(
         {
           sub: data.user.id,
-          tenantId: 'global-platform-superadmin',
+          tenantId: null,
           role: Role.SUPER_ADMIN,
           email,
           firstName: firstName || 'Super',
@@ -158,17 +159,6 @@ export async function GET(request: Request) {
         },
         '7d'
       );
-
-      // 3. Issue institutional-stuct session token (for RoleAuthContext in new-superadmin)
-      const { createSessionToken: createAlphaSessionToken } = await import('@/lib/auth/session');
-      const alphaToken = await createAlphaSessionToken({
-        userId: data.user.id,
-        name: fullName,
-        email,
-        role: 'super_admin',
-        issuedAt: Date.now(),
-        expiresAt: Date.now() + 7 * 24 * 60 * 60 * 1000,
-      });
 
       // 4. Upsert user into platform_users table in Supabase PostgreSQL
       try {
@@ -195,9 +185,35 @@ export async function GET(request: Request) {
         response.cookies.set(name, value, options);
       });
 
-      // Set cookies for both security contexts
+      // The canonical JWT cookie is the only session credential issued to new logins.
       response.cookies.set(SESSION_COOKIE_NAME, sessionToken, getSessionCookieOptions(7 * 24 * 60 * 60));
-      response.cookies.set('alpha_session', alphaToken, getSessionCookieOptions(7 * 24 * 60 * 60));
+      response.cookies.set('alpha_session', '', {
+        ...getSessionCookieOptions(0),
+        expires: new Date(0),
+      });
+
+      if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
+        try {
+          const refresh = await issueRefreshToken({
+            userId: data.user.id,
+            tenantId: null,
+            role: Role.SUPER_ADMIN,
+            email,
+            firstName: firstName || 'Super',
+            lastName: lastNames.join(' ') || 'Admin',
+            mustChangePassword: false,
+          });
+          response.cookies.set('refresh_token', refresh.token, {
+            ...getSessionCookieOptions(refresh.maxAgeSeconds),
+            sameSite: 'lax',
+          });
+        } catch (refreshError) {
+          console.error('[SUPER ADMIN REFRESH TOKEN ISSUE ERROR]', refreshError);
+          return NextResponse.redirect(
+            new URL('/login?error=session_renewal_unavailable', origin)
+          );
+        }
+      }
 
       return response;
     }
