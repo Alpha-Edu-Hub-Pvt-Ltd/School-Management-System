@@ -232,9 +232,9 @@ export async function POST(request: Request) {
         instId,
         name,
         code,
-        String(body.category || 'Core').trim(),
-        Number(body.default_max_marks) || 100,
-        body.default_passing_marks !== undefined ? Number(body.default_passing_marks) : 33,
+        body.category == null || body.category === '' ? null : String(body.category).trim(),
+         body.default_max_marks == null || body.default_max_marks === '' ? null : Number(body.default_max_marks),
+         body.default_passing_marks == null || body.default_passing_marks === '' ? null : Number(body.default_passing_marks),
         Boolean(body.is_elective),
       ]
     );
