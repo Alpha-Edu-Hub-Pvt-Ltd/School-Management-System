@@ -5,6 +5,7 @@ import {
   PushCategory,
 } from '@/lib/pushNotifications';
 import { getHttpErrorStatus } from '@/lib/db';
+import { publishBackgroundJob } from '@/lib/queue/qstash';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await dispatchInstitutionalPush({
+    const pushPayload = {
       institutionId: targetInstId,
       title,
       body: messageBody,
@@ -67,7 +68,27 @@ export async function POST(request: Request) {
       targetUserIds: targetUserIds.length > 0 ? targetUserIds : undefined,
       route: typeof body?.route === 'string' ? body.route : undefined,
       data: body?.data && typeof body.data === 'object' ? body.data : undefined,
-    });
+    };
+
+    // Offload school/role-wide broadcasts to Upstash QStash when configured;
+    // keep 1-on-1 DMs (targetUserIds) synchronous for instant delivery.
+    if (targetUserIds.length === 0) {
+      const queued = await publishBackgroundJob({
+        type: 'push_notification',
+        data: pushPayload,
+      });
+      if (queued.queued) {
+        return NextResponse.json({
+          success: true,
+          queued: true,
+          messageId: queued.messageId,
+          sent: 0,
+          skipped: 0,
+        });
+      }
+    }
+
+    const result = await dispatchInstitutionalPush(pushPayload);
 
     return NextResponse.json({
       success: true,
