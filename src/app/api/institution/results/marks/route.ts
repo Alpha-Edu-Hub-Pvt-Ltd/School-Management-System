@@ -1,6 +1,6 @@
 import { isValidUUID } from '@/lib/tenant';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { ensureCanonicalSubject } from '@/lib/subjects';
@@ -105,7 +105,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND exam_id = $2
          ORDER BY exam_date ASC, subject ASC;`,
         [instId, examId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       classGrade && classGrade !== 'All'
         ? query(
             `SELECT cs.subject_id, s.name as subject_name, cs.max_marks, cs.passing_marks
@@ -117,7 +117,7 @@ export async function GET(request: Request) {
                AND ($3 = 'All' OR UPPER(TRIM(c.section)) = UPPER(TRIM($3)))
              ORDER BY s.name ASC;`,
             [instId, classGrade, section || 'All']
-          ).catch(fallbackOnOptionalError([]))
+          )
         : Promise.resolve([]),
     ]);
 
@@ -264,7 +264,7 @@ export async function POST(request: Request) {
        WHERE institution_id = $1 AND (scale_name = $2 OR is_default = true)
        ORDER BY (scale_name = $2) DESC, is_default DESC LIMIT 1;`,
       [instId, examCheck[0].grading_scale_name || '']
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     const activeScale = scaleRows[0] || null;
     const activeBands = Array.isArray(activeScale?.grades) ? activeScale.grades : undefined;
