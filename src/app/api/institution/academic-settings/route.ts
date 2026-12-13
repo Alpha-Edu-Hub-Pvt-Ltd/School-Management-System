@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -33,7 +33,7 @@ export async function GET(request: Request) {
            WHERE id = $1
            LIMIT 1;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query(
           `SELECT s.*,
                   COALESCE(
@@ -58,14 +58,14 @@ export async function GET(request: Request) {
            WHERE s.institution_id = $1 AND s.is_active = true
            ORDER BY s.name ASC;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query(
           `SELECT d.*
            FROM institutional_designations d
            WHERE d.institution_id = $1 AND d.is_active = true
            ORDER BY d.name ASC;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query<{ designation: string; cnt: number }>(
           `SELECT TRIM(designation) AS designation, COUNT(*)::int AS cnt
            FROM institutional_staff
@@ -74,28 +74,28 @@ export async function GET(request: Request) {
              AND TRIM(COALESCE(designation, '')) <> ''
            GROUP BY TRIM(designation);`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query(
           `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
            FROM institutional_classes
            WHERE institution_id = $1 AND COALESCE(is_active, true) = true
            ORDER BY class_grade ASC, section ASC;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query(
           `SELECT *
            FROM institutional_timetable_configs
            WHERE institution_id = $1
            LIMIT 1;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
         query(
           `SELECT id, name, min_percentage, max_percentage, grade_letter, grade_point
            FROM institutional_grading_scales
            WHERE institution_id = $1
            ORDER BY min_percentage DESC;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
       ]);
 
     const staffCountMap = new Map<string, number>();
@@ -142,13 +142,13 @@ export async function POST(request: Request) {
       const name = String(body.name || '').trim();
       const rawCode = String(body.code || name.replace(/[^A-Za-z0-9]/g, '').slice(0, 4)).trim().toUpperCase();
       const category = String(body.category || 'Core').trim() || 'Core';
-      const maxMarks = Math.max(1, Number(body.default_max_marks) || 100);
+      const maxMarks = body.default_max_marks == null || body.default_max_marks === '' ? null : Number(body.default_max_marks);
       const passingMarks =
         body.default_passing_marks !== undefined && body.default_passing_marks !== ''
           ? Math.max(0, Number(body.default_passing_marks) || 0)
-          : 33;
+          : null;
       const isElective = Boolean(body.is_elective);
-      const periodsPerWeek = Math.max(1, Number(body.periods_per_week) || 5);
+      const periodsPerWeek = body.periods_per_week == null || body.periods_per_week === '' ? null : Number(body.periods_per_week);
       const applyClassIds: string[] = Array.isArray(body.apply_class_ids)
         ? body.apply_class_ids.filter((id: unknown) => typeof id === 'string' && isValidUUID(id))
         : [];
@@ -249,11 +249,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Subject not found' }, { status: 404 });
       }
 
-      const maxMarks = body.max_marks ? Number(body.max_marks) : sub.default_max_marks || 100;
+      const maxMarks = body.max_marks != null && body.max_marks !== '' ? Number(body.max_marks) : sub.default_max_marks ?? null;
       const passingMarks =
         body.passing_marks !== undefined && body.passing_marks !== ''
           ? Number(body.passing_marks)
-          : sub.default_passing_marks ?? 33;
+          : sub.default_passing_marks ?? null;
 
       for (const cid of classIds) {
         await query(
@@ -351,7 +351,7 @@ export async function POST(request: Request) {
         const existingCfg = await query(
           `SELECT id FROM institutional_timetable_configs WHERE institution_id = $1 LIMIT 1;`,
           [instId]
-        ).catch(fallbackOnOptionalError([]));
+        );
 
         if (existingCfg.length > 0) {
           await query(
@@ -361,13 +361,13 @@ export async function POST(request: Request) {
                  updated_at = NOW()
              WHERE id = $3;`,
             [JSON.stringify(workingDays), saturdayPeriods, existingCfg[0].id]
-          ).catch(fallbackOnOptionalError([]));
+          );
         } else {
           await query(
             `INSERT INTO institutional_timetable_configs (institution_id, working_days, saturday_periods)
              VALUES ($1, $2::jsonb, $3);`,
             [instId, JSON.stringify(workingDays), saturdayPeriods ?? 4]
-          ).catch(fallbackOnOptionalError([]));
+          );
         }
       }
 
@@ -435,7 +435,7 @@ export async function PATCH(request: Request) {
          SET designation = $1, updated_at = NOW()
          WHERE institution_id = $2 AND LOWER(TRIM(COALESCE(designation, ''))) = LOWER(TRIM($3));`,
         [nextName, instId, prevName]
-      ).catch(fallbackOnOptionalError([]));
+      );
     }
 
     invalidateCache('api_institution_');
