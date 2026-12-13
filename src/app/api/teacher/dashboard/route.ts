@@ -137,7 +137,7 @@ export async function GET(request: Request) {
         studentCount: matchingStudents.length,
         students: matchingStudents,
       };
-    }).filter(Boolean);
+    }).filter((item): item is NonNullable<typeof item> => item !== null);
 
     // If teacher had no classes listed in academic_duties, derive only explicitly assigned infrastructure classes
     if (classes.length === 0 && infraRes.length > 0) {
