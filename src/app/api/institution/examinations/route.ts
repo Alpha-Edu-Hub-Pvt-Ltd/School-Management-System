@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -148,7 +148,7 @@ export async function GET(request: Request) {
          WHERE exam_id = ANY($1::uuid[])
          ORDER BY exam_date ASC, start_time ASC;`,
         [examIds]
-      ).catch(fallbackOnOptionalError([]));
+      );
 
       papers.forEach((p: any) => {
         if (!papersByExam[p.exam_id]) papersByExam[p.exam_id] = [];
@@ -173,19 +173,19 @@ export async function GET(request: Request) {
          WHERE d.institution_id = $1
          ORDER BY d.exam_date ASC, d.start_time ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT DISTINCT class_grade FROM institutional_students 
          WHERE deleted_at IS NULL AND institution_id = $1 AND class_grade IS NOT NULL AND TRIM(class_grade) != ''
          ORDER BY class_grade ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT DISTINCT section FROM institutional_students 
          WHERE deleted_at IS NULL AND institution_id = $1 AND section IS NOT NULL AND TRIM(section) != ''
          ORDER BY section ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT c.id, c.class_grade as assigned_grade, c.section as assigned_section,
                 c.class_label, c.room_number, c.homeroom_teacher_id, c.subjects,
@@ -194,25 +194,25 @@ export async function GET(request: Request) {
          WHERE c.institution_id = $1 AND c.is_active = true
          ORDER BY c.class_grade ASC, c.section ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT DISTINCT subject FROM institutional_timetable_master 
          WHERE institution_id = $1 AND subject IS NOT NULL AND TRIM(subject) != ''
          ORDER BY subject ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, staff_code, full_name, email, designation, department, staff_type, academic_duties FROM institutional_staff 
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, scale_name, is_default, pass_percentage FROM institutional_grading_scales
          WHERE institution_id = $1
          ORDER BY is_default DESC, created_at DESC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT cs.id, cs.class_id, cs.subject_id, cs.max_marks, cs.passing_marks,
                 s.name as subject_name, s.code as subject_code
@@ -221,14 +221,14 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, name, code, category, default_max_marks, default_passing_marks
          FROM institutional_subjects
          WHERE institution_id = $1 AND is_active = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const classSet = new Set<string>();
@@ -268,7 +268,7 @@ export async function GET(request: Request) {
          WHERE exam_id = $1 AND institution_id = $2
          ORDER BY class_grade ASC, section ASC, student_name ASC, subject ASC;`,
         [idParam, instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
     }
 
     const payload = {
@@ -314,35 +314,35 @@ export async function POST(request: Request) {
 
     let {
       title,
-      academic_year = '2026-2027',
-      phase = 'Mid-Term Examination',
+      academic_year,
+      phase,
       target_class_ids = [],
       target_grades = [],
-      sections = [],
+      sections,
       section_mapping = {},
       subjects = [],
       per_class_subjects = null,
       papers = [],
-      weightage = 100,
-      grading_scale_name = 'CBSE 9-Point Scale',
+      weightage,
+      grading_scale_name,
       start_date,
       end_date,
       instructions = '',
       status = 'Scheduled',
       use_class_curricula = true,
       auto_generate_papers = true,
-      created_by = 'Institutional Admin',
+      created_by,
     } = body;
 
-    if (!title || !title.trim()) {
-      return NextResponse.json({ success: false, error: 'Examination title is required' }, { status: 400 });
+    if (!title || !title.trim() || !academic_year || !phase || weightage == null || !grading_scale_name) {
+      return NextResponse.json({ success: false, error: 'Examination title, academic year, phase, weightage and grading scale are required.' }, { status: 400 });
     }
 
     // Load canonical classes & their mapped subjects upfront so per-class subjects drive exam papers accurately
     const instClasses = await query(
       `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
       [instId]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     // If target_class_ids provided, derive exact target_grades, sections, and section_mapping from canonical classes
     if (Array.isArray(target_class_ids) && target_class_ids.length > 0) {
@@ -379,7 +379,7 @@ export async function POST(request: Request) {
        WHERE cs.institution_id = $1
        ORDER BY s.name ASC;`,
       [instId]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     const classSubjectsByClassId = new Map<string, any[]>();
     classSubjectRowsAll.forEach((cs: any) => {
@@ -406,7 +406,7 @@ export async function POST(request: Request) {
             if (typeof sub === 'string') {
               const nm = sub.trim();
               if (!nm) return null;
-              return { name: nm, code: nm.slice(0, 4).toUpperCase(), max_marks: 100, passing_marks: 33 };
+              return { name: nm, code: nm.slice(0, 4).toUpperCase(), max_marks: null, passing_marks: null };
             }
             const nm = String(sub?.name || '').trim();
             if (!nm) return null;
@@ -414,8 +414,8 @@ export async function POST(request: Request) {
               subject_id: sub?.subject_id || null,
               name: nm,
               code: String(sub?.code || nm.slice(0, 4).toUpperCase()).trim(),
-              max_marks: Number(sub?.max_marks) || 100,
-              passing_marks: sub?.passing_marks !== undefined && sub?.passing_marks !== '' ? Number(sub.passing_marks) : 33,
+              max_marks: sub?.max_marks != null && sub.max_marks !== '' ? Number(sub.max_marks) : null,
+              passing_marks: sub?.passing_marks != null && sub.passing_marks !== '' ? Number(sub.passing_marks) : null,
             };
           })
           .filter(Boolean)
@@ -460,15 +460,15 @@ export async function POST(request: Request) {
               subject_id: item?.subject_id || null,
               name: nm,
               code: item?.code || nm.slice(0, 4).toUpperCase(),
-              max_marks: Number(item?.max_marks) || 100,
-              passing_marks: item?.passing_marks !== undefined && item?.passing_marks !== '' ? Number(item.passing_marks) : 33,
+              max_marks: item?.max_marks != null && item.max_marks !== '' ? Number(item.max_marks) : null,
+              passing_marks: item?.passing_marks != null && item.passing_marks !== '' ? Number(item.passing_marks) : null,
             });
             cleanExplicit.push({
               subject_id: resolved?.id || item?.subject_id || null,
               name: resolved?.name || nm,
               code: resolved?.code || String(item?.code || nm.slice(0, 4).toUpperCase()),
-              max_marks: Number(item?.max_marks) || 100,
-              passing_marks: item?.passing_marks !== undefined && item?.passing_marks !== '' ? Number(item.passing_marks) : 33,
+              max_marks: item?.max_marks != null && item.max_marks !== '' ? Number(item.max_marks) : null,
+              passing_marks: item?.passing_marks != null && item.passing_marks !== '' ? Number(item.passing_marks) : null,
               exam_mode: item?.exam_mode || 'Written',
             });
           }
@@ -483,8 +483,8 @@ export async function POST(request: Request) {
               subject_id: m.subject_id,
               name: m.subject_name,
               code: m.subject_code,
-              max_marks: Number(m.max_marks) || 100,
-              passing_marks: m.passing_marks !== undefined ? Number(m.passing_marks) : 33,
+              max_marks: m.max_marks ?? null,
+              passing_marks: m.passing_marks ?? null,
             })));
           }
         }
@@ -596,13 +596,13 @@ export async function POST(request: Request) {
             canonicalSubName,
             resolvedSub?.id || null,
             p.paper_code || `${canonicalSubName.slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
-            p.exam_date || start_date || new Date().toISOString().slice(0, 10),
-            p.start_time || '09:00 AM',
-            p.end_time || '12:00 PM',
-            Number(p.duration_minutes) || 180,
-            Number(p.max_marks) || 100,
-            Number(p.passing_marks) || 33,
-            p.exam_mode || 'Written',
+            p.exam_date || start_date || null,
+            p.start_time || null,
+            p.end_time || null,
+            p.duration_minutes != null ? Number(p.duration_minutes) : null,
+            p.max_marks != null ? Number(p.max_marks) : null,
+            p.passing_marks != null ? Number(p.passing_marks) : null,
+            p.exam_mode || null,
             p.room_number || null,
             p.invigilator_id || null,
             p.invigilator_name || null,
@@ -636,9 +636,9 @@ export async function POST(request: Request) {
                 p.invigilator_name || 'Faculty',
                 'Room Invigilator',
                 p.room_number || null,
-                p.exam_date || start_date || new Date().toISOString().slice(0, 10),
-                p.start_time || '09:00 AM',
-                p.end_time || '12:00 PM',
+                p.exam_date || start_date || null,
+                p.start_time || null,
+                p.end_time || null,
               ]
             ).catch(() => {});
           }
@@ -684,15 +684,15 @@ export async function POST(request: Request) {
                 resolvedSub?.id || sub.subject_id || null,
                 subCode,
                 dateStr,
-                '09:00 AM',
-                '12:00 PM',
-                180,
-                Number(sub.max_marks) || 100,
-                sub.passing_marks !== undefined ? Number(sub.passing_marks) : 33,
-                sub.exam_mode || 'Written',
+                null,
+                null,
+                null,
+                sub.max_marks ?? null,
+                sub.passing_marks ?? null,
+                sub.exam_mode || null,
                 status === 'Published' ? 'Published' : 'Scheduled',
               ]
-            ).catch(fallbackOnOptionalError([]));
+            );
 
             if (paperRes.length > 0) {
               createdPapers.push(paperRes[0]);
@@ -708,7 +708,7 @@ export async function POST(request: Request) {
       INSERT INTO institutional_result_audits (
         institution_id, exam_id, action, actor_name, actor_role, details
       )
-      VALUES ($1, $2, 'EXAM_CREATED', $3, 'Institutional Admin', $4);
+      VALUES ($1, $2, 'EXAM_CREATED', $3, NULL, $4);
       `,
       [
         instId,
@@ -773,7 +773,7 @@ export async function PATCH(request: Request) {
       is_locked,
       publish_marks,
       papers,
-      actor_name = 'Institutional Admin',
+      actor_name = NULL,
     } = body;
 
     if (!id) {
@@ -803,8 +803,11 @@ export async function PATCH(request: Request) {
       if (existingMark.length === 0) {
         return NextResponse.json({ success: false, error: 'Mark record not found.' }, { status: 404 });
       }
-      const maxM = Number(existingMark[0].max_marks) || 100;
-      const passM = Number(existingMark[0].passing_marks) || 33;
+      const maxM = Number(existingMark[0].max_marks);
+      const passM = Number(existingMark[0].passing_marks);
+      if (!Number.isFinite(maxM) || maxM <= 0 || !Number.isFinite(passM) || passM < 0) {
+        return NextResponse.json({ success: false, error: 'Maximum and passing marks are not configured for this record.' }, { status: 409 });
+      }
       const nextObtained = marks_obtained !== undefined ? Math.max(0, Math.min(maxM, Number(marks_obtained))) : null;
       const pct = nextObtained !== null ? Math.round((nextObtained / maxM) * 1000) / 10 : null;
       const isPass = nextObtained !== null ? nextObtained >= passM : null;
@@ -918,12 +921,12 @@ export async function PATCH(request: Request) {
         ? subjects
             .map((sub: any) =>
               typeof sub === 'string'
-                ? { name: sub.trim(), code: sub.trim().slice(0, 4).toUpperCase(), max_marks: 100, passing_marks: 33 }
+                ? { name: sub.trim(), code: sub.trim().slice(0, 4).toUpperCase(), max_marks: null, passing_marks: null }
                 : {
                     name: String(sub?.name || '').trim(),
                     code: String(sub?.code || String(sub?.name || 'SUB').slice(0, 4).toUpperCase()).trim(),
-                    max_marks: Number(sub?.max_marks) || 100,
-                    passing_marks: sub?.passing_marks !== undefined && sub?.passing_marks !== '' ? Number(sub.passing_marks) : 33,
+                    max_marks: sub?.max_marks != null && sub.max_marks !== '' ? Number(sub.max_marks) : null,
+                    passing_marks: sub?.passing_marks != null && sub.passing_marks !== '' ? Number(sub.passing_marks) : null,
                   }
             )
             .filter((s: any) => s.name)
@@ -938,7 +941,7 @@ export async function PATCH(request: Request) {
     }
 
     if (weightage !== undefined) {
-      params.push(Number(weightage) || 100);
+      params.push(Number(weightage));
       updateFields.push(`weightage = $${params.length}`);
     }
 
@@ -1020,7 +1023,7 @@ export async function PATCH(request: Request) {
       INSERT INTO institutional_result_audits (
         institution_id, exam_id, action, actor_name, actor_role, details
       )
-      VALUES ($1, $2, $3, $4, 'Institutional Admin', $5);
+      VALUES ($1, $2, $3, $4, NULL, $5);
       `,
       [
         instId,
