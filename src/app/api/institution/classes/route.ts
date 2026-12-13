@@ -631,7 +631,7 @@ export async function POST(request: Request) {
             created.push(ins[0]);
             if (seed_core_subjects) {
               for (const rule of defaultRules) {
-                const sub = await ensureCanonicalSubject(instId, { name: rule.subject }).catch(() => null);
+                const sub = await ensureCanonicalSubject(instId, { name: rule.subject });
                 if (sub?.id) {
                   await query(
                     `INSERT INTO institutional_class_subjects (
@@ -639,7 +639,7 @@ export async function POST(request: Request) {
                      ) VALUES ($1, $2, $3, $4, $5, $6)
                      ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
                     [instId, ins[0].id, sub.id, sub.default_max_marks ?? null, sub.default_passing_marks ?? null, rule.periodsPerWeek]
-                  ).catch(() => {});
+                  );
                 }
               }
             }
@@ -852,22 +852,22 @@ export async function POST(request: Request) {
         class_id,
         class_grade,
         academic_year = null,
-        tuition_fee = 0,
-        development_fee = 0,
-        laboratory_fee = 0,
-        library_fee = 0,
-        sports_activity_fee = 0,
+        tuition_fee,
+        development_fee,
+        laboratory_fee,
+        library_fee,
+        sports_activity_fee,
       } = body;
 
       if (!class_id || !isValidUUID(class_id)) {
         return NextResponse.json({ success: false, error: 'Class ID required' }, { status: 400 });
       }
 
-      const t = Number(tuition_fee) || 0;
-      const d = Number(development_fee) || 0;
-      const lab = Number(laboratory_fee) || 0;
-      const lib = Number(library_fee) || 0;
-      const sp = Number(sports_activity_fee) || 0;
+      const rawFees = [tuition_fee, development_fee, laboratory_fee, library_fee, sports_activity_fee];
+      if (rawFees.some((value) => value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+        return NextResponse.json({ success: false, error: 'All fee components must be explicitly supplied as valid non-negative amounts.' }, { status: 400 });
+      }
+      const [t, d, lab, lib, sp] = rawFees.map(Number);
       const total = t + d + lab + lib + sp;
 
       const clsMeta = await query<{ class_grade: string }>(
@@ -941,6 +941,7 @@ export async function POST(request: Request) {
         query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]),
       ]);
       const academicYear = instRows[0]?.current_academic_year || clsRows[0]?.academic_year || null;
+      if (!academicYear) return NextResponse.json({ success: false, error: 'Academic year is not configured.' }, { status: 409 });
 
       // Track INVITED status in institutional_class_enrollments for student invitees (unless already ACTIVE)
       for (const inv of invitees) {
@@ -956,7 +957,7 @@ export async function POST(request: Request) {
               status = CASE WHEN institutional_class_enrollments.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INVITED' END,
               updated_at = NOW();`,
             [instId, class_id, inv.invitee_id, academicYear, inv.roll_number || null]
-          ).catch(() => {});
+          );
         }
       }
 
@@ -989,6 +990,7 @@ export async function POST(request: Request) {
         [instId]
       );
       const activeSessionYear = instRows[0]?.current_academic_year || cls.academic_year || null;
+      if (!activeSessionYear) return NextResponse.json({ success: false, error: 'Academic year is not configured.' }, { status: 409 });
 
       const resolvedFee = await resolveClassFeeAmount({
         instId,
@@ -1052,7 +1054,7 @@ export async function POST(request: Request) {
           `UPDATE institutional_class_invitations SET status = 'ACCEPTED', responded_at = NOW(), updated_at = NOW()
            WHERE institution_id = $1 AND class_id = $2 AND invitee_id = $3 AND status = 'PENDING';`,
           [instId, class_id, stuId]
-        ).catch(() => {});
+        );
 
         enrolledCount++;
       }
@@ -1080,7 +1082,7 @@ export async function POST(request: Request) {
            SET class_id = NULL, class_grade = NULL, section = NULL, roll_number = NULL, updated_at = NOW()
            WHERE id = $1 AND class_id = $2;`,
           [upd[0].student_id, upd[0].class_id]
-        ).catch(() => {});
+        );
       }
 
       invalidateCache('api_institution_');
@@ -1105,7 +1107,7 @@ export async function POST(request: Request) {
           `DELETE FROM institutional_class_enrollments
            WHERE institution_id = $1 AND class_id = $2 AND student_id = $3 AND status = 'INVITED';`,
           [instId, upd[0].class_id, upd[0].invitee_id]
-        ).catch(() => {});
+        );
       }
 
       invalidateCache('api_institution_');
@@ -1224,6 +1226,7 @@ export async function POST(request: Request) {
       }
       const targetCls = targetRows[0];
       const sessionYear = instRows[0]?.current_academic_year || targetCls.academic_year || null;
+      if (!sessionYear) return NextResponse.json({ success: false, error: 'Academic year is not configured.' }, { status: 409 });
 
       let moved = 0;
       for (const stuId of student_ids) {
@@ -1394,7 +1397,7 @@ export async function POST(request: Request) {
         [
           instId,
           class_id,
-          cls.academic_year || null,
+          cls.academic_year,
           status,
           normClassName,
           normGrade,
@@ -1552,7 +1555,7 @@ export async function PATCH(request: Request) {
          WHERE institution_id = $2 AND is_break = false
            AND (class_id = $3 OR (LOWER(TRIM(grade)) = LOWER($4) AND UPPER(TRIM(section)) = UPPER($5)));`,
         [effectiveRoom, instId, id, normGrade, normSec]
-      ).catch(() => {});
+      );
 
       const draftRows = await query(
         `SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`,
@@ -1569,7 +1572,7 @@ export async function PATCH(request: Request) {
         await query(
           `UPDATE institutional_timetable_drafts SET payload = $1::jsonb, updated_at = NOW() WHERE institution_id = $2;`,
           [JSON.stringify({ ...draftRows[0].payload, slots: syncedSlots }), instId]
-        ).catch(() => {});
+        );
       }
       invalidateCache(`api_institution_timetable_${instId}`);
       invalidateCache('api_teacher_');
@@ -1585,8 +1588,8 @@ export async function PATCH(request: Request) {
             `INSERT INTO institutional_class_subjects (institution_id, class_id, subject_id, max_marks, passing_marks)
              VALUES ($1, $2, $3, $4, $5)
              ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
-            [instId, id, sub.id, sub.default_max_marks || 100, sub.default_passing_marks || 33]
-          ).catch(() => {});
+            [instId, id, sub.id, sub.default_max_marks ?? null, sub.default_passing_marks ?? null]
+          );
         }
       }
       if (keptSubjectIds.length > 0) {
@@ -1594,12 +1597,12 @@ export async function PATCH(request: Request) {
           `DELETE FROM institutional_class_subjects
            WHERE institution_id = $1 AND class_id = $2 AND NOT (subject_id = ANY($3::uuid[]));`,
           [instId, id, keptSubjectIds]
-        ).catch(() => {});
+        );
       } else {
         await query(
           `DELETE FROM institutional_class_subjects WHERE institution_id = $1 AND class_id = $2;`,
           [instId, id]
-        ).catch(() => {});
+        );
       }
     }
 
@@ -1636,7 +1639,7 @@ export async function DELETE(request: Request) {
       await query(
         `UPDATE institutional_classes SET homeroom_teacher_id = NULL, updated_at = NOW() WHERE id = $1 AND institution_id = $2;`,
         [id, instId]
-      ).catch(() => {});
+      );
     }
 
     // 2. Reset class_id, class_grade, section, and roll_number on all affected students so no stale text remains
@@ -1658,7 +1661,7 @@ export async function DELETE(request: Request) {
        SET status = 'ARCHIVED'
        WHERE class_id = $1 AND institution_id = $2 AND status = 'ACTIVE';`,
       [id, instId]
-    ).catch(() => {});
+    );
     await query(
       `UPDATE institutional_classes
        SET is_active = false, updated_at = NOW()
