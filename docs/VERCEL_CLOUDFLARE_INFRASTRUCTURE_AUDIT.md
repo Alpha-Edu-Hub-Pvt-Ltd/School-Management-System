@@ -98,7 +98,21 @@ Recommendation:
 - For the first implementation, prefer Supabase Storage if integrated access policies and simple application integration meet requirements.
 - Consider R2 later for large public assets/downloads or egress-sensitive delivery, with private-object access, signed URLs, tenant scoping, lifecycle and backup rules designed first.
 
-### 7. CI and build readiness
+### 7. Admin system-health panel — reported metrics are not fully trustworthy
+
+Evidence:
+- `src/app/api/system-health/route.ts` is protected by `requireSuperAdmin`, but if the database query fails or returns no rows it returns hard-coded `DEFAULT_HEALTH` entries with healthy statuses, fixed latency and uptime percentages.
+- `src/components/SystemHealthModal.tsx` also displays hard-coded SLA uptime and tenant-shard counts.
+
+Risk:
+- Operators can see a healthy/green dashboard while telemetry is unavailable or has not been measured. The hard-coded values must not be interpreted as real production uptime or capacity.
+
+Recommendation:
+- Replace fabricated defaults with explicit `unknown` / `unavailable` states.
+- Source latency from actual measured probes and uptime from a real monitoring window; otherwise remove those metrics from the panel.
+- Ensure a database query failure is rendered as degraded/unavailable, not healthy.
+
+### 8. CI and build readiness
 
 Evidence:
 - `.github/workflows/ci.yml` runs Node 22, npm ci, npm audit, Prisma generation, operational SQL migrations on an isolated PostgreSQL service, TypeScript, ESLint, tests, production Next.js build and Playwright.
