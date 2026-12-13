@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
@@ -13,28 +13,7 @@ export async function GET(request: Request) {
     const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({
-        success: true,
-        institution: null,
-        stats: {
-          studentCount: 0,
-          staffCount: 0,
-          classesCount: 0,
-          classNames: 'No Active Classes',
-          todayAttendance: '0.0%',
-          attendanceContext: 'No Active Records',
-          feeCollected: '₹0',
-          feeContext: 'No Billing Records',
-        },
-        schedules: [],
-        calendarEvents: [],
-        notices: [],
-      }, {
-        headers: {
-          'X-Cache': 'EMPTY-TENANT',
-          'Server-Timing': 'tenant;desc="No Active Institution"',
-        },
-      });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     const cacheKey = `api_institution_data_${instId}`;
@@ -78,7 +57,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1
          ORDER BY event_date ASC, created_at ASC\n         LIMIT 100;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, title, content, target_audience, priority, category, author,
                 is_pinned, COALESCE(is_banner, false) AS is_banner,
@@ -94,9 +73,9 @@ export async function GET(request: Request) {
         `SELECT 
           COUNT(DISTINCT CONCAT(class_grade, ' ', section))::int as classes_count,
           STRING_AGG(DISTINCT CONCAT(class_grade, ' ', section), ', ') as class_names,
-          COALESCE(ROUND(AVG(attendance_percentage), 1), 0) as avg_attendance,
+          ROUND(AVG(attendance_percentage), 1) as avg_attendance,
           COUNT(CASE WHEN fee_status = 'paid' THEN 1 END)::int as paid_count,
-          COALESCE(SUM(fee_amount_paid), 0)::numeric as total_fees_paid
+          SUM(fee_amount_paid)::numeric as total_fees_paid
          FROM institutional_students
          WHERE deleted_at IS NULL AND institution_id = $1;`,
         [instId]
@@ -104,30 +83,41 @@ export async function GET(request: Request) {
     ]);
 
     const dbDurationMs = Date.now() - dbStartedAt;
-    const institution = inst[0] || null;
+    const institution = inst[0] ?? null;
+    if (!institution) {
+      return NextResponse.json({ success: false, error: 'Institution record not found.' }, { status: 404 });
+    }
     const schedules: any[] = schedulesResult;
     const calendarEvents: any[] = calendarEventsResult;
     const notices: any[] = noticesResult;
-    const stats = {
-      studentCount: institution?.student_count ?? 0,
-      staffCount: institution?.staff_count ?? 0,
-      classesCount: 0,
-      classNames: 'No Active Classes',
-      todayAttendance: '0.0%',
-      attendanceContext: 'No Active Records',
-      feeCollected: '₹0',
-      feeContext: 'No Billing Records',
+    const stats: {
+      studentCount: number;
+      staffCount: number;
+      classesCount: number | null;
+      classNames: string | null;
+      todayAttendance: string | null;
+      attendanceContext: string | null;
+      feeCollected: string | null;
+      feeContext: string | null;
+    } = {
+      studentCount: institution.student_count,
+      staffCount: institution.staff_count,
+      classesCount: null,
+      classNames: null,
+      todayAttendance: null,
+      attendanceContext: null,
+      feeCollected: null,
+      feeContext: null,
     };
 
     if (stuStatsResult[0]) {
       const row = stuStatsResult[0];
-      const studentCount = institution?.student_count ?? 0;
-      stats.classesCount = row.classes_count || 0;
-      stats.classNames = stats.classesCount > 0 ? `${stats.classesCount} Active` : 'No Active Classes';
-      stats.todayAttendance = studentCount > 0 ? `${row.avg_attendance || '0.0'}%` : '0.0%';
-      stats.attendanceContext = studentCount > 0 ? 'Active Roll Call' : 'No Students';
-      stats.feeCollected = `₹${parseFloat(row.total_fees_paid?.toString() || '0').toLocaleString('en-IN')}`;
-      stats.feeContext = studentCount > 0 ? 'Current Term' : 'No Collections';
+            stats.classesCount = row.classes_count ?? null;
+      stats.classNames = row.class_names ?? null;
+      stats.todayAttendance = row.avg_attendance == null ? null : `${row.avg_attendance}%`;
+      stats.attendanceContext = row.avg_attendance == null ? null : 'Recorded attendance';
+      stats.feeCollected = row.total_fees_paid == null ? null : `₹${Number(row.total_fees_paid).toLocaleString('en-IN')}`;
+      stats.feeContext = row.total_fees_paid == null ? null : 'Recorded payments';
     }
 
     const payload = {

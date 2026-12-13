@@ -68,6 +68,12 @@ export async function GET(request: Request) {
 
     const student = studentResult[0];
     const exam = examResult[0];
+    if (marks.length === 0) {
+      return NextResponse.json({ success: false, error: 'No published marks are available for this student and examination.' }, { status: 409 });
+    }
+    if (marks.some((mark: any) => !Number.isFinite(Number(mark.max_marks)) || Number(mark.max_marks) <= 0)) {
+      return NextResponse.json({ success: false, error: 'Maximum marks are not configured for one or more subjects.' }, { status: 409 });
+    }
 
     // 4. Calculate cumulative scholastic totals
     let totalObtained = 0;
@@ -79,7 +85,7 @@ export async function GET(request: Request) {
     marks.forEach((m) => {
       const score = m.is_absent ? 0 : Number(m.marks_obtained || 0) + Number(m.grace_marks || 0) + Number(m.moderation_marks || 0);
       totalObtained += score;
-      totalMax += Number(m.max_marks || 100);
+      totalMax += Number(m.max_marks);
       totalGradePoints += Number(m.grade_point || 0);
 
       if (!m.is_pass || m.is_absent) {
@@ -88,32 +94,12 @@ export async function GET(request: Request) {
       }
     });
 
-    const aggregatePercentage = totalMax > 0 ? Math.round((totalObtained / totalMax) * 1000) / 10 : 0;
-    const cgpa = marks.length > 0 ? Math.round((totalGradePoints / marks.length) * 10) / 10 : 0;
+    const aggregatePercentage = totalMax > 0 ? Math.round((totalObtained / totalMax) * 1000) / 10 : null;
+    const gradePointValues = marks.map((mark: any) => mark.grade_point).filter((value: any) => value != null && Number.isFinite(Number(value)));
+    const cgpa = gradePointValues.length > 0 ? Math.round((gradePointValues.reduce((sum: number, value: any) => sum + Number(value), 0) / gradePointValues.length) * 10) / 10 : null;
 
-    // Overall grade
-    let overallGrade = 'E';
-    if (aggregatePercentage >= 91) overallGrade = 'A1';
-    else if (aggregatePercentage >= 81) overallGrade = 'A2';
-    else if (aggregatePercentage >= 71) overallGrade = 'B1';
-    else if (aggregatePercentage >= 61) overallGrade = 'B2';
-    else if (aggregatePercentage >= 51) overallGrade = 'C1';
-    else if (aggregatePercentage >= 41) overallGrade = 'C2';
-    else if (aggregatePercentage >= 33) overallGrade = 'D';
-
-    const resultVerdict = allPassed
-      ? 'QUALIFIED / PROMOTED'
-      : failedCount <= 2
-      ? 'COMPARTMENT / RETEST REQUIRED'
-      : 'ESSENTIAL REPEAT';
-
-    // 5. Co-scholastic activities (CBSE standard scale A/B/C)
-    const coScholastic = [
-      { area: 'Work Education & Computer Literacy', grade: aggregatePercentage >= 70 ? 'A' : 'B', descriptive: 'Demonstrates active participation & technological proficiency.' },
-      { area: 'Art & Cultural Education', grade: 'A', descriptive: 'Shows keen aesthetic appreciation and creative expression.' },
-      { area: 'Health & Physical Education', grade: 'A', descriptive: 'Maintains excellent fitness, sportsmanship, and teamwork.' },
-      { area: 'Discipline & Value Orientation', grade: 'A', descriptive: 'Exemplary conduct, punctuality, and institutional respect.' },
-    ];
+    // Grade bands, promotion decisions and co-scholastic assessments are not invented here.
+    // They must come from persisted grading and assessment records.
 
     // 6. Compute Class Rank for this student
     const classRanks = await query(
@@ -129,11 +115,9 @@ export async function GET(request: Request) {
       [instId, examId, student.class_grade]
     );
 
-    let classRank = 1;
+    let classRank: number | null = null;
     classRanks.forEach((row, idx) => {
-      if (row.student_id === studentId) {
-        classRank = idx + 1;
-      }
+      if (row.student_id === studentId) classRank = idx + 1;
     });
 
     const responsePayload = {
@@ -147,22 +131,14 @@ export async function GET(request: Request) {
         totalMax,
         aggregatePercentage,
         cgpa,
-        overallGrade,
-        resultVerdict,
+        overallGrade: null,
+        resultVerdict: null,
         classRank,
-        totalClassStudents: Math.max(1, classRanks.length),
-        attendance: `${student.attendance_percentage || 96.5}%`,
+        totalClassStudents: classRanks.length,
+        attendance: student.attendance_percentage == null ? null : `${student.attendance_percentage}%`,
       },
-      coScholastic,
-      remarks: {
-        classTeacher: aggregatePercentage >= 80
-          ? 'Exceptional academic excellence and consistent dedication. Keep up the high standard!'
-          : aggregatePercentage >= 60
-          ? 'Good progress demonstrated. Encourage deeper focus on analytical subject concepts.'
-          : 'Requires structured remediation and reinforcement in weak subject modules.',
-        principal: 'Promoted to the next academic tier with commendation for scholastic dedication.',
-        issueDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-      },
+      coScholastic: null,
+      remarks: null,
     };
     setCached(cacheKey, responsePayload, 30);
 

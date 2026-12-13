@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, fallbackOnOptionalError, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -77,12 +77,12 @@ export async function GET(request: Request) {
       query(
         `SELECT payload, updated_at FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT working_days, saturday_periods_limit, max_consecutive_periods, lab_rooms
          FROM institutional_timetable_configs WHERE institution_id = $1 LIMIT 1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, class_grade, section, class_label, room_number, academic_year, max_capacity, subjects
          FROM institutional_classes
@@ -103,14 +103,14 @@ export async function GET(request: Request) {
          WHERE institution_id = $1
          ORDER BY slot_order ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, name, code, category, default_max_marks, default_passing_marks
          FROM institutional_subjects
          WHERE institution_id = $1 AND is_active = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT cs.*, s.name as subject_name, s.code as subject_code,
                 st.full_name as resolved_teacher_name
@@ -120,13 +120,13 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT staff_id, subject_id, max_periods_per_week
          FROM institutional_staff_subjects
          WHERE institution_id = $1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       computeTimetablePreflight(instId),
     ]);
 
@@ -350,7 +350,7 @@ export async function POST(request: Request) {
       const timeRange = `${start_time || '08:30 AM'} - ${end_time || '09:15 AM'}`;
 
       const [draftRowRes, classRow, instRow] = await Promise.all([
-        query(`SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
+        query(`SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`, [instId]),
         query(
           `SELECT id, room_number FROM institutional_classes
            WHERE institution_id = $1
@@ -358,8 +358,8 @@ export async function POST(request: Request) {
              AND UPPER(TRIM(section)) = UPPER(TRIM($4))
            LIMIT 1;`,
           [instId, normGrade, `Class ${normGrade}`, section]
-        ).catch(fallbackOnOptionalError([])),
-        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(fallbackOnOptionalError([])),
+        ),
+        query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]),
       ]);
 
       const resolvedClassId = classRow[0]?.id || null;
@@ -564,7 +564,7 @@ export async function POST(request: Request) {
       const draftRowRes = await query(
         `SELECT payload FROM institutional_timetable_drafts WHERE institution_id = $1 LIMIT 1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const hasDraft = Boolean(draftRowRes[0]?.payload?.slots);
 
       if (target === 'draft' || (target === 'auto' && hasDraft)) {

@@ -1,6 +1,6 @@
 import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -16,20 +16,7 @@ export async function GET(request: Request) {
     const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({
-        success: true,
-        feeStructures: [],
-        receipts: [],
-        students: [],
-        classes: [],
-        summary: {
-          totalCollected: 0,
-          totalDue: 0,
-          paidCount: 0,
-          dueCount: 0,
-          receiptsCount: 0,
-        },
-      });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     const [feeStructures, receipts, students, classes] = await Promise.all([
@@ -40,7 +27,7 @@ export async function GET(request: Request) {
          WHERE fs.institution_id = $1
          ORDER BY fs.class_grade ASC, fs.academic_year DESC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT r.*,
                 s.full_name as student_name,
@@ -53,7 +40,7 @@ export async function GET(request: Request) {
          ORDER BY r.payment_date DESC, r.created_at DESC
          LIMIT 200;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, student_code, full_name, class_id, class_grade, section, roll_number,
                 fee_status, fee_amount_due, fee_amount_paid, status
@@ -61,14 +48,14 @@ export async function GET(request: Request) {
          WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active'
          ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, class_grade, section, class_label, academic_year
          FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true
          ORDER BY class_grade ASC, section ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const totalCollected = (students || []).reduce(
@@ -189,15 +176,18 @@ export async function POST(request: Request) {
       const instRows = await query(
         `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const academicYear = String(
-        body.academic_year || instRows[0]?.current_academic_year || cls.academic_year || '2026-2027'
+        body.academic_year || instRows[0]?.current_academic_year || cls.academic_year || ''
       ).trim();
-      const tuitionFee = Math.max(0, Number(body.tuition_fee) || 0);
-      const developmentFee = Math.max(0, Number(body.development_fee) || 0);
-      const laboratoryFee = Math.max(0, Number(body.laboratory_fee) || 0);
-      const libraryFee = Math.max(0, Number(body.library_fee) || 0);
-      const sportsFee = Math.max(0, Number(body.sports_activity_fee) || 0);
+      if (!academicYear) {
+        return NextResponse.json({ success: false, error: 'Academic year is required and is not configured for this institution or class.' }, { status: 409 });
+      }
+      const rawFees = [body.tuition_fee, body.development_fee, body.laboratory_fee, body.library_fee, body.sports_activity_fee];
+      if (rawFees.some((value) => value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+        return NextResponse.json({ success: false, error: 'All fee components must be supplied as valid non-negative amounts.' }, { status: 400 });
+      }
+      const [tuitionFee, developmentFee, laboratoryFee, libraryFee, sportsFee] = rawFees.map(Number);
       const totalAnnual = tuitionFee + developmentFee + laboratoryFee + libraryFee + sportsFee;
 
       const existing = await query(

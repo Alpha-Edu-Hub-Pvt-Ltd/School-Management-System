@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -52,7 +52,7 @@ export async function GET(request: Request) {
 
     sql += ` ORDER BY s.room_number ASC, s.desk_number ASC;`;
 
-    const seating = await query(sql, params).catch(fallbackOnOptionalError([]));
+    const seating = await query(sql, params);
 
     const byRoom: Record<string, any[]> = {};
     seating.forEach((seat: any) => {
@@ -278,7 +278,7 @@ export async function PATCH(request: Request) {
       const rRows = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRows[0]) resolvedRoomId = rRows[0].id;
     }
 

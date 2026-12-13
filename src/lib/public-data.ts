@@ -38,29 +38,17 @@ function mapSubscriptionPlanRow(p: any): PricingPlan | null {
     }
   }
 
-  if (featureList.length === 0) return null;
-
-  const nameLower = String(p.name || '').toLowerCase();
-  const isWhiteLabel = nameLower.includes('white') || nameLower.includes('enterprise');
-  const isPrime = nameLower.includes('prime') || nameLower.includes('professional');
-
-  return {
+    return {
     id: String(p.id),
-    name: String(p.name || 'PLAN').toUpperCase(),
-    serverTag: isWhiteLabel ? 'Your Dedicated Server' : 'Alpha Edu Hub Cloud Server',
-    price: 'Coming Soon',
-    billingPeriod: isWhiteLabel ? 'Ask for Quotation' : 'Announcing Soon',
-    description: p.description || (
-      isPrime
-        ? 'Complete School ERP with web portals, notifications, and advanced automation features.'
-        : isWhiteLabel
-          ? 'ERP deployed under your school’s brand name with complete ownership and customization.'
-          : 'Perfect for schools looking for a reliable and affordable ERP solution.'
-    ),
-    isPopular: isPrime,
+    name: p.name == null ? '' : String(p.name),
+    serverTag: '',
+    price: p.monthly_price == null ? '—' : String(p.monthly_price),
+    billingPeriod: '',
+    description: p.description == null ? '' : String(p.description),
+    isPopular: false,
     features: featureList,
-    ctaLabel: isWhiteLabel ? 'Request a Quote' : 'Request Early Access',
-    isCustomQuote: true,
+    ctaLabel: 'View plan',
+    isCustomQuote: false,
   };
 }
 
