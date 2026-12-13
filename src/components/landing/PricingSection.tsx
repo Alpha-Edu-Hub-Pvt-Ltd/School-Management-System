@@ -52,7 +52,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
       contactPerson: '',
       email: '',
       phone: '',
-      studentCount: '500-1000',
+      studentCount: '',
       notes: '',
     });
   };
@@ -133,11 +133,11 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                 <div className="mt-6 flex flex-col gap-1">
                   <div className="flex items-baseline gap-2">
                     <span className="text-[30px] py-2 sm:text-[34px] font-black tracking-tight leading-none bg-gradient-to-r from-blue-600 via-[#0B72E7] to-indigo-600 bg-clip-text text-transparent">
-                      {plan.price || 'Coming Soon'}
+                      {plan.price || '—'}
                     </span>
                   </div>
                   <span className="text-[12.5px] font-semibold text-slate-400">
-                    {plan.billingPeriod || 'Announcing Soon'}
+                    {plan.billingPeriod || '—'}
                   </span>
                 </div>
 
@@ -205,8 +205,8 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
             </motion.div>
           ))}
         </div>
+      )}
 
-  
       {/* Interactive Quotation Request Modal */}
       {quoteModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200">
