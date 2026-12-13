@@ -60,72 +60,29 @@ export async function POST(request: Request) {
     const body = await request.json();
     const action = body.action || 'generate_single';
     const month = getPayrollMonth(body.billing_month);
-    const billingYear = String(body.billing_year || new Date().getFullYear()).trim();
+    const billingYear = String(body.billing_year ?? '').trim();
 
     if (!month || !/^\d{4}$/.test(billingYear)) {
       return NextResponse.json({ success: false, error: 'A valid payroll month and year are required' }, { status: 400 });
     }
 
     if (action === 'generate_batch') {
-      const staffRows = await query(
-        `SELECT id, full_name, monthly_salary FROM institutional_staff WHERE institution_id = $1 AND status = 'active';`,
-        [instId]
+      return NextResponse.json(
+        { success: false, error: 'Batch payroll generation requires salary components and payroll rules stored for each staff member. No default salary formulas are applied.' },
+        { status: 409 }
       );
-      let createdCount = 0;
-
-      for (const st of staffRows) {
-        const dup = await query(
-          `SELECT id FROM institutional_salary_slips
-           WHERE institution_id = $1 AND staff_id = $2
-             AND LOWER(billing_month::text) = ANY($3::text[]) AND billing_year = $4 LIMIT 1;`,
-          [instId, st.id, [String(month.number), String(month.number).padStart(2, '0'), month.name.toLowerCase()], billingYear]
-        );
-        if (dup.length > 0) continue;
-
-        const monthly = Math.max(0, Number(st.monthly_salary || 0));
-        const basicPay = Math.round(monthly * 0.6);
-        const hra = Math.round(monthly * 0.25);
-        const specialAllowance = Math.max(0, monthly - basicPay - hra);
-        const pfDeduction = Math.round(basicPay * 0.12);
-        const taxDeduction = monthly > 50000 ? Math.round(monthly * 0.05) : 0;
-        const netSalary = Math.max(0, basicPay + hra + specialAllowance - pfDeduction - taxDeduction);
-        const ref = `PAY-${billingYear}-${Date.now().toString().slice(-5)}-${createdCount + 1}`;
-
-        await query(
-          `INSERT INTO institutional_salary_slips (
-             institution_id, staff_id, billing_month, billing_year,
-             basic_pay, hra, special_allowance, pf_deduction, tax_deduction,
-             other_deductions, net_salary, payment_status, transaction_ref, disbursed_at
-           )
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 0, $10, 'DISBURSED', $11, NOW());`,
-          [instId, st.id, month.number, billingYear, basicPay, hra, specialAllowance, pfDeduction, taxDeduction, netSalary, ref]
-        );
-        await dispatchInstitutionalPush({
-          institutionId: instId,
-          targetRoles: ['TEACHER'],
-          targetUserIds: [st.id],
-          category: 'circular',
-          title: 'Salary Slip Published',
-          body: `Your payslip for ${month.name} ${billingYear} (₹${netSalary.toLocaleString('en-IN')}) is ready.`,
-          route: '/(teacher)/payroll',
-        }).catch(() => {});
-        createdCount++;
-      }
-
-      invalidateCache('api_teacher_');
-      return NextResponse.json({ success: true, createdCount, message: `Generated ${createdCount} payslip(s)` });
     }
 
     // Single payslip
     const {
       staff_id,
-      basic_pay = 0,
-      hra = 0,
-      special_allowance = 0,
-      pf_deduction = 0,
-      tax_deduction = 0,
-      other_deductions = 0,
-      payment_status = 'DISBURSED',
+      basic_pay,
+      hra,
+      special_allowance,
+      pf_deduction,
+      tax_deduction,
+      other_deductions,
+      payment_status,
       transaction_ref = '',
     } = body;
 
@@ -141,12 +98,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Staff member not found' }, { status: 404 });
     }
 
-    const basic = Math.max(0, Number(basic_pay) || 0);
-    const h = Math.max(0, Number(hra) || 0);
-    const sp = Math.max(0, Number(special_allowance) || 0);
-    const pf = Math.max(0, Number(pf_deduction) || 0);
-    const tax = Math.max(0, Number(tax_deduction) || 0);
-    const other = Math.max(0, Number(other_deductions) || 0);
+    const salaryComponents = [basic_pay, hra, special_allowance, pf_deduction, tax_deduction, other_deductions];
+    if (salaryComponents.some((value) => value === undefined || value === null || value === '' || !Number.isFinite(Number(value)) || Number(value) < 0)) {
+      return NextResponse.json({ success: false, error: 'All salary components must be explicitly supplied as valid non-negative amounts.' }, { status: 400 });
+    }
+    if (!['PENDING', 'DISBURSED'].includes(String(payment_status || '').toUpperCase())) {
+      return NextResponse.json({ success: false, error: 'A valid payment status is required.' }, { status: 400 });
+    }
+    const basic = Number(basic_pay);
+    const h = Number(hra);
+    const sp = Number(special_allowance);
+    const pf = Number(pf_deduction);
+    const tax = Number(tax_deduction);
+    const other = Number(other_deductions);
     const net = Math.max(0, basic + h + sp - pf - tax - other);
     const statusNorm = String(payment_status).toUpperCase();
     const ref = String(transaction_ref || '').trim() || `PAY-${billingYear}-${Date.now().toString().slice(-6)}`;
