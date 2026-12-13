@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,95 +25,105 @@ export async function GET(request: Request) {
       : new Date().toISOString().slice(0, 10);
     const classIdParam = searchParams.get('class_id');
     const classIdFilter = classIdParam && isValidUUID(classIdParam) ? classIdParam : null;
+    const cacheKey = `api_institution_attendance_${instId}_${date}_${classIdFilter || 'all'}`;
 
-    const [classes, students, staff] = await Promise.all([
-      query(
-        `SELECT id, class_grade, section, class_label
-         FROM institutional_classes
-         WHERE institution_id = $1 AND COALESCE(is_active, true) = true
-         ORDER BY class_grade ASC, section ASC;`,
-        [instId]
-      ),
-      query(
-        `SELECT s.id, s.student_code, s.full_name, s.class_id, s.class_grade, s.section,
-                s.roll_number, s.attendance_percentage,
-                r.status AS marked_status,
-                r.remarks AS attendance_remarks,
-                r.created_at AS marked_at
-         FROM institutional_students s
-         LEFT JOIN institutional_attendance_records r
-           ON r.institution_id = s.institution_id
-          AND r.student_code = s.student_code
-          AND r.date = $2::date
-         WHERE s.institution_id = $1
-           AND LOWER(COALESCE(s.status, 'active')) = 'active'
-           ${classIdFilter ? 'AND s.class_id = $3::uuid' : ''}
-         ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,
-        classIdFilter ? [instId, date, classIdFilter] : [instId, date]
-      ),
-      query(
-        `SELECT st.id, st.staff_code, st.full_name, st.designation, st.department,
-                l.id AS leave_id, l.leave_type, l.reason AS leave_reason
-         FROM institutional_staff st
-         LEFT JOIN institutional_leave_applications l
-           ON l.institution_id = st.institution_id
-          AND l.applicant_type = 'TEACHER'
-          AND l.applicant_id = st.id
-          AND UPPER(COALESCE(l.status, '')) = 'APPROVED'
-          AND $2::date BETWEEN l.start_date::date AND l.end_date::date
-         WHERE st.institution_id = $1
-           AND LOWER(COALESCE(st.status, 'active')) = 'active'
-         ORDER BY st.full_name ASC;`,
-        [instId, date]
-      ),
-    ]);
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
+      const [classes, students, staff] = await Promise.all([
+        query(
+          `SELECT id, class_grade, section, class_label
+           FROM institutional_classes
+           WHERE institution_id = $1 AND COALESCE(is_active, true) = true
+           ORDER BY class_grade ASC, section ASC;`,
+          [instId]
+        ),
+        query(
+          `SELECT s.id, s.student_code, s.full_name, s.class_id, s.class_grade, s.section,
+                  s.roll_number, s.attendance_percentage,
+                  r.status AS marked_status,
+                  r.remarks AS attendance_remarks,
+                  r.created_at AS marked_at
+           FROM institutional_students s
+           LEFT JOIN institutional_attendance_records r
+             ON r.institution_id = s.institution_id
+            AND r.student_code = s.student_code
+            AND r.date = $2::date
+           WHERE s.institution_id = $1
+             AND LOWER(COALESCE(s.status, 'active')) = 'active'
+             ${classIdFilter ? 'AND s.class_id = $3::uuid' : ''}
+           ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,
+          classIdFilter ? [instId, date, classIdFilter] : [instId, date]
+        ),
+        query(
+          `SELECT st.id, st.staff_code, st.full_name, st.designation, st.department,
+                  l.id AS leave_id, l.leave_type, l.reason AS leave_reason
+           FROM institutional_staff st
+           LEFT JOIN institutional_leave_applications l
+             ON l.institution_id = st.institution_id
+            AND l.applicant_type = 'TEACHER'
+            AND l.applicant_id = st.id
+            AND UPPER(COALESCE(l.status, '')) = 'APPROVED'
+            AND $2::date BETWEEN l.start_date::date AND l.end_date::date
+           WHERE st.institution_id = $1
+             AND LOWER(COALESCE(st.status, 'active')) = 'active'
+           ORDER BY st.full_name ASC;`,
+          [instId, date]
+        ),
+      ]);
 
-    const normalizedStudents = (students || []).map((s: any) => ({
-      ...s,
-      status: s.marked_status ? String(s.marked_status).toUpperCase() : 'UNMARKED',
-      marked_at: s.marked_at || null,
-    }));
+      const normalizedStudents = (students || []).map((s: any) => ({
+        ...s,
+        status: s.marked_status ? String(s.marked_status).toUpperCase() : 'UNMARKED',
+        marked_at: s.marked_at || null,
+      }));
 
-    const normalizedStaff = (staff || []).map((st: any) => ({
-      ...st,
-      status: st.leave_id ? 'ON_LEAVE' : 'ON_DUTY',
-    }));
+      const normalizedStaff = (staff || []).map((st: any) => ({
+        ...st,
+        status: st.leave_id ? 'ON_LEAVE' : 'ON_DUTY',
+      }));
 
-    const totalStudents = normalizedStudents.length;
-    const markedStudentsList = normalizedStudents.filter((s: any) => s.status !== 'UNMARKED');
-    const presentStudents = normalizedStudents.filter((s: any) =>
-      ['PRESENT', 'LATE', 'EXCUSED'].includes(s.status)
-    ).length;
-    const absentStudents = normalizedStudents.filter((s: any) => s.status === 'ABSENT').length;
-    const unmarkedStudents = totalStudents - markedStudentsList.length;
-    const studentAttendanceRate =
-      markedStudentsList.length > 0
-        ? Math.round((presentStudents / markedStudentsList.length) * 100)
-        : null;
+      const totalStudents = normalizedStudents.length;
+      const markedStudentsList = normalizedStudents.filter((s: any) => s.status !== 'UNMARKED');
+      const presentStudents = normalizedStudents.filter((s: any) =>
+        ['PRESENT', 'LATE', 'EXCUSED'].includes(s.status)
+      ).length;
+      const absentStudents = normalizedStudents.filter((s: any) => s.status === 'ABSENT').length;
+      const unmarkedStudents = totalStudents - markedStudentsList.length;
+      const studentAttendanceRate =
+        markedStudentsList.length > 0
+          ? Math.round((presentStudents / markedStudentsList.length) * 100)
+          : null;
 
-    const totalStaff = normalizedStaff.length;
-    const staffOnLeave = normalizedStaff.filter((s: any) => s.status === 'ON_LEAVE').length;
-    const staffOnDuty = totalStaff - staffOnLeave;
-    const staffAttendanceRate =
-      totalStaff > 0 ? Math.round((staffOnDuty / totalStaff) * 100) : null;
+      const totalStaff = normalizedStaff.length;
+      const staffOnLeave = normalizedStaff.filter((s: any) => s.status === 'ON_LEAVE').length;
+      const staffOnDuty = totalStaff - staffOnLeave;
+      const staffAttendanceRate =
+        totalStaff > 0 ? Math.round((staffOnDuty / totalStaff) * 100) : null;
 
-    return NextResponse.json({
-      success: true,
-      date,
-      classes: classes || [],
-      students: normalizedStudents,
-      staff: normalizedStaff,
-      summary: {
-        totalStudents,
-        markedStudents: markedStudentsList.length,
-        presentStudents,
-        absentStudents,
-        unmarkedStudents,
-        studentAttendanceRate,
-        totalStaff,
-        staffOnDuty,
-        staffOnLeave,
-        staffAttendanceRate,
+      return {
+        success: true,
+        date,
+        classes: classes || [],
+        students: normalizedStudents,
+        staff: normalizedStaff,
+        summary: {
+          totalStudents,
+          markedStudents: markedStudentsList.length,
+          presentStudents,
+          absentStudents,
+          unmarkedStudents,
+          studentAttendanceRate,
+          totalStaff,
+          staffOnDuty,
+          staffOnLeave,
+          staffAttendanceRate,
+        },
+      };
+    });
+
+    return NextResponse.json(payload, {
+      headers: {
+        'X-Cache': hit ? 'HIT' : 'MISS',
+        'Server-Timing': hit ? 'cache;desc="Distributed Redis / L1 Cache Hit"' : 'db;desc="Attendance query"',
       },
     });
   } catch (error: any) {

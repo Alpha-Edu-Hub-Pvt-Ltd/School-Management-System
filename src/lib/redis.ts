@@ -14,7 +14,7 @@ function createRedisClient(): Redis | null {
 
     const client = new Redis(rawUrl, {
       maxRetriesPerRequest: 1,
-      connectTimeout: 500, // 500ms max timeout to prevent stalling auth requests
+      connectTimeout: 1500, // Allow Upstash TLS handshake on cold serverless lambdas without stalling
       retryStrategy(times) {
         if (times > 2) return null; // stop retrying after 2 attempts
         return 100;

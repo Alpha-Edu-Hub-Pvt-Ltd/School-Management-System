@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
-import { getCachedAsync, setCached } from '@/lib/cache';
+import { withCachedQuery } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -17,19 +17,9 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_data_${instId}`;
-    const cached = await getCachedAsync<any>(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
-      });
-    }
-
-    // Fetch institution profile, schedules, calendar events, notices, and aggregated student telemetry concurrently.
     const dbStartedAt = Date.now();
-    const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult] = await Promise.all([
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+      const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult] = await Promise.all([
       query(
         `SELECT 
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
@@ -82,10 +72,9 @@ export async function GET(request: Request) {
       ),
     ]);
 
-    const dbDurationMs = Date.now() - dbStartedAt;
     const institution = inst[0] ?? null;
     if (!institution) {
-      return NextResponse.json({ success: false, error: 'Institution record not found.' }, { status: 404 });
+      return null;
     }
     const schedules: any[] = schedulesResult;
     const calendarEvents: any[] = calendarEventsResult;
@@ -112,7 +101,7 @@ export async function GET(request: Request) {
 
     if (stuStatsResult[0]) {
       const row = stuStatsResult[0];
-            stats.classesCount = row.classes_count ?? null;
+      stats.classesCount = row.classes_count ?? null;
       stats.classNames = row.class_names ?? null;
       stats.todayAttendance = row.avg_attendance == null ? null : `${row.avg_attendance}%`;
       stats.attendanceContext = row.avg_attendance == null ? null : 'Recorded attendance';
@@ -120,21 +109,26 @@ export async function GET(request: Request) {
       stats.feeContext = row.total_fees_paid == null ? null : 'Recorded payments';
     }
 
-    const payload = {
-      success: true,
-      institution,
-      stats,
-      schedules,
-      calendarEvents,
-      notices,
-    };
+      return {
+        success: true,
+        institution,
+        stats,
+        schedules,
+        calendarEvents,
+        notices,
+      };
+    });
 
-    setCached(cacheKey, payload, 30);
-
+    const dbDurationMs = Date.now() - dbStartedAt;
+    if (!payload) {
+      return NextResponse.json({ success: false, error: 'Institution record not found.' }, { status: 404 });
+    }
     const response = NextResponse.json(payload, {
       headers: {
-        'X-Cache': 'MISS',
-        'Server-Timing': `db;dur=${dbDurationMs};desc="Institution dashboard database queries"`,
+        'X-Cache': hit ? 'HIT' : 'MISS',
+        'Server-Timing': hit
+          ? 'cache;desc="Distributed Redis / L1 Cache Hit"'
+          : `db;dur=${dbDurationMs};desc="Institution dashboard database queries"`,
       },
     });
 

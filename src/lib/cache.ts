@@ -1,7 +1,10 @@
+import { ensureRedisConnected } from '@/lib/redis';
+
 /**
  * Hybrid L1 (Bounded In-Memory) + L2 (Distributed Redis) Cache for Multi-Tenant Queries.
- * Sync `getCached()` remains available for callers, while `getCachedAsync()` synchronizes
- * cache hits and prefix invalidations across serverless/Vercel instances when REDIS_URL is set.
+ * Sync `getCached()` remains available for callers, while `getCachedAsync()` and
+ * `withCachedQuery()` synchronize cache hits, in-flight request coalescing, and prefix
+ * invalidations across serverless/Vercel instances when REDIS_URL is set.
  */
 
 interface CacheEntry<T> {
@@ -14,53 +17,24 @@ const REDIS_KEY_PREFIX = 'alpha_cache:';
 
 declare global {
   var __appMemoryCache: Map<string, CacheEntry<any>> | undefined;
-  var __alphaCacheRedis: any | undefined;
-  var __alphaCacheRedisTried: boolean | undefined;
+  var __appInFlightCache: Map<string, Promise<any>> | undefined;
 }
 
 if (!globalThis.__appMemoryCache) {
   globalThis.__appMemoryCache = new Map<string, CacheEntry<any>>();
 }
+if (!globalThis.__appInFlightCache) {
+  globalThis.__appInFlightCache = new Map<string, Promise<any>>();
+}
 
 const memoryCache = globalThis.__appMemoryCache;
+const inFlightCache = globalThis.__appInFlightCache;
 
-function getRedisClient(): any | null {
+async function getConnectedRedis(): Promise<any | null> {
   if (typeof window !== 'undefined' || process.env.NEXT_RUNTIME === 'edge') {
     return null;
   }
-  if (globalThis.__alphaCacheRedis !== undefined) {
-    return globalThis.__alphaCacheRedis;
-  }
-  if (globalThis.__alphaCacheRedisTried) {
-    return null;
-  }
-  globalThis.__alphaCacheRedisTried = true;
-
-  const rawUrl = (process.env.REDIS_URL || '').trim();
-  if (!rawUrl || rawUrl.includes('placeholder')) {
-    globalThis.__alphaCacheRedis = null;
-    return null;
-  }
-
-  try {
-    // Reuse ioredis only in Node server runtime
-    const Redis = require('ioredis');
-    const client = new Redis(rawUrl, {
-      maxRetriesPerRequest: 1,
-      connectTimeout: 500,
-      lazyConnect: true,
-      enableOfflineQueue: false,
-      retryStrategy: (times: number) => (times > 2 ? null : 100),
-    });
-    client.on('error', () => {
-      // Fall back cleanly to L1 memory if Redis is unreachable
-    });
-    globalThis.__alphaCacheRedis = client;
-    return client;
-  } catch {
-    globalThis.__alphaCacheRedis = null;
-    return null;
-  }
+  return ensureRedisConnected().catch(() => null);
 }
 
 function setL1<T>(key: string, data: T, ttlSeconds: number): void {
@@ -98,7 +72,7 @@ export async function getCachedAsync<T>(key: string): Promise<T | null> {
   const local = getCached<T>(key);
   if (local !== null) return local;
 
-  const redis = getRedisClient();
+  const redis = await getConnectedRedis();
   if (!redis) return null;
 
   try {
@@ -121,9 +95,62 @@ export async function getCachedAsync<T>(key: string): Promise<T | null> {
 export function setCached<T>(key: string, data: T, ttlSeconds = 20): void {
   setL1(key, data, ttlSeconds);
 
-  const redis = getRedisClient();
-  if (redis) {
-    redis.set(`${REDIS_KEY_PREFIX}${key}`, JSON.stringify(data), 'EX', ttlSeconds).catch(() => {});
+  getConnectedRedis()
+    .then((redis) => {
+      if (!redis) return;
+      return redis.set(`${REDIS_KEY_PREFIX}${key}`, JSON.stringify(data), 'EX', ttlSeconds);
+    })
+    .catch(() => {});
+}
+
+/**
+ * Set item in bounded L1 cache and await L2 Redis write so subsequent serverless
+ * invocations immediately see the warm cache entry.
+ */
+export async function setCachedAsync<T>(key: string, data: T, ttlSeconds = 20): Promise<void> {
+  setL1(key, data, ttlSeconds);
+
+  const redis = await getConnectedRedis();
+  if (!redis) return;
+  try {
+    await redis.set(`${REDIS_KEY_PREFIX}${key}`, JSON.stringify(data), 'EX', ttlSeconds);
+  } catch {
+    // Ignore transient Redis write failure; L1 remains populated
+  }
+}
+
+/**
+ * Resolve from L1/L2 Redis cache with single-flight in-memory deduplication so concurrent
+ * requests for the same key share one database round-trip instead of stampeding.
+ */
+export async function withCachedQuery<T>(
+  key: string,
+  ttlSeconds: number,
+  fetcher: () => Promise<T>
+): Promise<{ data: T; hit: boolean }> {
+  const cached = await getCachedAsync<T>(key);
+  if (cached !== null) {
+    return { data: cached, hit: true };
+  }
+
+  const existing = inFlightCache.get(key) as Promise<T> | undefined;
+  if (existing) {
+    const data = await existing;
+    return { data, hit: true };
+  }
+
+  const promise = (async () => {
+    const fresh = await fetcher();
+    await setCachedAsync(key, fresh, ttlSeconds);
+    return fresh;
+  })();
+
+  inFlightCache.set(key, promise);
+  try {
+    const data = await promise;
+    return { data, hit: false };
+  } finally {
+    inFlightCache.delete(key);
   }
 }
 
@@ -137,12 +164,10 @@ export function invalidateCache(keyOrPrefix: string): void {
     }
   });
 
-  const redis = getRedisClient();
-  if (!redis) return;
-
-  const pattern = `${REDIS_KEY_PREFIX}${keyOrPrefix}*`;
-  (async () => {
-    try {
+  getConnectedRedis()
+    .then(async (redis) => {
+      if (!redis) return;
+      const pattern = `${REDIS_KEY_PREFIX}${keyOrPrefix}*`;
       let cursor = '0';
       do {
         const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
@@ -151,8 +176,8 @@ export function invalidateCache(keyOrPrefix: string): void {
           await redis.del(...keys);
         }
       } while (cursor !== '0');
-    } catch {
+    })
+    .catch(() => {
       // Ignore transient Redis cleanup errors
-    }
-  })();
+    });
 }

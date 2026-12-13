@@ -26,14 +26,15 @@ export function getDbPool(): any {
       throw new Error('Database connection string not configured');
     }
 
+    const poolMax = Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 4 : 10);
     globalThis.__supabaseDbPool = new Pool({
       ...getPostgresConnectionOptions(connectionString, process.env.DATABASE_CA_CERT),
-      max: 20,
+      max: poolMax,
       min: 0,
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000,
-      query_timeout: 8000,
-      statement_timeout: 8000,
+      idleTimeoutMillis: 20000,
+      connectionTimeoutMillis: 8000,
+      query_timeout: 12000,
+      statement_timeout: 12000,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
       allowExitOnIdle: true,
@@ -64,13 +65,18 @@ const DB_CONNECTION_ERROR_CODES = new Set([
   '28P01', // invalid_password
   '28000', // invalid_authorization_specification
   'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
   'ETIMEDOUT',
   'ENOTFOUND',
   'EAI_AGAIN',
   '57P03', // cannot_connect_now
+  '57014', // query_canceled (statement timeout)
   '53300', // too_many_connections
   '08001', // sqlclient_unable_to_establish_sqlconnection
   '08006', // connection_failure
+  '08P01', // protocol_violation / broken pipe
+  'XX000', // Supabase PgBouncer MaxClientsInSessionMode
   'SELF_SIGNED_CERT_IN_CHAIN',
   'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
 ]);
@@ -88,12 +94,20 @@ export function isDatabaseConnectionError(err: unknown): boolean {
   return (
     msg.includes('database connection string not configured') ||
     msg.includes('password authentication failed') ||
-    msg.includes('connection terminated unexpectedly') ||
+    msg.includes('connection terminated') ||
+    msg.includes('connection ended unexpectedly') ||
     msg.includes('timeout exceeded when trying to connect') ||
+    msg.includes('canceling statement due to statement timeout') ||
     msg.includes('query read timeout') ||
     msg.includes('statement timeout') ||
     msg.includes('connection timeout') ||
     msg.includes('too many clients') ||
+    msg.includes('max clients reached') ||
+    msg.includes('maxclientsinsessionmode') ||
+    msg.includes('remaining connection slots') ||
+    msg.includes('client has encountered a connection error') ||
+    msg.includes('socket hang up') ||
+    msg.includes('econnreset') ||
     msg.includes('econnrefused')
   );
 }

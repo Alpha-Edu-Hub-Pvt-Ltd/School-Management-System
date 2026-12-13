@@ -773,7 +773,7 @@ export async function PATCH(request: Request) {
       is_locked,
       publish_marks,
       papers,
-      actor_name = NULL,
+      actor_name = null,
     } = body;
 
     if (!id) {

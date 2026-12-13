@@ -1,7 +1,7 @@
 import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
 import { query, getDbPool, getHttpErrorStatus } from '@/lib/db';
-import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
+import { withCachedQuery, invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { isValidUUID } from '@/lib/tenant';
@@ -45,81 +45,73 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_students_${instId}`;
-    const cached = await getCachedAsync<any>(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
+    const { data: responsePayload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+      const students = await query(
+        `
+        SELECT 
+          id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
+          to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
+          parent_name, parent_phone, parent_email, emergency_contact, address,
+          attendance_percentage, fee_status,
+          COALESCE(fee_amount_due, 0) as fee_amount_due,
+          COALESCE(fee_amount_paid, 0) as fee_amount_paid,
+          COALESCE(fee_history, '[]'::jsonb) as fee_history,
+          COALESCE(grievances, '[]'::jsonb) as grievances,
+          COALESCE(remarks, '[]'::jsonb) as remarks,
+          COALESCE(account_access, '{}'::jsonb) as account_access,
+          status, created_at, updated_at
+        FROM institutional_students
+        WHERE institution_id = $1 AND deleted_at IS NULL
+        ORDER BY created_at DESC, full_name ASC;
+        `,
+        [instId]
+      );
+
+      const totalStudents = students.length;
+      const boysCount = students.filter(s => s.gender?.toLowerCase() === 'male').length;
+      const girlsCount = students.filter(s => s.gender?.toLowerCase() === 'female').length;
+      const feePaidCount = students.filter(s => s.fee_status === 'paid' && parseFloat(s.fee_amount_due || 0) <= 0).length;
+      const feeDueCount = students.filter(s => s.fee_status !== 'paid' || parseFloat(s.fee_amount_due || 0) > 0).length;
+      const totalDueAmount = students.reduce((acc, s) => acc + parseFloat(s.fee_amount_due || 0), 0);
+      
+      let totalGrievances = 0;
+      let openGrievances = 0;
+      students.forEach(s => {
+        const gList = Array.isArray(s.grievances) ? s.grievances : [];
+        totalGrievances += gList.length;
+        openGrievances += gList.filter((g: any) => g.status !== 'Resolved').length;
       });
-    }
 
-    const students = await query(
-      `
-      SELECT 
-        id, student_code, full_name, student_email, class_id, class_grade, section, roll_number,
-        to_char(dob, 'YYYY-MM-DD') as dob, gender, blood_group,
-        parent_name, parent_phone, parent_email, emergency_contact, address,
-        attendance_percentage, fee_status,
-        COALESCE(fee_amount_due, 0) as fee_amount_due,
-        COALESCE(fee_amount_paid, 0) as fee_amount_paid,
-        COALESCE(fee_history, '[]'::jsonb) as fee_history,
-        COALESCE(grievances, '[]'::jsonb) as grievances,
-        COALESCE(remarks, '[]'::jsonb) as remarks,
-        COALESCE(account_access, '{}'::jsonb) as account_access,
-        status, created_at, updated_at
-      FROM institutional_students
-      WHERE institution_id = $1 AND deleted_at IS NULL
-      ORDER BY created_at DESC, full_name ASC;
-      `,
-      [instId]
-    );
+      const avgAttendance = totalStudents > 0 
+        ? (students.reduce((acc, s) => acc + parseFloat(s.attendance_percentage || 0), 0) / totalStudents).toFixed(1)
+        : '0.0';
 
-    const totalStudents = students.length;
-    const boysCount = students.filter(s => s.gender?.toLowerCase() === 'male').length;
-    const girlsCount = students.filter(s => s.gender?.toLowerCase() === 'female').length;
-    const feePaidCount = students.filter(s => s.fee_status === 'paid' && parseFloat(s.fee_amount_due || 0) <= 0).length;
-    const feeDueCount = students.filter(s => s.fee_status !== 'paid' || parseFloat(s.fee_amount_due || 0) > 0).length;
-    const totalDueAmount = students.reduce((acc, s) => acc + parseFloat(s.fee_amount_due || 0), 0);
-    
-    let totalGrievances = 0;
-    let openGrievances = 0;
-    students.forEach(s => {
-      const gList = Array.isArray(s.grievances) ? s.grievances : [];
-      totalGrievances += gList.length;
-      openGrievances += gList.filter((g: any) => g.status !== 'Resolved').length;
+      const safeStudents = students.map(sanitizeRecordAccountAccess);
+
+      return {
+        success: true,
+        institution: tenant,
+        students: safeStudents,
+        stats: {
+          totalStudents,
+          boysCount,
+          girlsCount,
+          feePaidCount,
+          feeDueCount,
+          totalDueAmount,
+          totalGrievances,
+          openGrievances,
+          avgAttendance: `${avgAttendance}%`,
+        }
+      };
     });
-
-    const avgAttendance = totalStudents > 0 
-      ? (students.reduce((acc, s) => acc + parseFloat(s.attendance_percentage || 0), 0) / totalStudents).toFixed(1)
-      : '0.0';
-
-    const safeStudents = students.map(sanitizeRecordAccountAccess);
-
-    const responsePayload = {
-      success: true,
-      institution: tenant,
-      students: safeStudents,
-      stats: {
-        totalStudents,
-        boysCount,
-        girlsCount,
-        feePaidCount,
-        feeDueCount,
-        totalDueAmount,
-        totalGrievances,
-        openGrievances,
-        avgAttendance: `${avgAttendance}%`,
-      }
-    };
-
-    setCached(cacheKey, responsePayload, 30);
 
     return NextResponse.json(responsePayload, {
       headers: {
-        'X-Cache': 'MISS',
-        'Server-Timing': 'db;desc="Database Query Roundtrip"',
+        'X-Cache': hit ? 'HIT' : 'MISS',
+        'Server-Timing': hit
+          ? 'cache;desc="Distributed Redis / L1 Cache Hit"'
+          : 'db;desc="Database Query Roundtrip"',
       },
     });
   } catch (error: any) {

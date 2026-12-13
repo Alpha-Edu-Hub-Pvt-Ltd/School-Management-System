@@ -55,10 +55,11 @@ export const metadata = {
 };
 
 import type { PricingPlan } from '@/components/landing/PricingSection';
+import type { PublicPlatformStats } from '@/lib/public-data';
 
 const getCachedLandingData = unstable_cache(
   async (): Promise<{
-    stats: { schools: number; students: number; attendance: number; uptime: string };
+    stats: PublicPlatformStats;
     customPlans: PricingPlan[] | undefined;
   }> => getPublicStatsAndPlans(),
   ['landing-stats-and-plans-v2'],

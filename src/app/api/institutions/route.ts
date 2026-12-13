@@ -2,7 +2,7 @@ import bcrypt from 'bcryptjs';
 import { publicInstitution, publicInstitutionMetadata } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
-import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
+import { withCachedQuery, invalidateCache } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -18,57 +18,48 @@ export async function GET(request: Request) {
     const plan = searchParams.get('plan') || '';
 
     const cacheKey = `api_institutions_public_${search}_${status}_${plan}`;
-    const cached = await getCachedAsync<any>(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
-      });
-    }
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 60, async () => {
+      let sql = `
+        SELECT 
+          id, name, slug, domain, location, city, state, contact_email, 
+          contact_phone, status, plan_id,
+          COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id), student_count) as student_count,
+          COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count,
+          max_student_capacity, max_staff_capacity, logo_icon, monthly_fee,
+          per_student_fee, base_fee, payment_status, next_due_date, last_paid_at, last_paid_amount, billing_cycle,
+          notes, created_at, updated_at
+        FROM institutions
+        WHERE 1=1
+      `;
+      const params: any[] = [];
 
-    let sql = `
-      SELECT 
-        id, name, slug, domain, location, city, state, contact_email, 
-        contact_phone, status, plan_id,
-        COALESCE((SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = institutions.id), student_count) as student_count,
-        COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count,
-        max_student_capacity, max_staff_capacity, logo_icon, monthly_fee,
-        per_student_fee, base_fee, payment_status, next_due_date, last_paid_at, last_paid_amount, billing_cycle,
-        notes, created_at, updated_at
-      FROM institutions
-      WHERE 1=1
-    `;
-    const params: any[] = [];
+      if (search) {
+        params.push(`%${search}%`);
+        sql += ` AND (name ILIKE $${params.length} OR location ILIKE $${params.length} OR contact_email ILIKE $${params.length} OR slug ILIKE $${params.length})`;
+      }
 
-    if (search) {
-      params.push(`%${search}%`);
-      sql += ` AND (name ILIKE $${params.length} OR location ILIKE $${params.length} OR contact_email ILIKE $${params.length} OR slug ILIKE $${params.length})`;
-    }
+      if (status) {
+        params.push(status);
+        sql += ` AND status = $${params.length}`;
+      } else {
+        sql += ` AND COALESCE(status, '') <> 'archived'`;
+      }
 
-    if (status) {
-      params.push(status);
-      sql += ` AND status = $${params.length}`;
-    } else {
-      sql += ` AND COALESCE(status, '') <> 'archived'`;
-    }
+      if (plan) {
+        params.push(plan);
+        sql += ` AND plan_id = $${params.length}`;
+      }
 
-    if (plan) {
-      params.push(plan);
-      sql += ` AND plan_id = $${params.length}`;
-    }
+      sql += ` ORDER BY created_at DESC;`;
 
-    sql += ` ORDER BY created_at DESC;`;
-
-    const institutions = await query(sql, params);
-
-    const payload = { success: true, institutions: institutions.map(publicInstitution) };
-    setCached(cacheKey, payload, 60);
+      const institutions = await query(sql, params);
+      return { success: true, institutions: institutions.map(publicInstitution) };
+    });
 
     return NextResponse.json(payload, {
       headers: {
-        'X-Cache': 'MISS',
+        'X-Cache': hit ? 'HIT' : 'MISS',
+        'Server-Timing': hit ? 'cache;desc="Distributed Redis / L1 Cache Hit"' : 'db;desc="Institutions query"',
       },
     });
   } catch (error: any) {

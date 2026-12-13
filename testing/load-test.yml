@@ -3,40 +3,45 @@ config:
   defaults:
     headers:
       Content-Type: "application/json"
-      # Paste a valid test user Bearer token from Chrome DevTools:
-      Authorization: "Bearer YOUR_TEST_USER_JWT_TOKEN"
+      # Pass session cookies at runtime via LOAD_TEST_COOKIE env var
+      Cookie: "{{ $processEnvironment.LOAD_TEST_COOKIE }}"
 
   phases:
-    - duration: 30
+    - duration: 15
       arrivalRate: 2
       name: "1. Warm up (2 users/sec)"
-    - duration: 60
+    - duration: 30
       arrivalRate: 5
-      rampTo: 25
-      name: "2. Ramp up (5 to 25 users/sec)"
-    - duration: 60
-      arrivalRate: 25
-      name: "3. Peak school morning load (25 users/sec)"
+      rampTo: 20
+      name: "2. Ramp up (5 to 20 users/sec)"
+    - duration: 30
+      arrivalRate: 20
+      name: "3. Peak school morning load (20 users/sec)"
 
 scenarios:
   - name: "Landing & Login Page Traffic"
-    weight: 30
+    weight: 25
     flow:
       - get:
           url: "/"
-      - think: 2
+      - think: 1
       - get:
           url: "/login"
 
-  - name: "Institution & Teacher Portal Load"
-    weight: 70
+  - name: "Institution Portal & Read APIs Load"
+    weight: 75
     flow:
       - get:
           url: "/institution?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
-      - think: 2
+      - think: 1
       - get:
-          url: "/new-teacher"
-      - think: 2
-      # Replace with your actual read API route(s) from src/app/api/
+          url: "/api/institution/data?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - think: 1
       - get:
           url: "/api/institution/attendance?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - think: 1
+      - get:
+          url: "/api/institution/students?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - think: 1
+      - get:
+          url: "/api/institutions"

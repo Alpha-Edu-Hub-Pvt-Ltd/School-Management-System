@@ -390,6 +390,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
           </div>
         </div>
       )}
+      </div>
     </section>
   );
 }
