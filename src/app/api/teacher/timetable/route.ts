@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1
          ORDER BY slot_order ASC;`,
         [institutionId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const duties = typeof teacher.academic_duties === 'string'
