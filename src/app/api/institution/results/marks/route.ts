@@ -1,6 +1,6 @@
 import { isValidUUID } from '@/lib/tenant';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { ensureCanonicalSubject } from '@/lib/subjects';
@@ -105,7 +105,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND exam_id = $2
          ORDER BY exam_date ASC, subject ASC;`,
         [instId, examId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       classGrade && classGrade !== 'All'
         ? query(
             `SELECT cs.subject_id, s.name as subject_name, cs.max_marks, cs.passing_marks
@@ -117,7 +117,7 @@ export async function GET(request: Request) {
                AND ($3 = 'All' OR UPPER(TRIM(c.section)) = UPPER(TRIM($3)))
              ORDER BY s.name ASC;`,
             [instId, classGrade, section || 'All']
-          ).catch(fallbackOnOptionalError([]))
+          )
         : Promise.resolve([]),
     ]);
 
@@ -128,30 +128,30 @@ export async function GET(request: Request) {
     });
 
     const configuredSubjects = Array.isArray(exam.subjects) ? exam.subjects : [];
-    const availableSubjectsForClass: { name: string; subject_id?: string | null; max_marks: number; passing_marks: number }[] = [];
+    const availableSubjectsForClass: { name: string; subject_id?: string | null; max_marks: number | null; passing_marks: number | null }[] = [];
     const seenSubLower = new Set<string>();
-    const addAvailable = (name: string, subject_id: string | null | undefined, max_marks: number, passing_marks: number) => {
+    const addAvailable = (name: string, subject_id: string | null | undefined, max_marks: number | null, passing_marks: number | null) => {
       const clean = String(name || '').trim();
       if (!clean || seenSubLower.has(clean.toLowerCase())) return;
       seenSubLower.add(clean.toLowerCase());
-      availableSubjectsForClass.push({ name: clean, subject_id: subject_id || null, max_marks: Number(max_marks) || 100, passing_marks: passing_marks ?? 33 });
+      availableSubjectsForClass.push({ name: clean, subject_id: subject_id || null, max_marks: max_marks == null ? null : Number(max_marks), passing_marks: passing_marks == null ? null : Number(passing_marks) });
     };
 
     scopedPapers.forEach((p: any) => addAvailable(p.subject, p.subject_id, p.max_marks, p.passing_marks));
     (classSubRows as any[]).forEach((cs: any) => addAvailable(cs.subject_name, cs.subject_id, cs.max_marks, cs.passing_marks));
     if (availableSubjectsForClass.length === 0) {
       configuredSubjects.forEach((s: any) =>
-        addAvailable(typeof s === 'string' ? s : s?.name, s?.subject_id, s?.max_marks || 100, s?.passing_marks ?? 33)
+        addAvailable(typeof s === 'string' ? s : s?.name, s?.subject_id, s?.max_marks ?? null, s?.passing_marks ?? null)
       );
     }
 
-    const firstSub = availableSubjectsForClass[0]?.name || 'Mathematics';
+    const firstSub = availableSubjectsForClass[0]?.name ?? null;
     const activeSubject = subject && subject !== 'All' ? subject : firstSub;
-    const matchedSubConfig = availableSubjectsForClass.find(
+    const matchedSubConfig = activeSubject ? availableSubjectsForClass.find(
       (s) => s.name.toLowerCase() === activeSubject.toLowerCase()
-    );
-    const defaultMaxMarks = matchedSubConfig ? Number(matchedSubConfig.max_marks || 100) : 100;
-    const defaultPassingMarks = matchedSubConfig ? Number(matchedSubConfig.passing_marks ?? 33) : 33;
+    ) : undefined;
+    const defaultMaxMarks = matchedSubConfig?.max_marks ?? null;
+    const defaultPassingMarks = matchedSubConfig?.passing_marks ?? null;
 
     const roster = students.map((stu) => {
       const key = `${stu.id}_${activeSubject}`;
@@ -248,8 +248,8 @@ export async function POST(request: Request) {
     const studentsById = new Map(students.map((student) => [student.id, student]));
     const invalidScore = marks.some((item) => {
       const score = item.marks_obtained == null ? null : Number(item.marks_obtained);
-      const max = Number(item.max_marks ?? 100);
-      const passing = Number(item.passing_marks ?? 33);
+      const max = Number(item.max_marks);
+      const passing = Number(item.passing_marks);
       return !Number.isFinite(max) || max <= 0 || !Number.isFinite(passing) || passing < 0 || passing > max ||
         (score !== null && (!Number.isFinite(score) || score < 0 || score > max)) ||
         [item.grace_marks, item.moderation_marks, item.retest_marks].some((value) =>
@@ -264,7 +264,7 @@ export async function POST(request: Request) {
        WHERE institution_id = $1 AND (scale_name = $2 OR is_default = true)
        ORDER BY (scale_name = $2) DESC, is_default DESC LIMIT 1;`,
       [instId, examCheck[0].grading_scale_name || '']
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     const activeScale = scaleRows[0] || null;
     const activeBands = Array.isArray(activeScale?.grades) ? activeScale.grades : undefined;
@@ -274,8 +274,8 @@ export async function POST(request: Request) {
     for (const item of marks) {
       const student = studentsById.get(item.student_id);
       const marksObt = item.is_absent ? null : (item.marks_obtained !== null && item.marks_obtained !== undefined ? Number(item.marks_obtained) : null);
-      const maxMarks = Number(item.max_marks || 100);
-      const passMarks = Number(item.passing_marks ?? 33);
+      const maxMarks = Number(item.max_marks);
+      const passMarks = Number(item.passing_marks);
       const grace = Number(item.grace_marks || 0);
       const moderation = Number(item.moderation_marks || 0);
 

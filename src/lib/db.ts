@@ -104,15 +104,13 @@ export function getHttpErrorStatus(err: unknown, fallback = 500): number {
 }
 
 /**
- * Use in optional secondary query `.catch(fallbackOnOptionalError([]))` blocks
- * so real database connection/outage errors propagate as 503 instead of ghosting 200 OK [].
+ * Compatibility helper for legacy optional-query call sites.
+ * Database failures must never be converted into empty or fabricated business data.
+ * All query errors propagate to the route's explicit error response.
  */
-export function fallbackOnOptionalError<T>(fallback: T): (err: unknown) => T {
+export function fallbackOnOptionalError<T>(_fallback: T): (err: unknown) => T {
   return (err: unknown) => {
-    if (isDatabaseConnectionError(err)) {
-      throw err;
-    }
-    return fallback;
+    throw err;
   };
 }
 

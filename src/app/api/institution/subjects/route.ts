@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -7,28 +7,13 @@ import { ensureCanonicalSubject, syncClassSubjectsJsonb } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
 
-const DEFAULT_SCHOOL_SUBJECTS = [
-  { name: 'English', code: 'ENG', category: 'Language', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Mathematics', code: 'MATH', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Science', code: 'SCI', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Social Science', code: 'SST', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Hindi', code: 'HIN', category: 'Language', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Computer Science', code: 'CS', category: 'Elective', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Physics', code: 'PHY', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Chemistry', code: 'CHEM', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Biology', code: 'BIO', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Accountancy', code: 'ACC', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Economics', code: 'ECO', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-  { name: 'Business Studies', code: 'BST', category: 'Core', default_max_marks: 100, default_passing_marks: 33 },
-];
-
 export async function GET(request: Request) {
   try {
     const auth = await requireInstitutionTenant(request);
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({ success: true, subjects: [], classSubjects: [] });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -42,7 +27,7 @@ export async function GET(request: Request) {
          WHERE s.institution_id = $1 AND s.is_active = true
          ORDER BY s.name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
                 c.class_grade, c.section, c.class_label,
@@ -57,7 +42,7 @@ export async function GET(request: Request) {
            ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
          ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
         classId && isValidUUID(classId) ? [instId, classId] : [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     return NextResponse.json({
@@ -83,19 +68,7 @@ export async function POST(request: Request) {
     const action = body.action || 'create_subject';
 
     if (action === 'seed_defaults') {
-      let insertedCount = 0;
-      for (const s of DEFAULT_SCHOOL_SUBJECTS) {
-        const res = await ensureCanonicalSubject(instId, {
-          name: s.name,
-          code: s.code,
-          category: s.category,
-          max_marks: s.default_max_marks,
-          passing_marks: s.default_passing_marks,
-        });
-        if (res) insertedCount++;
-      }
-      invalidateCache('api_institution_');
-      return NextResponse.json({ success: true, count: insertedCount, message: `Loaded ${insertedCount} standard subjects` });
+      return NextResponse.json({ success: false, error: 'Default subjects are not seeded. Configure subjects from institution records.' }, { status: 409 });
     }
 
     if (action === 'assign_class_subject') {
@@ -104,11 +77,11 @@ export async function POST(request: Request) {
         subject_id,
         subject_name,
         code,
-        category = 'Core',
+        category,
         teacher_id = null,
-        max_marks = 100,
-        passing_marks = 33,
-        periods_per_week = 5,
+        max_marks,
+        passing_marks,
+        periods_per_week,
         is_elective = false,
       } = body;
 
@@ -121,8 +94,8 @@ export async function POST(request: Request) {
         name: subject_name,
         code,
         category,
-        max_marks: Number(max_marks) || 100,
-        passing_marks: Number(passing_marks) ?? 33,
+        max_marks: max_marks == null || max_marks === '' ? null : Number(max_marks),
+        passing_marks: passing_marks == null || passing_marks === '' ? null : Number(passing_marks),
       });
 
       if (!sub) {
@@ -135,7 +108,7 @@ export async function POST(request: Request) {
         const tRows = await query(
           `SELECT id, full_name FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
           [teacher_id, instId]
-        ).catch(fallbackOnOptionalError([]));
+        );
         if (tRows.length > 0) {
           validTeacherId = tRows[0].id;
           teacherName = tRows[0].full_name;
@@ -164,9 +137,9 @@ export async function POST(request: Request) {
           sub.id,
           validTeacherId,
           teacherName,
-          Number(max_marks) || sub.default_max_marks || 100,
-          passing_marks !== undefined && passing_marks !== '' ? Number(passing_marks) : sub.default_passing_marks || 33,
-          Number(periods_per_week) || 5,
+          max_marks == null || max_marks === '' ? sub.default_max_marks ?? null : Number(max_marks),
+          passing_marks == null || passing_marks === '' ? sub.default_passing_marks ?? null : Number(passing_marks),
+          periods_per_week == null || periods_per_week === '' ? null : Number(periods_per_week),
           Boolean(is_elective),
         ]
       );
@@ -181,7 +154,7 @@ export async function POST(request: Request) {
     }
 
     if (action === 'sync_staff_subjects') {
-      const { staff_id, subject_ids = [], max_periods_per_week = 30 } = body;
+      const { staff_id, subject_ids = [], max_periods_per_week } = body;
       if (!staff_id || !isValidUUID(staff_id)) {
         return NextResponse.json({ success: false, error: 'Valid staff_id required' }, { status: 400 });
       }
@@ -206,7 +179,7 @@ export async function POST(request: Request) {
              VALUES ($1, $2, $3, $4)
              ON CONFLICT (institution_id, staff_id, subject_id)
              DO UPDATE SET max_periods_per_week = EXCLUDED.max_periods_per_week, updated_at = NOW();`,
-            [instId, staff_id, sid, Number(max_periods_per_week) || 30]
+            [instId, staff_id, sid, max_periods_per_week == null || max_periods_per_week === '' ? null : Number(max_periods_per_week)]
           );
         }
       }
@@ -215,10 +188,11 @@ export async function POST(request: Request) {
     }
 
     if (action === 'assign_student_elective') {
-      const { class_id, student_id, subject_id, academic_year = '2026-2027' } = body;
+      const { class_id, student_id, subject_id, academic_year } = body;
       if (!isValidUUID(class_id) || !isValidUUID(student_id) || !isValidUUID(subject_id)) {
         return NextResponse.json({ success: false, error: 'class_id, student_id, and subject_id required' }, { status: 400 });
       }
+      if (!academic_year) return NextResponse.json({ success: false, error: 'Academic year is required.' }, { status: 400 });
       const inserted = await query(
         `INSERT INTO student_subject_enrollments (institution_id, class_id, student_id, subject_id, academic_year, status)
          VALUES ($1, $2, $3, $4, $5, 'ACTIVE')
@@ -258,9 +232,9 @@ export async function POST(request: Request) {
         instId,
         name,
         code,
-        String(body.category || 'Core').trim(),
-        Number(body.default_max_marks) || 100,
-        body.default_passing_marks !== undefined ? Number(body.default_passing_marks) : 33,
+        body.category == null || body.category === '' ? null : String(body.category).trim(),
+         body.default_max_marks == null || body.default_max_marks === '' ? null : Number(body.default_max_marks),
+         body.default_passing_marks == null || body.default_passing_marks === '' ? null : Number(body.default_passing_marks),
         Boolean(body.is_elective),
       ]
     );
@@ -332,7 +306,7 @@ export async function PATCH(request: Request) {
     const mappedClasses = await query(
       `SELECT DISTINCT class_id FROM institutional_class_subjects WHERE institution_id = $1 AND subject_id = $2;`,
       [instId, id]
-    ).catch(fallbackOnOptionalError([]));
+    );
     for (const c of mappedClasses) {
       await syncClassSubjectsJsonb(instId, c.class_id);
     }

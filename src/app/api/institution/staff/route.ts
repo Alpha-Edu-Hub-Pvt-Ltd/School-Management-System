@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -22,25 +22,7 @@ export async function GET(request: Request) {
     const { tenant, instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({
-        success: true,
-        institution: tenant,
-        staff: [],
-        stats: {
-          totalFaculty: 0,
-          teachingStaff: 0,
-          adminSupport: 0,
-          presentToday: 0,
-          avgAttendance: '0.0%',
-          monthlyPayroll: '₹0',
-          onLeave: 0,
-          pendingLeaveRequests: 0,
-        },
-      }, {
-        headers: {
-          'X-Cache': 'EMPTY-TENANT',
-        },
-      });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -77,7 +59,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND is_active = true AND TRIM(COALESCE(name, '')) <> ''
          ORDER BY name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query<{ name: string }>(
         `SELECT DISTINCT TRIM(s.name) AS name
          FROM institutional_class_subjects cs
@@ -86,20 +68,20 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1 AND s.is_active = true AND COALESCE(c.is_active, true) = true
          ORDER BY name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query<{ subjects: unknown }>(
         `SELECT subjects FROM institutional_classes
          WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query<{ id: string; name: string; staff_type: string | null; department: string | null }>(
         `SELECT id, TRIM(name) AS name, staff_type, department
          FROM institutional_designations
          WHERE institution_id = $1 AND is_active = true AND TRIM(COALESCE(name, '')) <> ''
          ORDER BY name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
-      getNextGlobalStaffSequence().catch(fallbackOnOptionalError(1)),
+      ),
+      getNextGlobalStaffSequence(),
     ]);
 
     const subjectSet = new Map<string, string>();

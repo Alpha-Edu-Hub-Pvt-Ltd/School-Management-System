@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -98,8 +98,8 @@ export async function POST(request: Request) {
               s.subject_id || null,
               `${s.subject_code}-${String(cls.class_grade).replace(/\D/g, '') || '01'}`,
               dateStr,
-              Number(s.max_marks) || 100,
-              s.passing_marks !== undefined ? Number(s.passing_marks) : 33,
+              s.max_marks ?? null,
+              s.passing_marks ?? null,
               cls.room_number || null,
               exam.status === 'Published' ? 'Published' : 'Scheduled',
             ]
@@ -177,17 +177,17 @@ export async function POST(request: Request) {
     const {
       exam_id,
       class_grade,
-      section = 'A',
+      section,
       subject,
       subject_id = null,
       paper_code,
       exam_date,
-      start_time = '09:00 AM',
-      end_time = '12:00 PM',
-      duration_minutes = 180,
-      max_marks = 100,
-      passing_marks = 33,
-      exam_mode = 'Written',
+      start_time,
+      end_time,
+      duration_minutes,
+      max_marks,
+      passing_marks,
+      exam_mode,
       room_id = null,
       room_number = null,
       invigilator_id = null,
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -305,7 +305,7 @@ export async function POST(request: Request) {
         `SELECT id, room_number, start_time, end_time FROM institutional_exam_duties
          WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3;`,
         [instId, resolvedInvigilatorId, exam_date]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const dutyClash = existingDuties.find((d: any) =>
         timeRangesOverlap(start_time, end_time, d.start_time, d.end_time)
       );
@@ -330,7 +330,7 @@ export async function POST(request: Request) {
            AND UPPER(TRIM(section)) = UPPER(TRIM($4))
          LIMIT 1;`,
         [instId, ng, `Class ${ng}`, section]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (clsRow.length > 0) resolvedClassId = clsRow[0].id;
     }
 
@@ -350,13 +350,13 @@ export async function POST(request: Request) {
         section,
         canonicalSubject,
         resolvedSubId,
-        paper_code || `${canonicalSubject.slice(0, 3).toUpperCase()}-${class_grade.replace(/\D/g, '') || '01'}`,
+        paper_code || `${canonicalSubject.slice(0, 3).toUpperCase()}-${class_grade.replace(/\D/g, '')}`,
         exam_date,
         start_time,
         end_time,
-        Number(duration_minutes) || 180,
-        Number(max_marks) || 100,
-        Number(passing_marks) || 33,
+        duration_minutes != null ? Number(duration_minutes) : null,
+        max_marks != null ? Number(max_marks) : null,
+        passing_marks != null ? Number(passing_marks) : null,
         exam_mode,
         resolvedRoomId || null,
         room_number || null,
@@ -440,7 +440,7 @@ export async function PATCH(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
