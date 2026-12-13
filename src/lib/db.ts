@@ -122,8 +122,15 @@ export function getHttpErrorStatus(err: unknown, fallback = 500): number {
  * Database failures must never be converted into empty or fabricated business data.
  * All query errors propagate to the route's explicit error response.
  */
-export function fallbackOnOptionalError<T>(_fallback: T): (err: unknown) => T {
+export function fallbackOnOptionalError<T>(fallback: T): (err: unknown) => T {
   return (err: unknown) => {
+    if (isDatabaseConnectionError(err)) {
+      throw err;
+    }
+    const code = (err as { code?: string } | null)?.code;
+    if (code === '42P01' || code === '42703') {
+      return fallback;
+    }
     throw err;
   };
 }

@@ -257,6 +257,8 @@ test('fallbackOnOptionalError re-throws DB connection outages while returning fa
   );
   assert.equal(getHttpErrorStatus(new Error('query read timeout')), 503);
   assert.equal(getHttpErrorStatus(new Error('sorry, too many clients already')), 503);
+  assert.equal(getHttpErrorStatus({ code: '57014', message: 'canceling statement due to statement timeout' }), 503);
+  assert.equal(getHttpErrorStatus({ code: 'XX000', message: 'MaxClientsInSessionMode: max clients reached' }), 503);
 });
 
 test('per-institution payment secrets encrypt with AES-256-GCM and reject tampered ciphertexts', () => {

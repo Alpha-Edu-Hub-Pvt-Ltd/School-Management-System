@@ -67,9 +67,9 @@ export async function GET(request: Request) {
       const grade = match ? match[1] : '';
       const section = match && match[2] ? match[2].toUpperCase() : '';
       const studentCount =
-        studentCountMap[clsStr] ||
+        (studentCountMap[clsStr] ??
         studentCountMap[`Class ${grade} ${section}`] ??
-        studentCountMap[`Class ${grade} - ${section}`] ??
+        studentCountMap[`Class ${grade} - ${section}`]) ||
         (grade ? 0 : null);
 
       return {
