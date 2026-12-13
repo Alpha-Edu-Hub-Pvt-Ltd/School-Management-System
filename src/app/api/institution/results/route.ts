@@ -151,7 +151,7 @@ export async function GET(request: Request) {
           student_name: rec.student_name,
           class_grade: rec.class_grade,
           section: rec.section,
-          roll_number: rec.roll_number || '01',
+          roll_number: rec.roll_number ?? null,
           exam_id: rec.exam_id,
           exam_title: rec.exam_title,
           academic_year: rec.academic_year,
@@ -170,7 +170,10 @@ export async function GET(request: Request) {
       }
 
       const score = rec.is_absent ? 0 : Number(rec.marks_obtained || 0) + Number(rec.grace_marks || 0) + Number(rec.moderation_marks || 0);
-      const maxScore = Number(rec.max_marks || 100);
+      const maxScore = Number(rec.max_marks);
+      if (!Number.isFinite(maxScore) || maxScore <= 0) {
+        throw new Error('Maximum marks are not configured for one or more result records.');
+      }
 
       studentMap[key].total_obtained += score;
       studentMap[key].total_max += maxScore;
