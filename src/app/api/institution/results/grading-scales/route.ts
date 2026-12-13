@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -38,7 +38,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1
        ORDER BY is_default DESC, created_at DESC;`,
       [instId]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     return NextResponse.json({
       success: true,
