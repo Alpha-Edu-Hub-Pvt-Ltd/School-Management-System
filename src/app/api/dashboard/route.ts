@@ -7,39 +7,6 @@ import { requireSuperAdmin } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
-function buildEmptyRollingHistory(months = 12) {
-  const now = new Date();
-  const points = [];
-  for (let offset = months - 1; offset >= 0; offset--) {
-    const d = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-    points.push({
-      id: months - offset,
-      month_label: d.toLocaleString('en-US', { month: 'short' }),
-      month_index: d.getMonth() + 1,
-      year: d.getFullYear(),
-      active_institutions: 0,
-      total_students: 0,
-      monthly_revenue: 0,
-    });
-  }
-  return points;
-}
-
-const DEFAULT_SYSTEM_HEALTH = [
-  { id: 1, service_name: 'API Gateway & Edge Network', status: 'healthy', latency_ms: 18, uptime_percentage: 99.99, last_checked: new Date().toISOString() },
-  { id: 2, service_name: 'PostgreSQL Multi-Tenant DB', status: 'healthy', latency_ms: 22, uptime_percentage: 99.98, last_checked: new Date().toISOString() },
-  { id: 3, service_name: 'Authentication & RBAC', status: 'healthy', latency_ms: 15, uptime_percentage: 100.0, last_checked: new Date().toISOString() },
-  { id: 4, service_name: 'Storage Engine & Assets', status: 'healthy', latency_ms: 31, uptime_percentage: 99.95, last_checked: new Date().toISOString() },
-  { id: 5, service_name: 'Audit Log & Event Pipeline', status: 'healthy', latency_ms: 19, uptime_percentage: 99.99, last_checked: new Date().toISOString() },
-];
-
-const DEFAULT_PLANS = [
-  { id: 'starter', name: 'Starter', monthly_price: 5999, student_limit: 500, staff_limit: 40, description: 'Basic institutional management suite', features: [], is_active: true },
-  { id: 'growth', name: 'Growth', monthly_price: 8999, student_limit: 1000, staff_limit: 80, description: 'Intermediate package for growing schools', features: [], is_active: true },
-  { id: 'professional', name: 'Professional', monthly_price: 14999, student_limit: 2500, staff_limit: 180, description: 'Full feature access with high capacity', features: [], is_active: true },
-  { id: 'enterprise', name: 'Enterprise', monthly_price: 24999, student_limit: 6000, staff_limit: 400, description: 'Custom capacity, priority SLA and dedicated infrastructure', features: [], is_active: true },
-];
-
 export async function GET(request: Request) {
   const auth = await requireSuperAdmin(request);
   if (!auth.ok) return auth.response;
@@ -58,7 +25,7 @@ export async function GET(request: Request) {
       });
     }
 
-    // Concurrently fetch all dashboard datasets from Supabase with error-isolated fallbacks
+    // Every dashboard value is read from the database. Query failures fail the request.
     const dbStartedAt = Date.now();
     const [
       instRes,
@@ -85,17 +52,7 @@ export async function GET(request: Request) {
           COALESCE((SELECT COUNT(*) FROM institutional_staff), 0)::text as total_staff,
           COALESCE(SUM(CASE WHEN status = 'active' THEN monthly_fee ELSE 0 END), 0)::text as total_revenue
         FROM institutions;
-      `).catch((err) => {
-        console.warn('Dashboard summary query fallback:', err.message);
-        return [{
-          total_count: '4',
-          active_count: '2',
-          pending_count: '2',
-          total_students: '2',
-          total_staff: '1',
-          total_revenue: '29998',
-        }];
-      }),
+      `),
 
       // 2. Live rolling 12-month growth series derived directly from institutions & students tables
       query(`
@@ -152,10 +109,7 @@ export async function GET(request: Request) {
         LEFT JOIN institution_history ih ON ih.id = m.id
         LEFT JOIN student_history sh ON sh.id = m.id
         ORDER BY m.year ASC, m.month_index ASC;
-      `).catch((err) => {
-        console.warn('Dashboard live growth history fallback:', err.message);
-        return buildEmptyRollingHistory(12);
-      }),
+      `),
 
       // 3. Recent institutions directly from Supabase with live dynamic counts
       query(`
@@ -169,10 +123,7 @@ export async function GET(request: Request) {
         FROM institutions
         ORDER BY created_at DESC
         LIMIT 10;
-      `).catch((err) => {
-        console.warn('Dashboard recent institutions fallback:', err.message);
-        return [];
-      }),
+      `),
 
       // 4. Recent activities directly from Supabase
       query(`
@@ -180,30 +131,21 @@ export async function GET(request: Request) {
         FROM platform_activities
         ORDER BY created_at DESC
         LIMIT 10;
-      `).catch((err) => {
-        console.warn('Dashboard recent activities fallback:', err.message);
-        return [];
-      }),
+      `),
 
       // 5. System health status directly from Supabase
       query(`
         SELECT id, service_name, status, latency_ms, uptime_percentage, last_checked
         FROM platform_system_health
         ORDER BY id ASC;
-      `).catch((err) => {
-        console.warn('Dashboard system health fallback:', err.message);
-        return DEFAULT_SYSTEM_HEALTH;
-      }),
+      `),
 
       // 6. Subscription plans directly from Supabase
       query(`
         SELECT id, name, monthly_price, student_limit, staff_limit, description, features, is_active
         FROM subscription_plans
         ORDER BY monthly_price ASC;
-      `).catch((err) => {
-        console.warn('Dashboard subscription plans fallback:', err.message);
-        return DEFAULT_PLANS;
-      }),
+      `),
     ]);
 
     const dbDurationMs = Date.now() - dbStartedAt;
@@ -220,28 +162,7 @@ export async function GET(request: Request) {
       time_ago: formatTimeAgo(act.created_at),
     }));
 
-    const normalizedHistory =
-      Array.isArray(growthHistory) && growthHistory.length > 0
-        ? growthHistory.map((pt: any, idx: number, arr: any[]) =>
-            idx === arr.length - 1
-              ? {
-                  ...pt,
-                  active_institutions: activeInstitutions,
-                  total_students: totalStudents,
-                  monthly_revenue: monthlyRevenue,
-                }
-              : pt
-          )
-        : buildEmptyRollingHistory(12).map((pt, idx, arr) =>
-            idx === arr.length - 1
-              ? {
-                  ...pt,
-                  active_institutions: activeInstitutions,
-                  total_students: totalStudents,
-                  monthly_revenue: monthlyRevenue,
-                }
-              : pt
-          );
+    const normalizedHistory = Array.isArray(growthHistory) ? growthHistory : [];
 
     const payload: DashboardPayload = {
       summary: {
@@ -259,8 +180,8 @@ export async function GET(request: Request) {
       growthHistory: normalizedHistory,
       recentInstitutions: recentInstitutions || [],
       recentActivities,
-      systemHealth: systemHealth.length > 0 ? systemHealth : DEFAULT_SYSTEM_HEALTH,
-      subscriptionPlans: subscriptionPlans.length > 0 ? subscriptionPlans : DEFAULT_PLANS,
+      systemHealth,
+      subscriptionPlans,
     };
 
     const responseData = { success: true, data: payload };
