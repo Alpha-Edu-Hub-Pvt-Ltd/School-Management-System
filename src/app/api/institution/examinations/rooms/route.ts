@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -21,7 +21,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1 
        ORDER BY room_number ASC;`,
       [instId]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     const url = new URL(request.url);
     const shouldSeed = url.searchParams.get('seed') === 'true';
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 
          ORDER BY room_number ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
     }
 
     return NextResponse.json({
@@ -89,11 +89,11 @@ export async function POST(request: Request) {
         `SELECT DISTINCT room_number, class_label FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true AND room_number IS NOT NULL AND TRIM(room_number) != '';`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const existing = await query(
         `SELECT LOWER(room_number) as rn FROM institutional_exam_rooms WHERE institution_id = $1;`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const existingSet = new Set(existing.map((r: any) => r.rn));
       let importedCount = 0;
       for (const cls of classRows) {
