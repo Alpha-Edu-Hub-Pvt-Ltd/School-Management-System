@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -305,7 +305,7 @@ export async function POST(request: Request) {
         `SELECT id, room_number, start_time, end_time FROM institutional_exam_duties
          WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3;`,
         [instId, resolvedInvigilatorId, exam_date]
-      ).catch(fallbackOnOptionalError([]));
+      );
       const dutyClash = existingDuties.find((d: any) =>
         timeRangesOverlap(start_time, end_time, d.start_time, d.end_time)
       );
@@ -330,7 +330,7 @@ export async function POST(request: Request) {
            AND UPPER(TRIM(section)) = UPPER(TRIM($4))
          LIMIT 1;`,
         [instId, ng, `Class ${ng}`, section]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (clsRow.length > 0) resolvedClassId = clsRow[0].id;
     }
 
@@ -440,7 +440,7 @@ export async function PATCH(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
