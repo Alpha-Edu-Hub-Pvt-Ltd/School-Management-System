@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { randomUUID } from 'node:crypto';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
@@ -89,11 +90,11 @@ export async function GET(request: Request) {
       query(
         `SELECT id, name, code, category FROM institutional_subjects WHERE institution_id = $1 AND is_active = true ORDER BY name ASC;`,
         [institutionId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       getTeacherSubjectQualifications(institutionId, teacher.id, teacher.academic_duties),
     ]);
 
-    const institution = instRes[0] || { name: 'Alpha Edu Hub', code: 'EDU' };
+    const institution = instRes[0] ?? null;
 
     // 3. Process teacher's classes dynamically from teacher.academic_duties and infrastructure
     const duties = teacher.academic_duties || {};
@@ -108,7 +109,7 @@ export async function GET(request: Request) {
       const match = clsStr.match(/(?:Class\s*)?(\d+)\s*([A-Za-z])?/i);
       const grade = match ? match[1] : '';
       const section = match && match[2] ? match[2].toUpperCase() : '';
-      const badge = `${grade}${section}` || `C${idx + 1}`;
+      const badge = `${grade}${section}` || '—';
 
       // Find matching room in infrastructure
       const matchingRoom = infraRes.find(
@@ -120,6 +121,8 @@ export async function GET(request: Request) {
         const sGrade = String(s.class_grade || '').replace(/\D/g, '');
         return sGrade === grade && (!section || s.section === section);
       });
+
+      if (!grade) return null;
 
       return {
         id: `cls-${grade}-${section || idx}`,
@@ -134,13 +137,14 @@ export async function GET(request: Request) {
         studentCount: matchingStudents.length,
         students: matchingStudents,
       };
-    });
+    }).filter(Boolean);
 
-    // If teacher had no classes listed in academic_duties, derive from infrastructure
+    // If teacher had no classes listed in academic_duties, derive only explicitly assigned infrastructure classes
     if (classes.length === 0 && infraRes.length > 0) {
-      infraRes.slice(0, 4).forEach((room, idx) => {
-        const grade = room.assigned_grade || `${8 + idx}`;
-        const section = room.assigned_section || 'A';
+      infraRes.forEach((room) => {
+        const grade = room.assigned_grade;
+        const section = room.assigned_section;
+        if (!grade || !section) return;
         const name = `Class ${grade} - ${section}`;
         const matchingStudents = studentsRes.filter((s) => {
           const sGrade = String(s.class_grade || '').replace(/\D/g, '');
@@ -166,10 +170,7 @@ export async function GET(request: Request) {
     // 4. Derive Weekly Schedule & Today's Schedule for this teacher from real database records
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const currentWeekday = dayNames[new Date().getDay()];
-    const defaultDay = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday'].includes(currentWeekday)
-      ? currentWeekday
-      : 'Monday';
-    const activeDay = searchParams.get('day') || defaultDay;
+    const activeDay = searchParams.get('day') || currentWeekday;
 
     // Fetch custom period definitions configured by the institution
     const instPeriods = await query(
@@ -178,7 +179,7 @@ export async function GET(request: Request) {
        WHERE institution_id = $1
        ORDER BY slot_order ASC;`,
       [teacher.institution_id]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     const weeklyByDay: Record<string, any[]> = {
       Monday: [],
@@ -196,7 +197,7 @@ export async function GET(request: Request) {
        WHERE teacher_id = $1 AND status = 'published'
        ORDER BY day_of_week, period_number ASC;`,
       [teacher.id]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     // Index existing timetable slots by `${day}-${period_number}`
     const existingSlotMap = new Map<string, any>();
@@ -215,8 +216,9 @@ export async function GET(request: Request) {
       });
     } else if (Array.isArray(duties.timetable) && duties.timetable.length > 0) {
       duties.timetable.forEach((slot: any, idx: number) => {
-        const slotDay = slot.day || 'Monday';
-        const pNum = slot.period_number || (idx + 1);
+        const slotDay = slot.day;
+        const pNum = slot.period_number;
+        if (!slotDay || pNum == null) return;
         existingSlotMap.set(`${slotDay}-${pNum}`, slot);
       });
     }
@@ -239,9 +241,9 @@ export async function GET(request: Request) {
               startTime: p.start_time,
               endTime: p.end_time,
               subject: p.break_name || p.label || 'Break',
-              classTitle: 'Campus Recess',
-              room: 'Staff Room',
-              building: 'Campus',
+              classTitle: null,
+              room: null,
+              building: null,
               isBreak: true,
               isFreePeriod: false,
               status: 'break',
@@ -261,10 +263,10 @@ export async function GET(request: Request) {
               timeRange: `${p.start_time} - ${p.end_time}`,
               startTime: p.start_time,
               endTime: p.end_time,
-              subject: found.subject || teacher.department || 'Subject Instruction',
-              classTitle: found.class || 'Assigned Class',
-              room: found.room ? `Room ${found.room}` : (roomMatch ? `Room ${roomMatch.room_number}` : 'Room TBA'),
-              building: roomMatch?.building_block || 'Campus',
+              subject: found.subject || null,
+              classTitle: found.class || null,
+              room: found.room ? `Room ${found.room}` : (roomMatch ? `Room ${roomMatch.room_number}` : null),
+              building: roomMatch?.building_block || null,
               isBreak: false,
               isFreePeriod: false,
               status: 'upcoming',
@@ -278,10 +280,10 @@ export async function GET(request: Request) {
               timeRange: `${p.start_time} - ${p.end_time}`,
               startTime: p.start_time,
               endTime: p.end_time,
-              subject: 'No Class Scheduled',
-              classTitle: 'Faculty Planning & Research',
-              room: 'Staff Room',
-              building: 'Campus',
+              subject: null,
+              classTitle: null,
+              room: null,
+              building: null,
               isBreak: false,
               isFreePeriod: true,
               status: 'free',
@@ -308,8 +310,8 @@ export async function GET(request: Request) {
               endTime: slot.end_time,
               subject: slot.subject,
               classTitle: slot.class_name,
-              room: slot.room_number ? `Room ${slot.room_number}` : (roomMatch ? `Room ${roomMatch.room_number}` : 'Classroom'),
-              building: roomMatch?.building_block || 'Campus',
+              room: slot.room_number ? `Room ${slot.room_number}` : (roomMatch ? `Room ${roomMatch.room_number}` : null),
+              building: roomMatch?.building_block || null,
               isBreak: Boolean(slot.is_break),
               isFreePeriod: false,
               status: 'upcoming',
@@ -336,12 +338,12 @@ export async function GET(request: Request) {
     const totalStudentsCount = classes.reduce((acc, c) => acc + c.studentCount, 0);
 
     // 6. Attendance Rate
-    const attendanceRate = teacher.attendance_stats?.overall_percentage
+    const attendanceRate = teacher.attendance_stats?.overall_percentage != null
       ? `${teacher.attendance_stats.overall_percentage}%`
-      : 'Yet to mark';
+      : '—';
 
     // 7. Homeroom Class
-    const homeroomClass = duties.homeroomClass || duties.class_teacher_of || (classes[0]?.name || 'Not assigned');
+    const homeroomClass = duties.homeroomClass || duties.class_teacher_of || classes[0]?.name || null;
 
     // 8. Pending work items (dynamic based on teacher duties & classes)
     const pendingWork = classes.length > 0 ? [
@@ -349,7 +351,7 @@ export async function GET(request: Request) {
         id: 'pw-1',
         type: 'attendance',
         title: 'Review Attendance',
-        subtitle: `${homeroomClass} • Attendance Audit`,
+        subtitle: homeroomClass ? `${homeroomClass} • Attendance Audit` : 'Attendance Audit',
         badge: 'Pending',
         badgeColor: 'indigo',
         action: 'attendance',
@@ -393,7 +395,7 @@ export async function GET(request: Request) {
          WHERE d.institution_id = $1 AND (d.staff_id = $2 OR d.staff_name ILIKE $3)
          ORDER BY d.exam_date ASC, d.start_time ASC;`,
         [institutionId, teacher.id, `%${teacher.full_name}%`]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT e.*, 
            COALESCE((SELECT COUNT(*)::int FROM institutional_exam_papers p WHERE p.exam_id = e.id), 0) as total_papers_count
@@ -401,7 +403,7 @@ export async function GET(request: Request) {
          WHERE e.institution_id = $1 AND e.status IN ('Scheduled', 'Published', 'Ongoing', 'Completed', 'Results Published')
          ORDER BY e.start_date ASC;`,
         [institutionId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const examDuties = examDutiesRes;
@@ -569,39 +571,51 @@ export async function POST(request: Request) {
         [staff_id]
       );
 
-      if (staffRes.length > 0) {
-        const details = staffRes[0].leave_details || {};
-        const days = Number(days_count) || 1;
-        if (leave_type === 'Casual Leave') {
-          details.casual_leave_balance = Math.max(0, (details.casual_leave_balance || 8) - days);
-        } else if (leave_type === 'Earned Leave') {
-          details.earned_leave_balance = Math.max(0, (details.earned_leave_balance || 14) - days);
-        } else if (leave_type === 'Medical Leave') {
-          details.medical_leave_balance = Math.max(0, (details.medical_leave_balance || 10) - days);
-        }
-
-        const newApp = {
-          id: `LV-2026-${Math.floor(100 + Math.random() * 900)}`,
-          days,
-          type: leave_type || 'Casual Leave',
-          dates: start_date || new Date().toISOString().slice(0, 10),
-          reason: reason || 'Personal commitment',
-          status: 'Pending Approval',
-          substitute: 'Internal Academic Substitution',
-          approved_by: 'Under Principal Review',
-        };
-
-        details.recent_applications = [newApp, ...(details.recent_applications || [])];
-        details.total_taken_this_year = (details.total_taken_this_year || 0) + days;
-
-        await query(
-          `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2;`,
-          [JSON.stringify(details), staff_id]
-        );
-
-        return NextResponse.json({ success: true, leave_details: details });
+      if (!['Casual Leave', 'Earned Leave', 'Medical Leave'].includes(leave_type)) {
+        return NextResponse.json({ success: false, error: 'A valid leave type is required.' }, { status: 400 });
       }
-      return NextResponse.json({ success: true, message: 'Leave request recorded' });
+      const days = Number(days_count);
+      if (!Number.isFinite(days) || days <= 0 || !start_date || !reason?.trim()) {
+        return NextResponse.json({ success: false, error: 'Leave days, start date and reason are required.' }, { status: 400 });
+      }
+      if (staffRes.length === 0) {
+        return NextResponse.json({ success: false, error: 'Staff record not found.' }, { status: 404 });
+      }
+
+      const details = staffRes[0].leave_details || {};
+      const balanceKey = leave_type === 'Casual Leave'
+        ? 'casual_leave_balance'
+        : leave_type === 'Earned Leave'
+          ? 'earned_leave_balance'
+          : 'medical_leave_balance';
+      const balance = details[balanceKey];
+      if (typeof balance !== 'number' || !Number.isFinite(balance)) {
+        return NextResponse.json(
+          { success: false, error: 'Leave balance is not configured for this leave type. Contact your institution administrator.' },
+          { status: 409 }
+        );
+      }
+      if (balance < days) {
+        return NextResponse.json({ success: false, error: 'Insufficient leave balance.' }, { status: 409 });
+      }
+
+      details[balanceKey] = balance - days;
+      const newApp = {
+        id: randomUUID(),
+        days,
+        type: leave_type,
+        dates: start_date,
+        reason: reason.trim(),
+        status: 'Pending Approval',
+      };
+      details.recent_applications = [newApp, ...(details.recent_applications || [])];
+
+      await query(
+        `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2;`,
+        [JSON.stringify(details), staff_id]
+      );
+
+      return NextResponse.json({ success: true, leave_details: details });
     }
 
     if (action === 'broadcast_announcement') {
