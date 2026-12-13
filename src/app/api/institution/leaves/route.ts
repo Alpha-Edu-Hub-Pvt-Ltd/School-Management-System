@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -28,21 +28,21 @@ export async function GET(request: Request) {
            CASE WHEN LOWER(COALESCE(l.status, 'pending')) = 'pending' THEN 0 ELSE 1 END,
            l.applied_at DESC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, staff_code, full_name, designation, department
          FROM institutional_staff
          WHERE institution_id = $1 AND status = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT id, student_code, full_name, class_grade, section
          FROM institutional_students
          WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
          ORDER BY full_name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     return NextResponse.json({ success: true, leaves, staff, students });
