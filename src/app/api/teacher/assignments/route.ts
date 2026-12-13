@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
@@ -26,7 +26,7 @@ export async function GET(request: Request) {
           totalAssignments: 0,
           totalSubmissions: 0,
           totalStudents: 0,
-          submissionRate: 100,
+          submissionRate: null,
           pendingEvaluationCount: 0,
         },
         classes: [],
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
       query(
         `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
         [institutionId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const studentCountMap: Record<string, number> = {};
@@ -68,9 +68,9 @@ export async function GET(request: Request) {
       const section = match && match[2] ? match[2].toUpperCase() : '';
       const studentCount =
         studentCountMap[clsStr] ||
-        studentCountMap[`Class ${grade} ${section}`] ||
-        studentCountMap[`Class ${grade} - ${section}`] ||
-        (grade === '10' ? 10 : 8);
+        studentCountMap[`Class ${grade} ${section}`] ??
+        studentCountMap[`Class ${grade} - ${section}`] ??
+        (grade ? 0 : null);
 
       return {
         id: `tc-${idx}`,
@@ -81,7 +81,8 @@ export async function GET(request: Request) {
       };
     });
 
-    const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
+    const activeAcademicYear = instYearRows[0]?.current_academic_year;
+    if (!activeAcademicYear) return NextResponse.json({ success: false, error: 'Institution academic year is not configured.' }, { status: 409 });
 
     let sql = `
       SELECT id, institution_id, class_id, academic_year, teacher_id, teacher_name, title, description,
@@ -151,7 +152,7 @@ export async function GET(request: Request) {
       pendingEvaluationCount += Math.max(0, subs - evals);
     });
 
-    const submissionRate = totalStudents > 0 ? Math.round((totalSubmissions / totalStudents) * 100) : 100;
+    const submissionRate = totalStudents > 0 ? Math.round((totalSubmissions / totalStudents) * 100) : null;
 
     return NextResponse.json({
       success: true,
@@ -160,7 +161,7 @@ export async function GET(request: Request) {
         name: teacherRow.full_name,
         department: teacherRow.department,
         designation: teacherRow.designation,
-        subjects: duties.subjects || ['Mathematics'],
+        subjects: duties.subjects ?? [],
       },
       assignments,
       summary: {
@@ -191,15 +192,15 @@ export async function POST(request: Request) {
       description,
       class_target,
       subject,
-      assignment_type = 'homework',
+      assignment_type,
       due_date,
-      max_marks = 20,
+      max_marks,
       instructions = '',
     } = body;
 
-    if (!title?.trim() || !class_target?.trim() || !due_date) {
+    if (!title?.trim() || !class_target?.trim() || !due_date || !assignment_type || max_marks == null || max_marks === '' || !Number.isFinite(Number(max_marks)) || Number(max_marks) <= 0) {
       return NextResponse.json(
-        { success: false, error: 'Title, Target Class, and Due Date are required.' },
+        { success: false, error: 'Title, target class, due date, assignment type and valid maximum marks are required.' },
         { status: 400 }
       );
     }
@@ -239,8 +240,9 @@ export async function POST(request: Request) {
     const instYearRows = await query(
       `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
       [institutionId]
-    ).catch(fallbackOnOptionalError([]));
-    const activeAcademicYear = instYearRows[0]?.current_academic_year || '2026-2027';
+    );
+    const activeAcademicYear = instYearRows[0]?.current_academic_year;
+    if (!activeAcademicYear) return NextResponse.json({ success: false, error: 'Institution academic year is not configured.' }, { status: 409 });
 
     const insertRes = await query(
       `INSERT INTO institutional_assignments (
