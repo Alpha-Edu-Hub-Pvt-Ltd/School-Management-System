@@ -1,0 +1,42 @@
+config:
+  target: "https://alphaeduhub.in"
+  defaults:
+    headers:
+      Content-Type: "application/json"
+      # Paste a valid test user Bearer token from Chrome DevTools:
+      Authorization: "Bearer YOUR_TEST_USER_JWT_TOKEN"
+
+  phases:
+    - duration: 30
+      arrivalRate: 2
+      name: "1. Warm up (2 users/sec)"
+    - duration: 60
+      arrivalRate: 5
+      rampTo: 25
+      name: "2. Ramp up (5 to 25 users/sec)"
+    - duration: 60
+      arrivalRate: 25
+      name: "3. Peak school morning load (25 users/sec)"
+
+scenarios:
+  - name: "Landing & Login Page Traffic"
+    weight: 30
+    flow:
+      - get:
+          url: "/"
+      - think: 2
+      - get:
+          url: "/login"
+
+  - name: "Institution & Teacher Portal Load"
+    weight: 70
+    flow:
+      - get:
+          url: "/institution?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - think: 2
+      - get:
+          url: "/new-teacher"
+      - think: 2
+      # Replace with your actual read API route(s) from src/app/api/
+      - get:
+          url: "/api/institution/attendance?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
