@@ -353,7 +353,7 @@ export async function POST(request: Request) {
         const derivedMap: Record<string, string[]> = {};
         for (const c of matched) {
           const g = String(c.class_grade || '').trim();
-          const s = String(c.section || 'A').trim().toUpperCase();
+          const s = String(c.section || '').trim().toUpperCase();
           gradeSet.add(g);
           secSet.add(s);
           if (!derivedMap[g]) derivedMap[g] = [];
@@ -441,7 +441,7 @@ export async function POST(request: Request) {
     // then mapped institutional_class_subjects when use_class_curricula is enabled.
     const perClassCurriculumMap = new Map<string, any[]>();
     for (const grade of target_grades) {
-      const gradeSections = (section_mapping && section_mapping[grade]) || sections || ['A'];
+      const gradeSections = (section_mapping && section_mapping[grade]) || sections || [];
       for (const sec of gradeSections) {
         const cObj = resolveExamClassObj(grade, sec);
         if (!cObj) continue;
@@ -595,7 +595,7 @@ export async function POST(request: Request) {
             pSec,
             canonicalSubName,
             resolvedSub?.id || null,
-            p.paper_code || `${canonicalSubName.slice(0, 4).toUpperCase()}-${p.class_grade || '10'}`,
+            p.paper_code || `${canonicalSubName.slice(0, 4).toUpperCase()}-${p.class_grade || ''}`,
             p.exam_date || start_date || null,
             p.start_time || null,
             p.end_time || null,
