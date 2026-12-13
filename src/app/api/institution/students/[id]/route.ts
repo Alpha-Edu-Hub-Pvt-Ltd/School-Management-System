@@ -1,6 +1,6 @@
 import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -78,7 +78,7 @@ export async function GET(
          WHERE institution_id = $1 AND student_id = $2
          ORDER BY payment_date DESC, created_at DESC;`,
         [student.institution_id, id]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT fs.*, c.class_label, c.section
          FROM institutional_fee_structures fs
@@ -91,7 +91,7 @@ export async function GET(
          ORDER BY CASE WHEN fs.class_id = $2::uuid THEN 0 ELSE 1 END, fs.created_at DESC
          LIMIT 1;`,
         [student.institution_id, student.class_id || null, student.class_grade || null]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const legacyHistory = Array.isArray(student.fee_history) ? student.fee_history : [];
@@ -356,7 +356,7 @@ export async function PUT(
        SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
        WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
       [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
-    ).catch(fallbackOnOptionalError([]));
+    );
 
     invalidateCache('api_institution_students');
     invalidateCache(`api_institution_students_${current.institution_id}`);
