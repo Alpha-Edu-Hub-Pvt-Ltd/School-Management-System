@@ -83,13 +83,25 @@ export async function GET(request: Request) {
     ]);
 
     const dbDurationMs = Date.now() - dbStartedAt;
-    const institution = inst[0] || null;
+    const institution = inst[0] ?? null;
+    if (!institution) {
+      return NextResponse.json({ success: false, error: 'Institution record not found.' }, { status: 404 });
+    }
     const schedules: any[] = schedulesResult;
     const calendarEvents: any[] = calendarEventsResult;
     const notices: any[] = noticesResult;
-    const stats = {
-      studentCount: institution?.student_count ?? 0,
-      staffCount: institution?.staff_count ?? 0,
+    const stats: {
+      studentCount: number;
+      staffCount: number;
+      classesCount: number | null;
+      classNames: string | null;
+      todayAttendance: string | null;
+      attendanceContext: string | null;
+      feeCollected: string | null;
+      feeContext: string | null;
+    } = {
+      studentCount: institution.student_count,
+      staffCount: institution.staff_count,
       classesCount: null,
       classNames: null,
       todayAttendance: null,
@@ -100,8 +112,7 @@ export async function GET(request: Request) {
 
     if (stuStatsResult[0]) {
       const row = stuStatsResult[0];
-      const studentCount = institution?.student_count ?? 0;
-      stats.classesCount = row.classes_count ?? null;
+            stats.classesCount = row.classes_count ?? null;
       stats.classNames = row.class_names ?? null;
       stats.todayAttendance = row.avg_attendance == null ? null : `${row.avg_attendance}%`;
       stats.attendanceContext = row.avg_attendance == null ? null : 'Recorded attendance';
