@@ -3,18 +3,11 @@ import { getCachedAsync, setCached } from '@/lib/cache';
 import type { PricingPlan } from '@/components/landing/PricingSection';
 
 export interface PublicPlatformStats {
-  schools: number;
-  students: number;
-  attendance: number;
-  uptime: string;
+  schools: number | null;
+  students: number | null;
+  attendance: number | null;
+  uptime: string | null;
 }
-
-const DEFAULT_PUBLIC_STATS: PublicPlatformStats = {
-  schools: 24,
-  students: 1250,
-  attendance: 45000,
-  uptime: '99.9%',
-};
 
 function mapSubscriptionPlanRow(p: any): PricingPlan | null {
   const rawFeatures = p.features;
@@ -22,9 +15,7 @@ function mapSubscriptionPlanRow(p: any): PricingPlan | null {
 
   if (Array.isArray(rawFeatures)) {
     for (const item of rawFeatures) {
-      if (typeof item === 'string' && item.trim()) {
-        featureList.push(item.trim());
-      }
+      if (typeof item === 'string' && item.trim()) featureList.push(item.trim());
     }
   } else if (rawFeatures && typeof rawFeatures === 'object') {
     const labelMap: Record<string, string> = {
@@ -47,7 +38,6 @@ function mapSubscriptionPlanRow(p: any): PricingPlan | null {
     }
   }
 
-  // Keep rich built-in marketing plan cards when DB plan rows don't store display feature checklists yet
   if (featureList.length === 0) return null;
 
   const nameLower = String(p.name || '').toLowerCase();
@@ -60,13 +50,13 @@ function mapSubscriptionPlanRow(p: any): PricingPlan | null {
     serverTag: isWhiteLabel ? 'Your Dedicated Server' : 'Alpha Edu Hub Cloud Server',
     price: 'Coming Soon',
     billingPeriod: isWhiteLabel ? 'Ask for Quotation' : 'Announcing Soon',
-    description:
-      p.description ||
-      (isPrime
+    description: p.description || (
+      isPrime
         ? 'Complete School ERP with web portals, notifications, and advanced automation features.'
         : isWhiteLabel
-        ? 'ERP deployed under your school’s brand name with complete ownership and customization.'
-        : 'Perfect for schools looking for a reliable and affordable ERP solution.'),
+          ? 'ERP deployed under your school’s brand name with complete ownership and customization.'
+          : 'Perfect for schools looking for a reliable and affordable ERP solution.'
+    ),
     isPopular: isPrime,
     features: featureList,
     ctaLabel: isWhiteLabel ? 'Request a Quote' : 'Request Early Access',
@@ -89,13 +79,9 @@ export async function getPublicStats(): Promise<PublicPlatformStats> {
   try {
     const [instRows, stuRows, attRows] = await withTimeout(
       Promise.all([
-        query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM institutions WHERE LOWER(status) = 'active'`
-        ),
+        query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutions WHERE LOWER(status) = 'active'`),
         query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutional_students`),
-        query<{ cnt: number }>(
-          `SELECT COUNT(*)::int AS cnt FROM institutional_attendance_records`
-        ),
+        query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutional_attendance_records`),
       ]),
       1500,
       'Public stats DB query timed out'
@@ -105,13 +91,13 @@ export async function getPublicStats(): Promise<PublicPlatformStats> {
       schools: Math.max(Number(instRows[0]?.cnt ?? 0), 0),
       students: Math.max(Number(stuRows[0]?.cnt ?? 0), 0),
       attendance: Math.max(Number(attRows[0]?.cnt ?? 0), 0),
-      uptime: '99.9%',
+      uptime: null,
     };
     setCached(cacheKey, result, 60);
     return result;
   } catch (err) {
-    console.warn('[PUBLIC-STATS] Using fallback marketing metrics:', err instanceof Error ? err.message : err);
-    return DEFAULT_PUBLIC_STATS;
+    console.warn('[PUBLIC-STATS] Database statistics unavailable:', err instanceof Error ? err.message : err);
+    return { schools: null, students: null, attendance: null, uptime: null };
   }
 }
 
@@ -139,7 +125,7 @@ export async function getPublicPricingPlans(): Promise<PricingPlan[] | undefined
     }
     return undefined;
   } catch (err) {
-    console.warn('[PUBLIC-PLANS] Using default marketing plans:', err instanceof Error ? err.message : err);
+    console.warn('[PUBLIC-PLANS] Database pricing plans unavailable:', err instanceof Error ? err.message : err);
     return undefined;
   }
 }
