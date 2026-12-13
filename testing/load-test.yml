@@ -1,5 +1,7 @@
 config:
   target: "https://alphaeduhub.in"
+  http:
+    timeout: 20
   defaults:
     headers:
       Content-Type: "application/json"
@@ -20,7 +22,7 @@ config:
 
 scenarios:
   - name: "Landing & Login Page Traffic"
-    weight: 25
+    weight: 10
     flow:
       - get:
           url: "/"
@@ -28,20 +30,122 @@ scenarios:
       - get:
           url: "/login"
 
-  - name: "Institution Portal & Read APIs Load"
-    weight: 75
+  - name: "Dashboard, Classes & Academic Settings"
+    weight: 20
     flow:
       - get:
           url: "/institution?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
-      - think: 1
+      - get:
+          url: "/institution/classes?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/classes?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/academic-settings?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/subjects?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
       - get:
           url: "/api/institution/data?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
-      - think: 1
+
+  - name: "Students, Attendance & Assignments"
+    weight: 20
+    flow:
       - get:
-          url: "/api/institution/attendance?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
-      - think: 1
+          url: "/institution/students?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/students/onboard?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
       - get:
           url: "/api/institution/students?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
-      - think: 1
       - get:
-          url: "/api/institutions"
+          url: "/institution/attendance?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/attendance?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/assignments?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/search?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433&q=a"
+
+  - name: "Staff, Timetable & Calendar"
+    weight: 15
+    flow:
+      - get:
+          url: "/institution/staff?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/staff/onboard?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/staff?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/timetable?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/timetable?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/timetable/periods?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/calendar?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/schedules?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+
+  - name: "Exams & Grading Directories"
+    weight: 15
+    flow:
+      - get:
+          url: "/institution/examinations?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/examinations/studio?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/examinations?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/examinations/rooms?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/examinations/duties?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/examinations/seating?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/results?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/results?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/results/analytics?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/results/grading-scales?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+
+  - name: "Fees, Billing & Payroll"
+    weight: 10
+    flow:
+      - get:
+          url: "/institution/fees?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/fees?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/billing?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/billing?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/payroll?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/payroll?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+
+  - name: "Leaves, Duties, Notices, Reports & Support"
+    weight: 10
+    flow:
+      - get:
+          url: "/institution/leaves?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/leaves?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/duties?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/duties?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/notices?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/notices?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/reports?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/reports?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/settings?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/institution/support?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
+      - get:
+          url: "/api/institution/support?institutionId=61cc6df2-965d-4e60-bdc8-debd2ded9433"
