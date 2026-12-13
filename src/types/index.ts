@@ -391,3 +391,13 @@ export interface InfrastructureSpace {
   created_at: string;
   updated_at?: string;
 }
+
+export interface InfrastructureSummary {
+  totalSpaces: number;
+  totalRegularCapacity: number;
+  totalExamCapacity: number;
+  classroomCount: number;
+  labCount: number;
+  staffWorkstationsCount: number;
+  smartSpacesCount: number;
+}
