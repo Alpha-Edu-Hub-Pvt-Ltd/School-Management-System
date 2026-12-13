@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireStudentAccess } from '@/lib/auth/guards';
+import { withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +17,9 @@ export async function GET(request: Request) {
 
     const instId = auth.tenant.id;
     const studentId = auth.effectiveStudentId;
+    const cacheKey = `api_student_examinations_${instId}_${studentId || 'default'}_${classGradeParam || ''}_${sectionParam || ''}`;
 
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
     // 1. Fetch student info
     let student: any = null;
     if (studentId) {
@@ -48,12 +51,12 @@ export async function GET(request: Request) {
     }
 
     if (!student) {
-      return NextResponse.json({
+      return {
         success: true,
         student: null,
         examinations: [],
         totalCount: 0,
-      });
+      };
     }
 
     const currentGrade = student.class_grade;
@@ -134,11 +137,16 @@ export async function GET(request: Request) {
       isResultsPublished: ex.status === 'Results Published',
     }));
 
-    return NextResponse.json({
+    return {
       success: true,
       student,
       examinations: studentExaminations,
       totalCount: studentExaminations.length,
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error fetching student examinations:', error);

@@ -2,6 +2,7 @@ import { getPayrollMonth } from '@/lib/payroll-month';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import { withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,8 @@ export async function GET(request: Request) {
       );
     }
 
+    const cacheKey = `api_teacher_payroll_${teacher.institution_id}_${teacher.id}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 60, async () => {
     // 1. Fetch recorded salary slips
     const slips = await query(
       `SELECT id, institution_id, staff_id, billing_month, billing_year,
@@ -98,7 +101,7 @@ export async function GET(request: Request) {
       disbursedAt: new Date().toISOString(),
     } : null);
 
-    return NextResponse.json({
+    return {
       success: true,
       teacher: {
         id: teacher.id,
@@ -112,6 +115,11 @@ export async function GET(request: Request) {
       latestSlip,
       salarySlips: formattedSlips,
       standardBreakdown,
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error fetching teacher payroll:', error);

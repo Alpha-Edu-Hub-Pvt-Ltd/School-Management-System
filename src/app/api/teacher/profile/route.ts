@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import {
   getTeacherSubjectQualifications,
@@ -25,6 +25,8 @@ export async function GET(request: Request) {
       );
     }
 
+    const cacheKey = `api_teacher_profile_${teacher.institution_id}_${teacher.id}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
     let personalDetails: any = {};
     try {
       personalDetails = typeof teacher.personal_details === 'string'
@@ -85,11 +87,16 @@ export async function GET(request: Request) {
       salary_net: teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null,
     };
 
-    return NextResponse.json({
+    return {
       success: true,
       teacher: enrichedTeacher,
       subjectsCatalog,
       classesCatalog,
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error fetching teacher profile:', error);

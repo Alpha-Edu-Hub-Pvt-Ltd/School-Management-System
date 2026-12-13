@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import { withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,7 +27,9 @@ export async function GET(request: Request) {
     }
 
     const institutionId = teacher.institution_id;
+    const cacheKey = `api_teacher_timetable_${institutionId}_${teacher.id}_${requestedDay || 'default'}`;
 
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 60, async () => {
     // 2. Fetch master timetable slots and classrooms
     const [slotsRes, infraRes, customPeriods] = await Promise.all([
       query(
@@ -179,7 +182,7 @@ export async function GET(request: Request) {
     const activeDay = requestedDay && DAYS.includes(requestedDay) ? requestedDay : 'Monday';
     const activeDaySchedule = weeklySchedule[activeDay] || [];
 
-    return NextResponse.json({
+    return {
       success: true,
       teacher: {
         id: teacher.id,
@@ -192,6 +195,11 @@ export async function GET(request: Request) {
       daySchedule: activeDaySchedule,
       weeklySchedule,
       totalWeeklyClasses: Object.values(weeklySchedule).flat().filter((s: any) => !s.isBreak && !s.isFreePeriod).length,
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error fetching teacher timetable:', error);

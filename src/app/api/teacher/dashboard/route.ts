@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { query, getHttpErrorStatus } from '@/lib/db';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 
@@ -38,6 +38,10 @@ export async function GET(request: Request) {
     }
 
     const institutionId = teacher.institution_id;
+    const requestedDayParam = searchParams.get('day') || 'today';
+    const cacheKey = `api_teacher_dashboard_${institutionId}_${teacher.id}_${auth.actor.role === 'faculty' ? 'self' : 'admin'}_${requestedDayParam}`;
+
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
     const allTeachers = auth.actor.role === 'faculty'
       ? [teacher]
       : await query(
@@ -449,7 +453,7 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({
+    return {
       success: true,
       teacher: enrichedTeacher,
       allTeachers: enrichedAllTeachers,
@@ -475,6 +479,11 @@ export async function GET(request: Request) {
         attendanceRate,
         pendingEvaluationsCount: pendingWork.length,
       },
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error fetching teacher dashboard payload:', error);
