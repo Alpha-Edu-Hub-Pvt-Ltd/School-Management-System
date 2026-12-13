@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -15,25 +15,7 @@ export async function GET(request: Request) {
     const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({
-        success: true,
-        date: new Date().toISOString().slice(0, 10),
-        classes: [],
-        students: [],
-        staff: [],
-        summary: {
-          totalStudents: 0,
-          markedStudents: 0,
-          presentStudents: 0,
-          absentStudents: 0,
-          unmarkedStudents: 0,
-          studentAttendanceRate: null,
-          totalStaff: 0,
-          staffOnDuty: 0,
-          staffOnLeave: 0,
-          staffAttendanceRate: null,
-        },
-      });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -51,7 +33,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND COALESCE(is_active, true) = true
          ORDER BY class_grade ASC, section ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT s.id, s.student_code, s.full_name, s.class_id, s.class_grade, s.section,
                 s.roll_number, s.attendance_percentage,
@@ -68,7 +50,7 @@ export async function GET(request: Request) {
            ${classIdFilter ? 'AND s.class_id = $3::uuid' : ''}
          ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,
         classIdFilter ? [instId, date, classIdFilter] : [instId, date]
-      ).catch(fallbackOnOptionalError([])),
+      ),
       query(
         `SELECT st.id, st.staff_code, st.full_name, st.designation, st.department,
                 l.id AS leave_id, l.leave_type, l.reason AS leave_reason
@@ -83,7 +65,7 @@ export async function GET(request: Request) {
            AND LOWER(COALESCE(st.status, 'active')) = 'active'
          ORDER BY st.full_name ASC;`,
         [instId, date]
-      ).catch(fallbackOnOptionalError([])),
+      ),
     ]);
 
     const normalizedStudents = (students || []).map((s: any) => ({
@@ -165,12 +147,15 @@ export async function POST(request: Request) {
       );
     }
 
-    const instRows = await query<{ current_academic_year: string }>(
-      `SELECT COALESCE(current_academic_year, '2026-2027') AS current_academic_year
+    const instRows = await query<{ current_academic_year: string | null }>(
+      `SELECT current_academic_year
        FROM institutions WHERE id = $1 LIMIT 1;`,
       [instId]
-    ).catch(fallbackOnOptionalError([{ current_academic_year: '2026-2027' }]));
-    const academicYear = instRows[0]?.current_academic_year || '2026-2027';
+    );
+    const academicYear = instRows[0]?.current_academic_year;
+    if (!academicYear) {
+      return NextResponse.json({ success: false, error: 'The institution academic year is not configured.' }, { status: 409 });
+    }
 
     const studentIds = records
       .map((r: any) => r?.student_id)
@@ -228,9 +213,8 @@ export async function POST(request: Request) {
     if (touchedStudentIds.length > 0) {
       await query(
         `UPDATE institutional_students s
-         SET attendance_percentage = COALESCE(
-               (
-                 SELECT ROUND(
+         SET attendance_percentage = (
+                SELECT ROUND(
                    (COUNT(*) FILTER (WHERE UPPER(r.status) IN ('PRESENT', 'LATE', 'EXCUSED'))::numeric * 100.0)
                    / NULLIF(COUNT(*), 0),
                    1
@@ -238,12 +222,10 @@ export async function POST(request: Request) {
                  FROM institutional_attendance_records r
                  WHERE r.institution_id = $1 AND r.student_code = s.student_code
                ),
-               100.0
-             ),
-             updated_at = NOW()
+              updated_at = NOW()
          WHERE s.institution_id = $1 AND s.id = ANY($2::uuid[]);`,
         [instId, touchedStudentIds]
-      ).catch(fallbackOnOptionalError([]));
+      );
     }
 
     invalidateCache('api_institution_');
