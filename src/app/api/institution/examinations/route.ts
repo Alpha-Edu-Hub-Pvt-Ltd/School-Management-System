@@ -263,7 +263,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const payload = {
+    return {
       success: true,
       institution: tenant,
       examinations: enrichedExams,
