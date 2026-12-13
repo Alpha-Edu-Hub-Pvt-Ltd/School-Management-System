@@ -83,7 +83,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
             <span className="text-[#0B72E7]">Every School</span>
           </h2>
           <p className="mt-3 text-sm sm:text-base text-slate-600 max-w-xl mx-auto leading-relaxed font-normal">
-            Transparent per-student pricing packages and early partner discounts. Connect with our campus team for priority deployment.
+            Published plan details are loaded from the institution database. Unconfigured pricing and features are left blank.
           </p>
         </motion.div>
 
