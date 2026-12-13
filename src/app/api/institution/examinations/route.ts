@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
+import { withCachedQuery, invalidateCache } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
@@ -35,15 +35,7 @@ export async function GET(request: Request) {
     const includeMarks = url.searchParams.get('include_marks') === 'true';
 
     const cacheKey = `api_institution_exams_${instId}_${statusParam.toLowerCase()}_${phaseParam.toLowerCase()}_${yearParam.toLowerCase()}_${classParam.toLowerCase()}_${idParam}_${includeMarks ? 'm' : 'n'}`;
-    const cached = await getCachedAsync<any>(cacheKey);
-    if (cached) {
-      return NextResponse.json(cached, {
-        headers: {
-          'X-Cache': 'HIT',
-          'Server-Timing': 'cache;desc="In-Memory Cache Hit"',
-        },
-      });
-    }
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
 
     let sql = `
       SELECT 
@@ -288,12 +280,11 @@ export async function GET(request: Request) {
       gradingScales: gradingScales || [],
       stats,
     };
-
-    setCached(cacheKey, payload, 30);
+    });
 
     return NextResponse.json(payload, {
       headers: {
-        'X-Cache': 'MISS',
+        'X-Cache': hit ? 'HIT' : 'MISS',
       },
     });
   } catch (error: any) {

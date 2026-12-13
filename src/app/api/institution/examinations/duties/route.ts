@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { timeRangesOverlap } from '@/lib/examUtils';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
@@ -22,33 +22,40 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const examId = searchParams.get('exam_id');
+    const cacheKey = `api_institution_exams_duties_${instId}_${examId || 'all'}`;
 
-    let sql = `
-      SELECT d.*, e.title as exam_title, e.phase as exam_phase,
-             s.full_name as verified_staff_name, s.staff_code, s.designation
-      FROM institutional_exam_duties d
-      LEFT JOIN institutional_examinations e ON e.id = d.exam_id
-      LEFT JOIN institutional_staff s ON s.id = d.staff_id
-      WHERE d.institution_id = $1
-    `;
-    const params: any[] = [instId];
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
+      let sql = `
+        SELECT d.*, e.title as exam_title, e.phase as exam_phase,
+               s.full_name as verified_staff_name, s.staff_code, s.designation
+        FROM institutional_exam_duties d
+        LEFT JOIN institutional_examinations e ON e.id = d.exam_id
+        LEFT JOIN institutional_staff s ON s.id = d.staff_id
+        WHERE d.institution_id = $1
+      `;
+      const params: any[] = [instId];
 
-    if (examId && examId !== 'all') {
-      params.push(examId);
-      sql += ` AND d.exam_id = $${params.length}`;
-    }
+      if (examId && examId !== 'all') {
+        params.push(examId);
+        sql += ` AND d.exam_id = $${params.length}`;
+      }
 
-    sql += ` ORDER BY d.exam_date ASC, d.start_time ASC, d.room_number ASC;`;
+      sql += ` ORDER BY d.exam_date ASC, d.start_time ASC, d.room_number ASC;`;
 
-    const duties = await query(sql, params);
-    const placeholderCount = duties.filter(
-      (d: any) => !d.staff_id || d.staff_id === ZERO_UUID
-    ).length;
+      const duties = await query(sql, params);
+      const placeholderCount = duties.filter(
+        (d: any) => !d.staff_id || d.staff_id === ZERO_UUID
+      ).length;
 
-    return NextResponse.json({
-      success: true,
-      duties,
-      placeholderCount,
+      return {
+        success: true,
+        duties,
+        placeholderCount,
+      };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });

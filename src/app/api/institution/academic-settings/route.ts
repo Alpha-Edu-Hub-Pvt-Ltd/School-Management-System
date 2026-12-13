@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { ensureCanonicalSubject, syncClassSubjectsJsonb } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
@@ -25,97 +25,104 @@ export async function GET(request: Request) {
       });
     }
 
-    const [instRows, subjects, designations, staffDesignationCounts, classes, timetableConfigRows, gradingScales] =
-      await Promise.all([
-        query(
-          `SELECT id, name, slug, current_academic_year
-           FROM institutions
-           WHERE id = $1
-           LIMIT 1;`,
-          [instId]
-        ),
-        query(
-          `SELECT s.*,
-                  COALESCE(
-                    (
-                      SELECT COUNT(DISTINCT cs.class_id)::int
-                      FROM institutional_class_subjects cs
-                      JOIN institutional_classes c ON c.id = cs.class_id
-                      WHERE cs.subject_id = s.id AND COALESCE(c.is_active, true) = true
-                    ),
-                    0
-                  ) AS assigned_classes_count,
-                  COALESCE(
-                    (
-                      SELECT ARRAY_AGG(DISTINCT cs.class_id::text)
-                      FROM institutional_class_subjects cs
-                      JOIN institutional_classes c ON c.id = cs.class_id
-                      WHERE cs.subject_id = s.id AND COALESCE(c.is_active, true) = true
-                    ),
-                    ARRAY[]::text[]
-                  ) AS assigned_class_ids
-           FROM institutional_subjects s
-           WHERE s.institution_id = $1 AND s.is_active = true
-           ORDER BY s.name ASC;`,
-          [instId]
-        ),
-        query(
-          `SELECT d.*
-           FROM institutional_designations d
-           WHERE d.institution_id = $1 AND d.is_active = true
-           ORDER BY d.name ASC;`,
-          [instId]
-        ),
-        query<{ designation: string; cnt: number }>(
-          `SELECT TRIM(designation) AS designation, COUNT(*)::int AS cnt
-           FROM institutional_staff
-           WHERE institution_id = $1
-             AND COALESCE(status, 'active') = 'active'
-             AND TRIM(COALESCE(designation, '')) <> ''
-           GROUP BY TRIM(designation);`,
-          [instId]
-        ),
-        query(
-          `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
-           FROM institutional_classes
-           WHERE institution_id = $1 AND COALESCE(is_active, true) = true
-           ORDER BY class_grade ASC, section ASC;`,
-          [instId]
-        ),
-        query(
-          `SELECT *
-           FROM institutional_timetable_configs
-           WHERE institution_id = $1
-           LIMIT 1;`,
-          [instId]
-        ),
-        query(
-          `SELECT id, name, min_percentage, max_percentage, grade_letter, grade_point
-           FROM institutional_grading_scales
-           WHERE institution_id = $1
-           ORDER BY min_percentage DESC;`,
-          [instId]
-        ),
-      ]);
+    const cacheKey = `api_institution_academic_settings_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+      const [instRows, subjects, designations, staffDesignationCounts, classes, timetableConfigRows, gradingScales] =
+        await Promise.all([
+          query(
+            `SELECT id, name, slug, current_academic_year
+             FROM institutions
+             WHERE id = $1
+             LIMIT 1;`,
+            [instId]
+          ),
+          query(
+            `SELECT s.*,
+                    COALESCE(
+                      (
+                        SELECT COUNT(DISTINCT cs.class_id)::int
+                        FROM institutional_class_subjects cs
+                        JOIN institutional_classes c ON c.id = cs.class_id
+                        WHERE cs.subject_id = s.id AND COALESCE(c.is_active, true) = true
+                      ),
+                      0
+                    ) AS assigned_classes_count,
+                    COALESCE(
+                      (
+                        SELECT ARRAY_AGG(DISTINCT cs.class_id::text)
+                        FROM institutional_class_subjects cs
+                        JOIN institutional_classes c ON c.id = cs.class_id
+                        WHERE cs.subject_id = s.id AND COALESCE(c.is_active, true) = true
+                      ),
+                      ARRAY[]::text[]
+                    ) AS assigned_class_ids
+             FROM institutional_subjects s
+             WHERE s.institution_id = $1 AND s.is_active = true
+             ORDER BY s.name ASC;`,
+            [instId]
+          ),
+          query(
+            `SELECT d.*
+             FROM institutional_designations d
+             WHERE d.institution_id = $1 AND d.is_active = true
+             ORDER BY d.name ASC;`,
+            [instId]
+          ),
+          query<{ designation: string; cnt: number }>(
+            `SELECT TRIM(designation) AS designation, COUNT(*)::int AS cnt
+             FROM institutional_staff
+             WHERE institution_id = $1
+               AND COALESCE(status, 'active') = 'active'
+               AND TRIM(COALESCE(designation, '')) <> ''
+             GROUP BY TRIM(designation);`,
+            [instId]
+          ),
+          query(
+            `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
+             FROM institutional_classes
+             WHERE institution_id = $1 AND COALESCE(is_active, true) = true
+             ORDER BY class_grade ASC, section ASC;`,
+            [instId]
+          ),
+          query(
+            `SELECT *
+             FROM institutional_timetable_configs
+             WHERE institution_id = $1
+             LIMIT 1;`,
+            [instId]
+          ),
+          query(
+            `SELECT id, institution_id, scale_name, is_default, pass_percentage, grades, created_at
+             FROM institutional_grading_scales
+             WHERE institution_id = $1
+             ORDER BY is_default DESC, created_at DESC;`,
+            [instId]
+          ),
+        ]);
 
-    const staffCountMap = new Map<string, number>();
-    staffDesignationCounts.forEach((r) => {
-      staffCountMap.set(String(r.designation || '').trim().toLowerCase(), Number(r.cnt || 0));
+      const staffCountMap = new Map<string, number>();
+      staffDesignationCounts.forEach((r) => {
+        staffCountMap.set(String(r.designation || '').trim().toLowerCase(), Number(r.cnt || 0));
+      });
+
+      const enrichedDesignations = (designations || []).map((d: any) => ({
+        ...d,
+        staff_count: staffCountMap.get(String(d.name || '').trim().toLowerCase()) || 0,
+      }));
+
+      return {
+        success: true,
+        institution: instRows[0] || tenant,
+        subjects: subjects || [],
+        designations: enrichedDesignations,
+        classes: classes || [],
+        timetableConfig: timetableConfigRows[0] || null,
+        gradingScales: gradingScales || [],
+      };
     });
 
-    const enrichedDesignations = (designations || []).map((d: any) => ({
-      ...d,
-      staff_count: staffCountMap.get(String(d.name || '').trim().toLowerCase()) || 0,
-    }));
-
-    return NextResponse.json({
-      success: true,
-      institution: instRows[0] || tenant,
-      subjects: subjects || [],
-      designations: enrichedDesignations,
-      classes: classes || [],
-      timetableConfig: timetableConfigRows[0] || null,
-      gradingScales: gradingScales || [],
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     return NextResponse.json(

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { ensureCanonicalSubject, syncClassSubjectsJsonb } from '@/lib/subjects';
 
 export const dynamic = 'force-dynamic';
@@ -18,37 +18,44 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const classId = searchParams.get('class_id');
+    const cacheKey = `api_institution_subjects_${instId}_${classId && isValidUUID(classId) ? classId : 'all'}`;
 
-    const [subjects, classSubjects] = await Promise.all([
-      query(
-        `SELECT s.*,
-                (SELECT COUNT(*)::int FROM institutional_class_subjects cs WHERE cs.subject_id = s.id) as assigned_classes_count
-         FROM institutional_subjects s
-         WHERE s.institution_id = $1 AND s.is_active = true
-         ORDER BY s.name ASC;`,
-        [instId]
-      ),
-      query(
-        `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
-                c.class_grade, c.section, c.class_label,
-                st.full_name as resolved_teacher_name
-         FROM institutional_class_subjects cs
-         JOIN institutional_subjects s ON s.id = cs.subject_id
-         JOIN institutional_classes c ON c.id = cs.class_id
-         LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
-         WHERE cs.institution_id = $1
-           AND s.is_active = true
-           AND COALESCE(c.is_active, true) = true
-           ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
-         ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
-        classId && isValidUUID(classId) ? [instId, classId] : [instId]
-      ),
-    ]);
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+      const [subjects, classSubjects] = await Promise.all([
+        query(
+          `SELECT s.*,
+                  (SELECT COUNT(*)::int FROM institutional_class_subjects cs WHERE cs.subject_id = s.id) as assigned_classes_count
+           FROM institutional_subjects s
+           WHERE s.institution_id = $1 AND s.is_active = true
+           ORDER BY s.name ASC;`,
+          [instId]
+        ),
+        query(
+          `SELECT cs.*, s.name as subject_name, s.code as subject_code, s.category,
+                  c.class_grade, c.section, c.class_label,
+                  st.full_name as resolved_teacher_name
+           FROM institutional_class_subjects cs
+           JOIN institutional_subjects s ON s.id = cs.subject_id
+           JOIN institutional_classes c ON c.id = cs.class_id
+           LEFT JOIN institutional_staff st ON st.id = cs.teacher_id
+           WHERE cs.institution_id = $1
+             AND s.is_active = true
+             AND COALESCE(c.is_active, true) = true
+             ${classId && isValidUUID(classId) ? 'AND cs.class_id = $2' : ''}
+           ORDER BY c.class_grade ASC, c.section ASC, s.name ASC;`,
+          classId && isValidUUID(classId) ? [instId, classId] : [instId]
+        ),
+      ]);
 
-    return NextResponse.json({
-      success: true,
-      subjects,
-      classSubjects,
+      return {
+        success: true,
+        subjects,
+        classSubjects,
+      };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message || 'Failed to load subjects' }, { status: getHttpErrorStatus(error) });

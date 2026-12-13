@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,29 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: true, rooms: [] });
     }
 
+    const url = new URL(request.url);
+    const shouldSeed = url.searchParams.get('seed') === 'true';
+
+    if (!shouldSeed) {
+      const cacheKey = `api_institution_exam_rooms_${instId}`;
+      const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+        const rooms = await query(
+          `SELECT * FROM institutional_exam_rooms 
+           WHERE institution_id = $1 
+           ORDER BY room_number ASC;`,
+          [instId]
+        );
+        return {
+          success: true,
+          rooms,
+          totalCount: rooms.length,
+        };
+      });
+      return NextResponse.json(payload, {
+        headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
+      });
+    }
+
     // Fetch rooms from institutional_exam_rooms
     let rooms = await query(
       `SELECT * FROM institutional_exam_rooms 
@@ -22,9 +46,6 @@ export async function GET(request: Request) {
        ORDER BY room_number ASC;`,
       [instId]
     );
-
-    const url = new URL(request.url);
-    const shouldSeed = url.searchParams.get('seed') === 'true';
 
     // Only seed standard halls if explicitly requested by admin
     if (shouldSeed && rooms.length === 0) {
@@ -109,6 +130,7 @@ export async function POST(request: Request) {
         existingSet.add(rn.toLowerCase());
         importedCount++;
       }
+      invalidateCache('api_institution_exam_rooms_');
       return NextResponse.json({
         success: true,
         importedCount,
@@ -142,6 +164,7 @@ export async function POST(request: Request) {
       ]
     );
 
+    invalidateCache('api_institution_exam_rooms_');
     return NextResponse.json({
       success: true,
       room: res[0],
@@ -212,6 +235,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Room not found' }, { status: 404 });
     }
 
+    invalidateCache('api_institution_exam_rooms_');
     return NextResponse.json({ success: true, room: updated[0], message: 'Examination room updated.' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
@@ -231,6 +255,7 @@ export async function DELETE(request: Request) {
     }
 
     await query(`DELETE FROM institutional_exam_rooms WHERE id = $1 AND institution_id = $2;`, [id, instId]);
+    invalidateCache('api_institution_exam_rooms_');
     return NextResponse.json({ success: true, message: 'Examination room deleted.' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });

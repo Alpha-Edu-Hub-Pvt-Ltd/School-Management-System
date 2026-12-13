@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 
@@ -57,6 +57,8 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
+    const cacheKey = `api_institution_classes_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
     const [
       instRow,
       classes,
@@ -491,7 +493,7 @@ export async function GET(request: Request) {
       };
     });
 
-    return NextResponse.json({
+    return {
       success: true,
       currentAcademicYear: activeAcademicYear,
       classes: enrichedClasses,
@@ -511,6 +513,11 @@ export async function GET(request: Request) {
         ...al,
         details: String(al.details || '').replace(`[${instId}] `, ''),
       })),
+    };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);

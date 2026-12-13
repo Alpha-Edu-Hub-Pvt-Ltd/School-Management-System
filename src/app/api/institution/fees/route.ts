@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { syncClassFeeStructureToStudents } from '@/lib/feeSync';
 import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
@@ -19,73 +19,80 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
-    const [feeStructures, receipts, students, classes] = await Promise.all([
-      query(
-        `SELECT fs.*, c.class_label, c.section
-         FROM institutional_fee_structures fs
-         LEFT JOIN institutional_classes c ON c.id = fs.class_id
-         WHERE fs.institution_id = $1
-         ORDER BY fs.class_grade ASC, fs.academic_year DESC;`,
-        [instId]
-      ),
-      query(
-        `SELECT r.*,
-                s.full_name as student_name,
-                s.class_grade,
-                s.section,
-                s.roll_number
-         FROM institutional_fee_receipts r
-         LEFT JOIN institutional_students s ON s.id = r.student_id
-         WHERE r.institution_id = $1
-         ORDER BY r.payment_date DESC, r.created_at DESC
-         LIMIT 200;`,
-        [instId]
-      ),
-      query(
-        `SELECT id, student_code, full_name, class_id, class_grade, section, roll_number,
-                fee_status, fee_amount_due, fee_amount_paid, status
-         FROM institutional_students
-         WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active'
-         ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC;`,
-        [instId]
-      ),
-      query(
-        `SELECT id, class_grade, section, class_label, academic_year
-         FROM institutional_classes
-         WHERE institution_id = $1 AND is_active = true
-         ORDER BY class_grade ASC, section ASC;`,
-        [instId]
-      ),
-    ]);
+    const cacheKey = `api_institution_fees_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
+      const [feeStructures, receipts, students, classes] = await Promise.all([
+        query(
+          `SELECT fs.*, c.class_label, c.section
+           FROM institutional_fee_structures fs
+           LEFT JOIN institutional_classes c ON c.id = fs.class_id
+           WHERE fs.institution_id = $1
+           ORDER BY fs.class_grade ASC, fs.academic_year DESC;`,
+          [instId]
+        ),
+        query(
+          `SELECT r.*,
+                  s.full_name as student_name,
+                  s.class_grade,
+                  s.section,
+                  s.roll_number
+           FROM institutional_fee_receipts r
+           LEFT JOIN institutional_students s ON s.id = r.student_id
+           WHERE r.institution_id = $1
+           ORDER BY r.payment_date DESC, r.created_at DESC
+           LIMIT 200;`,
+          [instId]
+        ),
+        query(
+          `SELECT id, student_code, full_name, class_id, class_grade, section, roll_number,
+                  fee_status, fee_amount_due, fee_amount_paid, status
+           FROM institutional_students
+           WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active'
+           ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC;`,
+          [instId]
+        ),
+        query(
+          `SELECT id, class_grade, section, class_label, academic_year
+           FROM institutional_classes
+           WHERE institution_id = $1 AND is_active = true
+           ORDER BY class_grade ASC, section ASC;`,
+          [instId]
+        ),
+      ]);
 
-    const totalCollected = (students || []).reduce(
-      (sum: number, s: any) => sum + Number(s.fee_amount_paid || 0),
-      0
-    );
-    const totalDue = (students || []).reduce(
-      (sum: number, s: any) => sum + Number(s.fee_amount_due || 0),
-      0
-    );
-    const paidCount = (students || []).filter(
-      (s: any) => String(s.fee_status || '').toLowerCase() === 'paid' && Number(s.fee_amount_due || 0) <= 0
-    ).length;
-    const dueCount = (students || []).filter(
-      (s: any) => Number(s.fee_amount_due || 0) > 0 || String(s.fee_status || '').toLowerCase() !== 'paid'
-    ).length;
+      const totalCollected = (students || []).reduce(
+        (sum: number, s: any) => sum + Number(s.fee_amount_paid || 0),
+        0
+      );
+      const totalDue = (students || []).reduce(
+        (sum: number, s: any) => sum + Number(s.fee_amount_due || 0),
+        0
+      );
+      const paidCount = (students || []).filter(
+        (s: any) => String(s.fee_status || '').toLowerCase() === 'paid' && Number(s.fee_amount_due || 0) <= 0
+      ).length;
+      const dueCount = (students || []).filter(
+        (s: any) => Number(s.fee_amount_due || 0) > 0 || String(s.fee_status || '').toLowerCase() !== 'paid'
+      ).length;
 
-    return NextResponse.json({
-      success: true,
-      feeStructures: feeStructures || [],
-      receipts: receipts || [],
-      students: students || [],
-      classes: classes || [],
-      summary: {
-        totalCollected,
-        totalDue,
-        paidCount,
-        dueCount,
-        receiptsCount: (receipts || []).length,
-      },
+      return {
+        success: true,
+        feeStructures: feeStructures || [],
+        receipts: receipts || [],
+        students: students || [],
+        classes: classes || [],
+        summary: {
+          totalCollected,
+          totalDue,
+          paidCount,
+          dueCount,
+          receiptsCount: (receipts || []).length,
+        },
+      };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (err: any) {
     console.error('Error fetching institution fees:', err);
@@ -142,6 +149,7 @@ export async function POST(request: Request) {
         receiptNumber: result?.receipt?.receipt_number,
       });
 
+      invalidateCache('api_institution_fees');
       invalidateCache('api_institution_students');
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
@@ -228,6 +236,7 @@ export async function POST(request: Request) {
           })
         : { updatedStudentIds: [], updatedCount: 0 };
 
+      invalidateCache('api_institution_fees');
       invalidateCache('api_institution_students');
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
@@ -265,6 +274,7 @@ export async function POST(request: Request) {
         totalAnnualFee: amount,
       });
 
+      invalidateCache('api_institution_fees');
       invalidateCache('api_institution_students');
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);

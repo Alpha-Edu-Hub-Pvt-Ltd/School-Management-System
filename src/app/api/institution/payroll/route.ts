@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
@@ -17,28 +17,35 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
-    const [payslips, staff] = await Promise.all([
-      query(
-        `SELECT p.*, s.full_name as staff_name, s.staff_code, s.designation, s.department
-         FROM institutional_salary_slips p
-         JOIN institutional_staff s ON s.id = p.staff_id
-         WHERE p.institution_id = $1
-         ORDER BY p.billing_year DESC, p.created_at DESC;`,
-        [instId]
-      ),
-      query(
-        `SELECT id, staff_code, full_name, designation, department, monthly_salary
-         FROM institutional_staff
-         WHERE institution_id = $1 AND status = 'active'
-         ORDER BY full_name ASC;`,
-        [instId]
-      ),
-    ]);
+    const cacheKey = `api_institution_payroll_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
+      const [payslips, staff] = await Promise.all([
+        query(
+          `SELECT p.*, s.full_name as staff_name, s.staff_code, s.designation, s.department
+           FROM institutional_salary_slips p
+           JOIN institutional_staff s ON s.id = p.staff_id
+           WHERE p.institution_id = $1
+           ORDER BY p.billing_year DESC, p.created_at DESC;`,
+          [instId]
+        ),
+        query(
+          `SELECT id, staff_code, full_name, designation, department, monthly_salary
+           FROM institutional_staff
+           WHERE institution_id = $1 AND status = 'active'
+           ORDER BY full_name ASC;`,
+          [instId]
+        ),
+      ]);
 
-    return NextResponse.json({
-      success: true,
-      payslips: payslips.map((slip) => ({ ...slip, billing_month: getPayrollMonth(slip.billing_month)?.name ?? slip.billing_month })),
-      staff,
+      return {
+        success: true,
+        payslips: payslips.map((slip) => ({ ...slip, billing_month: getPayrollMonth(slip.billing_month)?.name ?? slip.billing_month })),
+        staff,
+      };
+    });
+
+    return NextResponse.json(payload, {
+      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
     });
   } catch (err: any) {
     return NextResponse.json(
@@ -153,6 +160,7 @@ export async function POST(request: Request) {
       }).catch(() => {});
     }
 
+    invalidateCache('api_institution_payroll');
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, payslip: inserted[0], message: 'Payslip created' });
   } catch (err: any) {
@@ -205,6 +213,7 @@ export async function PATCH(request: Request) {
       }).catch(() => {});
     }
 
+    invalidateCache('api_institution_payroll');
     invalidateCache('api_teacher_');
     return NextResponse.json({ success: true, payslip: updated[0], message: 'Payslip updated' });
   } catch (err: any) {
