@@ -312,10 +312,10 @@ export interface MetricsHistoryPoint {
 export interface SystemHealthItem {
   id: number;
   service_name: string;
-  status: 'healthy' | 'degraded' | 'operational';
-  latency_ms: number;
-  uptime_percentage: number;
-  last_checked: string;
+  status: 'healthy' | 'degraded' | 'operational' | null;
+  latency_ms: number | null;
+  uptime_percentage: number | null;
+  last_checked: string | null;
 }
 
 export interface PlatformUser {
@@ -401,6 +401,3 @@ export interface InfrastructureSummary {
   staffWorkstationsCount: number;
   smartSpacesCount: number;
 }
-
-
-
