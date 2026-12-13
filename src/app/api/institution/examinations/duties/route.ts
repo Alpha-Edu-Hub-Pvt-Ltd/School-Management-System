@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
 
     sql += ` ORDER BY d.exam_date ASC, d.start_time ASC, d.room_number ASC;`;
 
-    const duties = await query(sql, params).catch(fallbackOnOptionalError([]));
+    const duties = await query(sql, params);
     const placeholderCount = duties.filter(
       (d: any) => !d.staff_id || d.staff_id === ZERO_UUID
     ).length;
@@ -92,7 +92,7 @@ export async function POST(request: Request) {
            FROM institutional_exam_duties
            WHERE institution_id = $1;`,
           [instId]
-        ).catch(fallbackOnOptionalError([])),
+        ),
       ]);
 
       if (staffList.length === 0) {
@@ -220,7 +220,7 @@ export async function POST(request: Request) {
       `SELECT id, room_number, start_time, end_time FROM institutional_exam_duties
        WHERE institution_id = $1 AND staff_id = $2 AND exam_date = $3 AND room_number != $4;`,
       [instId, staff.id, exam_date, room_number]
-    ).catch(fallbackOnOptionalError([]));
+    );
     const clash = existingStaffDuties.find((d: any) =>
       timeRangesOverlap(start_time, end_time, d.start_time, d.end_time)
     );
@@ -239,7 +239,7 @@ export async function POST(request: Request) {
       const rRow = await query(
         `SELECT id FROM institutional_exam_rooms WHERE institution_id = $1 AND room_number = $2 LIMIT 1;`,
         [instId, room_number]
-      ).catch(fallbackOnOptionalError([]));
+      );
       if (rRow.length > 0) resolvedRoomId = rRow[0].id;
     }
 
@@ -394,7 +394,7 @@ export async function DELETE(request: Request) {
     const dutyRows = await query(
       `SELECT paper_id FROM institutional_exam_duties WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
       [id, instId]
-    ).catch(fallbackOnOptionalError([]));
+    );
     if (dutyRows[0]?.paper_id) {
       await query(
         `UPDATE institutional_exam_papers
