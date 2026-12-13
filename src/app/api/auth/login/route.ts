@@ -7,6 +7,7 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
+import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -33,6 +34,17 @@ export async function POST(request: Request) {
 
     const { email, password, tenantId } = validation.data;
     const cleanEmail = email.toLowerCase().trim();
+
+    const turnstile = await verifyTurnstileForRequest(
+      request,
+      body?.turnstileToken || body?.['cf-turnstile-response']
+    );
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { success: false, error: turnstile.error || 'Security verification failed.' },
+        { status: 403 }
+      );
+    }
 
     // Enforce Google OAuth only for Super Admin — no password login allowed
     if (isAuthorizedSuperAdminEmail(cleanEmail) || cleanEmail.includes('superadmin')) {

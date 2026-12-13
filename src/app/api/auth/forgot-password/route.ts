@@ -4,6 +4,7 @@ import { ForgotPasswordSchema } from '@/lib/validations/auth';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { AuthService } from '@/services/auth.service';
 import { resolveTenantByHostname } from '@/lib/tenant';
+import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -34,6 +35,17 @@ export async function POST(request: Request) {
 
     const ip = extractClientIp(request);
     const cleanEmail = validation.data.email.toLowerCase().trim();
+
+    const turnstile = await verifyTurnstileForRequest(
+      request,
+      body?.turnstileToken || body?.['cf-turnstile-response']
+    );
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { success: false, error: turnstile.error || 'Security verification failed.' },
+        { status: 403 }
+      );
+    }
 
     const rl = await rateLimit({
       prefix: 'rl:api-forgot-pw',

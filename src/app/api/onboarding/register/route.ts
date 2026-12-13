@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { sendApplicationReceivedEmail } from '@/lib/emailjs';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
+import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,6 +32,16 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
+    const turnstile = await verifyTurnstileForRequest(
+      request,
+      body?.turnstileToken || body?.['cf-turnstile-response']
+    );
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { success: false, error: turnstile.error || 'Security verification failed.' },
+        { status: 403 }
+      );
+    }
     const {
       name,
       slug,

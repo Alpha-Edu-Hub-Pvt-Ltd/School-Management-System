@@ -33,6 +33,7 @@ import {
   submitInstitutionRegistrationAction,
   type InstitutionRegistrationInput,
 } from '@/actions/institution-registration';
+import TurnstileWidget from '@/components/security/TurnstileWidget';
 
 const DRAFT_KEY = 'alpha_institution_draft_v3';
 
@@ -112,6 +113,8 @@ const DESIGNATIONS = [
 export default function ModernInstitutionRegistrationFlow({ onClose, embedded = false }: ModernFlowProps) {
   const router = useRouter();
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const [isPending, startTransition] = useTransition();
   const [serverError, setServerError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -329,6 +332,7 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
             academic_levels: formData.academicLevels,
             max_student_capacity: formData.studentCount || 1200,
             max_staff_capacity: formData.teacherCount ? formData.teacherCount + (formData.staffCount || 20) : 90,
+            turnstileToken: turnstileToken || undefined,
           }),
         });
         const apiData = await apiRes.json();
@@ -337,6 +341,8 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
           finalAppId = apiData.institution.id;
         } else if (!apiData.success && apiData.error) {
           errorMsg = apiData.error;
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
         }
       } catch (syncErr) {
         console.warn('Direct PostgreSQL registration sync notice:', syncErr);
@@ -966,24 +972,32 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={handleSubmit}
-                className="inline-flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white px-7 py-3 rounded-full font-bold text-sm shadow-lg shadow-indigo-600/25 transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
-              >
-                {isPending ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Provisioning Workspace...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>Deploy School Workspace</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </button>
+              <div className="flex flex-col sm:flex-row items-center gap-3">
+                <TurnstileWidget
+                  onVerify={setTurnstileToken}
+                  onExpire={() => setTurnstileToken('')}
+                  resetKey={turnstileResetKey}
+                  theme="light"
+                />
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={handleSubmit}
+                  className="inline-flex items-center gap-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white px-7 py-3 rounded-full font-bold text-sm shadow-lg shadow-indigo-600/25 transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  {isPending ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Provisioning Workspace...</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Deploy School Workspace</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </>
+                  )}
+                </button>
+              </div>
             )}
           </div>
         </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition, useCallback, useEffect } from 'react';
+import TurnstileWidget from '@/components/security/TurnstileWidget';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -55,6 +56,8 @@ export default function LoginPage() {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Step 2: 2FA State (For Admin / Teacher role sessions)
   const [is2FaStep, setIs2FaStep] = useState(false);
@@ -122,6 +125,7 @@ export default function LoginPage() {
           body: JSON.stringify({
             email: emailToUse.trim(),
             password: passwordToUse.trim(),
+            turnstileToken: turnstileToken || undefined,
           }),
         });
 
@@ -138,6 +142,8 @@ export default function LoginPage() {
           setIsStudentAppOnly(true);
           setErrorMessage(null);
         } else {
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
           setErrorMessage(result.error || 'Authentication failed. Please check your credentials.');
         }
       } catch {
@@ -377,6 +383,15 @@ export default function LoginPage() {
                     </Link>
                   </div>
                 </div>
+
+                {/* Cloudflare Turnstile Bot Check */}
+                <TurnstileWidget
+                  onVerify={setTurnstileToken}
+                  onExpire={() => setTurnstileToken('')}
+                  resetKey={turnstileResetKey}
+                  theme="light"
+                  className="flex justify-center"
+                />
 
                 {/* Primary Log In Button (High-contrast, accessible) */}
                 <button
