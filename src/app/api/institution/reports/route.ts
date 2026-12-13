@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -30,7 +30,7 @@ export async function GET(request: Request) {
     const format = searchParams.get('format') || 'json';
 
     if (!instId || !isValidUUID(instId)) {
-      return NextResponse.json({ success: true, counts: { rosters: 0, attendance: 0, results: 0, receipts: 0 }, rows: [] });
+      return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
     if (type === 'rosters') {
@@ -49,7 +49,7 @@ export async function GET(request: Request) {
           rows.map((r: any) => [
             r.student_code, r.full_name, r.student_email || '', r.class_grade || 'Unassigned',
             r.section || '', r.roll_number || '', r.parent_name, r.parent_phone,
-            r.fee_status, r.fee_amount_due || 0, r.attendance_percentage || 0,
+            r.fee_status, r.fee_amount_due ?? '', r.attendance_percentage ?? '',
           ])
         );
         return new NextResponse(csv, {
@@ -145,7 +145,7 @@ export async function GET(request: Request) {
          GROUP BY COALESCE(s.id::text, LOWER(TRIM(m.subject))), COALESCE(s.name, m.subject), COALESCE(s.code, '')
          ORDER BY avg_percentage DESC NULLS LAST, subject_name ASC;`,
         [instId]
-      ).catch(fallbackOnOptionalError([]));
+      );
 
       return NextResponse.json({
         success: true,
@@ -160,10 +160,10 @@ export async function GET(request: Request) {
     }
 
     const [rostersCnt, attCnt, resultsCnt, receiptsCnt] = await Promise.all([
-      query(`SELECT COUNT(*)::int AS c FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active';`, [instId]).catch(() => [{ c: 0 }]),
-      query(`SELECT COUNT(*)::int AS c FROM institutional_attendance_records WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
-      query(`SELECT COUNT(*)::int AS c FROM institutional_exam_marks WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
-      query(`SELECT COUNT(*)::int AS c FROM institutional_fee_receipts WHERE institution_id = $1;`, [instId]).catch(() => [{ c: 0 }]),
+      query(`SELECT COUNT(*)::int AS c FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active';`, [instId]),
+      query(`SELECT COUNT(*)::int AS c FROM institutional_attendance_records WHERE institution_id = $1;`, [instId]),
+      query(`SELECT COUNT(*)::int AS c FROM institutional_exam_marks WHERE institution_id = $1;`, [instId]),
+      query(`SELECT COUNT(*)::int AS c FROM institutional_fee_receipts WHERE institution_id = $1;`, [instId]),
     ]);
 
     return NextResponse.json({
