@@ -19,12 +19,68 @@ export interface PricingPlan {
   isCustomQuote?: boolean;
 }
 
+const defaultPlans: PricingPlan[] = [
+  {
+    id: 'lite',
+    name: 'ALPHA EDU HUB LITE',
+    serverTag: 'Alpha Edu Hub Cloud Server',
+    price: 'Coming Soon',
+    billingPeriod: 'Announcing Soon',
+    description: 'Perfect for schools looking for a reliable and affordable ERP solution.',
+    features: [
+      'Online Admission',
+      'Attendance Management',
+      'Fee Management',
+      'Examination Management',
+      'Reports & Analytics',
+    ],
+    ctaLabel: 'Request Early Access',
+    isCustomQuote: true,
+  },
+  {
+    id: 'prime',
+    name: 'ALPHA EDU HUB PRIME',
+    serverTag: 'Alpha Edu Hub Cloud Server',
+    price: 'Coming Soon',
+    billingPeriod: 'Announcing Soon',
+    description: 'Complete School ERP with web portals, notifications, and advanced automation features.',
+    isPopular: true,
+    features: [
+      'Everything in Lite',
+      'Advanced Dashboard & Analytics',
+      'Student & Parent Web Portals',
+      'Notifications & Alerts',
+      'Advanced Reports',
+      'Priority Support',
+    ],
+    ctaLabel: 'Request Early Access',
+    isCustomQuote: true,
+  },
+  {
+    id: 'white-label',
+    name: 'WHITE LABEL',
+    serverTag: 'Your Dedicated Server',
+    price: 'Coming Soon',
+    billingPeriod: 'Ask for Quotation',
+    description: 'ERP deployed under your school’s brand name with complete ownership and customization.',
+    features: [
+      'Your School Branding',
+      'Custom Domain',
+      'Dedicated Deployment Setup',
+      'Custom Configuration',
+      'Dedicated Support',
+    ],
+    ctaLabel: 'Request a Quote',
+    isCustomQuote: true,
+  },
+];
+
 export interface PricingSectionProps {
   plans?: PricingPlan[];
 }
 
 export default function PricingSection({ plans: initialPlans }: PricingSectionProps = {}) {
-  const activePlans = initialPlans ?? [];
+  const activePlans = initialPlans && initialPlans.length > 0 ? initialPlans : defaultPlans;
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
   const [formData, setFormData] = useState({
@@ -32,7 +88,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
     contactPerson: '',
     email: '',
     phone: '',
-    studentCount: '',
+    studentCount: '500-1000',
     notes: '',
   });
 
@@ -52,7 +108,7 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
       contactPerson: '',
       email: '',
       phone: '',
-      studentCount: '',
+      studentCount: '500-1000',
       notes: '',
     });
   };
@@ -83,17 +139,12 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
             <span className="text-[#0B72E7]">Every School</span>
           </h2>
           <p className="mt-3 text-sm sm:text-base text-slate-600 max-w-xl mx-auto leading-relaxed font-normal">
-            Published plan details are loaded from the institution database. Unconfigured pricing and features are left blank.
+            Transparent per-student pricing packages and early partner discounts. Connect with our campus team for priority deployment.
           </p>
         </motion.div>
 
         {/* 3 Pricing Cards Grid with Staggered Scroll Reveal */}
-        {activePlans.length === 0 ? (
-        <div className="mx-auto mt-10 max-w-2xl rounded-2xl border border-dashed border-blue-200 bg-white/80 p-8 text-center text-sm text-slate-600">
-          Pricing plans have not been published yet.
-        </div>
-      ) : (
-      <div className="mt-12 sm:mt-16 grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-8 items-stretch max-w-6xl mx-auto">
+        <div className="mt-12 sm:mt-16 grid grid-cols-1 lg:grid-cols-3 gap-7 lg:gap-8 items-stretch max-w-6xl mx-auto">
           {activePlans.map((plan, idx) => (
             <motion.div
               key={plan.id}
@@ -133,11 +184,11 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                 <div className="mt-6 flex flex-col gap-1">
                   <div className="flex items-baseline gap-2">
                     <span className="text-[30px] py-2 sm:text-[34px] font-black tracking-tight leading-none bg-gradient-to-r from-blue-600 via-[#0B72E7] to-indigo-600 bg-clip-text text-transparent">
-                      {plan.price || '—'}
+                      {plan.price || 'Coming Soon'}
                     </span>
                   </div>
                   <span className="text-[12.5px] font-semibold text-slate-400">
-                    {plan.billingPeriod || '—'}
+                    {plan.billingPeriod || 'Announcing Soon'}
                   </span>
                 </div>
 
@@ -205,7 +256,23 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
             </motion.div>
           ))}
         </div>
-      )}
+
+        {/* Value Highlights Under Pricing */}
+        <div className="mt-12 pt-8 border-t border-slate-200/70 max-w-4xl mx-auto grid grid-cols-1 sm:grid-cols-3 gap-6 text-center">
+          <div className="flex items-center justify-center gap-2.5 text-slate-600">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+            <span className="text-[13px] font-medium">Zero Hidden Setup Fees</span>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 text-slate-600">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+            <span className="text-[13px] font-medium">Automatic Backups &amp; 99.9% Uptime</span>
+          </div>
+          <div className="flex items-center justify-center gap-2.5 text-slate-600">
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+            <span className="text-[13px] font-medium">Dedicated Onboarding Support</span>
+          </div>
+        </div>
+      </div>
 
       {/* Interactive Quotation Request Modal */}
       {quoteModalOpen && (
@@ -390,7 +457,6 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
           </div>
         </div>
       )}
-      </div>
     </section>
   );
 }
