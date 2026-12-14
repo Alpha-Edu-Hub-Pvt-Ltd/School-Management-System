@@ -80,7 +80,11 @@ export interface PricingSectionProps {
 }
 
 export default function PricingSection({ plans: initialPlans }: PricingSectionProps = {}) {
-  const activePlans = initialPlans && initialPlans.length > 0 ? initialPlans : defaultPlans;
+  const hasCompleteCustomPlans =
+    Boolean(initialPlans) &&
+    initialPlans!.length === 3 &&
+    initialPlans!.every((p) => Array.isArray(p.features) && p.features.length > 0);
+  const activePlans = hasCompleteCustomPlans ? initialPlans! : defaultPlans;
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
   const [quoteSubmitting, setQuoteSubmitting] = useState(false);
