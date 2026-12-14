@@ -13,7 +13,7 @@ export interface TurnstileVerificationResult {
 export async function verifyTurnstileForRequest(
   request: Request,
   token: string | null | undefined,
-  options?: { requireOnBrowser?: boolean }
+  options?: { requireOnBrowser?: boolean; alwaysRequireInProd?: boolean }
 ): Promise<TurnstileVerificationResult> {
   const secretKey = process.env.TURNSTILE_SECRET_KEY?.trim();
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim();
@@ -23,10 +23,18 @@ export async function verifyTurnstileForRequest(
   }
 
   const trimmedToken = typeof token === 'string' ? token.trim() : '';
-  const hasBrowserOrigin = Boolean(request.headers.get('origin'));
+  const isBrowserSignal = Boolean(
+    request.headers.get('origin') ||
+      request.headers.get('referer') ||
+      request.headers.get('x-client-platform') === 'web'
+  );
+  const mustVerify =
+    options?.alwaysRequireInProd && process.env.NODE_ENV === 'production'
+      ? true
+      : options?.requireOnBrowser !== false && isBrowserSignal;
 
   if (!trimmedToken) {
-    if (options?.requireOnBrowser !== false && hasBrowserOrigin) {
+    if (mustVerify) {
       return { ok: false, error: 'Please complete the security verification check.' };
     }
     return { ok: true, skipped: true };

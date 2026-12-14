@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache, withCachedQuery } from '@/lib/cache';
+import { invalidateCacheAsync, withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -238,9 +238,12 @@ export async function POST(request: Request) {
       );
     }
 
-    invalidateCache('api_institution_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_dashboard');
+    await Promise.all([
+      invalidateCacheAsync('api_institution_'),
+      invalidateCacheAsync('api_teacher_'),
+      invalidateCacheAsync(`api_student_attendance_${instId}`),
+      invalidateCacheAsync('api_dashboard'),
+    ]);
 
     return NextResponse.json({
       success: true,

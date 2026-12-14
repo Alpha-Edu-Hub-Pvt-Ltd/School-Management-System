@@ -38,6 +38,8 @@ async function getConnectedRedis(): Promise<any | null> {
 }
 
 function setL1<T>(key: string, data: T, ttlSeconds: number): void {
+  const hasRedis = Boolean(process.env.REDIS_URL?.trim() && !process.env.REDIS_URL.includes('placeholder'));
+  const effectiveL1Ttl = hasRedis ? Math.min(ttlSeconds, 5) : ttlSeconds;
   if (memoryCache.size >= MAX_L1_ENTRIES && !memoryCache.has(key)) {
     const oldestKey = memoryCache.keys().next().value;
     if (oldestKey !== undefined) {
@@ -46,7 +48,7 @@ function setL1<T>(key: string, data: T, ttlSeconds: number): void {
   }
   memoryCache.set(key, {
     data,
-    expiresAt: Date.now() + ttlSeconds * 1000,
+    expiresAt: Date.now() + effectiveL1Ttl * 1000,
   });
 }
 
@@ -155,29 +157,36 @@ export async function withCachedQuery<T>(
 }
 
 /**
- * Invalidate specific cache keys or all keys matching a prefix across L1 and L2 Redis.
+ * Invalidate specific cache keys or all keys matching a prefix across L1 and L2 Redis,
+ * awaiting the Redis deletion so serverless functions do not freeze before cleanup finishes.
  */
-export function invalidateCache(keyOrPrefix: string): void {
+export async function invalidateCacheAsync(keyOrPrefix: string): Promise<void> {
   Array.from(memoryCache.keys()).forEach((key) => {
     if (key === keyOrPrefix || key.startsWith(keyOrPrefix)) {
       memoryCache.delete(key);
     }
   });
 
-  getConnectedRedis()
-    .then(async (redis) => {
-      if (!redis) return;
-      const pattern = `${REDIS_KEY_PREFIX}${keyOrPrefix}*`;
-      let cursor = '0';
-      do {
-        const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
-        cursor = nextCursor;
-        if (Array.isArray(keys) && keys.length > 0) {
-          await redis.del(...keys);
-        }
-      } while (cursor !== '0');
-    })
-    .catch(() => {
-      // Ignore transient Redis cleanup errors
-    });
+  try {
+    const redis = await getConnectedRedis();
+    if (!redis) return;
+    const pattern = `${REDIS_KEY_PREFIX}${keyOrPrefix}*`;
+    let cursor = '0';
+    do {
+      const [nextCursor, keys] = await redis.scan(cursor, 'MATCH', pattern, 'COUNT', 100);
+      cursor = nextCursor;
+      if (Array.isArray(keys) && keys.length > 0) {
+        await redis.del(...keys);
+      }
+    } while (cursor !== '0');
+  } catch {
+    // Ignore transient Redis cleanup errors
+  }
+}
+
+/**
+ * Invalidate specific cache keys or all keys matching a prefix across L1 and L2 Redis.
+ */
+export function invalidateCache(keyOrPrefix: string): void {
+  void invalidateCacheAsync(keyOrPrefix);
 }

@@ -34,7 +34,8 @@ export async function POST(request: Request) {
     const body = await request.json();
     const turnstile = await verifyTurnstileForRequest(
       request,
-      body?.turnstileToken || body?.['cf-turnstile-response']
+      body?.turnstileToken || body?.['cf-turnstile-response'],
+      { alwaysRequireInProd: true }
     );
     if (!turnstile.ok) {
       return NextResponse.json(

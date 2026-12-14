@@ -65,13 +65,21 @@ export async function publishBackgroundJob(
   }
 }
 
-async function verifyWithSigningKey(signature: string, signingKey: string, rawBody: string): Promise<boolean> {
+async function verifyWithSigningKey(
+  signature: string,
+  signingKey: string,
+  rawBody: string,
+  expectedSub?: string
+): Promise<boolean> {
   try {
     const keyBytes = new TextEncoder().encode(signingKey);
     const { payload } = await jwtVerify(signature, keyBytes, {
       issuer: 'Upstash',
       algorithms: ['HS256'],
     });
+    if (expectedSub && typeof payload.sub === 'string' && payload.sub !== expectedSub) {
+      return false;
+    }
     if (typeof payload.body === 'string') {
       const expectedBodyHash = createHash('sha256').update(rawBody).digest('base64url');
       if (payload.body !== expectedBodyHash) {
@@ -91,11 +99,12 @@ export async function verifyQStashSignature(request: Request, rawBody: string): 
   const signature = request.headers.get('upstash-signature')?.trim();
   if (!signature) return false;
 
-  const { currentSigningKey, nextSigningKey } = getQStashConfig();
-  if (currentSigningKey && (await verifyWithSigningKey(signature, currentSigningKey, rawBody))) {
+  const { currentSigningKey, nextSigningKey, appUrl } = getQStashConfig();
+  const expectedSub = appUrl ? `${appUrl}/api/jobs/dispatch` : undefined;
+  if (currentSigningKey && (await verifyWithSigningKey(signature, currentSigningKey, rawBody, expectedSub))) {
     return true;
   }
-  if (nextSigningKey && (await verifyWithSigningKey(signature, nextSigningKey, rawBody))) {
+  if (nextSigningKey && (await verifyWithSigningKey(signature, nextSigningKey, rawBody, expectedSub))) {
     return true;
   }
   return false;

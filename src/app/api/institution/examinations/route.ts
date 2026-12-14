@@ -712,6 +712,7 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
     invalidateCache('api_teacher_');
+    invalidateCache(`api_student_examinations_${instId}`);
 
     void dispatchInstitutionalPush({
       institutionId: instId,
@@ -818,6 +819,7 @@ export async function PATCH(request: Request) {
 
       invalidateCache('api_institution_exams_');
       invalidateCache('api_institution_results_');
+      invalidateCache(`api_student_examinations_${instId}`);
       return NextResponse.json({ success: true, mark: updatedMark[0], message: 'Student mark updated.' });
     }
 
@@ -1050,6 +1052,7 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
     invalidateCache('api_teacher_');
+    invalidateCache(`api_student_examinations_${instId}`);
 
     return NextResponse.json({
       success: true,
@@ -1093,6 +1096,7 @@ export async function DELETE(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_institution_results_');
     invalidateCache('api_teacher_');
+    invalidateCache(`api_student_examinations_${instId}`);
 
     return NextResponse.json({
       success: true,

@@ -1,4 +1,4 @@
-import { redis } from '@/lib/redis';
+import { ensureRedisConnected } from '@/lib/redis';
 
 export interface RateLimitConfig {
   /** Prefix defining the scope e.g. 'rl:login', 'rl:otp-request', 'rl:bulk-import' */
@@ -67,9 +67,10 @@ export async function rateLimit(config: RateLimitConfig): Promise<RateLimitResul
     config.failClosed ?? (process.env.REDIS_FAIL_CLOSED === 'true');
 
   // Try Redis first
-  if (redis) {
+  const activeRedis = await ensureRedisConnected().catch(() => null);
+  if (activeRedis) {
     try {
-      const pipeline = redis.pipeline();
+      const pipeline = activeRedis.pipeline();
       pipeline.incr(fullKey);
       pipeline.ttl(fullKey);
       const results = await pipeline.exec();
@@ -81,7 +82,7 @@ export async function rateLimit(config: RateLimitConfig): Promise<RateLimitResul
         if (!incrErr && typeof count === 'number') {
           // If key was just created, set expiration
           if (ttl === -1 || ttlErr) {
-            await redis.expire(fullKey, config.windowSeconds);
+            await activeRedis.expire(fullKey, config.windowSeconds);
           }
 
           const remaining = Math.max(0, config.maxRequests - count);
@@ -149,14 +150,14 @@ export async function rateLimit(config: RateLimitConfig): Promise<RateLimitResul
  */
 export function extractClientIp(request?: Pick<Request, 'headers'>): string {
   if (!request?.headers) return 'unknown-ip';
+  const cfIp = request.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+  const realIp = request.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
     const firstIp = forwarded.split(',')[0]?.trim();
     if (firstIp) return firstIp;
   }
-  return (
-    request.headers.get('x-real-ip')?.trim() ||
-    request.headers.get('cf-connecting-ip')?.trim() ||
-    'unknown-ip'
-  );
+  return 'unknown-ip';
 }
