@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { Check, Sparkles, ArrowRight, X, Building2, Mail, Phone, User, Users, CheckCircle2, Send } from 'lucide-react';
@@ -83,6 +83,8 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
   const activePlans = initialPlans && initialPlans.length > 0 ? initialPlans : defaultPlans;
   const [quoteModalOpen, setQuoteModalOpen] = useState(false);
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
+  const [quoteSubmitting, setQuoteSubmitting] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const [formData, setFormData] = useState({
     schoolName: '',
     contactPerson: '',
@@ -92,17 +94,53 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
     notes: '',
   });
 
-  const handleQuoteSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!quoteModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setQuoteModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [quoteModalOpen]);
+
+  const handleQuoteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setQuoteSubmitted(true);
-    setTimeout(() => {
-      // Allow user to view confirmation
-    }, 500);
+    setQuoteSubmitting(true);
+    setQuoteError(null);
+    try {
+      const res = await fetch('/api/contact', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: formData.contactPerson.trim(),
+          schoolName: formData.schoolName.trim(),
+          email: formData.email.trim(),
+          phone: formData.phone.trim(),
+          message: `White Label Quote Request | Students: ${formData.studentCount}${formData.notes.trim() ? ` | Notes: ${formData.notes.trim()}` : ''}`,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) {
+        setQuoteError(data.error || 'Unable to submit request right now. Please try again.');
+        return;
+      }
+      setQuoteSubmitted(true);
+    } catch {
+      setQuoteError('Network error while submitting request. Please try again.');
+    } finally {
+      setQuoteSubmitting(false);
+    }
   };
 
   const resetQuoteModal = () => {
     setQuoteModalOpen(false);
     setQuoteSubmitted(false);
+    setQuoteError(null);
     setFormData({
       schoolName: '',
       contactPerson: '',
@@ -276,9 +314,14 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
 
       {/* Interactive Quotation Request Modal */}
       {quoteModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) resetQuoteModal();
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200"
+        >
           <div
-            className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200 text-left"
+            className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200 text-left"
             role="dialog"
             aria-modal="true"
             aria-labelledby="quote-modal-title"
@@ -435,20 +478,28 @@ export default function PricingSection({ plans: initialPlans }: PricingSectionPr
                     />
                   </div>
 
+                  {quoteError && (
+                    <div className="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-[12.5px] font-medium text-red-700">
+                      {quoteError}
+                    </div>
+                  )}
+
                   <div className="pt-2 flex items-center justify-end gap-3">
                     <button
                       type="button"
                       onClick={resetQuoteModal}
-                      className="px-4 py-2.5 rounded-xl font-semibold text-[13px] text-slate-600 hover:bg-slate-100 transition-colors"
+                      disabled={quoteSubmitting}
+                      className="px-4 py-2.5 rounded-xl font-semibold text-[13px] text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50"
                     >
                       Cancel
                     </button>
                     <button
                       type="submit"
-                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-[13.5px] text-white bg-[#0B72E7] hover:bg-blue-600 shadow-[0_3px_12px_rgba(11,114,231,0.3)] transition-all cursor-pointer"
+                      disabled={quoteSubmitting}
+                      className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl font-bold text-[13.5px] text-white bg-[#0B72E7] hover:bg-blue-600 shadow-[0_3px_12px_rgba(11,114,231,0.3)] transition-all cursor-pointer disabled:opacity-60"
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>Submit Request</span>
+                      <span>{quoteSubmitting ? 'Submitting...' : 'Submit Request'}</span>
                     </button>
                   </div>
                 </form>

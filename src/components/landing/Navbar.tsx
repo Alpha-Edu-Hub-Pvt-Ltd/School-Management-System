@@ -21,10 +21,15 @@ export default function Navbar() {
     rafId = requestAnimationFrame(() => {
       setScrolled(window.scrollY > 20);
     });
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
     window.addEventListener('scroll', handleScroll, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', handleScroll);
+      window.removeEventListener('keydown', onKeyDown);
     };
   }, []);
 

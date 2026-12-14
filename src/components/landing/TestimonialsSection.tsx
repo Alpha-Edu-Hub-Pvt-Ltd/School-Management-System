@@ -92,7 +92,8 @@ export default function TestimonialsSection() {
     setCanScrollLeft(scrollLeft > 10);
     setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 10);
 
-    const cardWidth = 580;
+    const firstCard = el.children[0] as HTMLElement | undefined;
+    const cardWidth = (firstCard?.clientWidth || 560) + 24;
     const index = Math.round(scrollLeft / cardWidth);
     setActiveIndex(Math.min(Math.max(index, 0), testimonials.length - 1));
   };
@@ -132,7 +133,8 @@ export default function TestimonialsSection() {
     if (!el) return;
     const target = el.children[index] as HTMLElement;
     if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      const targetLeft = target.offsetLeft - (el.clientWidth - target.offsetWidth) / 2;
+      el.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
     }
   };
 
