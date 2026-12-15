@@ -3,10 +3,10 @@ import { revokeAllUserSessions } from '@/lib/session-revocation';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query as queryPg, getDbPool, fallbackOnOptionalError } from '@/lib/db';
-import { redis } from '@/lib/redis';
+import { redis, ensureRedisConnected } from '@/lib/redis';
 import { createSessionToken } from '@/lib/jwt';
 import { rateLimit } from '@/lib/rate-limit';
-import { sendPasswordResetOtpEmail, sendSmsOtp } from '@/lib/email';
+import { sendAdminLoginOtpEmail, sendPasswordResetOtpEmail, sendSmsOtp } from '@/lib/email';
 import type { LoginInput } from '@/lib/validations/auth';
 import type { RoleType, UserSession } from '@/types';
 
@@ -449,6 +449,74 @@ export class AuthService {
       };
     }
 
+    // Require email OTP verification on every Institution Admin credential login
+    if (account.role === 'ADMIN') {
+      const targetEmail = (account.email || '').trim().toLowerCase();
+      if (!targetEmail.includes('@')) {
+        return {
+          success: false,
+          error: 'No valid administrator email is configured for 2FA verification.',
+        };
+      }
+
+      const otp = String(crypto.randomInt(100000, 1000000));
+      const otpHash = await bcrypt.hash(otp, 10);
+      const challengeId = crypto.randomUUID();
+      const challengeKey = `login_challenge:${challengeId}`;
+      const expiresAt = Date.now() + 5 * 60 * 1000;
+      const challengeRecord = {
+        userId: account.id,
+        email: targetEmail,
+        role: account.role,
+        tenantId: account.tenantId,
+        hash: otpHash,
+        expiresAt,
+        attempts: 0,
+      };
+
+      const activeRedis = await ensureRedisConnected().catch(() => null);
+      if (activeRedis) {
+        try {
+          await activeRedis.set(challengeKey, JSON.stringify(challengeRecord), 'EX', 300);
+        } catch (rErr) {
+          console.warn('[REDIS-WARN] Failed to persist admin login OTP challenge:', rErr);
+        }
+      }
+      memoryOtpStore.set(challengeKey, challengeRecord as unknown as { hash: string; expiresAt: number; attempts: number });
+
+      const emailRes = await sendAdminLoginOtpEmail({
+        to: targetEmail,
+        otp,
+        tenantName: 'Alpha Edu Hub',
+        recipientName: `${account.firstName} ${account.lastName}`.trim() || 'Administrator',
+      });
+
+      if (!emailRes.success) {
+        if (activeRedis) {
+          try { await activeRedis.del(challengeKey); } catch {}
+        }
+        memoryOtpStore.delete(challengeKey);
+        return {
+          success: false,
+          error: 'Unable to deliver verification OTP to your registered email. Please try again.',
+        };
+      }
+
+      const [localPart, domainPart] = targetEmail.split('@');
+      const maskedLocal = localPart.length <= 2
+        ? `${localPart[0] || '*'}*`
+        : `${localPart.slice(0, 2)}${'*'.repeat(Math.min(4, localPart.length - 2))}`;
+      const emailHint = domainPart ? `${maskedLocal}@${domainPart}` : targetEmail;
+
+      return {
+        success: true,
+        requiresOtp: true,
+        challengeId,
+        emailHint,
+        role: account.role,
+      };
+    }
+
     const maxAgeSeconds = 7 * 24 * 60 * 60;
     const token = await createSessionToken(
       {
@@ -511,9 +579,10 @@ export class AuthService {
       attempts: number;
     } | null = null;
 
-    if (redis) {
+    const activeRedis = await ensureRedisConnected().catch(() => null);
+    if (activeRedis) {
       try {
-        const raw = await redis.get(challengeKey);
+        const raw = await activeRedis.get(challengeKey);
         if (raw) challenge = JSON.parse(raw);
       } catch (rErr) {
         console.warn('[REDIS-WARN] Failed to read login challenge from Redis:', rErr);
@@ -535,8 +604,8 @@ export class AuthService {
     }
 
     if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
-      if (redis) {
-        try { await redis.del(challengeKey); } catch {}
+      if (activeRedis) {
+        try { await activeRedis.del(challengeKey); } catch {}
       }
       memoryOtpStore.delete(challengeKey);
       return {
@@ -548,10 +617,10 @@ export class AuthService {
     const isValidOtp = await bcrypt.compare(otpInput, challenge.hash);
     if (!isValidOtp) {
       challenge.attempts += 1;
-      if (redis) {
+      if (activeRedis) {
         try {
           const ttl = Math.max(1, Math.floor((challenge.expiresAt - Date.now()) / 1000));
-          await redis.set(challengeKey, JSON.stringify(challenge), 'EX', ttl);
+          await activeRedis.set(challengeKey, JSON.stringify(challenge), 'EX', ttl);
         } catch {}
       } else {
         memoryOtpStore.set(challengeKey, challenge as unknown as { hash: string; expiresAt: number; attempts: number });
@@ -563,8 +632,8 @@ export class AuthService {
       };
     }
 
-    if (redis) {
-      try { await redis.del(challengeKey); } catch {}
+    if (activeRedis) {
+      try { await activeRedis.del(challengeKey); } catch {}
     }
     memoryOtpStore.delete(challengeKey);
 

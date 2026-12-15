@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   ArrowRight,
   Smartphone,
+  X,
 } from 'lucide-react';
 
 const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
@@ -254,11 +255,10 @@ export default function LoginPage() {
         <div className="absolute top-0 right-0 w-80 h-80 bg-gradient-to-br from-blue-100/40 via-sky-100/20 to-transparent rounded-full blur-3xl pointer-events-none" />
 
         <div className="w-full max-w-[420px] mx-auto relative z-10">
-          {!is2FaStep ? (
-            /* ────────────────────────────────────────────────────────
-               STEP 1: CREDENTIALS (STUDENT, TEACHER, ADMIN)
-            ──────────────────────────────────────────────────────── */
-            <div key="credentials-step" className="w-full">
+          {/* ────────────────────────────────────────────────────────
+             STEP 1: CREDENTIALS (STUDENT, TEACHER, ADMIN)
+          ──────────────────────────────────────────────────────── */}
+          <div key="credentials-step" className="w-full">
               {/* Header Title with High-Contrast Institutional Badge */}
               <div className="mb-8">
                 <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold mb-3.5 shadow-2xs">
@@ -295,7 +295,7 @@ export default function LoginPage() {
               )}
 
               {/* Error Alert Box */}
-              {errorMessage && (
+              {!is2FaStep && errorMessage && (
                 <div
                   role="alert"
                   className="mb-5 p-3.5 rounded-2xl bg-red-50 border border-red-200/80 flex items-start gap-2.5 text-red-700 text-xs sm:text-sm"
@@ -468,101 +468,103 @@ export default function LoginPage() {
                 </div>
               </form>
             </div>
-          ) : (
-            /* ────────────────────────────────────────────────────────
-               STEP 2: 2FA OTP VERIFICATION
-            ──────────────────────────────────────────────────────── */
-            <div key="2fa-step" className="w-full">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="p-1.5 rounded-xl bg-blue-100 text-blue-700">
-                  <ShieldCheck className="w-5 h-5" />
-                </span>
-                <span className="text-[11px] font-bold tracking-wider uppercase text-blue-700 bg-blue-50 px-2.5 py-0.5 rounded-full border border-blue-200">
-                  {userRole === 'TEACHER' ? 'Teacher Security Session' : 'Admin 2FA Security'}
-                </span>
-              </div>
-
-              <h1 className="text-[26px] sm:text-[30px] font-extrabold text-slate-900 tracking-tight leading-tight">
-                Two-Factor Verification
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-1.5 leading-normal font-medium">
-                Enter the 6-digit verification code sent to{' '}
-                <strong className="text-slate-900">{emailHint || 'your registered contact'}</strong>.
-              </p>
-
-              {errorMessage && (
-                <div
-                  role="alert"
-                  className="mt-4 p-3 rounded-2xl bg-red-50 border border-red-200 flex items-start gap-2 text-red-700 text-xs sm:text-sm"
-                >
-                  <AlertCircle className="w-4 h-4 text-red-500 shrink-0 mt-0.5" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              <form onSubmit={handleOtpSubmit} className="mt-6 space-y-4">
-                <div>
-                  <label
-                    htmlFor="otp-input"
-                    className="block text-xs font-bold text-slate-800 mb-1.5 pl-1"
-                  >
-                    6-Digit Security Code
-                  </label>
-                  <input
-                    id="otp-input"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    maxLength={6}
-                    autoFocus
-                    required
-                    value={otpCode}
-                    onChange={(e) => {
-                      setOtpCode(e.target.value.replace(/\D/g, ''));
-                      if (errorMessage) setErrorMessage(null);
-                    }}
-                    placeholder="••••••"
-                    className="w-full h-[52px] text-center tracking-[10px] font-mono text-2xl font-black rounded-full border border-slate-300 bg-white text-slate-900 transition-all focus:border-blue-600 focus:ring-4 focus:ring-blue-100 focus:outline-none"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isPending || otpCode.length !== 6}
-                  className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 to-sky-600"
-                >
-                  {isPending ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin text-white" />
-                      <span>Verifying...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span>Verify &amp; Enter Portal</span>
-                      <CheckCircle2 className="w-4 h-4" />
-                    </>
-                  )}
-                </button>
-
-                <div className="flex items-center justify-between pt-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIs2FaStep(false);
-                      setOtpCode('');
-                      setErrorMessage(null);
-                    }}
-                    className="text-slate-600 hover:text-slate-950 font-semibold cursor-pointer transition-colors"
-                  >
-                    ← Back to Login
-                  </button>
-                  <span className="text-slate-500 font-medium">Code valid for 10 min</span>
-                </div>
-              </form>
-            </div>
-          )}
         </div>
       </section>
+
+      {/* ────────────────────────────────────────────────────────
+         CENTERED MINIMAL ADMIN OTP MODAL (Faded Black Backdrop, X-Only Close)
+      ──────────────────────────────────────────────────────── */}
+      {is2FaStep && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="admin-otp-title"
+        >
+          <div className="w-full max-w-sm bg-white border border-slate-300 rounded-md shadow-2xl p-6 text-slate-900 relative">
+            <button
+              type="button"
+              onClick={() => {
+                setIs2FaStep(false);
+                setChallengeId(null);
+                setOtpCode('');
+                setErrorMessage(null);
+                setTurnstileToken('');
+                setTurnstileResetKey((k) => k + 1);
+              }}
+              aria-label="Cancel login and close"
+              title="Cancel login"
+              className="absolute top-3.5 right-3.5 p-1 text-slate-500 hover:text-slate-900 border border-transparent hover:border-slate-300 rounded cursor-pointer transition-colors"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <h2 id="admin-otp-title" className="text-lg font-bold text-slate-900 pr-6">
+              {userRole === 'TEACHER' ? 'Verification Required' : 'Admin Verification'}
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              Enter the 6-digit OTP sent to{' '}
+              <span className="font-semibold text-slate-900">{emailHint || 'your registered Gmail'}</span>.
+            </p>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="mt-4 p-2.5 rounded border border-red-300 bg-red-50 text-red-700 text-xs flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleOtpSubmit} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="otp-input"
+                  className="block text-xs font-semibold text-slate-700 mb-1.5"
+                >
+                  6-Digit OTP Code
+                </label>
+                <input
+                  id="otp-input"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  autoFocus
+                  required
+                  value={otpCode}
+                  onChange={(e) => {
+                    setOtpCode(e.target.value.replace(/\D/g, ''));
+                    if (errorMessage) setErrorMessage(null);
+                  }}
+                  placeholder="000000"
+                  className="w-full h-11 px-3 text-center tracking-[8px] font-mono text-xl font-bold rounded border border-slate-300 bg-white text-slate-900 focus:border-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={isPending || otpCode.length !== 6}
+                className="w-full h-10 rounded bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Verifying...</span>
+                  </>
+                ) : (
+                  <span>Verify &amp; Sign In</span>
+                )}
+              </button>
+
+              <p className="text-[11px] text-slate-500 text-center">
+                Code expires in 5 minutes. Click &times; above to cancel login.
+              </p>
+            </form>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

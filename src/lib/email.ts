@@ -141,6 +141,79 @@ export async function sendEmailViaResend({
   }
 }
 
+async function dispatchEmailWithFallback({
+  to,
+  subject,
+  html,
+  text,
+  tenantName = 'Alpha Edu Hub',
+  fallbackError = 'Email could not be delivered.',
+}: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  tenantName?: string;
+  fallbackError?: string;
+}): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  // 1. Primary: Resend API Dispatch
+  if (process.env.RESEND_API_KEY) {
+    const resendResult = await sendEmailViaResend({ to, subject, html, text });
+    if (resendResult.success) {
+      return resendResult;
+    }
+    console.warn('[EMAIL-DISPATCH-RESEND-FAILED]', resendResult.error, 'Falling back to SMTP/transporter...');
+  }
+
+  // 2. Secondary: SMTP Nodemailer
+  const transporter = createTransporter();
+  if (transporter) {
+    const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || `"${tenantName}" <no-reply@schoolerp.in>`;
+    try {
+      const info = await transporter.sendMail({ from: fromAddress, to, subject, text, html });
+      return { success: true, messageId: info.messageId };
+    } catch (smtpErr) {
+      console.error('[EMAIL-DISPATCH-SMTP-FAILED]', smtpErr);
+    }
+  }
+
+  return { success: false, error: fallbackError };
+}
+
+/**
+ * Dispatches a clean, minimal admin login 2FA OTP email via Resend or SMTP.
+ */
+export async function sendAdminLoginOtpEmail({
+  to,
+  otp,
+  tenantName = 'Alpha Edu Hub',
+  recipientName = 'Administrator',
+}: SendOtpEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
+  const subject = `${tenantName} — Admin Sign-In Verification Code`;
+  const text = `Hello ${recipientName},\n\nYour 6-digit verification code to sign in to ${tenantName} is: ${otp}\n\nThis code expires in 5 minutes. If you did not attempt to sign in, reset your password immediately.`;
+  const html = `
+    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background-color: #ffffff; border: 1px solid #d1d5db; color: #111827;">
+      <p style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700;">${tenantName} — Admin Login Verification</p>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #374151;">Hello ${recipientName},</p>
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.5; color: #374151;">Enter the 6-digit code below to complete your sign-in:</p>
+      <div style="padding: 14px 18px; background-color: #f9fafb; border: 1px solid #d1d5db; text-align: center; margin: 0 0 16px 0;">
+        <span style="font-family: 'Courier New', Courier, monospace; font-size: 28px; font-weight: 700; letter-spacing: 8px; color: #111827;">${otp}</span>
+      </div>
+      <p style="margin: 0 0 8px 0; font-size: 12px; color: #4b5563;">Valid for 5 minutes. Single-use only.</p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">If you did not attempt this sign-in, please change your password immediately.</p>
+    </div>
+  `;
+
+  return dispatchEmailWithFallback({
+    to,
+    subject,
+    html,
+    text,
+    tenantName,
+    fallbackError: 'Admin verification email could not be delivered.',
+  });
+}
+
 /**
  * Dispatches a password reset OTP verification email via Resend, SMTP, or secure dev log.
  */
@@ -183,28 +256,14 @@ export async function sendPasswordResetOtpEmail({
     </div>
   `;
 
-  // 1. Primary: Resend API Dispatch
-  if (process.env.RESEND_API_KEY) {
-    const resendResult = await sendEmailViaResend({ to, subject, html, text });
-    if (resendResult.success) {
-      return resendResult;
-    }
-    console.warn('[EMAIL-DISPATCH-RESEND-FAILED]', resendResult.error, 'Falling back to SMTP/transporter...');
-  }
-
-  // 2. Secondary: SMTP Nodemailer
-  const transporter = createTransporter();
-  if (transporter) {
-    const fromAddress = process.env.SMTP_FROM || process.env.EMAIL_FROM || `"${tenantName}" <no-reply@schoolerp.in>`;
-    try {
-      const info = await transporter.sendMail({ from: fromAddress, to, subject, text, html });
-      return { success: true, messageId: info.messageId };
-    } catch (smtpErr) {
-      console.error('[EMAIL-DISPATCH-SMTP-FAILED]', smtpErr);
-    }
-  }
-
-  return { success: false, error: 'Password reset email could not be delivered.' };
+  return dispatchEmailWithFallback({
+    to,
+    subject,
+    html,
+    text,
+    tenantName,
+    fallbackError: 'Password reset email could not be delivered.',
+  });
 }
 
 /**
