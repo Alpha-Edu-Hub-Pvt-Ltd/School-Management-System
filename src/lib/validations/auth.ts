@@ -5,6 +5,8 @@ export const LoginSchema = z
     email: z.string().min(1, 'Please enter your Roll Number, Admission ID, or Email'),
     password: z.string().min(1, 'Password is required'),
     tenantId: z.string().uuid().optional(),
+    turnstileToken: z.string().optional(),
+    'cf-turnstile-response': z.string().optional(),
   })
   .strict();
 
@@ -22,6 +24,8 @@ export type VerifyLoginOtpInput = z.infer<typeof VerifyLoginOtpSchema>;
 export const ForgotPasswordSchema = z
   .object({
     email: z.string().email('Please enter a valid email address'),
+    turnstileToken: z.string().optional(),
+    'cf-turnstile-response': z.string().optional(),
   })
   .strict();
 
