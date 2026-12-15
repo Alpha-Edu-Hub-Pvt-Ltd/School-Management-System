@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Mail, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Loader2, ShieldAlert } from 'lucide-react';
+import { Mail, KeyRound, ArrowLeft, CheckCircle2, AlertCircle, Loader2, ShieldAlert, X } from 'lucide-react';
 import {
   forgotPasswordAction,
   verifyOtpAndResetAction,
@@ -115,14 +115,14 @@ export default function ForgotPasswordPage() {
 
         {/* Card */}
         <div className="bg-white rounded-xl border border-brand-border p-6 sm:p-8 shadow-card">
-          {errorMsg && (
+          {step !== 'VERIFY' && errorMsg && (
             <div className="mb-5 p-3.5 bg-red-50 border border-red-200 rounded-lg flex items-start gap-2.5 text-red-700 text-caption font-medium">
               <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {successMsg && step !== 'SUCCESS' && (
+          {step !== 'VERIFY' && successMsg && step !== 'SUCCESS' && (
             <div className="mb-5 p-3.5 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-2.5 text-emerald-800 text-caption font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
               <span>{successMsg}</span>
@@ -130,7 +130,7 @@ export default function ForgotPasswordPage() {
           )}
 
           {/* STEP 1: REQUEST OTP */}
-          {step === 'REQUEST' && (
+          {step !== 'SUCCESS' && (
             <form onSubmit={handleRequestOtp} className="space-y-4">
               <div>
                 <label htmlFor="email" className="block text-caption font-semibold text-brand-dark mb-1.5">
@@ -162,97 +162,145 @@ export default function ForgotPasswordPage() {
           )}
 
           {/* STEP 2: VERIFY OTP & SET PASSWORD */}
+          {/* STEP 2: CENTERED MINIMAL VERIFY OTP & RESET PASSWORD MODAL */}
           {step === 'VERIFY' && (
-            <form onSubmit={handleResetPassword} className="space-y-4">
-              <div>
-                <label htmlFor="otp" className="block text-caption font-semibold text-brand-dark mb-1.5">
-                  6-Digit Verification Code <span className="text-red-500">*</span>
-                </label>
-                <input
-                  id="otp"
-                  type="text"
-                  required
-                  maxLength={6}
-                  value={otp}
-                  onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
-                  placeholder="123456"
-                  className="w-full bg-white text-center tracking-widest text-lg font-bold py-2.5 px-3 rounded-lg border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 outline-none transition-all"
-                />
-                <div className="flex items-center justify-between text-xs text-slate-500 mt-2 px-1">
-                  <span>Didn&apos;t receive the email code?</span>
-                  {cooldown > 0 ? (
-                    <span className="text-slate-400 font-medium bg-slate-100 px-2 py-0.5 rounded-md">
-                      Resend in {cooldown}s
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={handleResendOtp}
-                      className="font-semibold text-brand-primary hover:text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
-                    >
-                      Resend Code
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="newPassword" className="block text-caption font-semibold text-brand-dark mb-1.5">
-                  New Password <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="newPassword"
-                    type="password"
-                    required
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Min. 8 chars (uppercase, number, symbol)"
-                    className="w-full bg-white text-body-primary py-2.5 pl-3.5 pr-10 rounded-lg border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 outline-none transition-all"
-                  />
-                  <KeyRound className="w-4 h-4 text-brand-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-
-              <div>
-                <label htmlFor="confirmPassword" className="block text-caption font-semibold text-brand-dark mb-1.5">
-                  Confirm New Password <span className="text-red-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="confirmPassword"
-                    type="password"
-                    required
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-enter your new password"
-                    className="w-full bg-white text-body-primary py-2.5 pl-3.5 pr-10 rounded-lg border border-brand-border focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/20 outline-none transition-all"
-                  />
-                  <KeyRound className="w-4 h-4 text-brand-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                </div>
-              </div>
-
-              <div className="flex gap-2 pt-2">
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="reset-otp-title"
+            >
+              <div className="w-full max-w-sm bg-white border border-slate-300 rounded-md shadow-2xl p-6 text-slate-900 relative">
                 <button
                   type="button"
-                  onClick={() => setStep('REQUEST')}
-                  className="w-1/3 py-2.5 px-3 rounded-lg border border-brand-border text-body-primary text-brand-dark font-medium hover:bg-brand-subtle transition-colors"
+                  onClick={() => {
+                    setStep('REQUEST');
+                    setOtp('');
+                    setNewPassword('');
+                    setConfirmPassword('');
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  aria-label="Cancel password reset and close"
+                  title="Cancel reset"
+                  className="absolute top-3.5 right-3.5 p-1 text-slate-500 hover:text-slate-900 border border-transparent hover:border-slate-300 rounded cursor-pointer transition-colors"
                 >
-                  Back
+                  <X className="w-4 h-4" />
                 </button>
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="w-2/3 py-2.5 px-4 bg-brand-primary text-white rounded-lg text-body-primary font-semibold hover:bg-brand-hover focus:ring-2 focus:ring-brand-primary/30 transition-all flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
-                  Reset Password
-                </button>
+
+                <h2 id="reset-otp-title" className="text-lg font-bold text-slate-900 pr-6">
+                  Password Reset Verification
+                </h2>
+                <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                  Enter the 6-digit OTP sent to{' '}
+                  <span className="font-semibold text-slate-900">{email || 'your email'}</span>.
+                </p>
+
+                {errorMsg && (
+                  <div
+                    role="alert"
+                    className="mt-4 p-2.5 rounded border border-red-300 bg-red-50 text-red-700 text-xs flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+
+                {successMsg && !errorMsg && (
+                  <div className="mt-4 p-2.5 rounded border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs flex items-start gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{successMsg}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleResetPassword} className="mt-4 space-y-3.5">
+                  <div>
+                    <label htmlFor="otp" className="block text-xs font-semibold text-slate-700 mb-1">
+                      6-Digit OTP Code
+                    </label>
+                    <input
+                      id="otp"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      required
+                      maxLength={6}
+                      autoFocus
+                      value={otp}
+                      onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
+                      placeholder="000000"
+                      className="w-full h-11 px-3 text-center tracking-[8px] font-mono text-xl font-bold rounded border border-slate-300 bg-white text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 mt-1.5">
+                      <span>Didn&apos;t receive the code?</span>
+                      {cooldown > 0 ? (
+                        <span className="font-medium text-slate-500">Resend in {cooldown}s</span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={handleResendOtp}
+                          className="font-semibold text-slate-900 hover:underline cursor-pointer disabled:opacity-50"
+                        >
+                          Resend Code
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="newPassword" className="block text-xs font-semibold text-slate-700 mb-1">
+                      New Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="newPassword"
+                        type="password"
+                        required
+                        minLength={8}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder="Min. 8 chars (upper, number, symbol)"
+                        className="w-full h-10 pl-3 pr-9 text-sm rounded border border-slate-300 bg-white text-slate-900 focus:border-slate-900 focus:outline-none"
+                      />
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="confirmPassword" className="block text-xs font-semibold text-slate-700 mb-1">
+                      Confirm New Password
+                    </label>
+                    <div className="relative">
+                      <input
+                        id="confirmPassword"
+                        type="password"
+                        required
+                        minLength={8}
+                        value={confirmPassword}
+                        onChange={(e) => setConfirmPassword(e.target.value)}
+                        placeholder="Re-enter new password"
+                        className="w-full h-10 pl-3 pr-9 text-sm rounded border border-slate-300 bg-white text-slate-900 focus:border-slate-900 focus:outline-none"
+                      />
+                      <KeyRound className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isPending || otp.length !== 6}
+                    className="w-full h-10 rounded bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  >
+                    {isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>Verify &amp; Reset Password</span>
+                  </button>
+
+                  <p className="text-[11px] text-slate-500 text-center">
+                    Code expires in 10 minutes. Click &times; above to cancel.
+                  </p>
+                </form>
               </div>
-            </form>
+            </div>
           )}
 
           {/* STEP 3: SUCCESS */}

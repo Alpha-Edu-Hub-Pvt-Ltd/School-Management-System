@@ -180,6 +180,35 @@ async function dispatchEmailWithFallback({
   return { success: false, error: fallbackError };
 }
 
+function buildMinimalOtpEmailHtml({
+  title,
+  recipientName,
+  instruction,
+  otp,
+  expiryText,
+  footerNote,
+}: {
+  title: string;
+  recipientName: string;
+  instruction: string;
+  otp: string;
+  expiryText: string;
+  footerNote: string;
+}): string {
+  return `
+    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background-color: #ffffff; border: 1px solid #d1d5db; color: #111827;">
+      <p style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700;">${title}</p>
+      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #374151;">Hello ${recipientName},</p>
+      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.5; color: #374151;">${instruction}</p>
+      <div style="padding: 14px 18px; background-color: #f9fafb; border: 1px solid #d1d5db; text-align: center; margin: 0 0 16px 0;">
+        <span style="font-family: 'Courier New', Courier, monospace; font-size: 28px; font-weight: 700; letter-spacing: 8px; color: #111827;">${otp}</span>
+      </div>
+      <p style="margin: 0 0 8px 0; font-size: 12px; color: #4b5563;">${expiryText}</p>
+      <p style="margin: 0; font-size: 12px; color: #6b7280;">${footerNote}</p>
+    </div>
+  `;
+}
+
 /**
  * Dispatches a clean, minimal admin login 2FA OTP email via Resend or SMTP.
  */
@@ -191,18 +220,14 @@ export async function sendAdminLoginOtpEmail({
 }: SendOtpEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const subject = `${tenantName} — Admin Sign-In Verification Code`;
   const text = `Hello ${recipientName},\n\nYour 6-digit verification code to sign in to ${tenantName} is: ${otp}\n\nThis code expires in 5 minutes. If you did not attempt to sign in, reset your password immediately.`;
-  const html = `
-    <div style="font-family: Arial, Helvetica, sans-serif; max-width: 480px; margin: 0 auto; padding: 24px; background-color: #ffffff; border: 1px solid #d1d5db; color: #111827;">
-      <p style="margin: 0 0 12px 0; font-size: 16px; font-weight: 700;">${tenantName} — Admin Login Verification</p>
-      <p style="margin: 0 0 14px 0; font-size: 14px; line-height: 1.5; color: #374151;">Hello ${recipientName},</p>
-      <p style="margin: 0 0 16px 0; font-size: 14px; line-height: 1.5; color: #374151;">Enter the 6-digit code below to complete your sign-in:</p>
-      <div style="padding: 14px 18px; background-color: #f9fafb; border: 1px solid #d1d5db; text-align: center; margin: 0 0 16px 0;">
-        <span style="font-family: 'Courier New', Courier, monospace; font-size: 28px; font-weight: 700; letter-spacing: 8px; color: #111827;">${otp}</span>
-      </div>
-      <p style="margin: 0 0 8px 0; font-size: 12px; color: #4b5563;">Valid for 5 minutes. Single-use only.</p>
-      <p style="margin: 0; font-size: 12px; color: #6b7280;">If you did not attempt this sign-in, please change your password immediately.</p>
-    </div>
-  `;
+  const html = buildMinimalOtpEmailHtml({
+    title: `${tenantName} — Admin Login Verification`,
+    recipientName,
+    instruction: 'Enter the 6-digit code below to complete your sign-in:',
+    otp,
+    expiryText: 'Valid for 5 minutes. Single-use only.',
+    footerNote: 'If you did not attempt this sign-in, please change your password immediately.',
+  });
 
   return dispatchEmailWithFallback({
     to,
@@ -225,36 +250,14 @@ export async function sendPasswordResetOtpEmail({
 }: SendOtpEmailParams): Promise<{ success: boolean; messageId?: string; error?: string }> {
   const subject = `${tenantName} — Password Reset Verification Code`;
   const text = `Hello ${recipientName},\n\nYour verification code to reset your ${tenantName} password is: ${otp}\n\nThis code is valid for 10 minutes. If you did not request this, please disregard or alert your school administrator.`;
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 28px; background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 4px 12px rgba(0,0,0,0.03);">
-      <div style="text-align: center; margin-bottom: 24px;">
-        <h2 style="color: #0b72e7; margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em;">${tenantName}</h2>
-        <p style="color: #64748b; font-size: 12px; margin-top: 4px; font-weight: 500;">Multi-Tenant School Management Platform</p>
-      </div>
-      
-      <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 22px; margin-bottom: 20px;">
-        <h3 style="color: #0f172a; margin-top: 0; font-size: 17px; font-weight: 700;">Password Reset Verification</h3>
-        <p style="color: #475569; font-size: 14px; line-height: 1.5; margin-bottom: 8px;">Hello <strong>${recipientName}</strong>,</p>
-        <p style="color: #475569; font-size: 14px; line-height: 1.5;">We received a request to reset your password. Use the single-use One-Time Password (OTP) below to authenticate your identity:</p>
-        
-        <div style="background: linear-gradient(135deg, #0b72e7 0%, #0056b3 100%); padding: 18px 24px; text-align: center; border-radius: 10px; margin: 24px 0; box-shadow: 0 4px 14px rgba(11, 114, 231, 0.25);">
-          <span style="font-family: 'SF Mono', Monaco, Consolas, 'Courier New', monospace; font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #ffffff; display: block; margin-left: 10px;">${otp}</span>
-        </div>
-        
-        <div style="background-color: #fef3c7; border: 1px solid #fde68a; border-radius: 8px; padding: 10px 14px; margin-top: 16px;">
-          <p style="color: #92400e; font-size: 12px; line-height: 1.5; margin: 0; font-weight: 500;">
-            ⏳ <strong>Expiry:</strong> This code expires in <strong>10 minutes</strong> and is single-use only.
-          </p>
-        </div>
-      </div>
-      
-      <p style="color: #94a3b8; font-size: 12px; line-height: 1.5; text-align: center; margin: 16px 0 0 0;">
-        If you did not initiate this request, your password remains unchanged. Please alert your institutional administrator immediately.
-      </p>
-      <hr style="border: 0; border-top: 1px solid #f1f5f9; margin: 20px 0 16px 0;" />
-      <p style="color: #cbd5e1; font-size: 11px; text-align: center; margin: 0;">&copy; ${new Date().getFullYear()} ${tenantName} &middot; Powered by Resend Infrastructure</p>
-    </div>
-  `;
+  const html = buildMinimalOtpEmailHtml({
+    title: `${tenantName} — Password Reset Verification`,
+    recipientName,
+    instruction: 'Enter the 6-digit code below to reset your password:',
+    otp,
+    expiryText: 'Valid for 10 minutes. Single-use only.',
+    footerNote: 'If you did not initiate this request, your password remains unchanged.',
+  });
 
   return dispatchEmailWithFallback({
     to,
