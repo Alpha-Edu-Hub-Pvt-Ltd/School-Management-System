@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import Link from 'next/link';
-import { motion } from 'framer-motion';
+import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
 import {
   ShieldCheck,
   GraduationCap,
@@ -92,6 +92,144 @@ function TornPaperStrip({
   );
 }
 
+interface CalloutItem {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  positionClass: string;
+  pointerDirection: 'left' | 'right';
+  delay: number;
+  parallaxSpeed?: number;
+}
+
+interface ParallaxDeviceStageProps {
+  imgSrc: string;
+  imgAlt: string;
+  isLaptop?: boolean;
+  glowClass: string;
+  shadowClass: string;
+  enterFrom: 'left' | 'right';
+  callouts: CalloutItem[];
+}
+
+function ParallaxDeviceStage({
+  imgSrc,
+  imgAlt,
+  isLaptop = false,
+  glowClass,
+  shadowClass,
+  enterFrom,
+  callouts,
+}: ParallaxDeviceStageProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: stageRef,
+    offset: ['start end', 'end start'],
+  });
+
+  const smoothProgress = useSpring(scrollYProgress, {
+    stiffness: 110,
+    damping: 26,
+    mass: 0.4,
+  });
+
+  const deviceY = useTransform(smoothProgress, [0, 1], [22, -22]);
+  const calloutYFast = useTransform(smoothProgress, [0, 1], [34, -34]);
+  const calloutYSlow = useTransform(smoothProgress, [0, 1], [-16, 16]);
+  const glowScale = useTransform(smoothProgress, [0, 0.5, 1], [0.92, 1.05, 0.94]);
+
+  return (
+    <motion.div
+      ref={stageRef}
+      initial={{ opacity: 0, x: enterFrom === 'left' ? -30 : 30 }}
+      whileInView={{ opacity: 1, x: 0 }}
+      viewport={{ once: true, margin: '-50px' }}
+      transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+      className="relative flex items-center justify-center w-full py-4 sm:py-6"
+    >
+      {/* Ambient Radial Backlight Glow */}
+      <motion.div
+        style={{ scale: glowScale }}
+        className={`absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full blur-3xl opacity-70 pointer-events-none ${glowClass}`}
+      />
+
+      {/* Parallax Device Container */}
+      <motion.div
+        style={{ y: deviceY }}
+        whileHover={{ y: -6, scale: 1.018 }}
+        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
+        className="relative z-10 flex flex-col items-center group"
+      >
+        <img
+          src={imgSrc}
+          alt={imgAlt}
+          className={
+            isLaptop
+              ? 'w-full max-w-[490px] sm:max-w-[540px] h-auto object-contain drop-shadow-[0_28px_48px_rgba(15,23,42,0.20)] select-none transition-transform duration-500'
+              : 'w-full max-w-[265px] sm:max-w-[300px] h-auto object-contain drop-shadow-[0_28px_48px_rgba(15,23,42,0.22)] select-none transition-transform duration-500'
+          }
+          loading="lazy"
+        />
+
+        {/* Realistic Ground Contact Shadow */}
+        <div
+          className={`-mt-2 sm:-mt-3 h-5 rounded-full blur-xl opacity-55 group-hover:opacity-75 group-hover:scale-95 transition-all duration-500 pointer-events-none ${
+            isLaptop ? 'w-[76%]' : 'w-[58%]'
+          } ${shadowClass}`}
+        />
+      </motion.div>
+
+      {/* Clean Floating Feature Pop-up Dialogs in Surrounding Empty Space */}
+      {callouts.map((c, idx) => {
+        const yMotion = idx % 2 === 0 ? calloutYFast : calloutYSlow;
+        return (
+          <motion.div
+            key={c.title}
+            style={{ y: yMotion }}
+            initial={{ opacity: 0, scale: 0.88, y: 12 }}
+            whileInView={{ opacity: 1, scale: 1, y: 0 }}
+            viewport={{ once: true, margin: '-40px' }}
+            transition={{ duration: 0.5, delay: c.delay, ease: [0.22, 1, 0.36, 1] }}
+            className={`hidden sm:flex items-center gap-2 z-20 absolute pointer-events-none ${c.positionClass}`}
+          >
+            {c.pointerDirection === 'left' && (
+              <div className="flex items-center">
+                <span className="w-2 h-2 rounded-full bg-current opacity-80 animate-pulse" />
+                <span className="w-5 lg:w-7 h-[1.5px] bg-gradient-to-r from-current/70 to-current/15" />
+              </div>
+            )}
+
+            <motion.div
+              animate={{ y: [0, idx % 2 === 0 ? -4 : 4, 0] }}
+              transition={{ duration: 4.2 + idx * 0.6, repeat: Infinity, ease: 'easeInOut' }}
+              className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-[0_12px_28px_rgba(15,23,42,0.10)]"
+            >
+              <div className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 bg-slate-50 border border-slate-100">
+                {c.icon}
+              </div>
+              <div className="text-left leading-tight pr-0.5">
+                <div className="text-[11px] font-bold text-slate-900 whitespace-nowrap">
+                  {c.title}
+                </div>
+                <div className="text-[9.5px] font-medium text-slate-500 whitespace-nowrap">
+                  {c.subtitle}
+                </div>
+              </div>
+            </motion.div>
+
+            {c.pointerDirection === 'right' && (
+              <div className="flex items-center">
+                <span className="w-5 lg:w-7 h-[1.5px] bg-gradient-to-l from-current/70 to-current/15" />
+                <span className="w-2 h-2 rounded-full bg-current opacity-80 animate-pulse" />
+              </div>
+            )}
+          </motion.div>
+        );
+      })}
+    </motion.div>
+  );
+}
+
 export default function RoleSection() {
   return (
     <section
@@ -132,21 +270,42 @@ export default function RoleSection() {
           glowPosition="left"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-            {/* LEFT: Faculty Mobile App Mockup */}
-            <motion.div
-              initial={{ opacity: 0, x: -30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="lg:col-span-6 flex justify-center w-full"
-            >
-              <img
-                src="/images/roles/faculty-iphone.png"
-                alt="Alpha Edu Hub Faculty Workspace mobile app mockup"
-                className="w-full max-w-[300px] sm:max-w-[330px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(16,185,129,0.22)] select-none"
-                loading="lazy"
+            {/* LEFT: Faculty Mobile App Mockup with Parallax & Feature Callouts */}
+            <div className="lg:col-span-6 flex justify-center w-full">
+              <ParallaxDeviceStage
+                imgSrc="/images/roles/faculty-iphone.png"
+                imgAlt="Alpha Edu Hub Faculty Workspace mobile app mockup"
+                glowClass="bg-emerald-300/45"
+                shadowClass="bg-emerald-950/35"
+                enterFrom="left"
+                callouts={[
+                  {
+                    title: '100% Roll Call',
+                    subtitle: '1-Tap Daily Attendance',
+                    icon: <CalendarCheck2 className="w-3.5 h-3.5 text-emerald-600" />,
+                    positionClass: 'top-8 left-0 lg:-left-2 text-emerald-600',
+                    pointerDirection: 'right',
+                    delay: 0.15,
+                  },
+                  {
+                    title: 'Instant Marks Entry',
+                    subtitle: 'CBSE & ICSE Rubrics',
+                    icon: <BookOpen className="w-3.5 h-3.5 text-emerald-600" />,
+                    positionClass: 'top-1/2 -translate-y-1/2 right-0 lg:-right-2 text-emerald-600',
+                    pointerDirection: 'left',
+                    delay: 0.28,
+                  },
+                  {
+                    title: 'Live Broadcasts',
+                    subtitle: 'Urgent Faculty Alerts',
+                    icon: <Sparkles className="w-3.5 h-3.5 text-emerald-600" />,
+                    positionClass: 'bottom-10 left-2 lg:left-4 text-emerald-600',
+                    pointerDirection: 'right',
+                    delay: 0.4,
+                  },
+                ]}
               />
-            </motion.div>
+            </div>
 
             {/* RIGHT: Description & Copy */}
             <motion.div
@@ -296,21 +455,43 @@ export default function RoleSection() {
               </div>
             </motion.div>
 
-            {/* RIGHT: Executive Suite MacBook Pro Mockup */}
-            <motion.div
-              initial={{ opacity: 0, x: 30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="lg:col-span-6 flex justify-center w-full order-1 lg:order-2"
-            >
-              <img
-                src="/images/roles/admin-macbook.png"
-                alt="Alpha Edu Hub Executive Suite MacBook Pro dashboard mockup"
-                className="w-full max-w-[540px] sm:max-w-[580px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(11,114,231,0.20)] select-none"
-                loading="lazy"
+            {/* RIGHT: Executive Suite MacBook Pro Mockup with Parallax & Feature Callouts */}
+            <div className="lg:col-span-6 flex justify-center w-full order-1 lg:order-2">
+              <ParallaxDeviceStage
+                imgSrc="/images/roles/admin-macbook.png"
+                imgAlt="Alpha Edu Hub Executive Suite MacBook Pro dashboard mockup"
+                isLaptop
+                glowClass="bg-blue-300/45"
+                shadowClass="bg-slate-900/40"
+                enterFrom="right"
+                callouts={[
+                  {
+                    title: '94.1% Live Attendance',
+                    subtitle: 'Real-Time Campus Pulse',
+                    icon: <TrendingUp className="w-3.5 h-3.5 text-[#0B72E7]" />,
+                    positionClass: 'top-2 left-0 lg:-left-3 text-[#0B72E7]',
+                    pointerDirection: 'right',
+                    delay: 0.18,
+                  },
+                  {
+                    title: 'Razorpay Fee Sync',
+                    subtitle: 'Instant Ledger & Receipts',
+                    icon: <CreditCard className="w-3.5 h-3.5 text-[#0B72E7]" />,
+                    positionClass: 'top-6 right-0 lg:-right-3 text-[#0B72E7]',
+                    pointerDirection: 'left',
+                    delay: 0.3,
+                  },
+                  {
+                    title: 'Academic Calendar',
+                    subtitle: 'Zero-Clash Scheduling',
+                    icon: <Clock className="w-3.5 h-3.5 text-[#0B72E7]" />,
+                    positionClass: 'bottom-2 left-4 lg:left-6 text-[#0B72E7]',
+                    pointerDirection: 'right',
+                    delay: 0.42,
+                  },
+                ]}
               />
-            </motion.div>
+            </div>
           </div>
         </TornPaperStrip>
 
@@ -324,21 +505,42 @@ export default function RoleSection() {
           glowPosition="left"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-            {/* LEFT: Student & Parent Portal Mobile App Mockup */}
-            <motion.div
-              initial={{ opacity: 0, x: -30 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: '-50px' }}
-              transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
-              className="lg:col-span-6 flex justify-center w-full"
-            >
-              <img
-                src="/images/roles/student-iphone.png"
-                alt="Alpha Edu Hub Student & Parent Portal mobile app mockup"
-                className="w-full max-w-[300px] sm:max-w-[330px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(147,51,234,0.22)] select-none"
-                loading="lazy"
+            {/* LEFT: Student & Parent Portal Mobile App Mockup with Parallax & Feature Callouts */}
+            <div className="lg:col-span-6 flex justify-center w-full">
+              <ParallaxDeviceStage
+                imgSrc="/images/roles/student-iphone.png"
+                imgAlt="Alpha Edu Hub Student & Parent Portal mobile app mockup"
+                glowClass="bg-purple-300/45"
+                shadowClass="bg-purple-950/35"
+                enterFrom="left"
+                callouts={[
+                  {
+                    title: 'Live Attendance',
+                    subtitle: 'Instant Parent Alerts',
+                    icon: <CheckCircle2 className="w-3.5 h-3.5 text-purple-600" />,
+                    positionClass: 'top-8 left-0 lg:-left-2 text-purple-600',
+                    pointerDirection: 'right',
+                    delay: 0.15,
+                  },
+                  {
+                    title: '1-Click UPI Fees',
+                    subtitle: 'Instant PDF Receipts',
+                    icon: <CreditCard className="w-3.5 h-3.5 text-purple-600" />,
+                    positionClass: 'top-1/2 -translate-y-1/2 right-0 lg:-right-2 text-purple-600',
+                    pointerDirection: 'left',
+                    delay: 0.28,
+                  },
+                  {
+                    title: 'Digital Report Cards',
+                    subtitle: 'Verified Exam Insights',
+                    icon: <Award className="w-3.5 h-3.5 text-purple-600" />,
+                    positionClass: 'bottom-10 left-2 lg:left-4 text-purple-600',
+                    pointerDirection: 'right',
+                    delay: 0.4,
+                  },
+                ]}
               />
-            </motion.div>
+            </div>
 
             {/* RIGHT: Description & Copy */}
             <motion.div
