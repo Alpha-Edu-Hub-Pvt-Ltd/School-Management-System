@@ -1,4 +1,5 @@
 import { AppError, ErrorSeverity } from './AppError';
+import { captureServerException } from '../sentry';
 
 // A simple utility to log structured errors
 // In production, this should integrate with Datadog, Sentry, Axiom, etc.
@@ -18,7 +19,7 @@ export const logger = {
     const err = payload.error;
     const isAppError = err instanceof AppError;
     const severity = err instanceof AppError ? err.severity : ErrorSeverity.ERROR;
-    
+
     // Only log WARNING and above as actual errors
     if (severity === ErrorSeverity.INFO) {
       console.log(formatLog(payload));
@@ -26,11 +27,18 @@ export const logger = {
       console.warn(formatLog(payload));
     } else {
       console.error(formatLog(payload));
+      captureServerException(err, {
+        requestId: payload.requestId,
+        tenantId: payload.tenantId,
+        context: payload.context,
+        metadata: {
+          ...payload.metadata,
+          ...(isAppError ? err.metadata : {}),
+        },
+      });
     }
-
-    // TODO: Send to external monitoring service
   },
-  
+
   warn: (payload: Omit<ErrorLogPayload, 'error'> & { message: string }) => {
     console.warn(`[WARN] [${payload.requestId || 'NO-REQ-ID'}] ${payload.message}`);
   },
@@ -43,7 +51,7 @@ export const logger = {
 function formatLog(payload: ErrorLogPayload): string {
   const { error, requestId, userId, tenantId, context, metadata } = payload;
   const isAppError = error instanceof AppError;
-  
+
   const logObj = {
     timestamp: new Date().toISOString(),
     requestId,

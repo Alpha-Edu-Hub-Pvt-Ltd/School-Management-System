@@ -20,6 +20,7 @@ export const env = createEnv({
     MSG91_SENDER_ID: z.string().default('SCHLRP'),
     GROQ_API_KEY: z.string().optional(),
     GROQ_MODEL: z.string().default('llama-3.3-70b-versatile'),
+    SENTRY_DSN: z.string().optional(),
   },
   client: {
     NEXT_PUBLIC_APP_DOMAIN: z.string().default('localhost:3000'),
