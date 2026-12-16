@@ -14,10 +14,12 @@ import {
   GraduationCap,
   LogOut,
   Loader2,
+  Database,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Institution } from '@/types';
 import { performSecureLogout } from '@/lib/logout';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 
 export type NavigationTab =
   | 'dashboard'
@@ -29,7 +31,8 @@ export type NavigationTab =
   | 'users'
   | 'settings'
   | 'audit-logs'
-  | 'support';
+  | 'support'
+  | 'backups';
 
 interface SidebarProps {
   currentTab: NavigationTab;
@@ -45,6 +48,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeInstitution = null,
 }) => {
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+  const { isRootOwner } = useRoleAuth();
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -183,6 +187,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </nav>
         </div>
+
+        {isRootOwner && (
+          <div className="space-y-1">
+            <div className="px-3 pb-2 text-[10.5px] font-mono font-bold tracking-wider text-sky-800 uppercase">
+              Root Authority
+            </div>
+            <nav className="space-y-1">
+              <button
+                onClick={() => onTabChange('backups')}
+                className={cn(
+                  'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
+                  currentTab === 'backups'
+                    ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
+                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
+                )}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <Database
+                    className={cn(
+                      'w-4 h-4 shrink-0 transition-colors',
+                      currentTab === 'backups' ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
+                    )}
+                  />
+                  <span className="truncate">Backups &amp; Recovery</span>
+                </div>
+              </button>
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* 3. Fixed Footer with Subtle Logout (Zero Fillers) */}

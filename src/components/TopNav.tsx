@@ -130,6 +130,8 @@ export const TopNav: React.FC<TopNavProps> = ({
         return 'Audit Logs';
       case 'support':
         return 'Support';
+      case 'backups':
+        return 'Backups & Recovery';
       case 'dashboard':
       case 'overview':
       default:

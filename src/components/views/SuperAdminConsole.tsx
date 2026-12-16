@@ -68,11 +68,17 @@ const PlatformSupportView = dynamic(
   () => import('@/components/views/PlatformSupportView').then((m) => m.PlatformSupportView),
   { ssr: false, loading: tabLoading }
 );
+const BackupsView = dynamic(
+  () => import('@/components/views/BackupsView').then((m) => m.BackupsView),
+  { ssr: false, loading: tabLoading }
+);
 import { useToast } from '@/context/ToastContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 import { DashboardPayload, Institution } from '@/types';
 
 export default function SuperAdminDashboard() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
+  const { isRootOwner } = useRoleAuth();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [allInstitutions, setAllInstitutions] = useState<Institution[]>([]);
   const [loading, setLoading] = useState(true);
@@ -424,6 +430,9 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'support' ? (
             /* Dedicated Support View */
             <PlatformSupportView />
+          ) : currentTab === 'backups' && isRootOwner ? (
+            /* Root Owner Only: Cloudflare R2 Backups & Disaster Recovery */
+            <BackupsView />
           ) : (
             /* Dashboard View */
             <>

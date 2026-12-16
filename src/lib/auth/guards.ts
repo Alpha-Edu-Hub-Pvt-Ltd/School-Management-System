@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
 import { isValidUUID, resolveTenant } from '@/lib/tenant';
+import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 import { query } from '@/lib/db';
 
 type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
@@ -123,6 +124,25 @@ export async function requireSuperAdmin(
     };
   }
   return { ok: true, actor };
+}
+
+/**
+ * Restricts root-level founder capabilities (e.g. R2 database backups, recovery)
+ * strictly to the verified root owner super admin account.
+ */
+export async function requireRootOwner(
+  request: Request
+): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth;
+
+  if (!isRootOwnerEmail(auth.actor.email)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+  return auth;
 }
 
 export async function requireSuperAdminOrInstitutionAdmin(
