@@ -37,7 +37,7 @@ export default function InstitutionRegistrationSection() {
   }, []);
 
   return (
-    <section id="register-section" className="relative z-20 bg-[#FAF9F6] py-24 sm:py-32 px-4 sm:px-8 border-t border-slate-200/80">
+    <section id="register-section" className="relative z-20 bg-[#FAF9F6] py-14 sm:py-20 px-4 sm:px-6 border-t border-slate-200/80">
       {/* ── TECHNICAL GRAPH PAPER SUBTLE GRID ── */}
       <div 
         className="absolute inset-0 pointer-events-none opacity-40"
@@ -52,17 +52,17 @@ export default function InstitutionRegistrationSection() {
 
       <div className="max-w-7xl mx-auto relative z-10">
         {/* ── SECTION HEADER ── */}
-        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-14">
+        <div className="text-center max-w-2xl mx-auto mb-7 sm:mb-9">
           {/* Top Pill Badge */}
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white border border-slate-200 shadow-2xs mb-5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white border border-slate-200 shadow-2xs mb-3.5">
             <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
-            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-700">
               CONNECT WITH ALPHA EDU HUB
             </span>
           </div>
 
           {/* Heading */}
-          <h2 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 tracking-[-0.03em] leading-[1.08]">
+          <h2 className="text-3xl sm:text-4xl lg:text-[42px] font-black text-slate-900 tracking-[-0.03em] leading-[1.1]">
             {activeTab === 'form' ? (
               <span>
                 Register Your Institution{' '}
@@ -81,14 +81,14 @@ export default function InstitutionRegistrationSection() {
           </h2>
 
           {/* Subtitle */}
-          <p className="mt-4 text-sm sm:text-base text-slate-600 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-2.5 text-xs sm:text-sm text-slate-600 max-w-xl mx-auto leading-relaxed">
             {activeTab === 'form'
               ? 'Complete our quick 2-minute registration below to provision your multi-tenant school console, or schedule a 1-on-1 walkthrough with our team.'
               : 'Pick a convenient time slot below to connect directly with our educational consultation team.'}
           </p>
 
           {/* ── SEGMENTED PILL SWITCHER ── */}
-          <div className="mt-8 inline-flex items-center p-1.5 rounded-full bg-white border border-slate-200 shadow-sm">
+          <div className="mt-5 inline-flex items-center p-1 rounded-full bg-white border border-slate-200 shadow-sm">
             {/* Tab 1: Fill Form Directly (Default Active) */}
             <button
               type="button"

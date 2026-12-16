@@ -468,8 +468,8 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
         />
       </div>
 
-      {/* ── EXPANSIVE HIGH-CONTRAST ENTERPRISE FORM SURFACE ── */}
-      <div className="w-full max-w-4xl mx-auto p-6 sm:p-10 flex flex-col justify-between bg-white">
+      {/* ── COMPACT HIGH-CONTRAST ENTERPRISE FORM SURFACE ── */}
+      <div className="w-full max-w-3xl mx-auto p-5 sm:p-7 flex flex-col justify-between bg-white">
         <div>
           {serverError && (
             <div className="mb-6 p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-sm flex items-start gap-3">
@@ -492,22 +492,22 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.25 }}
-                className="space-y-6"
+                className="space-y-4"
               >
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md">
-                    Step 1 of 3
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md">
+                    Step 1 of 3 · Classification &amp; Contact
                   </span>
-                  <h3 className="mt-2 text-2xl font-black text-slate-900 tracking-tight">
+                  <h3 className="mt-1.5 text-xl font-black text-slate-900 tracking-tight">
                     Institution Identity
                   </h3>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Select your educational classification and enter your official organization details.
                   </p>
                 </div>
 
                 {/* Institution Category Selection */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {INSTITUTION_TYPES.map((type) => {
                     const isSelected = formData.institutionType === type.id;
                     const Icon = type.icon;
@@ -515,29 +515,29 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                       <div
                         key={type.id}
                         onClick={() => handleSelectType(type.id)}
-                        className={`cursor-pointer rounded-2xl p-4 border-2 transition-all flex flex-col justify-between ${
+                        className={`cursor-pointer rounded-xl p-3.5 border-2 transition-all flex flex-col justify-between ${
                           isSelected
                             ? type.borderActive
                             : 'border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50/50'
                         }`}
                       >
                         <div>
-                          <div className={`w-9 h-9 rounded-xl flex items-center justify-center mb-3 ${
-                            isSelected ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'
-                          }`}>
-                            <Icon className="w-5 h-5" />
+                          <div className="flex items-center justify-between mb-2">
+                            <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${
+                              isSelected ? 'bg-indigo-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'
+                            }`}>
+                              <Icon className="w-4 h-4" />
+                            </div>
+                            <span className={`text-[10px] font-bold ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
+                              {isSelected ? '✓ Selected' : 'Select'}
+                            </span>
                           </div>
-                          <h4 className="font-extrabold text-sm text-slate-900 leading-snug">
+                          <h4 className="font-extrabold text-[13px] text-slate-900 leading-snug">
                             {type.title}
                           </h4>
-                          <p className="text-[11px] text-slate-500 mt-1 line-clamp-2 leading-relaxed">
+                          <p className="text-[11px] text-slate-500 mt-0.5 line-clamp-2 leading-snug">
                             {type.subtitle}
                           </p>
-                        </div>
-                        <div className="mt-3 flex items-center justify-between pt-2 border-t border-slate-100">
-                          <span className={`text-[10px] font-bold ${isSelected ? 'text-indigo-700' : 'text-slate-400'}`}>
-                            {isSelected ? '✓ Selected' : 'Choose'}
-                          </span>
                         </div>
                       </div>
                     );
@@ -545,10 +545,10 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                 </div>
 
                 {/* Form Fields */}
-                <div className="space-y-4 pt-2">
+                <div className="space-y-3 pt-1">
                   {/* Institution Name */}
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
                       Official Institution Name <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -556,7 +556,7 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                       placeholder="e.g. Green Valley Senior Secondary School"
                       value={formData.institutionName}
                       onChange={(e) => updateField('institutionName', e.target.value)}
-                      className={`w-full px-4 py-3 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
+                      className={`w-full px-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
                         fieldErrors.institutionName
                           ? 'border-red-400 bg-red-50/30'
                           : 'border-slate-300 hover:border-slate-400 focus:border-indigo-600'
@@ -570,13 +570,13 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                   </div>
 
                   {/* Live Interactive Subdomain Reservation Bar */}
-                  <div className="p-3.5 bg-slate-50 border border-slate-200/90 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                  <div className="px-3.5 py-2.5 bg-slate-50 border border-slate-200/90 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2 text-xs font-mono text-indigo-700">
-                      <Globe className="w-4 h-4 text-indigo-600 shrink-0" />
+                      <Globe className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
                       <span className="font-bold">https://{slug || 'your-school'}.alphaeduhub.in</span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/70 border border-emerald-200 text-emerald-800 text-[10.5px] font-bold">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100/70 border border-emerald-200 text-emerald-800 text-[10px] font-bold">
                         <CheckCircle2 className="w-3 h-3 text-emerald-600" />
                         Available for Instant Provisioning
                       </span>
@@ -584,19 +584,19 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                   </div>
 
                   {/* Official Email & Phone */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
                         Official Institutional Email <span className="text-red-500">*</span>
                       </label>
                       <div className="relative">
-                        <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
+                        <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                         <input
                           type="email"
                           placeholder="admin@school.edu.in"
                           value={formData.officialEmail}
                           onChange={(e) => updateField('officialEmail', e.target.value)}
-                          className={`w-full pl-10 pr-4 py-3 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
+                          className={`w-full pl-9 pr-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
                             fieldErrors.officialEmail
                               ? 'border-red-400 bg-red-50/30'
                               : 'border-slate-300 hover:border-slate-400 focus:border-indigo-600'
@@ -611,17 +611,17 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                     </div>
 
                     <div>
-                      <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
                         Official Contact Number <span className="text-red-500">*</span>
                       </label>
                       <div className="relative">
-                        <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5 pointer-events-none" />
+                        <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                         <input
                           type="tel"
                           placeholder="+91 98765 43210"
                           value={formData.officialPhone}
                           onChange={(e) => updateField('officialPhone', e.target.value)}
-                          className={`w-full pl-10 pr-4 py-3 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
+                          className={`w-full pl-9 pr-3.5 py-2.5 rounded-xl border text-sm font-medium transition-all focus:outline-none focus:ring-2 focus:ring-indigo-500/20 ${
                             fieldErrors.officialPhone
                               ? 'border-red-400 bg-red-50/30'
                               : 'border-slate-300 hover:border-slate-400 focus:border-indigo-600'
@@ -649,16 +649,16 @@ export default function ModernInstitutionRegistrationFlow({ onClose, embedded = 
                 animate={{ opacity: 1, x: 0 }}
                 exit={{ opacity: 0, x: -20 }}
                 transition={{ duration: 0.25 }}
-                className="space-y-6"
+                className="space-y-4"
               >
                 <div>
-                  <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-md">
-                    Step 2 of 3
+                  <span className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md">
+                    Step 2 of 3 · Campus &amp; Scope
                   </span>
-                  <h3 className="mt-2 text-2xl font-black text-slate-900 tracking-tight">
-                    Campus Location & Academic Scope
+                  <h3 className="mt-1.5 text-xl font-black text-slate-900 tracking-tight">
+                    Campus Location &amp; Academic Scope
                   </h3>
-                  <p className="text-sm text-slate-500 mt-1">
+                  <p className="text-xs text-slate-500 mt-0.5">
                     Tell us where your campus is located and select the programs your institution operates.
                   </p>
                 </div>
