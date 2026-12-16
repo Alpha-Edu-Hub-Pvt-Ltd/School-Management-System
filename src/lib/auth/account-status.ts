@@ -36,13 +36,22 @@ export async function canUseAccount(userId: string, role: string, tenantId: stri
       allowed = rows.length > 0 && String(rows[0].status || '').trim().toLowerCase() === 'active';
     }
   } else if (tenantId) {
-    const rows = await query<{ status: string | null }>(
+    const rows = await query<{ status: string | null; inst_status: string | null }>(
       student
-        ? 'SELECT status FROM institutional_students WHERE id::text = $1 AND institution_id::text = $2 AND deleted_at IS NULL'
-        : 'SELECT status FROM institutional_staff WHERE id::text = $1 AND institution_id::text = $2',
+        ? `SELECT s.status, i.status AS inst_status
+           FROM institutional_students s
+           INNER JOIN institutions i ON i.id = s.institution_id
+           WHERE s.id::text = $1 AND s.institution_id::text = $2 AND s.deleted_at IS NULL`
+        : `SELECT s.status, i.status AS inst_status
+           FROM institutional_staff s
+           INNER JOIN institutions i ON i.id = s.institution_id
+           WHERE s.id::text = $1 AND s.institution_id::text = $2`,
       [userId, tenantId],
     );
-    allowed = rows.length > 0 && !isAccountDisabled(rows[0].status || 'active');
+    allowed =
+      rows.length > 0 &&
+      String(rows[0].inst_status || '').trim().toLowerCase() === 'active' &&
+      !isAccountDisabled(rows[0].status || 'active');
   }
 
   setCached(cacheKey, allowed, 5);

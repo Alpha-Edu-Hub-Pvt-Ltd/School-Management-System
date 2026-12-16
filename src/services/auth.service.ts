@@ -46,6 +46,7 @@ interface ResolvedAuthAccount {
   lastName: string;
   role: RoleType;
   status: string;
+  instStatus?: string | null;
   passwordHash: string | null;
   temporaryPassword: string | null;
   mustChangePassword: boolean;
@@ -80,6 +81,7 @@ function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
     lastName: parts.slice(1).join(' ') || 'Member',
     role: 'TEACHER' as RoleType,
     status: String(s.status || 'active'),
+    instStatus: s.inst_status ?? null,
     passwordHash: acc.password_hash || null,
     temporaryPassword: acc.temporary_password || null,
     mustChangePassword: Boolean(acc.must_change_password),
@@ -102,6 +104,7 @@ function mapStudentAuthRow(stu: any, cleanFallback: string): ResolvedAuthAccount
     lastName: parts.slice(1).join(' '),
     role: 'STUDENT' as RoleType,
     status: String(stu.status || 'active'),
+    instStatus: stu.inst_status ?? null,
     passwordHash: acc.password_hash || null,
     temporaryPassword: acc.temporary_password || null,
     mustChangePassword: Boolean(acc.must_change_password),
@@ -120,7 +123,8 @@ async function resolvePgAuthAccounts(
   // 1. Institutional Staff (Faculty) — match all candidate rows across tenants when tenantId is omitted
   const staffRows = await queryPg<any>(
     `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
-            s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name
+            s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name,
+            i.status AS inst_status
      FROM institutional_staff s
      LEFT JOIN institutions i ON i.id = s.institution_id
      WHERE ($3::text IS NULL OR s.institution_id::text = $3)
@@ -174,7 +178,8 @@ async function resolvePgAuthAccounts(
   // 3. Institutional Student — match all candidate rows across tenants (e.g. multiple campuses using 26101)
   const stuRows = await queryPg<any>(
     `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
-            s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name
+            s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name,
+            i.status AS inst_status
      FROM institutional_students s
      LEFT JOIN institutions i ON i.id = s.institution_id
      WHERE s.deleted_at IS NULL AND ($2::text IS NULL OR s.institution_id::text = $2)
@@ -435,11 +440,36 @@ export class AuthService {
       return { success: false, error: 'Password reset required. Use Forgot Password to continue.' };
     }
 
+    if (
+      (account.kind === 'institution_admin' && account.status.toLowerCase() === 'archived') ||
+      account.instStatus?.toLowerCase() === 'archived'
+    ) {
+      return {
+        success: false,
+        error: 'This institution is not functioning anymore. Please contact the support team.',
+      };
+    }
+
     if (account.kind === 'institution_admin' && account.status.toLowerCase() !== 'active') {
       return {
         success: false,
-        error: `Institution account is currently ${account.status}. Please contact the Super Admin for activation.`,
+        error: `This institution is currently ${account.status}. Please contact the support team.`,
       };
+    }
+
+    if (account.kind !== 'institution_admin') {
+      if (!account.instStatus) {
+        return {
+          success: false,
+          error: 'Invalid credentials. Please verify your Mobile Number / Email / Roll Number and password.',
+        };
+      }
+      if (account.instStatus.toLowerCase() !== 'active') {
+        return {
+          success: false,
+          error: `This institution is currently ${account.instStatus.toLowerCase()}. Please contact the support team.`,
+        };
+      }
     }
 
     if (isAccountDisabled(account.status)) {
