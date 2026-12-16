@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
-import { motion, useScroll, useTransform, useSpring } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   ShieldCheck,
   GraduationCap,
@@ -99,14 +99,14 @@ interface CalloutItem {
   positionClass: string;
   pointerDirection: 'left' | 'right';
   delay: number;
-  parallaxSpeed?: number;
 }
 
 interface ParallaxDeviceStageProps {
   imgSrc: string;
   imgAlt: string;
   isLaptop?: boolean;
-  glowClass: string;
+  backlightGradient: string;
+  sparkleColorClass: string;
   shadowClass: string;
   enterFrom: 'left' | 'right';
   callouts: CalloutItem[];
@@ -116,81 +116,139 @@ function ParallaxDeviceStage({
   imgSrc,
   imgAlt,
   isLaptop = false,
-  glowClass,
+  backlightGradient,
+  sparkleColorClass,
   shadowClass,
   enterFrom,
   callouts,
 }: ParallaxDeviceStageProps) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress } = useScroll({
-    target: stageRef,
-    offset: ['start end', 'end start'],
-  });
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [coords, setCoords] = useState({ x: 0, y: 0 });
+  const [isHovered, setIsHovered] = useState(false);
 
-  const smoothProgress = useSpring(scrollYProgress, {
-    stiffness: 110,
-    damping: 26,
-    mass: 0.4,
-  });
+  const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!containerRef.current) return;
+    const rect = containerRef.current.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width - 0.5;
+    const y = (e.clientY - rect.top) / rect.height - 0.5;
+    setCoords({ x, y });
+  }, []);
 
-  const deviceY = useTransform(smoothProgress, [0, 1], [22, -22]);
-  const calloutYFast = useTransform(smoothProgress, [0, 1], [34, -34]);
-  const calloutYSlow = useTransform(smoothProgress, [0, 1], [-16, 16]);
-  const glowScale = useTransform(smoothProgress, [0, 0.5, 1], [0.92, 1.05, 0.94]);
+  const handleMouseEnter = useCallback(() => {
+    setIsHovered(true);
+  }, []);
+
+  const handleMouseLeave = useCallback(() => {
+    setIsHovered(false);
+    setCoords({ x: 0, y: 0 });
+  }, []);
+
+  const rotateY = coords.x * 14;
+  const rotateX = -coords.y * 10;
+  const translateX = coords.x * 16;
+  const translateY = coords.y * 12;
 
   return (
     <motion.div
-      ref={stageRef}
+      ref={containerRef}
+      onMouseMove={handleMouseMove}
+      onMouseEnter={handleMouseEnter}
+      onMouseLeave={handleMouseLeave}
       initial={{ opacity: 0, x: enterFrom === 'left' ? -30 : 30 }}
       whileInView={{ opacity: 1, x: 0 }}
       viewport={{ once: true, margin: '-50px' }}
       transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
-      className="relative flex items-center justify-center w-full py-4 sm:py-6"
+      className="relative w-full flex flex-col items-center justify-center select-none py-6 overflow-visible pointer-events-auto"
+      style={{ perspective: '1200px' }}
     >
-      {/* Ambient Radial Backlight Glow */}
-      <motion.div
-        style={{ scale: glowScale }}
-        className={`absolute w-64 h-64 sm:w-80 sm:h-80 rounded-full blur-3xl opacity-70 pointer-events-none ${glowClass}`}
+      {/* LAYER 0: Multi-Spectrum Studio Backlight */}
+      <div
+        className="absolute top-1/2 left-1/2 w-[380px] sm:w-[460px] h-[380px] sm:h-[460px] rounded-full pointer-events-none transition-transform duration-700 ease-out opacity-85"
+        style={{
+          background: backlightGradient,
+          filter: 'blur(55px)',
+          transform: `translate(-50%, -50%) translate(${translateX * 0.7}px, ${translateY * 0.7}px)`,
+        }}
       />
 
-      {/* Parallax Device Container */}
-      <motion.div
-        style={{ y: deviceY }}
-        whileHover={{ y: -6, scale: 1.018 }}
-        transition={{ type: 'spring', stiffness: 260, damping: 22 }}
-        className="relative z-10 flex flex-col items-center group"
+      {/* LAYER 1: 4-Point Diamond Sparkle Stars */}
+      <div
+        className={`absolute top-[10%] right-[12%] pointer-events-none animate-sparkle-1 transition-transform duration-300 ${sparkleColorClass}`}
+        style={{
+          transform: `translate(${coords.x * 22}px, ${coords.y * 20}px)`,
+        }}
       >
-        <img
-          src={imgSrc}
-          alt={imgAlt}
-          className={
-            isLaptop
-              ? 'w-full max-w-[490px] sm:max-w-[540px] h-auto object-contain drop-shadow-[0_28px_48px_rgba(15,23,42,0.20)] select-none transition-transform duration-500'
-              : 'w-full max-w-[265px] sm:max-w-[300px] h-auto object-contain drop-shadow-[0_28px_48px_rgba(15,23,42,0.22)] select-none transition-transform duration-500'
-          }
-          loading="lazy"
-        />
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0L14.4 9.6L24 12L14.4 14.4L12 24L9.6 14.4L0 12L9.6 9.6L12 0Z" />
+        </svg>
+      </div>
 
-        {/* Realistic Ground Contact Shadow */}
+      <div
+        className={`absolute bottom-[16%] left-[10%] pointer-events-none animate-sparkle-2 transition-transform duration-300 opacity-75 ${sparkleColorClass}`}
+        style={{
+          transform: `translate(${coords.x * -20}px, ${coords.y * -18}px)`,
+        }}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0L14.4 9.6L24 12L14.4 14.4L12 24L9.6 14.4L0 12L9.6 9.6L12 0Z" />
+        </svg>
+      </div>
+
+      {/* LAYER 2: 3D Gyroscopic Floating Device Assembly */}
+      <div
+        className="relative flex flex-col items-center transition-transform duration-300 ease-out"
+        style={{
+          transformStyle: 'preserve-3d',
+          transform: `rotateX(${rotateX}deg) rotateY(${rotateY}deg) translate3d(${translateX}px, ${translateY}px, 0) ${
+            isHovered ? 'scale(1.03)' : 'scale(1)'
+          }`,
+        }}
+      >
         <div
-          className={`-mt-2 sm:-mt-3 h-5 rounded-full blur-xl opacity-55 group-hover:opacity-75 group-hover:scale-95 transition-all duration-500 pointer-events-none ${
-            isLaptop ? 'w-[76%]' : 'w-[58%]'
-          } ${shadowClass}`}
-        />
-      </motion.div>
+          className="relative animate-phone-float flex flex-col items-center"
+          style={{ transformStyle: 'preserve-3d' }}
+        >
+          <div
+            className="relative drop-shadow-[0_28px_45px_rgba(15,23,42,0.22)] transition-all duration-300"
+            style={{ transform: 'translateZ(40px)' }}
+          >
+            <img
+              src={imgSrc}
+              alt={imgAlt}
+              className={
+                isLaptop
+                  ? 'w-full max-w-[490px] sm:max-w-[540px] h-auto object-contain select-none'
+                  : 'w-full max-w-[265px] sm:max-w-[300px] h-auto object-contain select-none'
+              }
+              loading="lazy"
+            />
+          </div>
 
-      {/* Clean Floating Feature Pop-up Dialogs in Surrounding Empty Space */}
+          {/* Ground Contact Shadow */}
+          <div
+            className={`-mt-2 sm:-mt-3 h-5 rounded-full blur-xl opacity-55 transition-all duration-500 pointer-events-none ${
+              isLaptop ? 'w-[76%]' : 'w-[58%]'
+            } ${shadowClass}`}
+          />
+        </div>
+      </div>
+
+      {/* LAYER 3: Stereoscopic Floating Feature Callouts */}
       {callouts.map((c, idx) => {
-        const yMotion = idx % 2 === 0 ? calloutYFast : calloutYSlow;
+        const sign = idx % 2 === 0 ? 1 : -1;
+        const chipX = coords.x * 26 * sign;
+        const chipY = coords.y * 20 * sign;
         return (
           <motion.div
             key={c.title}
-            style={{ y: yMotion }}
             initial={{ opacity: 0, scale: 0.88, y: 12 }}
             whileInView={{ opacity: 1, scale: 1, y: 0 }}
             viewport={{ once: true, margin: '-40px' }}
             transition={{ duration: 0.5, delay: c.delay, ease: [0.22, 1, 0.36, 1] }}
-            className={`hidden sm:flex items-center gap-2 z-20 absolute pointer-events-none ${c.positionClass}`}
+            className={`hidden sm:flex items-center gap-2 z-20 absolute pointer-events-none transition-transform duration-300 ease-out ${c.positionClass}`}
+            style={{
+              transform: `translate3d(${chipX}px, ${chipY}px, 60px)`,
+            }}
           >
             {c.pointerDirection === 'left' && (
               <div className="flex items-center">
@@ -199,11 +257,7 @@ function ParallaxDeviceStage({
               </div>
             )}
 
-            <motion.div
-              animate={{ y: [0, idx % 2 === 0 ? -4 : 4, 0] }}
-              transition={{ duration: 4.2 + idx * 0.6, repeat: Infinity, ease: 'easeInOut' }}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-[0_12px_28px_rgba(15,23,42,0.10)]"
-            >
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-white/95 backdrop-blur-md border border-slate-200/80 shadow-[0_12px_28px_rgba(15,23,42,0.10)]">
               <div className="w-7 h-7 rounded-xl flex items-center justify-center shrink-0 bg-slate-50 border border-slate-100">
                 {c.icon}
               </div>
@@ -215,7 +269,7 @@ function ParallaxDeviceStage({
                   {c.subtitle}
                 </div>
               </div>
-            </motion.div>
+            </div>
 
             {c.pointerDirection === 'right' && (
               <div className="flex items-center">
@@ -275,7 +329,8 @@ export default function RoleSection() {
               <ParallaxDeviceStage
                 imgSrc="/images/roles/faculty-iphone.png"
                 imgAlt="Alpha Edu Hub Faculty Workspace mobile app mockup"
-                glowClass="bg-emerald-300/45"
+                backlightGradient="radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.28) 0%, rgba(20, 184, 166, 0.20) 45%, rgba(52, 211, 153, 0.10) 70%, transparent 85%)"
+                sparkleColorClass="text-emerald-400/85"
                 shadowClass="bg-emerald-950/35"
                 enterFrom="left"
                 callouts={[
@@ -461,7 +516,8 @@ export default function RoleSection() {
                 imgSrc="/images/roles/admin-macbook.png"
                 imgAlt="Alpha Edu Hub Executive Suite MacBook Pro dashboard mockup"
                 isLaptop
-                glowClass="bg-blue-300/45"
+                backlightGradient="radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.28) 0%, rgba(59, 130, 246, 0.22) 45%, rgba(129, 140, 248, 0.12) 70%, transparent 85%)"
+                sparkleColorClass="text-sky-400/85"
                 shadowClass="bg-slate-900/40"
                 enterFrom="right"
                 callouts={[
@@ -510,7 +566,8 @@ export default function RoleSection() {
               <ParallaxDeviceStage
                 imgSrc="/images/roles/student-iphone.png"
                 imgAlt="Alpha Edu Hub Student & Parent Portal mobile app mockup"
-                glowClass="bg-purple-300/45"
+                backlightGradient="radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.26) 0%, rgba(129, 140, 248, 0.22) 45%, rgba(56, 189, 248, 0.12) 70%, transparent 85%)"
+                sparkleColorClass="text-purple-400/85"
                 shadowClass="bg-purple-950/35"
                 enterFrom="left"
                 callouts={[
