@@ -54,6 +54,8 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
         run: |
+          export AWS_ACCESS_KEY_ID=$(printf '%s' "$AWS_ACCESS_KEY_ID" | tr -d "\"'\r\n " )
+          export AWS_SECRET_ACCESS_KEY=$(printf '%s' "$AWS_SECRET_ACCESS_KEY" | tr -d "\"'\r\n " )
           R2_ENDPOINT=$(printf '%s' "$R2_ENDPOINT" | tr -d "\"'\r\n " )
           R2_BUCKET_NAME=$(printf '%s' "$R2_BUCKET_NAME" | tr -d "\"'\r\n " )
           if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ] || [ -z "$R2_BUCKET_NAME" ]; then
@@ -75,6 +77,8 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
         run: |
+          export AWS_ACCESS_KEY_ID=$(printf '%s' "$AWS_ACCESS_KEY_ID" | tr -d "\"'\r\n " )
+          export AWS_SECRET_ACCESS_KEY=$(printf '%s' "$AWS_SECRET_ACCESS_KEY" | tr -d "\"'\r\n " )
           R2_ENDPOINT=$(printf '%s' "$R2_ENDPOINT" | tr -d "\"'\r\n " )
           R2_BUCKET_NAME=$(printf '%s' "$R2_BUCKET_NAME" | tr -d "\"'\r\n " )
           case "$R2_ENDPOINT" in
