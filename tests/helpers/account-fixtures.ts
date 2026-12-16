@@ -9,7 +9,11 @@ export function useActiveAccountFixtures(t: TestContext, fixtures: Fixture[]) {
   const previous = globalThis.__supabaseDbPool;
   globalThis.__supabaseDbPool = {
     async query(sql: string, params: string[]) {
-      const relation = /^SELECT status FROM (institutions|institutional_students|institutional_staff)\s+WHERE\b/i.exec(sql.trim())?.[1]?.toLowerCase();
+      const normalizedSql = sql.replace(/\s+/g, ' ').trim();
+      const relation =
+        /^SELECT (?:s\.)?status(?:,\s*i\.status AS inst_status)? FROM (institutions|institutional_students|institutional_staff)\b/i.exec(
+          normalizedSql
+        )?.[1]?.toLowerCase();
       if (!relation) throw new DatabaseUnavailableError();
 
       // Institution-admin status is looked up by the institution row ID alone.
@@ -26,7 +30,7 @@ export function useActiveAccountFixtures(t: TestContext, fixtures: Fixture[]) {
             fixture.tenantId === params[1],
           );
 
-      return { rows: exists ? [{ status: 'active' }] : [] };
+      return { rows: exists ? [{ status: 'active', inst_status: 'active' }] : [] };
     },
   };
   t.after(() => { globalThis.__supabaseDbPool = previous; });

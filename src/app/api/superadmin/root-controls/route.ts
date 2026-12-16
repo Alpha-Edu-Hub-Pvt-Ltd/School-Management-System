@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireRootOwner } from '@/lib/auth/guards';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { logInstitutionAudit } from '@/lib/audit';
@@ -248,12 +248,12 @@ export async function POST(request: Request) {
       }
 
       // 2. Purge encrypted payment secrets & cascade delete all DB records
-      await removeInstitutionRazorpaySecrets(institutionId).catch(() => {});
+      await removeInstitutionRazorpaySecrets(institutionId).catch(fallbackOnOptionalError(undefined));
       const deleteResult = await deleteInstitutionCascade(institutionId);
       if (!deleteResult.success) {
         return NextResponse.json(
           { success: false, error: deleteResult.error || 'Hard delete failed' },
-          { status: 500 }
+          { status: 503 }
         );
       }
 
