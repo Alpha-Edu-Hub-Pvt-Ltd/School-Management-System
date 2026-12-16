@@ -7,8 +7,9 @@ import type { UserSession } from '@/lib/auth/rbac';
 import { useToast } from './ToastContext';
 
 interface RoleAuthContextType {
-  user: Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> | null;
+  user: (Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> & { isRootOwner?: boolean }) | null;
   role: UserRole | null;
+  isRootOwner: boolean;
   permissions: readonly Permission[];
   hasPerm: (perm: Permission) => boolean;
   switchRole: (role: UserRole) => Promise<void>;
@@ -104,6 +105,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       value={{
         user,
         role: user?.role ?? null,
+        isRootOwner: Boolean(user?.isRootOwner),
         permissions,
         hasPerm,
         switchRole,

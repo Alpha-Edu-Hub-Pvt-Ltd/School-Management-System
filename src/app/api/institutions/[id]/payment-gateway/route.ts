@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
-import { requireSuperAdmin } from '@/lib/auth/guards';
+import { requireRootOwner } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
 import { logSecurityEvent } from '@/lib/security/audit';
 import {
@@ -26,7 +26,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {
@@ -55,7 +55,7 @@ export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {
@@ -127,6 +127,7 @@ export async function PUT(
     });
 
     invalidateCache(`api_inst_profile_public_${id}`);
+    invalidateCache(`api_inst_profile_root_${id}`);
 
     await logSecurityEvent({
       actorName: auth.actor.name || 'Super Administrator',
@@ -159,7 +160,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {
@@ -170,6 +171,7 @@ export async function DELETE(
 
     await removeInstitutionRazorpaySecrets(id);
     invalidateCache(`api_inst_profile_public_${id}`);
+    invalidateCache(`api_inst_profile_root_${id}`);
 
     await logSecurityEvent({
       actorName: auth.actor.name || 'Super Administrator',

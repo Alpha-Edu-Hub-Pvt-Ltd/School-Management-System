@@ -14,10 +14,14 @@ import {
   GraduationCap,
   LogOut,
   Loader2,
+  Database,
+  ShieldAlert,
+  Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Institution } from '@/types';
 import { performSecureLogout } from '@/lib/logout';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 
 export type NavigationTab =
   | 'dashboard'
@@ -29,7 +33,10 @@ export type NavigationTab =
   | 'users'
   | 'settings'
   | 'audit-logs'
-  | 'support';
+  | 'support'
+  | 'backups'
+  | 'destructive-finance'
+  | 'root-audit';
 
 interface SidebarProps {
   currentTab: NavigationTab;
@@ -45,6 +52,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   activeInstitution = null,
 }) => {
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
+  const { isRootOwner } = useRoleAuth();
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -63,7 +71,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     { id: 'subscriptions' as NavigationTab, label: 'Subscription Tiers', icon: GraduationCap },
     { id: 'payments' as NavigationTab, label: 'Billing & Revenue', icon: CreditCard },
-    { id: 'analytics' as NavigationTab, label: 'Growth Analytics', icon: BarChart3 },
   ];
 
   const governanceNav = [
@@ -183,6 +190,47 @@ export const Sidebar: React.FC<SidebarProps> = ({
             })}
           </nav>
         </div>
+
+        {isRootOwner && (
+          <div className="space-y-1">
+            <div className="px-3 pb-2 text-[10.5px] font-mono font-bold tracking-wider text-sky-800 uppercase">
+              Root Authority
+            </div>
+            <nav className="space-y-1">
+              {[
+                { id: 'analytics' as NavigationTab, label: 'Analysis', icon: BarChart3 },
+                { id: 'destructive-finance' as NavigationTab, label: 'Destructive & Finance', icon: ShieldAlert },
+                { id: 'backups' as NavigationTab, label: 'Backups & Recovery', icon: Database },
+                { id: 'root-audit' as NavigationTab, label: 'Root Audit Trail', icon: Lock },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => onTabChange(item.id)}
+                    className={cn(
+                      'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
+                      isActive
+                        ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
+                    )}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={cn(
+                          'w-4 h-4 shrink-0 transition-colors',
+                          isActive ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
+                        )}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
+        )}
       </div>
 
       {/* 3. Fixed Footer with Subtle Logout (Zero Fillers) */}

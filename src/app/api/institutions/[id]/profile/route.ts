@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { getCachedAsync, setCached } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
+import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,8 @@ export async function GET(
   try {
     const { id } = await params;
 
-    const cacheKey = `api_inst_profile_public_${id}`;
+    const isRoot = isRootOwnerEmail(auth.actor.email);
+    const cacheKey = isRoot ? `api_inst_profile_root_${id}` : `api_inst_profile_public_${id}`;
     const cached = await getCachedAsync<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, { headers: { 'X-Cache': 'HIT' } });
@@ -96,7 +98,7 @@ export async function GET(
         `SELECT COUNT(*) as count FROM institutional_assignments WHERE institution_id = $1;`,
         [id]
       ).catch(fallbackOnOptionalError([{ count: '0' }])),
-      getInstitutionRazorpayConfigSummary(id),
+      isRoot ? getInstitutionRazorpayConfigSummary(id) : Promise.resolve(null),
     ]);
 
     const staffList = staffRes.map((s: any) => ({

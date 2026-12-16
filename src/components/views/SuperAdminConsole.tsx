@@ -68,11 +68,25 @@ const PlatformSupportView = dynamic(
   () => import('@/components/views/PlatformSupportView').then((m) => m.PlatformSupportView),
   { ssr: false, loading: tabLoading }
 );
+const BackupsView = dynamic(
+  () => import('@/components/views/BackupsView').then((m) => m.BackupsView),
+  { ssr: false, loading: tabLoading }
+);
+const DestructiveFinanceView = dynamic(
+  () => import('@/components/views/DestructiveFinanceView').then((m) => m.DestructiveFinanceView),
+  { ssr: false, loading: tabLoading }
+);
+const RootAuditView = dynamic(
+  () => import('@/components/views/RootAuditView').then((m) => m.RootAuditView),
+  { ssr: false, loading: tabLoading }
+);
 import { useToast } from '@/context/ToastContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 import { DashboardPayload, Institution } from '@/types';
 
 export default function SuperAdminDashboard() {
   const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
+  const { isRootOwner } = useRoleAuth();
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [allInstitutions, setAllInstitutions] = useState<Institution[]>([]);
   const [loading, setLoading] = useState(true);
@@ -406,12 +420,19 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'payments' ? (
             /* Dedicated Payments View */
             <PaymentsView institutions={allInstitutions} />
-          ) : currentTab === 'analytics' ? (
-            /* Dedicated Analytics View */
+          ) : currentTab === 'analytics' && isRootOwner ? (
+            /* Root Owner Only: Dedicated Analysis View */
             <AnalyticsView
               growthHistory={data?.growthHistory || []}
               institutions={allInstitutions}
+              recentActivities={data?.recentActivities || []}
             />
+          ) : currentTab === 'destructive-finance' && isRootOwner ? (
+            /* Root Owner Only: Destructive & Financial Guardrails */
+            <DestructiveFinanceView onPlatformChanged={handleRefresh} />
+          ) : currentTab === 'root-audit' && isRootOwner ? (
+            /* Root Owner Only: Root Audit Trail & Impersonation Log */
+            <RootAuditView />
           ) : currentTab === 'users' ? (
             /* Dedicated Platform Users View */
             <PlatformUsersView />
@@ -424,6 +445,9 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'support' ? (
             /* Dedicated Support View */
             <PlatformSupportView />
+          ) : currentTab === 'backups' && isRootOwner ? (
+            /* Root Owner Only: Cloudflare R2 Backups & Disaster Recovery */
+            <BackupsView />
           ) : (
             /* Dashboard View */
             <>

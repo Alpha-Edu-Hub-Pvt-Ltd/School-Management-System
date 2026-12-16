@@ -250,3 +250,104 @@ export async function deleteObjectFromR2(key: string): Promise<void> {
     throw new Error(`R2 delete failed (${res.status}): ${errText.slice(0, 200)}`);
   }
 }
+
+export interface R2ListedObject {
+  key: string;
+  lastModified: string;
+  sizeBytes: number;
+  etag: string;
+}
+
+function extractXmlTag(xml: string, tag: string): string {
+  const match = xml.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Lists objects under a given prefix in Cloudflare R2 using S3 ListObjectsV2.
+ */
+export async function listObjectsInR2(prefix = 'backups/', maxKeys = 200): Promise<R2ListedObject[]> {
+  const cfg = getR2Config();
+  if (!cfg) {
+    throw new Error('Cloudflare R2 is not configured.');
+  }
+
+  const cleanPrefix = prefix.replace(/^\/+/, '');
+  const host = new URL(cfg.endpoint).host;
+  const canonicalUri = `/${encodeURIComponent(cfg.bucketName)}`;
+
+  const queryEntries: [string, string][] = [
+    ['list-type', '2'],
+    ['max-keys', String(Math.max(1, Math.min(maxKeys, 1000)))],
+    ['prefix', cleanPrefix],
+  ];
+  queryEntries.sort((a, b) => a[0].localeCompare(b[0]));
+
+  const canonicalQueryString = queryEntries
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
+
+  const payloadHash = sha256Hex('');
+  const { amzDate, dateStamp } = formatAmzDate(new Date());
+  const credentialScope = `${dateStamp}/auto/s3/aws4_request`;
+
+  const canonicalHeaders = `host:${host}\nx-amz-content-sha256:${payloadHash}\nx-amz-date:${amzDate}\n`;
+  const signedHeaders = 'host;x-amz-content-sha256;x-amz-date';
+
+  const canonicalRequest = [
+    'GET',
+    canonicalUri,
+    canonicalQueryString,
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join('\n');
+
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    sha256Hex(canonicalRequest),
+  ].join('\n');
+
+  const signingKey = getSigningKey(cfg.secretAccessKey, dateStamp);
+  const signature = createHmac('sha256', signingKey).update(stringToSign).digest('hex');
+  const authorization = `AWS4-HMAC-SHA256 Credential=${cfg.accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`;
+
+  const res = await fetch(`${cfg.endpoint}${canonicalUri}?${canonicalQueryString}`, {
+    method: 'GET',
+    headers: {
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+      Authorization: authorization,
+    },
+    cache: 'no-store',
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => '');
+    throw new Error(`R2 list failed (${res.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const xml = await res.text();
+  const blocks = xml.match(/<Contents>[\s\S]*?<\/Contents>/g) ?? [];
+  const items: R2ListedObject[] = [];
+
+  for (const block of blocks) {
+    const key = extractXmlTag(block, 'Key');
+    if (!key || key.endsWith('/')) continue;
+    const lastModified = extractXmlTag(block, 'LastModified');
+    const sizeRaw = extractXmlTag(block, 'Size');
+    const etag = extractXmlTag(block, 'ETag').replace(/&quot;|"/g, '');
+    items.push({
+      key,
+      lastModified,
+      sizeBytes: Number.parseInt(sizeRaw, 10) || 0,
+      etag,
+    });
+  }
+
+  return items.sort(
+    (a, b) => new Date(b.lastModified).getTime() - new Date(a.lastModified).getTime()
+  );
+}

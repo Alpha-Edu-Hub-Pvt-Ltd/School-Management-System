@@ -1,3 +1,13 @@
+export const ROOT_OWNER_EMAIL = 'anupamyadav6477@gmail.com';
+
+export function getRootOwnerEmail(): string {
+  return (process.env.ROOT_OWNER_EMAIL?.trim() || ROOT_OWNER_EMAIL).toLowerCase();
+}
+
+export function isRootOwnerEmail(email: string | null | undefined): boolean {
+  return Boolean(email && email.trim().toLowerCase() === getRootOwnerEmail());
+}
+
 export function getAuthorizedSuperAdminEmails(): Set<string> {
   return new Set((process.env.SUPERADMIN_GOOGLE_EMAILS ?? '')
     .split(',')
