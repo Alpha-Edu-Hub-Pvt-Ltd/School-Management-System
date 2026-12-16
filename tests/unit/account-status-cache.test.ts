@@ -12,7 +12,7 @@ test('account-status lookups are deduplicated by a short-lived server cache', as
   runtime.__supabaseDbPool = {
     async query() {
       queryCount += 1;
-      return { rows: [{ status: 'active' }] };
+      return { rows: [{ status: 'active', inst_status: 'active' }] };
     },
   };
 
