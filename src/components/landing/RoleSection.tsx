@@ -132,7 +132,7 @@ export default function RoleSection() {
           glowPosition="left"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-            {/* LEFT: Compact Sleek UI Card Mockup */}
+            {/* LEFT: Faculty Mobile App Mockup */}
             <motion.div
               initial={{ opacity: 0, x: -30 }}
               whileInView={{ opacity: 1, x: 0 }}
@@ -140,81 +140,12 @@ export default function RoleSection() {
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
               className="lg:col-span-6 flex justify-center w-full"
             >
-              <div className="w-full max-w-[460px] bg-white rounded-3xl p-5 sm:p-6 border border-emerald-200/70 shadow-[0_16px_40px_rgba(16,185,129,0.10)] hover:shadow-[0_20px_50px_rgba(16,185,129,0.16)] transition-all duration-300 relative overflow-hidden group">
-                {/* Subtle top ambient mint wash */}
-                <div className="absolute top-0 inset-x-0 h-28 bg-gradient-to-b from-emerald-500/10 via-teal-500/5 to-transparent pointer-events-none" />
-
-                {/* Card Header */}
-                <div className="relative z-10 flex items-center justify-between pb-3 border-b border-emerald-100">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-xs">
-                      <Users className="w-4.5 h-4.5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900 leading-tight">
-                        Faculty Command Desk
-                      </div>
-                      <div className="text-[10.5px] text-slate-400 font-medium">
-                        Period 3 · Room 204
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100/90 border border-emerald-200 px-2.5 py-0.5 rounded-full">
-                    Live Session
-                  </span>
-                </div>
-
-                {/* Class & Attendance Widget */}
-                <div className="relative z-10 mt-4 bg-[#f0fbf4] rounded-2xl p-3.5 border border-emerald-200/60 space-y-2.5 text-left">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="text-[13px] font-extrabold text-slate-900 leading-tight">
-                        Class 10-A · Mathematics
-                      </div>
-                      <div className="text-[10.5px] text-slate-500 mt-0.5">
-                        Topic: Quadratic Equations & Roots
-                      </div>
-                    </div>
-                    <span className="text-xs font-black text-emerald-800 font-mono bg-white px-2.5 py-1 rounded-lg border border-emerald-200 shadow-2xs">
-                      42/44 Present
-                    </span>
-                  </div>
-
-                  {/* Attendance Progress Bar */}
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[10.5px] font-semibold text-slate-500">
-                      <span>Roll Call Complete</span>
-                      <span className="text-emerald-700 font-bold">95.4%</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-emerald-200/60 overflow-hidden">
-                      <div className="w-[95.4%] h-full bg-gradient-to-r from-emerald-500 to-teal-500 rounded-full" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Micro Action Stats */}
-                <div className="relative z-10 mt-3 grid grid-cols-2 gap-2 text-left text-[11px]">
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Homework Due</span>
-                    <span className="font-extrabold text-slate-900 text-xs">3 Assignments</span>
-                  </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Teacher Substitution</span>
-                    <span className="font-extrabold text-emerald-600 text-xs">0 Clashes</span>
-                  </div>
-                </div>
-
-                {/* Instant Action Prompt */}
-                <div className="relative z-10 mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                    <CalendarCheck2 className="w-3.5 h-3.5 text-emerald-600" />
-                    Auto WhatsApp alerts ready
-                  </span>
-                  <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200/60">
-                    Auto-Sync ✓
-                  </span>
-                </div>
-              </div>
+              <img
+                src="/images/roles/faculty-iphone.png"
+                alt="Alpha Edu Hub Faculty Workspace mobile app mockup"
+                className="w-full max-w-[300px] sm:max-w-[330px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(16,185,129,0.22)] select-none"
+                loading="lazy"
+              />
             </motion.div>
 
             {/* RIGHT: Description & Copy */}
@@ -365,7 +296,7 @@ export default function RoleSection() {
               </div>
             </motion.div>
 
-            {/* RIGHT: Compact Sleek UI Card Mockup */}
+            {/* RIGHT: Executive Suite MacBook Pro Mockup */}
             <motion.div
               initial={{ opacity: 0, x: 30 }}
               whileInView={{ opacity: 1, x: 0 }}
@@ -373,76 +304,12 @@ export default function RoleSection() {
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
               className="lg:col-span-6 flex justify-center w-full order-1 lg:order-2"
             >
-              <div className="w-full max-w-[460px] bg-white rounded-3xl p-5 sm:p-6 border border-blue-200/70 shadow-[0_16px_40px_rgba(11,114,231,0.10)] hover:shadow-[0_20px_50px_rgba(11,114,231,0.16)] transition-all duration-300 relative overflow-hidden group">
-                {/* Subtle top ambient blue wash */}
-                <div className="absolute top-0 inset-x-0 h-28 bg-gradient-to-b from-blue-500/10 via-indigo-500/5 to-transparent pointer-events-none" />
-
-                {/* Card Header */}
-                <div className="relative z-10 flex items-center justify-between pb-3 border-b border-blue-100">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-[#0B72E7] text-white flex items-center justify-center shadow-xs">
-                      <ShieldCheck className="w-4.5 h-4.5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900 leading-tight">
-                        Executive Suite
-                      </div>
-                      <div className="text-[10.5px] text-slate-400 font-medium">
-                        Central Institutional Overview
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-extrabold text-[#0B72E7] bg-blue-100/90 border border-blue-200 px-2.5 py-0.5 rounded-full">
-                    Live Audit ✓
-                  </span>
-                </div>
-
-                {/* Fee Collection Progress Widget */}
-                <div className="relative z-10 mt-4 bg-[#f0f6ff] rounded-2xl p-3.5 border border-blue-200/60 space-y-2.5 text-left">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-extrabold text-slate-900 flex items-center gap-1.5">
-                      <CreditCard className="w-3.5 h-3.5 text-[#0B72E7]" />
-                      Term Fee Collections
-                    </span>
-                    <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-100/90 border border-emerald-200 px-2 py-0.5 rounded-full">
-                      94.2% Reconciled
-                    </span>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-2.5 border border-blue-100 shadow-2xs space-y-1.5">
-                    <div className="flex justify-between items-center text-[11px]">
-                      <span className="text-slate-500 font-medium">Invoiced: ₹26.5L</span>
-                      <span className="font-extrabold text-slate-900">₹24.8L Received</span>
-                    </div>
-                    <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                      <div className="w-[94%] h-full bg-gradient-to-r from-[#0B72E7] to-indigo-600 rounded-full" />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sub Metrics Grid */}
-                <div className="relative z-10 mt-3 grid grid-cols-2 gap-2 text-left text-[11px]">
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Campus Attendance</span>
-                    <span className="font-extrabold text-emerald-600 text-xs">98.4% (42/42 Sec)</span>
-                  </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Active Staff Roster</span>
-                    <span className="font-extrabold text-slate-900 text-xs">118 Verified Faculty</span>
-                  </div>
-                </div>
-
-                {/* Instant Action Prompt */}
-                <div className="relative z-10 mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-[#0B72E7]" />
-                    Bank-grade 256-bit isolation
-                  </span>
-                  <span className="text-[#0B72E7] font-bold text-[10px] bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200/60">
-                    Full Governance
-                  </span>
-                </div>
-              </div>
+              <img
+                src="/images/roles/admin-macbook.png"
+                alt="Alpha Edu Hub Executive Suite MacBook Pro dashboard mockup"
+                className="w-full max-w-[540px] sm:max-w-[580px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(11,114,231,0.20)] select-none"
+                loading="lazy"
+              />
             </motion.div>
           </div>
         </TornPaperStrip>
@@ -457,7 +324,7 @@ export default function RoleSection() {
           glowPosition="left"
         >
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-14 items-center">
-            {/* LEFT: Compact Sleek UI Card Mockup */}
+            {/* LEFT: Student & Parent Portal Mobile App Mockup */}
             <motion.div
               initial={{ opacity: 0, x: -30 }}
               whileInView={{ opacity: 1, x: 0 }}
@@ -465,80 +332,12 @@ export default function RoleSection() {
               transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
               className="lg:col-span-6 flex justify-center w-full"
             >
-              <div className="w-full max-w-[460px] bg-white rounded-3xl p-5 sm:p-6 border border-purple-200/70 shadow-[0_16px_40px_rgba(147,51,234,0.10)] hover:shadow-[0_20px_50px_rgba(147,51,234,0.16)] transition-all duration-300 relative overflow-hidden group">
-                {/* Subtle top ambient purple wash */}
-                <div className="absolute top-0 inset-x-0 h-28 bg-gradient-to-b from-purple-500/10 via-violet-500/5 to-transparent pointer-events-none" />
-
-                {/* Card Header */}
-                <div className="relative z-10 flex items-center justify-between pb-3 border-b border-purple-100">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center shadow-xs">
-                      <GraduationCap className="w-4.5 h-4.5" />
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-slate-900 leading-tight">
-                        Student &amp; Parent Portal
-                      </div>
-                      <div className="text-[10.5px] text-slate-400 font-medium">
-                        Student: Aarav Sharma (Class 10-A)
-                      </div>
-                    </div>
-                  </div>
-                  <span className="text-[10px] font-extrabold text-purple-700 bg-purple-100/90 border border-purple-200 px-2.5 py-0.5 rounded-full">
-                    Term 1 Active
-                  </span>
-                </div>
-
-                {/* Scorecard Performance Widget */}
-                <div className="relative z-10 mt-4 bg-[#f8f5fe] rounded-2xl p-3.5 border border-purple-200/60 space-y-2.5 text-left">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[12px] font-extrabold text-slate-900 flex items-center gap-1.5">
-                      <Award className="w-3.5 h-3.5 text-purple-600" />
-                      Academic Performance
-                    </span>
-                    <span className="text-[10px] font-extrabold text-purple-700 bg-white border border-purple-200 px-2 py-0.5 rounded-full shadow-2xs">
-                      Grade A1 · Rank #3
-                    </span>
-                  </div>
-
-                  <div className="bg-white rounded-xl p-2.5 border border-purple-100 shadow-2xs flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block font-medium">Term Aggregate</span>
-                      <span className="text-lg font-black text-slate-900 leading-tight font-mono">94.8%</span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-slate-400 block font-medium">Term Fee Status</span>
-                      <span className="text-xs font-extrabold text-emerald-600 flex items-center gap-1 justify-end">
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Receipt Issued</span>
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Sub Metrics Grid */}
-                <div className="relative z-10 mt-3 grid grid-cols-2 gap-2 text-left text-[11px]">
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Next Board Exam</span>
-                    <span className="font-extrabold text-slate-900 text-xs">Science (16 Nov)</span>
-                  </div>
-                  <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-100">
-                    <span className="text-slate-400 block text-[10px] font-medium">Attendance Rate</span>
-                    <span className="font-extrabold text-emerald-600 text-xs">96.5% Overall</span>
-                  </div>
-                </div>
-
-                {/* Instant Action Prompt */}
-                <div className="relative z-10 mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-[11px]">
-                  <span className="text-slate-500 font-medium flex items-center gap-1.5">
-                    <FileCheck className="w-3.5 h-3.5 text-purple-600" />
-                    Digital marksheet verified
-                  </span>
-                  <span className="text-purple-700 font-bold text-[10px] bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200/60">
-                    CBSE Format
-                  </span>
-                </div>
-              </div>
+              <img
+                src="/images/roles/student-iphone.png"
+                alt="Alpha Edu Hub Student & Parent Portal mobile app mockup"
+                className="w-full max-w-[300px] sm:max-w-[330px] h-auto object-contain drop-shadow-[0_24px_44px_rgba(147,51,234,0.22)] select-none"
+                loading="lazy"
+              />
             </motion.div>
 
             {/* RIGHT: Description & Copy */}
