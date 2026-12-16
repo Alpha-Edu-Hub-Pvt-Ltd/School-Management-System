@@ -9,12 +9,11 @@ import {
   ShieldCheck, 
   GraduationCap
 } from 'lucide-react';
-import InstitutionPerksTicketCarousel from './InstitutionPerksTicketCarousel';
 import InstitutionRegistrationSection from './InstitutionRegistrationSection';
 
 export default function InstitutionLandingHero() {
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [isDarkNav, setIsDarkNav] = useState(false);
+  const isDarkNav = false;
 
   // Smooth mouse parallax tracking
   useEffect(() => {
@@ -29,30 +28,6 @@ export default function InstitutionLandingHero() {
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
     return () => window.removeEventListener('mousemove', handleMouseMove);
   }, []);
-
-  // Detect when user is scrolled over the dark Section 2 (#institution-perks)
-  useEffect(() => {
-    const perksEl = document.getElementById('institution-perks');
-    if (!perksEl) return;
-
-    const handleScroll = () => {
-      const rect = perksEl.getBoundingClientRect();
-      // When the perks section is active in the viewport under the navbar
-      const inDarkSection = rect.top <= 64 && rect.bottom >= 64;
-      setIsDarkNav(inDarkSection);
-    };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    handleScroll();
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const scrollToPerks = () => {
-    const perksElement = document.getElementById('institution-perks');
-    if (perksElement) {
-      perksElement.scrollIntoView({ behavior: 'smooth' });
-    }
-  };
 
   const scrollToRegister = () => {
     const regElement = document.getElementById('register-section');
@@ -309,10 +284,10 @@ export default function InstitutionLandingHero() {
                 </button>
 
                 <button
-                  onClick={scrollToPerks}
+                  onClick={scrollToRegister}
                   className="inline-flex items-center gap-1.5 text-sm sm:text-base font-semibold text-slate-700 hover:text-slate-950 transition-colors group"
                 >
-                  <span>See institution benefits</span>
+                  <span>Schedule a walkthrough</span>
                   <ChevronDown className="w-4 h-4 transition-transform group-hover:translate-y-0.5" />
                 </button>
               </motion.div>
@@ -422,12 +397,7 @@ export default function InstitutionLandingHero() {
         </div>
       </section>
 
-      {/* ── SECTION 2: EXCLUSIVE PARTNER PERKS TICKET CAROUSEL ── */}
-      <div id="institution-perks">
-        <InstitutionPerksTicketCarousel onApplyClick={scrollToRegister} />
-      </div>
-
-      {/* ── SECTION 3: ONBOARDING REGISTRATION & CONSULTATION ── */}
+      {/* ── ONBOARDING REGISTRATION & CONSULTATION ── */}
       <InstitutionRegistrationSection />
     </div>
   );
