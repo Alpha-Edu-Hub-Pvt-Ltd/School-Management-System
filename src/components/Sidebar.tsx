@@ -15,6 +15,8 @@ import {
   LogOut,
   Loader2,
   Database,
+  ShieldAlert,
+  Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Institution } from '@/types';
@@ -32,7 +34,9 @@ export type NavigationTab =
   | 'settings'
   | 'audit-logs'
   | 'support'
-  | 'backups';
+  | 'backups'
+  | 'destructive-finance'
+  | 'root-audit';
 
 interface SidebarProps {
   currentTab: NavigationTab;
@@ -67,7 +71,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     },
     { id: 'subscriptions' as NavigationTab, label: 'Subscription Tiers', icon: GraduationCap },
     { id: 'payments' as NavigationTab, label: 'Billing & Revenue', icon: CreditCard },
-    { id: 'analytics' as NavigationTab, label: 'Growth Analytics', icon: BarChart3 },
   ];
 
   const governanceNav = [
@@ -194,25 +197,37 @@ export const Sidebar: React.FC<SidebarProps> = ({
               Root Authority
             </div>
             <nav className="space-y-1">
-              <button
-                onClick={() => onTabChange('backups')}
-                className={cn(
-                  'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
-                  currentTab === 'backups'
-                    ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
-                )}
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <Database
+              {[
+                { id: 'analytics' as NavigationTab, label: 'Analysis', icon: BarChart3 },
+                { id: 'destructive-finance' as NavigationTab, label: 'Destructive & Finance', icon: ShieldAlert },
+                { id: 'backups' as NavigationTab, label: 'Backups & Recovery', icon: Database },
+                { id: 'root-audit' as NavigationTab, label: 'Root Audit Trail', icon: Lock },
+              ].map((item) => {
+                const Icon = item.icon;
+                const isActive = currentTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => onTabChange(item.id)}
                     className={cn(
-                      'w-4 h-4 shrink-0 transition-colors',
-                      currentTab === 'backups' ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
+                      'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
+                      isActive
+                        ? 'bg-[#3e83f7] text-white shadow-xs shadow-sky-500/25'
+                        : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
                     )}
-                  />
-                  <span className="truncate">Backups &amp; Recovery</span>
-                </div>
-              </button>
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Icon
+                        className={cn(
+                          'w-4 h-4 shrink-0 transition-colors',
+                          isActive ? 'text-white' : 'text-sky-600 group-hover:text-sky-700'
+                        )}
+                      />
+                      <span className="truncate">{item.label}</span>
+                    </div>
+                  </button>
+                );
+              })}
             </nav>
           </div>
         )}

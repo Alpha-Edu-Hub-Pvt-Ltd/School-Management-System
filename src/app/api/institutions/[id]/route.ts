@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 
 export const dynamic = 'force-dynamic';
 
@@ -60,6 +61,17 @@ export async function PUT(
       if (restrictedFields.some((f) => body[f] !== undefined)) {
         return NextResponse.json(
           { success: false, error: 'Forbidden: Only Super Admin may modify billing, plan, capacity, or status.' },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Restrict subscription pricing tier & fee overrides strictly to Root Owner
+    if (!isRootOwnerEmail(auth.actor.email)) {
+      const rootFinancialFields = ['plan_id', 'monthly_fee', 'per_student_fee', 'base_fee', 'billing_cycle'];
+      if (rootFinancialFields.some((f) => body[f] !== undefined)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Only Root Owner may modify subscription pricing tiers or fees.' },
           { status: 403 }
         );
       }

@@ -120,7 +120,13 @@ export const TopNav: React.FC<TopNavProps> = ({
       case 'billing':
         return 'Revenue';
       case 'analytics':
-        return 'Analytics';
+        return 'Analysis';
+      case 'backups':
+        return 'Backups & Recovery';
+      case 'destructive-finance':
+        return 'Destructive & Finance';
+      case 'root-audit':
+        return 'Root Audit Trail';
       case 'users':
         return 'Platform Users';
       case 'settings':
