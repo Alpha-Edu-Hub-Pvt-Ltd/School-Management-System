@@ -35,6 +35,7 @@ export default function Footer() {
     { label: 'Privacy Policy', href: '/privacy-policy' },
     { label: 'Terms of Service', href: '/terms' },
     { label: 'Refund & Cancellation', href: '/refund-policy' },
+    { label: 'Account Deletion Request', href: '/delete-account' },
   ];
 
   const socialLinks = [
