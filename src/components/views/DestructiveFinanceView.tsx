@@ -17,6 +17,7 @@ import {
   Layers,
   Building2,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
@@ -71,7 +72,8 @@ export const DestructiveFinanceView: React.FC<{ onPlatformChanged?: () => void }
   const [savingMaint, setSavingMaint] = useState(false);
   const [togglingInstId, setTogglingInstId] = useState<string | null>(null);
 
-  // Razorpay Vault State
+  // Razorpay Vault State (Popup Modal)
+  const [isGatewayModalOpen, setIsGatewayModalOpen] = useState(false);
   const [gwInstId, setGwInstId] = useState('');
   const [gwSummary, setGwSummary] = useState<any>(null);
   const [gwLoading, setGwLoading] = useState(false);
@@ -500,151 +502,199 @@ export const DestructiveFinanceView: React.FC<{ onPlatformChanged?: () => void }
         </div>
       </div>
 
-      {/* 2. Razorpay / Payment Secret Vault (Root Owner Only) */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center">
-              <KeyRound className="w-4 h-4" />
-            </div>
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">
-                Razorpay Payment Secret Vault (Campus-Isolated)
-              </h3>
-              <p className="text-[11px] text-slate-500">
-                Hidden from all regular super admins. Select any school to inspect or rotate encrypted Razorpay credentials.
-              </p>
-            </div>
+      {/* 2. Razorpay / Payment Secret Vault Trigger Card */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shrink-0">
+            <KeyRound className="w-4.5 h-4.5" />
           </div>
-
-          <div className="flex items-center gap-2">
-            <select
-              value={gwInstId}
-              onChange={(e) => setGwInstId(e.target.value)}
-              className="px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#3e83f7]"
-            >
-              {institutions.map((inst) => (
-                <option key={inst.id} value={inst.id}>
-                  {inst.name}
-                </option>
-              ))}
-            </select>
-            {gwSummary?.configured && (
-              <button
-                type="button"
-                onClick={handleRemoveGateway}
-                disabled={removingGw}
-                className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer"
-              >
-                {removingGw ? 'Removing...' : 'Disconnect'}
-              </button>
-            )}
+          <div>
+            <h3 className="text-sm font-bold text-slate-900">
+              Razorpay Payment Secret Vault (Campus-Isolated)
+            </h3>
+            <p className="text-[11px] text-slate-500">
+              Configure, verify, or rotate encrypted per-institution Razorpay keys in a dedicated vault modal.
+            </p>
           </div>
         </div>
 
-        {gwLoading ? (
-          <div className="py-6 flex items-center justify-center text-xs text-slate-400 gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-[#3e83f7]" />
-            Loading encrypted vault status...
-          </div>
-        ) : (
-          <form onSubmit={handleSaveGateway} className="space-y-4 text-xs">
-            {gwSummary?.webhookUrl && (
-              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <span className="text-[10.5px] font-bold text-slate-500 uppercase block">
-                    Campus Webhook URL
-                  </span>
-                  <code className="font-mono text-[11px] text-slate-800 truncate block">
-                    {gwSummary.webhookUrl}
-                  </code>
+        <button
+          type="button"
+          onClick={() => setIsGatewayModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#3e83f7] hover:bg-[#2563eb] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer shrink-0 self-start sm:self-auto"
+        >
+          <CreditCard className="w-4 h-4" />
+          <span>Setup Payment Gateway for Institution</span>
+        </button>
+      </div>
+
+      {/* Razorpay Setup Popup Modal */}
+      {isGatewayModalOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#3e83f7] flex items-center justify-center shrink-0">
+                  <KeyRound className="w-4.5 h-4.5" />
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(gwSummary.webhookUrl);
-                    setCopiedWebhook(true);
-                    setTimeout(() => setCopiedWebhook(false), 1800);
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  {copiedWebhook ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  {copiedWebhook ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Razorpay Key ID *</label>
-                <input
-                  type="text"
-                  required
-                  value={gwKeyId}
-                  onChange={(e) => setGwKeyId(e.target.value)}
-                  placeholder="rzp_live_..."
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Razorpay Key Secret {!gwSummary?.configured && '*'}
-                </label>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={gwKeySecret}
-                  onChange={(e) => setGwKeySecret(e.target.value)}
-                  placeholder={gwSummary?.hasKeySecret ? '•••••••• (unchanged)' : 'Enter Key Secret'}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">Webhook Secret</label>
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  value={gwWebhookSecret}
-                  onChange={(e) => setGwWebhookSecret(e.target.value)}
-                  placeholder={gwSummary?.hasWebhookSecret ? '•••••••• (unchanged)' : 'Optional webhook secret'}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
-                />
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-4">
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={gwEnabled}
-                    onChange={(e) => setGwEnabled(e.target.checked)}
-                    className="rounded border-slate-300 text-[#3e83f7]"
-                  />
-                  Gateway Enabled
-                </label>
-                <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={gwVerify}
-                    onChange={(e) => setGwVerify(e.target.checked)}
-                    className="rounded border-slate-300 text-[#3e83f7]"
-                  />
-                  Verify Live via Razorpay API
-                </label>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">
+                    Setup Payment Gateway for Institution
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Campus-isolated encrypted Razorpay vault (Root Owner Only).
+                  </p>
+                </div>
               </div>
               <button
-                type="submit"
-                disabled={savingGw}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3e83f7] hover:bg-[#2563eb] text-white font-semibold cursor-pointer disabled:opacity-60"
+                type="button"
+                onClick={() => setIsGatewayModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                {savingGw ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
-                Verify &amp; Save Credentials
+                <X className="w-4 h-4" />
               </button>
             </div>
-          </form>
-        )}
-      </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <select
+                value={gwInstId}
+                onChange={(e) => setGwInstId(e.target.value)}
+                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 focus:outline-none focus:border-[#3e83f7]"
+              >
+                {institutions.map((inst) => (
+                  <option key={inst.id} value={inst.id}>
+                    {inst.name}
+                  </option>
+                ))}
+              </select>
+              {gwSummary?.configured && (
+                <button
+                  type="button"
+                  onClick={handleRemoveGateway}
+                  disabled={removingGw}
+                  className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold cursor-pointer shrink-0"
+                >
+                  {removingGw ? 'Removing...' : 'Disconnect'}
+                </button>
+              )}
+            </div>
+
+            {gwLoading ? (
+              <div className="py-8 flex items-center justify-center text-xs text-slate-400 gap-2">
+                <Loader2 className="w-4 h-4 animate-spin text-[#3e83f7]" />
+                Loading encrypted vault status...
+              </div>
+            ) : (
+              <form onSubmit={handleSaveGateway} className="space-y-4 text-xs">
+                {gwSummary?.webhookUrl && (
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <span className="text-[10.5px] font-bold text-slate-500 uppercase block">
+                        Campus Webhook URL
+                      </span>
+                      <code className="font-mono text-[11px] text-slate-800 truncate block">
+                        {gwSummary.webhookUrl}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(gwSummary.webhookUrl);
+                        setCopiedWebhook(true);
+                        setTimeout(() => setCopiedWebhook(false), 1800);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 font-semibold inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      {copiedWebhook ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+                      {copiedWebhook ? 'Copied' : 'Copy'}
+                    </button>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3.5">
+                  <div>
+                    <label className="block font-semibold text-slate-700 mb-1">Razorpay Key ID *</label>
+                    <input
+                      type="text"
+                      required
+                      value={gwKeyId}
+                      onChange={(e) => setGwKeyId(e.target.value)}
+                      placeholder="rzp_live_..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">
+                        Razorpay Key Secret {!gwSummary?.configured && '*'}
+                      </label>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={gwKeySecret}
+                        onChange={(e) => setGwKeySecret(e.target.value)}
+                        placeholder={gwSummary?.hasKeySecret ? '•••••••• (unchanged)' : 'Enter Key Secret'}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-slate-700 mb-1">Webhook Secret</label>
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        value={gwWebhookSecret}
+                        onChange={(e) => setGwWebhookSecret(e.target.value)}
+                        placeholder={gwSummary?.hasWebhookSecret ? '•••••••• (unchanged)' : 'Optional webhook secret'}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                  <div className="flex items-center gap-4">
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={gwEnabled}
+                        onChange={(e) => setGwEnabled(e.target.checked)}
+                        className="rounded border-slate-300 text-[#3e83f7]"
+                      />
+                      Gateway Enabled
+                    </label>
+                    <label className="inline-flex items-center gap-2 cursor-pointer font-medium text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={gwVerify}
+                        onChange={(e) => setGwVerify(e.target.checked)}
+                        className="rounded border-slate-300 text-[#3e83f7]"
+                      />
+                      Verify Live via Razorpay API
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsGatewayModalOpen(false)}
+                      className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingGw}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#3e83f7] hover:bg-[#2563eb] text-white font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      {savingGw ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
+                      Verify &amp; Save Credentials
+                    </button>
+                  </div>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* 3. Subscription Pricing Tiers (Locked to Root Owner) */}
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-2xs space-y-4">
