@@ -54,10 +54,16 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
         run: |
+          R2_ENDPOINT=$(printf '%s' "$R2_ENDPOINT" | tr -d "\"'\r\n " )
+          R2_BUCKET_NAME=$(printf '%s' "$R2_BUCKET_NAME" | tr -d "\"'\r\n " )
           if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_ENDPOINT" ] || [ -z "$R2_BUCKET_NAME" ]; then
             echo "ERROR: One or more R2 secrets are missing."
             exit 1
           fi
+          case "$R2_ENDPOINT" in
+            https://*) ;;
+            *) R2_ENDPOINT="https://${R2_ENDPOINT}" ;;
+          esac
           aws s3 cp "$DUMP_FILE" "s3://${R2_BUCKET_NAME}/backups/${DUMP_FILE}" \
             --endpoint-url "$R2_ENDPOINT"
 
@@ -69,6 +75,12 @@ jobs:
           R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
           R2_BUCKET_NAME: ${{ secrets.R2_BUCKET_NAME }}
         run: |
+          R2_ENDPOINT=$(printf '%s' "$R2_ENDPOINT" | tr -d "\"'\r\n " )
+          R2_BUCKET_NAME=$(printf '%s' "$R2_BUCKET_NAME" | tr -d "\"'\r\n " )
+          case "$R2_ENDPOINT" in
+            https://*) ;;
+            *) R2_ENDPOINT="https://${R2_ENDPOINT}" ;;
+          esac
           CUTOFF_DATE=$(date -u -d '30 days ago' +%Y-%m-%d)
           aws s3 ls "s3://${R2_BUCKET_NAME}/backups/" --endpoint-url "$R2_ENDPOINT" | while read -r _ _ _ FILE_NAME; do
             if [ -n "$FILE_NAME" ]; then
