@@ -107,37 +107,40 @@ export async function GET(request: Request) {
         ? duties.classes_taught
         : [];
 
-    // Map classes with student counts and infrastructure rooms
+    // Map classes with student counts and infrastructure rooms, excluding deleted/archived sections
     const classes = rawClassesTaught.map((clsStr: string, idx: number) => {
-      // e.g. "Class 10 A" or "Class 9 A"
-      const match = clsStr.match(/(?:Class\s*)?(\d+)\s*([A-Za-z])?/i);
+      // e.g. "Class 10 A", "10-A", "Class 9 - A"
+      const match = clsStr.match(/(?:Class\s*)?(\d+)\s*[-\s]*([A-Za-z])?/i);
       const grade = match ? match[1] : '';
       const section = match && match[2] ? match[2].toUpperCase() : '';
       const badge = `${grade}${section}` || '—';
 
-      // Find matching room in infrastructure
+      if (!grade) return null;
+
+      // Only include classes that still exist as active sections in institutional_classes
       const matchingRoom = infraRes.find(
-        (r) => String(r.assigned_grade) === grade && (!section || r.assigned_section === section)
+        (r) =>
+          String(r.assigned_grade).trim() === grade &&
+          (!section || String(r.assigned_section || '').trim().toUpperCase() === section)
       );
+      if (!matchingRoom) return null;
 
       // Count students belonging to this class
       const matchingStudents = studentsRes.filter((s) => {
         const sGrade = String(s.class_grade || '').replace(/\D/g, '');
-        return sGrade === grade && (!section || s.section === section);
+        return sGrade === grade && (!section || String(s.section || '').trim().toUpperCase() === section);
       });
 
-      if (!grade) return null;
-
       return {
-        id: `cls-${grade}-${section || idx}`,
+        id: matchingRoom.id || `cls-${grade}-${section || idx}`,
         name: clsStr,
         grade,
         class_grade: grade,
-        section,
+        section: section || String(matchingRoom.assigned_section || ''),
         subject: Array.isArray(duties?.subjectsTaught) ? String(duties.subjectsTaught[0] || '') : '',
         badge,
-        roomNumber: matchingRoom ? matchingRoom.room_number : 'Room not specified',
-        buildingBlock: matchingRoom ? matchingRoom.building_block : 'Not specified',
+        roomNumber: matchingRoom.room_number || 'Room not specified',
+        buildingBlock: matchingRoom.building_block || 'Not specified',
         studentCount: matchingStudents.length,
         students: matchingStudents,
       };
