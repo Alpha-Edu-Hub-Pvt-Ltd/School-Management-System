@@ -6,7 +6,7 @@ export type UploadFolder =
   | 'receipts'
   | 'avatars';
 
-export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 
 export const ALLOWED_UPLOAD_TYPES = [
   'application/pdf',
@@ -16,6 +16,9 @@ export const ALLOWED_UPLOAD_TYPES = [
   'text/csv',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
 ];
 
 export type StorageErrorCode =
@@ -51,7 +54,7 @@ export async function uploadToR2(
   const contentType = (file.type || '').toLowerCase();
 
   if (file.size <= 0 || file.size > MAX_UPLOAD_BYTES) {
-    throw new StorageError('File must be between 1 byte and 25 MB.', 'TOO_LARGE');
+    throw new StorageError('File must be between 1 byte and 10 MB.', 'TOO_LARGE');
   }
   if (!ALLOWED_UPLOAD_TYPES.includes(contentType)) {
     throw new StorageError('This file type is not supported.', 'BAD_TYPE');

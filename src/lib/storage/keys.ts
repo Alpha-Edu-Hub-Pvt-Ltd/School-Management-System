@@ -11,3 +11,8 @@ export function isTenantKey(key: string, tenantId: string): boolean {
     !key.includes('//')
   );
 }
+
+/** True when a key belongs to the tenant and sits inside the given folder. */
+export function isTenantFolderKey(key: string, tenantId: string, folder: string): boolean {
+  return isTenantKey(key, tenantId) && key.startsWith(`institutions/${tenantId}/${folder}/`);
+}
