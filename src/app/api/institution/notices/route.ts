@@ -141,6 +141,7 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_notices_');
     invalidateCache('api_institution_data_');
     invalidateCache('api_teacher_');
+    invalidateCache('api_mobile_bundle_');
 
     const { targetRoles, route } = resolveNoticePushTargets(canonicalAudience, bannerEnabled);
 
@@ -265,6 +266,7 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_notices_');
     invalidateCache('api_institution_data_');
     invalidateCache('api_teacher_');
+    invalidateCache('api_mobile_bundle_');
 
     return NextResponse.json({ success: true, notice: updated[0] });
   } catch (error: any) {
@@ -296,6 +298,7 @@ export async function DELETE(request: Request) {
     );
     invalidateCache('api_institution_notices_');
     invalidateCache('api_teacher_');
+    invalidateCache('api_mobile_bundle_');
 
     return NextResponse.json({ success: true, deleted: true });
   } catch (error: any) {

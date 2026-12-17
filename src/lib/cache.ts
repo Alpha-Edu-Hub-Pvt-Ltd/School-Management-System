@@ -81,10 +81,7 @@ export async function getCachedAsync<T>(key: string): Promise<T | null> {
     const raw = await redis.get(`${REDIS_KEY_PREFIX}${key}`);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as T;
-    const ttl = await redis.ttl(`${REDIS_KEY_PREFIX}${key}`).catch(() => 20);
-    if (ttl > 0) {
-      setL1(key, parsed, ttl);
-    }
+    setL1(key, parsed, 5);
     return parsed;
   } catch {
     return null;
@@ -143,7 +140,7 @@ export async function withCachedQuery<T>(
 
   const promise = (async () => {
     const fresh = await fetcher();
-    await setCachedAsync(key, fresh, ttlSeconds);
+    setCached(key, fresh, ttlSeconds);
     return fresh;
   })();
 
