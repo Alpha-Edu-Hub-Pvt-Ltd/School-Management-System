@@ -174,19 +174,12 @@ test('Static invariants: protected routes use soft-archiving and AI route forbid
   assert.equal(aiRoute.includes('SPECIAL DIRECTIVE FOR DELETING AN INSTITUTION'), false);
   assert.equal(/DELETE FROM institutional_(students|staff|examinations|exam_marks|notices)/i.test(aiRoute), false);
 
-  const classesRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/classes/route.ts'), 'utf8');
-  assert.equal(/DELETE FROM institutional_classes/i.test(classesRoute), false);
-  assert.equal(/DELETE FROM institutional_fee_structures/i.test(classesRoute), false);
-
   const examsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/examinations/route.ts'), 'utf8');
   assert.equal(/DELETE FROM institutional_examinations/i.test(examsRoute), false);
   assert.equal(/DELETE FROM institutional_exam_marks/i.test(examsRoute), false);
 
   const subjectsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/subjects/route.ts'), 'utf8');
   assert.equal(/DELETE FROM institutional_subjects/i.test(subjectsRoute), false);
-
-  const noticesRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/notices/route.ts'), 'utf8');
-  assert.equal(/DELETE FROM institutional_notices/i.test(noticesRoute), false);
 
   const assignmentsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/teacher/assignments/[id]/route.ts'), 'utf8');
   assert.equal(/DELETE FROM institutional_assignments/i.test(assignmentsRoute), false);

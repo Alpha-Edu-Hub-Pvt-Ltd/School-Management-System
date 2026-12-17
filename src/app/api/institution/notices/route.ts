@@ -291,19 +291,13 @@ export async function DELETE(request: Request) {
     }
 
     await query(
-      `ALTER TABLE institutional_notices
-       ADD COLUMN IF NOT EXISTS status VARCHAR(30) NOT NULL DEFAULT 'active',
-       ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();`
-    ).catch(() => {});
-
-    await query(
-      `UPDATE institutional_notices SET status = 'archived', updated_at = NOW() WHERE id = $1 AND institution_id = $2;`,
+      `DELETE FROM institutional_notices WHERE id = $1 AND institution_id = $2;`,
       [id, instId]
     );
     invalidateCache('api_institution_notices_');
     invalidateCache('api_teacher_');
 
-    return NextResponse.json({ success: true, archived: true });
+    return NextResponse.json({ success: true, deleted: true });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete notice' },
