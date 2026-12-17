@@ -351,12 +351,46 @@ export async function PUT(
       ]
     );
 
-    await query(
-      `UPDATE institutional_class_enrollments
-       SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
-       WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
-      [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
-    );
+    if (classChanged) {
+      await query(
+        `UPDATE institutional_class_enrollments
+         SET status = 'ARCHIVED', updated_at = NOW()
+         WHERE student_id = $1 AND institution_id = $2 AND status = 'ACTIVE'
+           AND ($3::uuid IS NULL OR class_id <> $3::uuid);`,
+        [id, current.institution_id, classId || null]
+      ).catch(() => {});
+
+      if (classId) {
+        const instYearRes = await query<{ current_academic_year: string | null }>(
+          `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+          [current.institution_id]
+        );
+        const activeYear = instYearRes[0]?.current_academic_year || '2026-2027';
+        await query(
+          `INSERT INTO institutional_class_enrollments (
+             institution_id, class_id, student_id, academic_year, roll_number, status,
+             accepted_at, fee_amount_paid, fee_amount_due, fee_status
+           )
+           VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
+           ON CONFLICT (institution_id, class_id, student_id, academic_year)
+           DO UPDATE SET
+             status = 'ACTIVE',
+             roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+             fee_amount_paid = EXCLUDED.fee_amount_paid,
+             fee_amount_due = EXCLUDED.fee_amount_due,
+             fee_status = EXCLUDED.fee_status,
+             updated_at = NOW();`,
+          [current.institution_id, classId, id, activeYear, rollNumber || null, feeAmountPaid, feeAmountDue, feeStatus]
+        ).catch(() => {});
+      }
+    } else {
+      await query(
+        `UPDATE institutional_class_enrollments
+         SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
+         WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
+        [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
+      );
+    }
 
     invalidateCache('api_institution_students');
     invalidateCache(`api_institution_students_${current.institution_id}`);
