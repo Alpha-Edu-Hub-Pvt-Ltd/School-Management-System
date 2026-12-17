@@ -483,6 +483,22 @@ export const InstitutionTopNav: React.FC = () => {
           <span className="truncate max-w-[150px] font-bold">{instName}</span>
         </div>
 
+        {/* Global Campus Refresh Button (Next to Bell Icon) */}
+        <button
+          type="button"
+          onClick={handleRefresh}
+          title="Refresh campus records"
+          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-[#185adb] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
+          aria-label="Refresh campus records"
+        >
+          <RefreshCw
+            className={cn(
+              'w-4 h-4 text-slate-500 group-hover:text-[#185adb] transition-all',
+              isRefreshing && 'animate-spin'
+            )}
+          />
+        </button>
+
         {/* Notifications Bell */}
         <div className="relative" ref={notificationsRef}>
           <button
