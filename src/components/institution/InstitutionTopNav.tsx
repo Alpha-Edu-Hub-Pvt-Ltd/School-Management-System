@@ -465,23 +465,6 @@ export const InstitutionTopNav: React.FC = () => {
 
       {/* 2. Right Side Context & User Controls */}
       <div className="flex items-center flex-wrap gap-2 sm:gap-2.5">
-        {/* Cmd/Ctrl+K Quick Search Trigger */}
-        <button
-          type="button"
-          onClick={() => {
-            setQuickQuery('');
-            setShowQuickSearch(true);
-          }}
-          className="hidden sm:flex items-center gap-2 h-9 px-3 bg-slate-50 hover:bg-white border border-slate-200/80 rounded-xl text-xs text-slate-500 hover:text-slate-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
-          title="Quick Search (Cmd/Ctrl+K)"
-        >
-          <Search className="w-3.5 h-3.5 text-slate-400" />
-          <span className="font-medium">Search</span>
-          <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-white border border-slate-200 rounded text-slate-400">
-            ⌘K
-          </kbd>
-        </button>
-
         {/* Daily Date */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
           <Calendar className="w-3.5 h-3.5 text-sky-500" />
@@ -499,22 +482,6 @@ export const InstitutionTopNav: React.FC = () => {
           <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
           <span className="truncate max-w-[150px] font-bold">{instName}</span>
         </div>
-
-        {/* Global Campus Refresh Button (Next to Bell Icon) */}
-        <button
-          type="button"
-          onClick={handleRefresh}
-          title="Refresh campus records"
-          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-[#185adb] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
-          aria-label="Refresh campus records"
-        >
-          <RefreshCw
-            className={cn(
-              'w-4 h-4 text-slate-500 group-hover:text-[#185adb] transition-all',
-              isRefreshing && 'animate-spin'
-            )}
-          />
-        </button>
 
         {/* Notifications Bell */}
         <div className="relative" ref={notificationsRef}>

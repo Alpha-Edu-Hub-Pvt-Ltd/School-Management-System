@@ -398,6 +398,8 @@ export async function PUT(
     invalidateCache(`api_institution_classes_${current.institution_id}`);
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
+    invalidateCache(`api_mobile_bundle_student_${current.institution_id}_${id}`);
+    invalidateCache('api_mobile_bundle_faculty_');
 
     await logSecurityEvent({
       actorName: auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',

@@ -393,6 +393,7 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_classes_');
     invalidateCache('api_institution_data_');
     invalidateCache('api_dashboard');
+    invalidateCache('api_mobile_bundle_faculty_');
 
     return NextResponse.json({
       success: true,

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, invalidateCacheAsync } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -394,6 +394,7 @@ export async function PUT(
     invalidateCache('api_institution_timetable_');
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
+    await invalidateCacheAsync('api_mobile_bundle_faculty_');
 
     try {
       await query(
