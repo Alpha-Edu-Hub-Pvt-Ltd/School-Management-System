@@ -1007,13 +1007,6 @@ export default function ClassesDirectoryPage() {
               <ArrowRightLeft className="w-4 h-4" />
             </button>
           )}
-          <button
-            onClick={fetchData}
-            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
-            title="Refresh"
-          >
-            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
-          </button>
           {classes.length > 0 && !showAcademicSettings && (
             <button
               onClick={openGradeSetupModal}

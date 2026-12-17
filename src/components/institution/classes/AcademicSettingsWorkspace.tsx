@@ -18,6 +18,7 @@ import {
 import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { invalidateClientNavCache } from '@/lib/client-cache';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 interface AcademicSettingsWorkspaceProps {
   onBackToClasses?: () => void;
@@ -1288,7 +1289,8 @@ export function AcademicSettingsWorkspace({
 
       {/* Edit Faculty Class & Subject Assignments Modal */}
       {editingFaculty && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <ModalPortal>
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
           <form
             onSubmit={handleSaveFacultyAssignments}
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto text-xs"
@@ -1440,6 +1442,7 @@ export function AcademicSettingsWorkspace({
             </div>
           </form>
         </div>
+        </ModalPortal>
       )}
     </div>
   );
