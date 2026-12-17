@@ -98,7 +98,7 @@ export async function GET(request: Request) {
       ),
       getTeacherSubjectQualifications(institutionId, teacher.id, teacher.academic_duties),
       query<{ class_id: string; subject_name: string }>(
-        `SELECT cs.class_id::text, COALESCE(s.name, cs.custom_name, '') AS subject_name
+        `SELECT cs.class_id::text, COALESCE(s.name, '') AS subject_name
          FROM institutional_class_subjects cs
          LEFT JOIN institutional_subjects s ON s.id = cs.subject_id
          WHERE cs.institution_id = $1 AND cs.teacher_id = $2;`,

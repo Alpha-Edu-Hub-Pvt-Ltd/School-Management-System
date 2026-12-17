@@ -1169,9 +1169,6 @@ export function AcademicSettingsWorkspace({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="text-sm font-medium text-slate-900">Faculty Class &amp; Subject Assignments</h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Manage assigned classes and subjects per teacher. Updates sync directly to the Teacher Web &amp; Mobile App dashboards.
-                </p>
               </div>
               <div className="relative w-full sm:w-64">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1301,9 +1298,6 @@ export function AcademicSettingsWorkspace({
                 <h3 className="text-sm font-bold text-slate-900">
                   Edit Faculty Assignments · {editingFaculty.full_name}
                 </h3>
-                <p className="text-[11px] text-slate-500">
-                  Select classes, subjects, and class-subject mappings. Reflects immediately on the Teacher App.
-                </p>
               </div>
               <button
                 type="button"

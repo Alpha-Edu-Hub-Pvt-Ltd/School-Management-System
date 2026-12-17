@@ -109,7 +109,7 @@ export async function GET(request: Request) {
           ),
           query(
             `SELECT cs.class_id::text, cs.subject_id::text, cs.teacher_id::text,
-                    COALESCE(s.name, cs.custom_name, '') AS subject_name,
+                    COALESCE(s.name, '') AS subject_name,
                     COALESCE(c.class_label, CONCAT(c.class_grade, '-', c.section)) AS class_label
              FROM institutional_class_subjects cs
              JOIN institutional_classes c ON c.id = cs.class_id AND COALESCE(c.is_active, true) = true
