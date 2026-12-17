@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       classes,
       students,
       teachers,
-      enrollments,
+      enrollments: normalizedEnrollments,
       invitations,
       feeStructures,
       periodSlots,
@@ -445,17 +445,34 @@ export async function GET(request: Request) {
       if (f.class_id) feeByClassId.set(f.class_id, f);
     });
 
+    const activeClassIdSet = new Set(classes.map((c: any) => String(c.id)));
+    const primaryClassByStudentId = new Map<string, string>();
+    enrichedStudents.forEach((s: any) => {
+      if (s.id && s.class_id && activeClassIdSet.has(String(s.class_id))) {
+        primaryClassByStudentId.set(String(s.id), String(s.class_id));
+      }
+    });
+    enrollments.forEach((e: any) => {
+      if (e.status === 'ACTIVE' && e.student_id && e.class_id && activeClassIdSet.has(String(e.class_id))) {
+        if (!primaryClassByStudentId.has(String(e.student_id))) {
+          primaryClassByStudentId.set(String(e.student_id), String(e.class_id));
+        }
+      }
+    });
+
+    // Deduplicate ACTIVE enrollments so a student never appears in two classes at once
+    const normalizedEnrollments = enrollments.filter((e: any) => {
+      if (e.status !== 'ACTIVE') return true;
+      return primaryClassByStudentId.get(String(e.student_id)) === String(e.class_id);
+    });
+
     const enrichedClasses = classes.map((cls: any) => {
-      const clsEnrollments = enrollments.filter((e: any) => e.class_id === cls.id);
+      const clsEnrollments = normalizedEnrollments.filter((e: any) => e.class_id === cls.id);
       const clsInvites = invitations.filter((i: any) => i.class_id === cls.id);
 
-      // Union of ACTIVE enrollments + students linked directly by class_id so counts never drift
       const activeStudentIds = new Set<string>();
-      clsEnrollments.forEach((e: any) => {
-        if (e.status === 'ACTIVE' && e.student_id) activeStudentIds.add(e.student_id);
-      });
-      enrichedStudents.forEach((s: any) => {
-        if (s.class_id === cls.id && s.id) activeStudentIds.add(s.id);
+      primaryClassByStudentId.forEach((cid, sid) => {
+        if (cid === String(cls.id)) activeStudentIds.add(sid);
       });
 
       const clsSubjects = classSubjects.filter((cs: any) => cs.class_id === cls.id);
@@ -499,7 +516,7 @@ export async function GET(request: Request) {
       classes: enrichedClasses,
       students: enrichedStudents,
       teachers: enrichedTeachers,
-      enrollments,
+      enrollments: normalizedEnrollments,
       invitations,
       periodSlots,
       timetableSlots,
@@ -1037,9 +1054,15 @@ export async function POST(request: Request) {
 
         await query(
           `UPDATE institutional_students
-           SET fee_amount_due = $1, fee_status = $2, updated_at = NOW()
-           WHERE id = $3;`,
-          [existingDue, feeStatus, stuId]
+           SET class_id = $1,
+               class_grade = $2,
+               section = $3,
+               roll_number = COALESCE($4, roll_number),
+               fee_amount_due = $5,
+               fee_status = $6,
+               updated_at = NOW()
+           WHERE id = $7;`,
+          [class_id, cls.class_grade, cls.section, item.roll_number || null, existingDue, feeStatus, stuId]
         );
 
         await query(
