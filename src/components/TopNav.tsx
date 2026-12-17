@@ -163,6 +163,23 @@ export const TopNav: React.FC<TopNavProps> = ({
 
       {/* Right Controls */}
       <div className="flex items-center gap-2.5">
+        {/* Global Platform Refresh Button (Next to Bell Icon) */}
+        <button
+          type="button"
+          onClick={handleGlobalRefresh}
+          disabled={isRefreshing}
+          title="Refresh platform data and active directory"
+          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-600 hover:text-[#3e83f7] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
+          aria-label="Refresh platform data"
+        >
+          <RefreshCw
+            className={cn(
+              'w-4 h-4 text-slate-500 group-hover:text-[#3e83f7] transition-all',
+              isRefreshing && 'animate-spin text-[#3e83f7]'
+            )}
+          />
+        </button>
+
         {/* Notification Bell with Outside Click Ref */}
         <div ref={notificationsRef} className="relative">
           <button
