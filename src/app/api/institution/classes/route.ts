@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       classes,
       students,
       teachers,
-      enrollments: normalizedEnrollments,
+      enrollments,
       invitations,
       feeStructures,
       periodSlots,
