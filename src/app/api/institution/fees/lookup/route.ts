@@ -52,6 +52,7 @@ export async function POST(request: Request) {
        FROM institutional_students s
        JOIN institutions i ON i.id = s.institution_id
        WHERE s.institution_id = $1
+         AND s.deleted_at IS NULL
          AND COALESCE(s.status, 'active') = 'active'
          AND (
            LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER(TRIM($2))
@@ -70,6 +71,7 @@ export async function POST(request: Request) {
         `SELECT 1
          FROM institutional_students s
          WHERE s.institution_id = $1
+           AND s.deleted_at IS NULL
            AND COALESCE(s.status, 'active') = 'active'
            AND (
              LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER(TRIM($2))

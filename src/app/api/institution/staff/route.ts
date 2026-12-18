@@ -49,6 +49,7 @@ export async function GET(request: Request) {
           s.created_at
         FROM institutional_staff s
         WHERE s.institution_id = $1
+          AND LOWER(COALESCE(s.status, 'active')) <> 'archived'
         ORDER BY s.created_at ASC;
         `,
         [instId]
@@ -354,7 +355,7 @@ export async function POST(request: Request) {
     // Update staff_count in institutions
     await query(
       `UPDATE institutions 
-       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1)
+       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) <> 'archived')
        WHERE id = $1;`,
       [instId]
     );

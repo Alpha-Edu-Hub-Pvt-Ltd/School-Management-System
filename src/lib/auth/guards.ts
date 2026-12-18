@@ -350,7 +350,7 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
 
   if (actor.role === 'faculty') {
     const rows = await query<any>(
-      `SELECT ${selectColumns} FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      `SELECT ${selectColumns} FROM institutional_staff WHERE id = $1 AND institution_id = $2 AND LOWER(COALESCE(status, 'active')) <> 'archived' LIMIT 1;`,
       [actor.userId, actor.tenantId]
     );
     const teacher = rows[0] || null;
@@ -372,7 +372,7 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
     if (target) {
       const rows = await query<any>(
         `SELECT ${selectColumns} FROM institutional_staff
-         WHERE institution_id = $1 AND (id::text = $2 OR staff_code = $2)
+         WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) <> 'archived' AND (id::text = $2 OR staff_code = $2)
          LIMIT 1;`,
         [actor.tenantId, target]
       );
@@ -380,7 +380,7 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
     }
     const rows = await query<any>(
       `SELECT ${selectColumns} FROM institutional_staff
-       WHERE institution_id = $1
+       WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) <> 'archived'
        ORDER BY full_name ASC
        LIMIT 1;`,
       [actor.tenantId]
@@ -391,7 +391,7 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
   // Super Admin
   if (target) {
     const rows = await query<any>(
-      `SELECT ${selectColumns} FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
+      `SELECT ${selectColumns} FROM institutional_staff WHERE LOWER(COALESCE(status, 'active')) <> 'archived' AND (id::text = $1 OR staff_code = $1) LIMIT 1;`,
       [target]
     );
     return { ok: true, actor, teacher: rows[0] || null };
@@ -401,6 +401,7 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
   const rows = await query<any>(
     `SELECT ${selectColumns} FROM institutional_staff
      WHERE ($1::uuid IS NULL OR institution_id = $1)
+       AND LOWER(COALESCE(status, 'active')) <> 'archived'
      ORDER BY full_name ASC
      LIMIT 1;`,
     [tenant.id && isValidUUID(tenant.id) ? tenant.id : null]

@@ -46,6 +46,7 @@ export async function GET(request: Request) {
           AND r.student_code = s.student_code
           AND r.date = $2::date
          WHERE s.institution_id = $1
+           AND s.deleted_at IS NULL
            AND LOWER(COALESCE(s.status, 'active')) = 'active'
            ${classIdFilter ? 'AND s.class_id = $3::uuid' : ''}
          ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,

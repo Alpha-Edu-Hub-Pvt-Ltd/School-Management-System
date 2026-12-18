@@ -107,11 +107,11 @@ export async function getCachedAdminDashboardData(tenantId: string) {
 
     const [students, staff, attendance, fees, notices, audits, classes] = await Promise.all([
       query<{ cnt: number }>(
-        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1 AND deleted_at IS NULL;`,
         [tenantId]
       ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
       query<{ cnt: number }>(
-        `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1;`,
+        `SELECT COUNT(*)::int AS cnt FROM institutional_staff WHERE institution_id::text = $1 AND LOWER(COALESCE(status, 'active')) <> 'archived';`,
         [tenantId]
       ).catch(fallbackOnOptionalError([{ cnt: 0 }])),
       query<{ status: string }>(
@@ -122,7 +122,7 @@ export async function getCachedAdminDashboardData(tenantId: string) {
         `SELECT COALESCE(SUM(fee_amount_paid), 0)::text AS paid,
                 COALESCE(SUM(fee_amount_due), 0)::text AS due
          FROM institutional_students
-         WHERE institution_id::text = $1;`,
+         WHERE institution_id::text = $1 AND deleted_at IS NULL;`,
         [tenantId]
       ).catch(fallbackOnOptionalError([{ paid: '0', due: '0' }])),
       query(
@@ -186,13 +186,13 @@ export async function getCachedAdminStudents(
                 roll_number AS "rollNumber", fee_status AS "feeStatus",
                 attendance_percentage AS "attendancePercentage", status
          FROM institutional_students
-         WHERE institution_id::text = $1
+         WHERE institution_id::text = $1 AND deleted_at IS NULL
          ORDER BY class_grade ASC NULLS LAST, section ASC NULLS LAST, full_name ASC NULLS LAST
          LIMIT $2 OFFSET $3;`,
         [tenantId, safeSize, offset]
       ),
       query<{ cnt: number }>(
-        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1;`,
+        `SELECT COUNT(*)::int AS cnt FROM institutional_students WHERE institution_id::text = $1 AND deleted_at IS NULL;`,
         [tenantId]
       ),
     ]);
@@ -216,6 +216,7 @@ export async function getCachedAdminTeachers(tenantId: string) {
               assigned_subject AS "assignedSubject", status
        FROM institutional_staff
        WHERE institution_id::text = $1
+         AND LOWER(COALESCE(status, 'active')) <> 'archived'
        ORDER BY COALESCE(full_name, first_name) ASC;`,
       [tenantId]
     ).catch(fallbackOnOptionalError([]));
@@ -229,7 +230,7 @@ export async function getCachedAdminFees(tenantId: string) {
         `SELECT COALESCE(SUM(fee_amount_paid), 0)::text AS total_paid,
                 COALESCE(SUM(fee_amount_due), 0)::text AS total_due
          FROM institutional_students
-         WHERE institution_id::text = $1;`,
+         WHERE institution_id::text = $1 AND deleted_at IS NULL;`,
         [tenantId]
       ).catch(fallbackOnOptionalError([{ total_paid: '0', total_due: '0' }])),
       query(

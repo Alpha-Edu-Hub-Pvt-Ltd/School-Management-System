@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     let studentSql = `
       SELECT id, student_code, full_name, class_grade, section, roll_number
       FROM institutional_students
-      WHERE institution_id = $1
+      WHERE institution_id = $1 AND deleted_at IS NULL
     `;
     const studentParams: any[] = [instId];
 

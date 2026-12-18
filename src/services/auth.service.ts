@@ -123,7 +123,8 @@ async function resolvePgAuthAccounts(
             s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name
      FROM institutional_staff s
      LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE ($3::text IS NULL OR s.institution_id::text = $3)
+     WHERE LOWER(COALESCE(s.status, 'active')) <> 'archived'
+       AND ($3::text IS NULL OR s.institution_id::text = $3)
        AND (
          LOWER(TRIM(COALESCE(s.email, ''))) = LOWER($1)
          OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
@@ -212,7 +213,8 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
             COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
      FROM institutional_staff s
      LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE s.id::text = $1 OR LOWER(COALESCE(s.email, '')) = LOWER($1)
+     WHERE LOWER(COALESCE(s.status, 'active')) <> 'archived'
+       AND (s.id::text = $1 OR LOWER(COALESCE(s.email, '')) = LOWER($1))
      LIMIT 1;`,
     [userId]
   );

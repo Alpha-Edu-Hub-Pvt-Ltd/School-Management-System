@@ -2,6 +2,8 @@
 
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { useToast } from '@/context/ToastContext';
+import { useTranslation } from '@/lib/i18n/LanguageContext';
+import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
@@ -10,7 +12,7 @@ import {
   ArrowLeft, User, Phone, Mail, MapPin, CheckCircle2,
   AlertCircle, CreditCard, ShieldAlert, FileText, Calendar,
   BookOpen, HeartPulse, Check, ChevronRight, Download,
-  Clock, Plus, DollarSign, Award, RefreshCw, AlertTriangle
+  Clock, Plus, DollarSign, Award, RefreshCw, AlertTriangle, Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -104,21 +106,37 @@ export default function StudentDossierPage() {
   const router = useRouter();
   const { role } = useRoleAuth();
   const { showToast } = useToast();
+  const { t } = useTranslation();
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const handleDeleteStudent = async () => {
-    if (!student || !window.confirm(`Delete ${student.full_name}? Fees, marks and attendance history will be preserved.`)) return;
+    if (!student || isDeleting) return;
     setIsDeleting(true);
+    setDeleteError(null);
     try {
-      const response = await fetch(`/api/institution/students/${student.id}`, { method: 'DELETE' });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not delete student');
+      const response = await fetch(`/api/institution/students/${student.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmName: student.full_name }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || t.students.delete.error);
+      }
+      setIsDeleteModalOpen(false);
       invalidateClientNavCache('students_');
+      invalidateClientNavCache('student_');
       invalidateClientNavCache(`student_dossier_${student.id}`);
-      showToast('Student deleted. Historical records were preserved.', 'success');
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      showToast(t.students.delete.success, 'success');
       router.replace('/institution/students');
+      router.refresh();
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Could not delete student', 'error');
+      const message = error instanceof Error ? error.message : t.students.delete.error;
+      setDeleteError(message);
+      showToast(message, 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -505,11 +523,15 @@ export default function StudentDossierPage() {
           {role === 'institution_admin' && (
             <button
               type="button"
-              onClick={handleDeleteStudent}
+              onClick={() => {
+                setDeleteError(null);
+                setIsDeleteModalOpen(true);
+              }}
               disabled={isDeleting || isSaving}
-              className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-white border border-rose-200 rounded-xl hover:bg-rose-50 disabled:opacity-50"
+              className="px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 border border-rose-600 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
-              {isDeleting ? 'Deleting…' : 'Delete'}
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{t.students.delete.button}</span>
             </button>
           )}
           <button
@@ -1340,6 +1362,32 @@ export default function StudentDossierPage() {
           </div>
         )}
       </div>
+
+      <DeleteConfirmDialog
+        open={isDeleteModalOpen}
+        title={t.students.delete.title.replace('{name}', student.full_name)}
+        entityLabel={student.full_name}
+        entitySubtitle={
+          student.class_grade
+            ? `${student.class_grade} — ${t.common.section} ${student.section} • ${student.student_code}`
+            : student.student_code
+        }
+        description={t.students.delete.note}
+        instructionTemplate={t.students.delete.confirmInstruction}
+        confirmLabel={t.students.delete.confirmButton}
+        cancelLabel={t.common.cancel}
+        pendingLabel={t.common.deleting}
+        closeLabel={t.common.close}
+        errorMessage={deleteError}
+        isPending={isDeleting}
+        onCancel={() => {
+          if (!isDeleting) {
+            setIsDeleteModalOpen(false);
+            setDeleteError(null);
+          }
+        }}
+        onConfirm={handleDeleteStudent}
+      />
     </div>
   );
 }

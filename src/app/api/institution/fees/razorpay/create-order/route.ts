@@ -51,7 +51,7 @@ export async function POST(request: Request) {
               COALESCE(NULLIF(TRIM(i.app_display_name), ''), i.name) AS institution_name
        FROM institutional_students s
        JOIN institutions i ON i.id = s.institution_id
-       WHERE s.id = $1 AND s.institution_id = $2 AND COALESCE(s.status, 'active') = 'active'
+       WHERE s.id = $1 AND s.institution_id = $2 AND s.deleted_at IS NULL AND COALESCE(s.status, 'active') = 'active'
        LIMIT 1;`,
       [studentId, instId]
     ).catch(fallbackOnOptionalError([]));

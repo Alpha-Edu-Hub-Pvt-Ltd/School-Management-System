@@ -44,6 +44,7 @@ export async function GET(request: Request) {
           `SELECT ${selectCols}
            FROM institutional_staff
            WHERE institution_id = $1
+             AND LOWER(COALESCE(status, 'active')) <> 'archived'
            ORDER BY full_name ASC;`,
           [institutionId]
         );

@@ -18,6 +18,8 @@ export const en: TranslationDictionary = {
     submitting: 'Submitting...',
     cancel: 'Cancel',
     close: 'Close',
+    delete: 'Delete',
+    deleting: 'Deleting…',
     backToDashboard: 'Back to Dashboard',
     viewAll: 'View All',
     loading: 'Loading...',
@@ -237,5 +239,29 @@ export const en: TranslationDictionary = {
     bloodGroup: 'Blood Group',
     dateOfBirth: 'Date of Birth',
     emergencyContact: 'Emergency Contact',
+  },
+  students: {
+    delete: {
+      title: 'Delete {name}',
+      confirmInstruction: 'To confirm, type "{name}" in the box below',
+      button: 'Delete student',
+      confirmButton: 'Delete this student',
+      note: 'This will deactivate the record and hide it from active lists. Historical records are preserved.',
+      success: 'Student archived. Historical records were preserved.',
+      error: 'Could not delete student record.',
+      adminOnlyTooltip: 'Only institution administrators can delete student records.',
+    },
+  },
+  staff: {
+    delete: {
+      title: 'Delete {name}',
+      confirmInstruction: 'To confirm, type "{name}" in the box below',
+      button: 'Delete faculty',
+      confirmButton: 'Delete this faculty',
+      note: 'This will deactivate the record and hide it from active lists. Historical records are preserved.',
+      success: 'Faculty member archived. Historical records were preserved.',
+      error: 'Could not delete faculty record.',
+      adminOnlyTooltip: 'Only institution administrators can delete faculty records.',
+    },
   },
 };

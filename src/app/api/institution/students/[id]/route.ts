@@ -9,6 +9,7 @@ import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailj
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { isValidUUID } from '@/lib/tenant';
+import { handleArchiveEntityRequest } from '@/lib/institution-archive';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
@@ -386,36 +387,6 @@ export async function PUT(
 export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
-    if (!auth.ok) return auth.response;
-    const { id } = await params;
-    if (!isValidUUID(id)) {
-      return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
-    }
-
-    // Only an institution administrator can remove students from their directory.
-    if (auth.actor.role !== 'institution_admin' || !auth.actor.tenantId) {
-      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
-    }
-
-    const deleted = await query(
-      `UPDATE institutional_students
-       SET deleted_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL
-       RETURNING id;`,
-      [id, auth.actor.tenantId]
-    );
-    if (deleted.length === 0) {
-      return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
-    }
-
-    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_']) {
-      invalidateCache(prefix);
-    }
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    return NextResponse.json({ success: false, error: 'Could not delete student' }, { status: getHttpErrorStatus(error) });
-  }
+): Promise<NextResponse> {
+  return handleArchiveEntityRequest(request, params, 'student');
 }

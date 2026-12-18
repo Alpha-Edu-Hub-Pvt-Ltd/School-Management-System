@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
+import { handleArchiveEntityRequest } from '@/lib/institution-archive';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import {
@@ -39,6 +40,7 @@ export async function GET(
         created_at, updated_at
       FROM institutional_staff
       WHERE (staff_code = $1 OR id::text = $1)
+        AND LOWER(COALESCE(status, 'active')) <> 'archived'
         AND ($2::text IS NULL OR institution_id::text = $2::text)
       ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
       LIMIT 1;
@@ -167,6 +169,7 @@ export async function PUT(
     const existing = await query(
       `SELECT * FROM institutional_staff
        WHERE (staff_code = $1 OR id::text = $1)
+        AND LOWER(COALESCE(status, 'active')) <> 'archived'
         AND ($2::text IS NULL OR institution_id::text = $2::text)
        ORDER BY CASE WHEN $2::text IS NOT NULL AND institution_id::text = $2::text THEN 0 ELSE 1 END ASC
        LIMIT 1;`,
@@ -356,7 +359,7 @@ export async function PUT(
         documents = $15::jsonb,
         account_access = $16::jsonb,
         updated_at = NOW()
-      WHERE id = $17 AND institution_id = $18
+      WHERE id = $17 AND institution_id = $18 AND LOWER(COALESCE(status, 'active')) <> 'archived'
       RETURNING *,
         to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
         to_char(date_joined, 'DD Month YYYY') as date_joined_formatted;
@@ -430,4 +433,11 @@ export async function PUT(
       { status: getHttpErrorStatus(error) }
     );
   }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+): Promise<NextResponse> {
+  return handleArchiveEntityRequest(request, params, 'staff');
 }

@@ -3,6 +3,7 @@ export { default as DataCard, type DataCardProps } from './DataCard';
 export { default as PageHeader, type PageHeaderProps, type BreadcrumbItem } from './PageHeader';
 export { default as EmptyState, type EmptyStateProps } from './EmptyState';
 export { default as ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog';
+export { default as DeleteConfirmDialog, type DeleteConfirmDialogProps } from './DeleteConfirmDialog';
 export { default as StatusBadge, type StatusBadgeProps } from './StatusBadge';
 
 // Metric & Visualization Components

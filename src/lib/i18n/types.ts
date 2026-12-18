@@ -18,6 +18,8 @@ export interface TranslationDictionary {
     submitting: string;
     cancel: string;
     close: string;
+    delete: string;
+    deleting: string;
     backToDashboard: string;
     viewAll: string;
     loading: string;
@@ -237,5 +239,29 @@ export interface TranslationDictionary {
     bloodGroup: string;
     dateOfBirth: string;
     emergencyContact: string;
+  };
+  students: {
+    delete: {
+      title: string;
+      confirmInstruction: string;
+      button: string;
+      confirmButton: string;
+      note: string;
+      success: string;
+      error: string;
+      adminOnlyTooltip: string;
+    };
+  };
+  staff: {
+    delete: {
+      title: string;
+      confirmInstruction: string;
+      button: string;
+      confirmButton: string;
+      note: string;
+      success: string;
+      error: string;
+      adminOnlyTooltip: string;
+    };
   };
 }

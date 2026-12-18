@@ -35,7 +35,7 @@ export async function GET(request: Request) {
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
           i.contact_email, i.contact_phone, i.status, i.plan_id, i.app_display_name,
           (SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = i.id) as student_count,
-          (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = i.id) as staff_count,
+          (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = i.id AND LOWER(COALESCE(status, 'active')) <> 'archived') as staff_count,
           i.max_student_capacity, i.max_staff_capacity, i.monthly_fee,
           i.per_student_fee, i.base_fee, i.payment_status, i.next_due_date, i.last_paid_at, i.last_paid_amount, i.billing_cycle
          FROM institutions i 

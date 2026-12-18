@@ -235,7 +235,7 @@ export async function POST(request: Request) {
     // Refresh institutional staff count
     await query(
       `UPDATE institutions 
-       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1)
+       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) <> 'archived')
        WHERE id = $1;`,
       [instId]
     );

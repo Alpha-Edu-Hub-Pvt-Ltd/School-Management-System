@@ -39,7 +39,7 @@ export async function GET(request: Request) {
       query(
         `SELECT id, student_code, full_name, class_grade, section
          FROM institutional_students
-         WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
+         WHERE institution_id = $1 AND deleted_at IS NULL AND LOWER(COALESCE(status, 'active')) = 'active'
          ORDER BY full_name ASC;`,
         [instId]
       ),

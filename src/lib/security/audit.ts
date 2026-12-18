@@ -3,6 +3,10 @@ import { query } from '@/lib/db';
 export type CiaPillar = 'CONFIDENTIALITY' | 'INTEGRITY' | 'AVAILABILITY';
 export type SecuritySeverity = 'info' | 'warning' | 'critical';
 
+export interface SecurityEventDbClient {
+  query: (text: string, params?: unknown[]) => Promise<unknown>;
+}
+
 export interface SecurityEventInput {
   actorName: string;
   actorEmail: string;
@@ -14,6 +18,9 @@ export interface SecurityEventInput {
   ipAddress?: string;
   ciaPillar?: CiaPillar;
   institutionId?: string;
+  actorId?: string;
+  metadata?: Record<string, unknown>;
+  dbClient?: SecurityEventDbClient;
 }
 
 /**
@@ -32,29 +39,40 @@ export async function logSecurityEvent(event: SecurityEventInput): Promise<void>
     ipAddress = '127.0.0.1',
     ciaPillar = 'INTEGRITY',
     institutionId,
+    actorId,
+    metadata,
+    dbClient,
   } = event;
 
-  const enrichedDetails = `[CIA:${ciaPillar}] ${details}${institutionId ? ` [Tenant:${institutionId}]` : ''}`;
+  const metadataSuffix = metadata ? ` [Meta:${JSON.stringify(metadata)}]` : '';
+  const actorSuffix = actorId ? ` [Actor:${actorId}]` : '';
+  const tenantSuffix = institutionId ? ` [Tenant:${institutionId}]` : '';
+  const enrichedDetails = `[CIA:${ciaPillar}] ${details}${tenantSuffix}${actorSuffix}${metadataSuffix}`;
+
+  const sql = `
+    INSERT INTO audit_logs (
+      actor_name, actor_email, action, entity, entity_id,
+      details, ip_address, severity, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW());
+  `;
+  const values = [
+    actorName,
+    actorEmail,
+    action,
+    entity,
+    entityId,
+    enrichedDetails,
+    ipAddress,
+    severity,
+  ];
+
+  if (dbClient) {
+    await dbClient.query(sql, values);
+    return;
+  }
 
   try {
-    await query(
-      `
-      INSERT INTO audit_logs (
-        actor_name, actor_email, action, entity, entity_id,
-        details, ip_address, severity, created_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW());
-      `,
-      [
-        actorName,
-        actorEmail,
-        action,
-        entity,
-        entityId,
-        enrichedDetails,
-        ipAddress,
-        severity,
-      ]
-    );
+    await query(sql, values);
   } catch (err) {
     // Fallback to console if database is temporarily unreachable, preserving availability
     console.error('[Audit Logger Error] Failed to persist audit event:', err);

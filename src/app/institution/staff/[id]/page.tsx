@@ -10,10 +10,14 @@ import {
   Phone, Mail, MapPin, Heart, BookMarked, Layers,
   ExternalLink, Printer, Key, ShieldCheck, Check,
   Sparkles, RefreshCw, X, Eye, FileCheck, Landmark,
-  Car, ShieldAlert, Sparkle, History, ListCheck, GraduationCap
+  Car, ShieldAlert, Sparkle, History, ListCheck, GraduationCap, Trash2
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
+import { useToast } from '@/context/ToastContext';
+import { useTranslation } from '@/lib/i18n/LanguageContext';
+import DeleteConfirmDialog from '@/components/ui/DeleteConfirmDialog';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 import { StaffCoreProfileTabs } from '@/components/institution/staff/StaffCoreProfileTabs';
@@ -30,9 +34,16 @@ interface TabItem {
 
 export default function StaffProfilePage() {
   const { institution } = useInstitution();
+  const { role } = useRoleAuth();
+  const { showToast } = useToast();
+  const { t } = useTranslation();
   const params = useParams();
   const router = useRouter();
   const staffId = params?.id as string;
+
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const [staff, setStaff] = useState<any>(null);
   const [staffInstitution, setStaffInstitution] = useState<any>(null);
@@ -317,6 +328,35 @@ export default function StaffProfilePage() {
   const showToastFeedback = (msg: string) => {
     setFeedbackMsg(msg);
     setTimeout(() => setFeedbackMsg(null), 4000);
+  };
+
+  const handleDeleteStaff = async () => {
+    if (!staff?.id || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      const response = await fetch(`/api/institution/staff/${staff.id}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmName: staff.full_name }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.success) {
+        throw new Error(result.error || t.staff.delete.error);
+      }
+      setIsDeleteModalOpen(false);
+      invalidateClientNavCache('staff_');
+      window.dispatchEvent(new CustomEvent('platform-data-changed'));
+      showToast(t.staff.delete.success, 'success');
+      router.replace('/institution/staff');
+      router.refresh();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : t.staff.delete.error;
+      setDeleteError(message);
+      showToast(message, 'error');
+    } finally {
+      setIsDeleting(false);
+    }
   };
 
   const handleToggleAccountStatus = async () => {
@@ -616,7 +656,22 @@ export default function StaffProfilePage() {
           </div>
 
           {/* Right Header Action Buttons */}
-          <div className="flex items-center gap-2.5 self-start md:self-center shrink-0">
+          <div className="flex items-center gap-2.5 self-start md:self-center shrink-0 flex-wrap">
+            {role === 'institution_admin' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setDeleteError(null);
+                  setIsDeleteModalOpen(true);
+                }}
+                disabled={isDeleting || saveLoading}
+                className="px-3.5 py-2 text-xs font-semibold text-white bg-rose-600 hover:bg-rose-700 border border-rose-600 rounded-xl shadow-xs transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{t.staff.delete.button}</span>
+              </button>
+            )}
+
             <button
               onClick={() => setIsEditModalOpen(true)}
               className="px-4 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-colors flex items-center gap-1.5"
@@ -798,6 +853,28 @@ export default function StaffProfilePage() {
         accessForm={accessForm}
         setAccessForm={setAccessForm}
         handleSaveAccessSubmit={handleSaveAccessSubmit}
+      />
+
+      <DeleteConfirmDialog
+        open={isDeleteModalOpen}
+        title={t.staff.delete.title.replace('{name}', staff.full_name)}
+        entityLabel={staff.full_name}
+        entitySubtitle={[staff.designation, staff.department, staff.staff_code].filter(Boolean).join(' • ') || undefined}
+        description={t.staff.delete.note}
+        instructionTemplate={t.staff.delete.confirmInstruction}
+        confirmLabel={t.staff.delete.confirmButton}
+        cancelLabel={t.common.cancel}
+        pendingLabel={t.common.deleting}
+        closeLabel={t.common.close}
+        errorMessage={deleteError}
+        isPending={isDeleting}
+        onCancel={() => {
+          if (!isDeleting) {
+            setIsDeleteModalOpen(false);
+            setDeleteError(null);
+          }
+        }}
+        onConfirm={handleDeleteStaff}
       />
     </div>
   );

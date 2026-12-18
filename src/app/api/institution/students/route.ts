@@ -437,7 +437,7 @@ export async function PATCH(request: Request) {
              class_grade = $2,
              section = COALESCE($3, section),
              updated_at = NOW()
-         WHERE institution_id = $4 AND id = ANY($5::uuid[]);`,
+         WHERE institution_id = $4 AND id = ANY($5::uuid[]) AND deleted_at IS NULL;`,
         [targetClassId, targetGrade, targetSection, instId, validIds]
       );
       const classFee = await resolveClassFeeAmount({
@@ -495,7 +495,7 @@ export async function PATCH(request: Request) {
       await query(
         `UPDATE institutional_students 
          SET fee_status = $1, fee_amount_due = $2, updated_at = NOW()
-         WHERE institution_id = $3 AND id = ANY($4::uuid[]);`,
+         WHERE institution_id = $3 AND id = ANY($4::uuid[]) AND deleted_at IS NULL;`,
         [cleanFeeStatus, cleanDue, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
