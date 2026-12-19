@@ -14,7 +14,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
-import { uploadToR2, StorageError } from '@/lib/storage/client';
+import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
 
 interface TeacherAssignmentsViewProps {
   teacher: any;
@@ -92,6 +92,21 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   useEffect(() => {
     fetchAssignmentsRef.current();
   }, [teacher?.id, assignmentClassFilter, assignmentStatusFilter, assignmentSearchQuery]);
+  const openAttachment = async (key: string) => {
+    const win = window.open('', '_blank');
+    try {
+      const signed = await getDownloadUrl(key);
+      if (win) {
+        win.opener = null;
+        win.location.href = signed;
+      } else {
+        window.location.href = signed;
+      }
+    } catch {
+      win?.close();
+      setAssignmentError('Could not open this file. Storage may not be configured in this environment.');
+    }
+  };
 
   // Create Assignment via API
   const handleCreateAssignment = async (e: React.FormEvent) => {
@@ -537,6 +552,22 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                             {asg.description}
                           </p>
                         )}
+                        {Array.isArray(asg.attachments) && asg.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {asg.attachments.map((att: any, i: number) =>
+                              att?.key ? (
+                                <button
+                                  key={`${att.key}-${i}`}
+                                  type="button"
+                                  onClick={() => openAttachment(att.key)}
+                                  className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded hover:underline cursor-pointer"
+                                >
+                                  {att.name || 'Attachment'}
+                                </button>
+                              ) : null
+                            )}
+                          </div>
+                        )}                        
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                             Max: {asg.max_marks || 20} marks
