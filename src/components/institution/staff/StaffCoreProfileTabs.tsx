@@ -2,7 +2,7 @@
 
 import React from 'react';
 import {
-  Calendar, Building2, Clock, Phone, Mail, MapPin, Heart, BookMarked, ListCheck, GraduationCap
+  Calendar, Building2, Clock, Phone, Mail, MapPin, Heart, BookMarked, GraduationCap
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -49,22 +49,6 @@ export function StaffCoreProfileTabs({
   const hasLeaveBalances = casualBal !== undefined || medBal !== undefined || earnedBal !== undefined;
   const totalLeaveBal =
     Number(casualBal || 0) + Number(medBal || 0) + Number(earnedBal || 0);
-
-  const primarySubjects: string[] = Array.isArray(staff?.primary_subjects)
-    ? staff.primary_subjects
-    : Array.isArray(academic?.primary_subjects)
-    ? academic.primary_subjects
-    : Array.isArray(academic?.subjectsTaught)
-    ? academic.subjectsTaught
-    : Array.isArray(academic?.subjects)
-    ? academic.subjects
-    : [];
-
-  const secondarySubjects: string[] = Array.isArray(staff?.secondary_subjects)
-    ? staff.secondary_subjects
-    : Array.isArray(academic?.secondary_subjects)
-    ? academic.secondary_subjects
-    : [];
 
   const displayNetSalary =
     salary?.net_salary !== undefined && salary?.net_salary !== null
@@ -160,9 +144,9 @@ export function StaffCoreProfileTabs({
             {/* Left Column (2 Cols) */}
             <div className="lg:col-span-2 space-y-6">
               {/* Employment Summary */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+              <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
                     <Building2 className="w-4 h-4 text-[#185adb]" />
                     <span>Employment Summary</span>
                   </h3>
@@ -174,71 +158,27 @@ export function StaffCoreProfileTabs({
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 text-xs">
                   <div>
                     <span className="text-slate-400 block text-[11px]">Primary Role</span>
-                    <span className="font-semibold text-slate-800">{staff.designation || 'Not specified'}</span>
+                    <span className="font-semibold text-slate-800">{staff.designation || '—'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Academic Department</span>
-                    <span className="font-semibold text-slate-800">{staff.department || 'Not specified'}</span>
+                    <span className="font-semibold text-slate-800">{staff.department || '—'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Work Shift</span>
-                    <span className="font-semibold text-slate-800">{employment.work_shift || 'Not specified'}</span>
+                    <span className="font-semibold text-slate-800">{employment.work_shift || '—'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Contract Status</span>
-                    <span className="font-semibold text-slate-800">{employment.contract_duration || staff.employment_type || 'Not specified'}</span>
+                    <span className="font-semibold text-slate-800">{employment.contract_duration || staff.employment_type || '—'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Total Experience</span>
-                    <span className="font-semibold text-slate-800">{employment.total_experience || employment.experience_years || 'Not specified'}</span>
+                    <span className="font-semibold text-slate-800">{employment.total_experience || employment.experience_years || '—'}</span>
                   </div>
                   <div>
                     <span className="text-slate-400 block text-[11px]">Direct Supervisor</span>
-                    <span className="font-semibold text-slate-800">{staff.reporting_to || 'Not specified'}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Teaching Qualifications Overview */}
-              <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <ListCheck className="w-4 h-4 text-[#185adb]" />
-                  <span>Assigned Grade-Level Subject Expertise</span>
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                  <div className="p-3.5 rounded-xl bg-sky-50/60 border border-sky-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#185adb] block mb-1.5">
-                      Primary Subjects ({primarySubjects.length})
-                    </span>
-                    {primarySubjects.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {primarySubjects.map((sub) => (
-                          <span key={sub} className="px-2 py-0.5 rounded-md bg-white border border-sky-200 font-semibold text-slate-800">
-                            {sub}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 italic">Not assigned — edit profile to check primary subjects</span>
-                    )}
-                  </div>
-
-                  <div className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-100">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-amber-700 block mb-1.5">
-                      Secondary Subjects ({secondarySubjects.length})
-                    </span>
-                    {secondarySubjects.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
-                        {secondarySubjects.map((sub) => (
-                          <span key={sub} className="px-2 py-0.5 rounded-md bg-white border border-amber-200 font-semibold text-slate-800">
-                            {sub}
-                          </span>
-                        ))}
-                      </div>
-                    ) : (
-                      <span className="text-slate-400 italic">No secondary subjects checked</span>
-                    )}
+                    <span className="font-semibold text-slate-800">{staff.reporting_to || '—'}</span>
                   </div>
                 </div>
               </div>
@@ -299,12 +239,11 @@ export function StaffCoreProfileTabs({
         </div>
       )}
 
-      {/* TAB 2: PERSONAL DETAILS */}
-      {activeTab === 'personal' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-base font-bold text-slate-900">Personal &amp; Demographic Information</h2>
-            <p className="text-xs text-slate-400">Faculty legal identity, contact details, and emergency contact record</p>
+      {/* TAB 2: PROFILE & EMPLOYMENT */}
+      {activeTab === 'profile' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+          <div className="border-b border-slate-100 pb-3">
+            <h2 className="text-base font-semibold text-slate-900">Personal &amp; Demographic Information</h2>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
@@ -411,12 +350,11 @@ export function StaffCoreProfileTabs({
         </div>
       )}
 
-      {/* TAB 3: EMPLOYMENT */}
-      {activeTab === 'employment' && (
-        <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
-          <div className="border-b border-slate-100 pb-4">
-            <h2 className="text-base font-bold text-slate-900">Institutional Employment Record</h2>
-            <p className="text-xs text-slate-400">Official appointment specifications, tenure status, and reporting hierarchy</p>
+      {/* EMPLOYMENT RECORD (under Profile & Employment) */}
+      {activeTab === 'profile' && (
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+          <div className="border-b border-slate-100 pb-3">
+            <h2 className="text-base font-semibold text-slate-900">Institutional Employment Record</h2>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 text-xs">
@@ -470,15 +408,15 @@ export function StaffCoreProfileTabs({
         </div>
       )}
 
-      {/* TAB 4: ACADEMIC & TEACHING SUBJECTS (Dedicated Teacher View Only) */}
-      {activeTab === 'duties' && (
+      {/* TAB 3: ACADEMICS & SCHEDULE */}
+      {activeTab === 'academics' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {/* Classes Taught, Primary/Secondary Subjects & Homeroom */}
-            <div className="bg-white rounded-2xl p-5 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-[#185adb] flex items-center gap-1.5">
+            {/* Classes Taught & Homeroom */}
+            <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#185adb] flex items-center gap-1.5">
                 <GraduationCap className="w-4 h-4" />
-                <span>Classes &amp; Subject Expertise</span>
+                <span>Classes &amp; Homeroom</span>
               </h3>
 
               <div>
@@ -491,39 +429,9 @@ export function StaffCoreProfileTabs({
                       </span>
                     ))
                   ) : (
-                    <span className="text-slate-400 text-xs italic">No classes scheduled yet</span>
+                    <span className="text-slate-400 text-xs">No classes scheduled yet</span>
                   )}
                 </div>
-              </div>
-
-              <div className="pt-3 border-t border-slate-100 space-y-2">
-                <span className="text-[11px] text-slate-400 block">Primary Subjects (Core Expertise)</span>
-                {primarySubjects.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {primarySubjects.map((sub: string) => (
-                      <span key={sub} className="px-2 py-0.5 rounded-md bg-sky-50 border border-sky-200 text-xs font-semibold text-[#185adb]">
-                        {sub}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-slate-400 text-xs italic">No primary subjects selected</span>
-                )}
-              </div>
-
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <span className="text-[11px] text-slate-400 block">Secondary Subjects (Backup)</span>
-                {secondarySubjects.length > 0 ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    {secondarySubjects.map((sub: string) => (
-                      <span key={sub} className="px-2 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800">
-                        {sub}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-slate-400 text-xs italic">No secondary subjects selected</span>
-                )}
               </div>
 
               <div className="p-3 bg-amber-50 rounded-xl border border-amber-100">

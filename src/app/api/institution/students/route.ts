@@ -346,6 +346,8 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_students');
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     await logSecurityEvent({
       actorName: 'Institutional Administrator',
@@ -432,6 +434,31 @@ export async function PATCH(request: Request) {
          WHERE institution_id = $4 AND id = ANY($5::uuid[]);`,
         [targetClassId, targetGrade, targetSection, instId, validIds]
       );
+      if (targetClassId) {
+        await query(
+          `UPDATE institutional_class_enrollments
+           SET status = 'ARCHIVED', updated_at = NOW()
+           WHERE institution_id = $1 AND student_id = ANY($2::uuid[]) AND status = 'ACTIVE' AND class_id <> $3::uuid;`,
+          [instId, validIds, targetClassId]
+        ).catch(() => {});
+
+        const instYearRes = await query<{ current_academic_year: string | null }>(
+          `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+          [instId]
+        );
+        const activeYear = instYearRes[0]?.current_academic_year || '2026-2027';
+        for (const sid of validIds) {
+          await query(
+            `INSERT INTO institutional_class_enrollments (
+               institution_id, class_id, student_id, academic_year, status, accepted_at
+             )
+             VALUES ($1, $2, $3, $4, 'ACTIVE', NOW())
+             ON CONFLICT (institution_id, class_id, student_id, academic_year)
+             DO UPDATE SET status = 'ACTIVE', accepted_at = NOW(), updated_at = NOW();`,
+            [instId, targetClassId, sid, activeYear]
+          ).catch(() => {});
+        }
+      }
       const classFee = await resolveClassFeeAmount({
         instId,
         classId: targetClassId,
@@ -452,8 +479,11 @@ export async function PATCH(request: Request) {
       }
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       invalidateCache(`api_institution_classes_${instId}`);
       invalidateCache('api_institution_classes');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Successfully transferred ${validIds.length} students to ${targetGrade}${targetSection ? ` - ${targetSection}` : ''}.` 
@@ -474,6 +504,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Assigned House/Group "${group_tag}" to ${validIds.length} students.` 
@@ -492,6 +523,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Updated fee status to "${cleanFeeStatus}" for ${validIds.length} students.` 
@@ -512,6 +544,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Updated status to "${cleanStatus}" for ${validIds.length} students.` 
@@ -572,6 +605,7 @@ export async function PATCH(request: Request) {
 
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Dispatched Gmail credentials to ${dispatchedCount} of ${validIds.length} students.` 

@@ -1,6 +1,6 @@
 import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -351,12 +351,46 @@ export async function PUT(
       ]
     );
 
-    await query(
-      `UPDATE institutional_class_enrollments
-       SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
-       WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
-      [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
-    );
+    if (classChanged) {
+      await query(
+        `UPDATE institutional_class_enrollments
+         SET status = 'ARCHIVED', updated_at = NOW()
+         WHERE student_id = $1 AND institution_id = $2 AND status = 'ACTIVE'
+           AND ($3::uuid IS NULL OR class_id <> $3::uuid);`,
+        [id, current.institution_id, classId || null]
+      ).catch(() => {});
+
+      if (classId) {
+        const instYearRes = await query<{ current_academic_year: string | null }>(
+          `SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`,
+          [current.institution_id]
+        );
+        const activeYear = instYearRes[0]?.current_academic_year || '2026-2027';
+        await query(
+          `INSERT INTO institutional_class_enrollments (
+             institution_id, class_id, student_id, academic_year, roll_number, status,
+             accepted_at, fee_amount_paid, fee_amount_due, fee_status
+           )
+           VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
+           ON CONFLICT (institution_id, class_id, student_id, academic_year)
+           DO UPDATE SET
+             status = 'ACTIVE',
+             roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+             fee_amount_paid = EXCLUDED.fee_amount_paid,
+             fee_amount_due = EXCLUDED.fee_amount_due,
+             fee_status = EXCLUDED.fee_status,
+             updated_at = NOW();`,
+          [current.institution_id, classId, id, activeYear, rollNumber || null, feeAmountPaid, feeAmountDue, feeStatus]
+        ).catch(() => {});
+      }
+    } else {
+      await query(
+        `UPDATE institutional_class_enrollments
+         SET fee_amount_paid = $1, fee_amount_due = $2, fee_status = $3, updated_at = NOW()
+         WHERE student_id = $4 AND institution_id = $5 AND status = 'ACTIVE';`,
+        [feeAmountPaid, feeAmountDue, feeStatus, id, current.institution_id]
+      );
+    }
 
     invalidateCache('api_institution_students');
     invalidateCache(`api_institution_students_${current.institution_id}`);
@@ -364,6 +398,8 @@ export async function PUT(
     invalidateCache(`api_institution_classes_${current.institution_id}`);
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
+    invalidateCache(`api_mobile_bundle_student_${current.institution_id}_${id}`);
+    invalidateCache('api_mobile_bundle_faculty_');
 
     await logSecurityEvent({
       actorName: auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',
@@ -400,21 +436,56 @@ export async function DELETE(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
+    const tenantId = auth.actor.tenantId;
+
+    // Clean up child records & tokens before permanently deleting the student row
+    await query(
+      `DELETE FROM refresh_tokens WHERE user_id::text = $1 AND tenant_id::text = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM user_push_tokens WHERE user_id::text = $1 AND institution_id::text = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM student_subject_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_class_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_assignment_submissions WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_seating WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_marks WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_attendance_records WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+
     const deleted = await query(
-      `UPDATE institutional_students
-       SET deleted_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL
+      `DELETE FROM institutional_students
+       WHERE id = $1 AND institution_id = $2
        RETURNING id;`,
-      [id, auth.actor.tenantId]
+      [id, tenantId]
     );
     if (deleted.length === 0) {
       return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
     }
 
-    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_']) {
+    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_', 'api_mobile_bundle_']) {
       invalidateCache(prefix);
     }
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deleted: true });
   } catch (error) {
     return NextResponse.json({ success: false, error: 'Could not delete student' }, { status: getHttpErrorStatus(error) });
   }

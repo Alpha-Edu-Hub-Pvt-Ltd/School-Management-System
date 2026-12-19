@@ -549,6 +549,8 @@ export async function POST(request: Request) {
       invalidateCache(`api_institution_timetable_${instId}`);
       invalidateCache('api_teacher_');
       invalidateCache(`api_student_timetable_${instId}`);
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
       return NextResponse.json({
         success: true,
@@ -602,6 +604,8 @@ export async function POST(request: Request) {
       invalidateCache(`api_institution_timetable_${instId}`);
       invalidateCache('api_teacher_');
       invalidateCache(`api_student_timetable_${instId}`);
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
       return NextResponse.json({ success: true, message: 'Slot cleared.' });
     }
 

@@ -243,6 +243,7 @@ export async function POST(request: Request) {
       invalidateCacheAsync('api_teacher_'),
       invalidateCacheAsync(`api_student_attendance_${instId}`),
       invalidateCacheAsync('api_dashboard'),
+      invalidateCacheAsync('api_mobile_bundle_'),
     ]);
 
     return NextResponse.json({

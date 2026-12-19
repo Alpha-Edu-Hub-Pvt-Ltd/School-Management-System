@@ -12,11 +12,13 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 import { invalidateClientNavCache } from '@/lib/client-cache';
+import ModalPortal from '@/components/ui/ModalPortal';
 
 interface AcademicSettingsWorkspaceProps {
   onBackToClasses?: () => void;
@@ -50,6 +52,23 @@ interface ClassOption {
   class_label?: string | null;
 }
 
+interface FacultyAssignmentItem {
+  id: string;
+  staff_code?: string;
+  full_name: string;
+  email?: string;
+  designation?: string;
+  homeroom_classes: Array<{ id: string; label: string }>;
+  subject_class_pairs: Array<{
+    class_id: string;
+    class_label: string;
+    subject_id: string;
+    subject_name: string;
+  }>;
+  duty_classes: string[];
+  duty_subjects: string[];
+}
+
 function extractGradeNumber(grade: string): number {
   const m = String(grade || '').match(/(\d+)/);
   return m ? parseInt(m[1], 10) : 0;
@@ -62,12 +81,18 @@ export function AcademicSettingsWorkspace({
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'subjects' | 'designations'>('subjects');
+  const [activeTab, setActiveTab] = useState<'subjects' | 'designations' | 'faculty'>('subjects');
 
   const [institution, setInstitution] = useState<any>(null);
   const [subjects, setSubjects] = useState<UniversalSubject[]>([]);
   const [designations, setDesignations] = useState<UniversalDesignation[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [faculty, setFaculty] = useState<FacultyAssignmentItem[]>([]);
+  const [facultySearch, setFacultySearch] = useState('');
+  const [editingFaculty, setEditingFaculty] = useState<FacultyAssignmentItem | null>(null);
+  const [facClassIds, setFacClassIds] = useState<string[]>([]);
+  const [facSubjectIds, setFacSubjectIds] = useState<string[]>([]);
+  const [facPairs, setFacPairs] = useState<Array<{ class_id: string; subject_id: string }>>([]);
 
   // Subject search & creation
   const [subjectSearch, setSubjectSearch] = useState('');
@@ -129,6 +154,7 @@ export function AcademicSettingsWorkspace({
         return String(a.section || '').localeCompare(String(b.section || ''));
       });
       setClasses(sortedClasses);
+      setFaculty(data.faculty || []);
     } catch (err: any) {
       showToast(err?.message || 'Failed to load academic settings', 'error');
     } finally {
@@ -366,6 +392,73 @@ export function AcademicSettingsWorkspace({
     setApplyClassIds(matching);
   };
 
+  const openEditFaculty = (f: FacultyAssignmentItem) => {
+    setEditingFaculty(f);
+    // Match duty_classes + subject_class_pairs + homeroom_classes to active class IDs
+    const matchedClassIds = new Set<string>();
+    for (const h of f.homeroom_classes || []) matchedClassIds.add(h.id);
+    for (const p of f.subject_class_pairs || []) matchedClassIds.add(p.class_id);
+    for (const dc of f.duty_classes || []) {
+      const m = String(dc || '').match(/(?:Class\s*)?(\d+)\s*[-\s]*([A-Za-z])?/i);
+      if (m) {
+        const g = m[1];
+        const s = (m[2] || '').toUpperCase();
+        const found = classes.find((c) => {
+          const cg = String(extractGradeNumber(c.class_grade));
+          const cs = String(c.section || '').toUpperCase();
+          return cg === g && (!s || cs === s);
+        });
+        if (found) matchedClassIds.add(found.id);
+      }
+    }
+    setFacClassIds(Array.from(matchedClassIds));
+
+    const matchedSubjectIds = new Set<string>();
+    for (const p of f.subject_class_pairs || []) {
+      if (p.subject_id) matchedSubjectIds.add(p.subject_id);
+    }
+    for (const ds of f.duty_subjects || []) {
+      const foundSub = subjects.find((s) => s.name.toLowerCase() === String(ds || '').trim().toLowerCase());
+      if (foundSub) matchedSubjectIds.add(foundSub.id);
+    }
+    setFacSubjectIds(Array.from(matchedSubjectIds));
+
+    setFacPairs(
+      (f.subject_class_pairs || [])
+        .filter((p) => p.class_id && p.subject_id)
+        .map((p) => ({ class_id: p.class_id, subject_id: p.subject_id }))
+    );
+  };
+
+  const handleSaveFacultyAssignments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingFaculty) return;
+    setBusy('save_faculty');
+    try {
+      const res = await fetch('/api/institution/academic-settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'update_faculty_assignments',
+          staff_id: editingFaculty.id,
+          class_ids: facClassIds,
+          subject_ids: facSubjectIds,
+          class_subject_pairs: facPairs,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) throw new Error(data.error || 'Failed to update faculty assignments');
+      showToast(data.message || 'Faculty assignments updated', 'success');
+      setEditingFaculty(null);
+      await loadSettings();
+      notifyParentSync();
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to save faculty assignments', 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
       {/* Compact Header & Tab Switcher */}
@@ -401,6 +494,20 @@ export function AcademicSettingsWorkspace({
           >
             <Briefcase className="w-3.5 h-3.5" />
             <span>Designations ({designations.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('faculty')}
+            className={cn(
+              'px-3.5 py-2 rounded-xl text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors',
+              activeTab === 'faculty'
+                ? 'bg-slate-900 text-white'
+                : 'bg-slate-50 border border-slate-200 text-slate-600 hover:bg-white'
+            )}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Faculty ({faculty.length})</span>
           </button>
         </div>
       </div>
@@ -852,7 +959,7 @@ export function AcademicSettingsWorkspace({
             </div>
           )}
         </div>
-      ) : (
+      ) : activeTab === 'designations' ? (
         <div className="space-y-5">
           {/* Create Universal Designation */}
           <form onSubmit={handleCreateDesignation} className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 text-xs">
@@ -1057,6 +1164,285 @@ export function AcademicSettingsWorkspace({
             )}
           </div>
         </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl border border-slate-200/90 p-5 space-y-4 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-medium text-slate-900">Faculty Class &amp; Subject Assignments</h3>
+              </div>
+              <div className="relative w-full sm:w-64">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={facultySearch}
+                  onChange={(e) => setFacultySearch(e.target.value)}
+                  placeholder="Search faculty or class..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#185adb]"
+                />
+              </div>
+            </div>
+
+            {faculty.length === 0 ? (
+              <div className="py-8 text-center text-slate-400">
+                No active faculty members found.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-[10.5px] font-mono font-semibold uppercase text-slate-500">
+                      <th className="py-2.5 px-3">Faculty</th>
+                      <th className="py-2.5 px-3">Designation</th>
+                      <th className="py-2.5 px-3">Assigned Classes</th>
+                      <th className="py-2.5 px-3">Subjects Taught</th>
+                      <th className="py-2.5 px-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {faculty
+                      .filter((f) => {
+                        const q = facultySearch.trim().toLowerCase();
+                        if (!q) return true;
+                        return (
+                          f.full_name.toLowerCase().includes(q) ||
+                          String(f.staff_code || '').toLowerCase().includes(q) ||
+                          String(f.designation || '').toLowerCase().includes(q)
+                        );
+                      })
+                      .map((f) => {
+                        const classLabels = Array.from(
+                          new Set([
+                            ...(f.homeroom_classes || []).map((h) => `${h.label} (Homeroom)`),
+                            ...(f.subject_class_pairs || []).map((p) => p.class_label),
+                            ...(f.duty_classes || []),
+                          ])
+                        );
+                        const subjectLabels = Array.from(
+                          new Set([
+                            ...(f.subject_class_pairs || []).map((p) => `${p.subject_name} (${p.class_label})`),
+                            ...(f.duty_subjects || []),
+                          ])
+                        );
+
+                        return (
+                          <tr key={f.id} className="hover:bg-slate-50/70">
+                            <td className="py-3 px-3">
+                              <div className="font-semibold text-slate-900">{f.full_name}</div>
+                              <div className="text-[10.5px] font-mono text-slate-400">
+                                {f.staff_code || f.email || '—'}
+                              </div>
+                            </td>
+                            <td className="py-3 px-3 text-slate-600">{f.designation || 'Teacher'}</td>
+                            <td className="py-3 px-3">
+                              {classLabels.length === 0 ? (
+                                <span className="text-slate-400">None assigned</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1">
+                                  {classLabels.map((lbl) => (
+                                    <span
+                                      key={lbl}
+                                      className="px-2 py-0.5 rounded-md bg-sky-50 text-[#185adb] border border-sky-200/70 text-[10.5px] font-medium"
+                                    >
+                                      {lbl}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3">
+                              {subjectLabels.length === 0 ? (
+                                <span className="text-slate-400">None assigned</span>
+                              ) : (
+                                <div className="flex flex-wrap gap-1">
+                                  {subjectLabels.map((sub) => (
+                                    <span
+                                      key={sub}
+                                      className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10.5px] font-medium"
+                                    >
+                                      {sub}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                            </td>
+                            <td className="py-3 px-3 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openEditFaculty(f)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium cursor-pointer"
+                              >
+                                <Edit3 className="w-3 h-3 text-[#185adb]" />
+                                Edit
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Edit Faculty Class & Subject Assignments Modal */}
+      {editingFaculty && (
+        <ModalPortal>
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleSaveFacultyAssignments}
+            className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-2xl w-full p-6 space-y-5 max-h-[90vh] overflow-y-auto text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Edit Faculty Assignments · {editingFaculty.full_name}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingFaculty(null)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 1. Assigned Classes */}
+            <div className="space-y-2">
+              <label className="font-semibold text-slate-700 block">Assigned Classes &amp; Sections</label>
+              <div className="flex flex-wrap gap-2">
+                {classes.map((c) => {
+                  const active = facClassIds.includes(c.id);
+                  const lbl = c.class_label || `${c.class_grade}-${c.section}`;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() =>
+                        setFacClassIds((prev) =>
+                          prev.includes(c.id) ? prev.filter((x) => x !== c.id) : [...prev, c.id]
+                        )
+                      }
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl border font-medium cursor-pointer transition-colors',
+                        active
+                          ? 'bg-[#185adb] text-white border-[#185adb]'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+                      )}
+                    >
+                      {lbl}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 2. Subjects Taught */}
+            <div className="space-y-2">
+              <label className="font-semibold text-slate-700 block">Subjects Taught</label>
+              <div className="flex flex-wrap gap-2">
+                {subjects.map((s) => {
+                  const active = facSubjectIds.includes(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() =>
+                        setFacSubjectIds((prev) =>
+                          prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id]
+                        )
+                      }
+                      className={cn(
+                        'px-3 py-1.5 rounded-xl border font-medium cursor-pointer transition-colors',
+                        active
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-white'
+                      )}
+                    >
+                      {s.name}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* 3. Specific Class + Subject Pairs */}
+            {facClassIds.length > 0 && facSubjectIds.length > 0 && (
+              <div className="space-y-2">
+                <label className="font-semibold text-slate-700 block">
+                  Class–Subject Teaching Matrix (Optional)
+                </label>
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2 max-h-48 overflow-y-auto">
+                  {facClassIds.map((cid) => {
+                    const cls = classes.find((c) => c.id === cid);
+                    if (!cls) return null;
+                    const clsLabel = cls.class_label || `${cls.class_grade}-${cls.section}`;
+                    return (
+                      <div key={cid} className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-slate-800 w-24 shrink-0">{clsLabel}:</span>
+                        {facSubjectIds.map((sid) => {
+                          const sub = subjects.find((s) => s.id === sid);
+                          if (!sub) return null;
+                          const checked = facPairs.some(
+                            (p) => p.class_id === cid && p.subject_id === sid
+                          );
+                          return (
+                            <button
+                              key={`${cid}-${sid}`}
+                              type="button"
+                              onClick={() =>
+                                setFacPairs((prev) =>
+                                  checked
+                                    ? prev.filter((p) => !(p.class_id === cid && p.subject_id === sid))
+                                    : [...prev, { class_id: cid, subject_id: sid }]
+                                )
+                              }
+                              className={cn(
+                                'px-2.5 py-1 rounded-lg border text-[11px] font-medium cursor-pointer',
+                                checked
+                                  ? 'bg-slate-900 text-white border-slate-900'
+                                  : 'bg-white text-slate-600 border-slate-200'
+                              )}
+                            >
+                              {checked ? '✓ ' : ''}
+                              {sub.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+              <button
+                type="button"
+                onClick={() => setEditingFaculty(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={busy === 'save_faculty'}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#185adb] hover:bg-blue-700 text-white font-semibold cursor-pointer disabled:opacity-60"
+              >
+                {busy === 'save_faculty' ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Check className="w-3.5 h-3.5" />
+                )}
+                Save Assignments
+              </button>
+            </div>
+          </form>
+        </div>
+        </ModalPortal>
       )}
     </div>
   );

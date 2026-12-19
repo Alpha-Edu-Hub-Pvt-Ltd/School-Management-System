@@ -5,7 +5,6 @@ import {
   Download, CheckCircle2, Phone, RefreshCw, X, User, Heart, Building2, BookOpen
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TeacherSubjectMatrix } from './TeacherSubjectMatrix';
 
 export function StaffDetailModals({
   staff,
@@ -166,7 +165,7 @@ export function StaffDetailModals({
                 <input
                   type="text"
                   required
-                  placeholder="e.g. M.Ed Degree Certificate"
+                  placeholder="M.Ed Degree Certificate"
                   value={docForm.name}
                   onChange={(e) => setDocForm({ ...docForm, name: e.target.value })}
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -334,28 +333,28 @@ function TeacherProfileEditorDrawer({
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs">
       <div className="bg-white w-full max-w-4xl h-full shadow-2xl border-l border-slate-200 flex flex-col">
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-6 py-4 border-b border-slate-200/80 flex items-center justify-between gap-4 shrink-0">
           <div>
-            <h3 className="text-base font-bold text-slate-900">Edit Faculty Dossier</h3>
-            <p className="text-xs text-slate-500">
-              {staff.full_name} ({staff.staff_code}) — Complete Identity, Employment &amp; Subject Qualifications
+            <h3 className="text-base font-semibold text-slate-900 tracking-tight">Edit Faculty Dossier</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {staff.full_name} <span className="font-mono text-slate-400">({staff.staff_code})</span>
             </p>
           </div>
           <button
             type="button"
             onClick={() => setIsEditModalOpen(false)}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Section Nav */}
-        <div className="px-6 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center gap-2 overflow-x-auto shrink-0">
+        <div className="px-6 py-2.5 bg-slate-50/80 border-b border-slate-200/80 flex items-center gap-2 overflow-x-auto shrink-0">
           {[
-            { id: 'identity', label: '1. Identity, Contact & Emergency', icon: User },
+            { id: 'identity', label: '1. Identity & Contact', icon: User },
             { id: 'employment', label: '2. Employment & Compensation', icon: Building2 },
-            { id: 'academics', label: '3. Primary / Secondary Subjects & Homeroom', icon: BookOpen },
+            { id: 'academics', label: '3. Academics & Homeroom', icon: BookOpen },
           ].map((item) => {
             const Icon = item.icon;
             return (
@@ -629,7 +628,7 @@ function TeacherProfileEditorDrawer({
                   <label className="block font-semibold text-slate-700 mb-1">Total Experience</label>
                   <input
                     type="text"
-                    placeholder="e.g. 6 Years"
+                    placeholder="6 Years"
                     value={editForm.total_experience}
                     onChange={(e) => setEditForm({ ...editForm, total_experience: e.target.value })}
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
@@ -672,11 +671,11 @@ function TeacherProfileEditorDrawer({
               <div className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Homeroom Class &amp; Section</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">Homeroom Class &amp; Section</label>
                     <select
                       value={editForm.homeroom_class_id}
                       onChange={(e) => setEditForm({ ...editForm, homeroom_class_id: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      className="w-full h-10 px-3 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#185adb]/15 focus:border-[#185adb] transition-all"
                     >
                       <option value="">No Homeroom Assigned</option>
                       {availableClasses.map((cls: any) => {
@@ -691,54 +690,36 @@ function TeacherProfileEditorDrawer({
                     </select>
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Max Weekly Periods Capacity</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">Max Weekly Periods Capacity</label>
                     <input
                       type="number"
                       min="1"
                       max="60"
                       value={editForm.max_periods_per_week}
                       onChange={(e) => setEditForm({ ...editForm, max_periods_per_week: Number(e.target.value) || 30 })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      className="w-full h-10 px-3 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#185adb]/15 focus:border-[#185adb] transition-all"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-700 mb-1">Examination Responsibility</label>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">Examination Responsibility</label>
                     <input
                       type="text"
-                      placeholder="e.g. Science Lab Evaluator"
+                      placeholder="Science Lab Evaluator"
                       value={editForm.examination_duties}
                       onChange={(e) => setEditForm({ ...editForm, examination_duties: e.target.value })}
-                      className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                      className="w-full h-10 px-3 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#185adb]/15 focus:border-[#185adb] transition-all"
                     />
                   </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div>
-                    <h4 className="font-bold text-slate-900">Grade-Level Subject Matrix (Subject + Roman Class)</h4>
-                    <p className="text-[11px] text-slate-500">
-                      Check Primary (P) or Secondary (S) subjects by class level (e.g. Science VI vs Science XII) so timetable auto-scheduling assigns only level-qualified faculty.
-                    </p>
-                  </div>
-                  <TeacherSubjectMatrix
-                    primarySubjects={editForm.primary_subjects || []}
-                    secondarySubjects={editForm.secondary_subjects || []}
-                    onChange={(nextP, nextS) =>
-                      setEditForm({ ...editForm, primary_subjects: nextP, secondary_subjects: nextS })
-                    }
-                    classesCatalog={availableClasses}
-                    subjectsCatalog={subjectsCatalog}
-                  />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Faculty Teaching &amp; Lab Notes</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1.5">Faculty Teaching &amp; Lab Notes</label>
                   <textarea
-                    rows={2}
-                    placeholder="Specific lab slots, mentoring duties, or availability constraints..."
+                    rows={4}
+                    placeholder="Lab slots, mentoring duties, or availability constraints"
                     value={editForm.notes}
                     onChange={(e) => setEditForm({ ...editForm, notes: e.target.value })}
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                    className="w-full p-3 bg-slate-50/80 border border-slate-200 rounded-xl text-xs text-slate-800 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#185adb]/15 focus:border-[#185adb] transition-all"
                   />
                 </div>
               </div>
@@ -746,12 +727,7 @@ function TeacherProfileEditorDrawer({
           </div>
 
           {/* Sticky Footer */}
-          <div className="px-6 py-4 border-t border-slate-100 bg-white flex items-center justify-between gap-3 shrink-0 text-xs">
-            <span className="text-slate-400">
-              Primary: <strong className="text-slate-700">{(editForm.primary_subjects || []).length}</strong> • Secondary:{' '}
-              <strong className="text-slate-700">{(editForm.secondary_subjects || []).length}</strong>
-            </span>
-            <div className="flex items-center gap-2.5">
+          <div className="px-6 py-4 border-t border-slate-200/80 bg-white flex items-center justify-end gap-2.5 shrink-0 text-xs">
               <button
                 type="button"
                 onClick={() => setIsEditModalOpen(false)}
@@ -772,12 +748,11 @@ function TeacherProfileEditorDrawer({
                 ) : (
                   <>
                     <CheckCircle2 className="w-4 h-4" />
-                    <span>Save Complete Profile</span>
+                    <span>Save Profile</span>
                   </>
                 )}
               </button>
             </div>
-          </div>
         </form>
       </div>
     </div>

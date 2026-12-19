@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
@@ -445,17 +445,34 @@ export async function GET(request: Request) {
       if (f.class_id) feeByClassId.set(f.class_id, f);
     });
 
+    const activeClassIdSet = new Set(classes.map((c: any) => String(c.id)));
+    const primaryClassByStudentId = new Map<string, string>();
+    enrichedStudents.forEach((s: any) => {
+      if (s.id && s.class_id && activeClassIdSet.has(String(s.class_id))) {
+        primaryClassByStudentId.set(String(s.id), String(s.class_id));
+      }
+    });
+    enrollments.forEach((e: any) => {
+      if (e.status === 'ACTIVE' && e.student_id && e.class_id && activeClassIdSet.has(String(e.class_id))) {
+        if (!primaryClassByStudentId.has(String(e.student_id))) {
+          primaryClassByStudentId.set(String(e.student_id), String(e.class_id));
+        }
+      }
+    });
+
+    // Deduplicate ACTIVE enrollments so a student never appears in two classes at once
+    const normalizedEnrollments = enrollments.filter((e: any) => {
+      if (e.status !== 'ACTIVE') return true;
+      return primaryClassByStudentId.get(String(e.student_id)) === String(e.class_id);
+    });
+
     const enrichedClasses = classes.map((cls: any) => {
-      const clsEnrollments = enrollments.filter((e: any) => e.class_id === cls.id);
+      const clsEnrollments = normalizedEnrollments.filter((e: any) => e.class_id === cls.id);
       const clsInvites = invitations.filter((i: any) => i.class_id === cls.id);
 
-      // Union of ACTIVE enrollments + students linked directly by class_id so counts never drift
       const activeStudentIds = new Set<string>();
-      clsEnrollments.forEach((e: any) => {
-        if (e.status === 'ACTIVE' && e.student_id) activeStudentIds.add(e.student_id);
-      });
-      enrichedStudents.forEach((s: any) => {
-        if (s.class_id === cls.id && s.id) activeStudentIds.add(s.id);
+      primaryClassByStudentId.forEach((cid, sid) => {
+        if (cid === String(cls.id)) activeStudentIds.add(sid);
       });
 
       const clsSubjects = classSubjects.filter((cs: any) => cs.class_id === cls.id);
@@ -499,7 +516,7 @@ export async function GET(request: Request) {
       classes: enrichedClasses,
       students: enrichedStudents,
       teachers: enrichedTeachers,
-      enrollments,
+      enrollments: normalizedEnrollments,
       invitations,
       periodSlots,
       timetableSlots,
@@ -850,6 +867,7 @@ export async function POST(request: Request) {
 
       invalidateCache('api_institution_');
       invalidateCache('api_teacher_');
+      invalidateCache('api_mobile_bundle_');
       return NextResponse.json({ success: true, classItem: updated[0], message: 'Homeroom updated' });
     }
 
@@ -1036,9 +1054,15 @@ export async function POST(request: Request) {
 
         await query(
           `UPDATE institutional_students
-           SET fee_amount_due = $1, fee_status = $2, updated_at = NOW()
-           WHERE id = $3;`,
-          [existingDue, feeStatus, stuId]
+           SET class_id = $1,
+               class_grade = $2,
+               section = $3,
+               roll_number = COALESCE($4, roll_number),
+               fee_amount_due = $5,
+               fee_status = $6,
+               updated_at = NOW()
+           WHERE id = $7;`,
+          [class_id, cls.class_grade, cls.section, item.roll_number || null, existingDue, feeStatus, stuId]
         );
 
         await query(
@@ -1662,33 +1686,77 @@ export async function DELETE(request: Request) {
       [id, instId, cls.class_grade || '', cls.section || '']
     );
 
-    // Soft-archive class while preserving historical fee structures and enrollment records
+    // Permanently hard-delete class/section and clean up child mappings & schedules
     await query(
-      `UPDATE institutional_class_enrollments
-       SET status = 'ARCHIVED'
-       WHERE class_id = $1 AND institution_id = $2 AND status = 'ACTIVE';`,
+      `DELETE FROM institutional_class_subjects WHERE class_id = $1 AND institution_id = $2;`,
       [id, instId]
-    );
+    ).catch(() => {});
     await query(
-      `UPDATE institutional_classes
-       SET is_active = false, updated_at = NOW()
+      `DELETE FROM institutional_class_enrollments WHERE class_id = $1 AND institution_id = $2;`,
+      [id, instId]
+    ).catch(() => {});
+    await query(
+      `DELETE FROM institutional_timetable_master
+       WHERE institution_id = $1
+         AND (
+           LOWER(TRIM(COALESCE(class_name, ''))) = LOWER(TRIM($2))
+           OR (LOWER(TRIM(COALESCE(grade, ''))) = LOWER(TRIM($3)) AND UPPER(TRIM(COALESCE(section, ''))) = UPPER(TRIM($4)))
+         );`,
+      [instId, cls.class_label || `${cls.class_grade}-${cls.section}`, cls.class_grade || '', cls.section || '']
+    ).catch(() => {});
+    await query(
+      `DELETE FROM institutional_schedules
+       WHERE institution_id = $1
+         AND (title ILIKE $2 OR subtitle ILIKE $2);`,
+      [instId, `%${cls.class_label || `${cls.class_grade}-${cls.section}`}%`]
+    ).catch(() => {});
+
+    // Remove the deleted class label from teachers' academic_duties.classes_taught
+    const deletedGradeBare = normalizeGradeBare(cls.class_grade);
+    const deletedSec = String(cls.section || '').trim().toUpperCase();
+    const staffRows = await query<{ id: string; academic_duties: any }>(
+      `SELECT id, academic_duties FROM institutional_staff WHERE institution_id = $1 AND academic_duties IS NOT NULL;`,
+      [instId]
+    ).catch(fallbackOnOptionalError([]));
+    for (const st of staffRows) {
+      const duties = st.academic_duties && typeof st.academic_duties === 'object' ? { ...st.academic_duties } : null;
+      if (!duties || !Array.isArray(duties.classes_taught)) continue;
+      const filtered = duties.classes_taught.filter((entry: any) => {
+        const m = String(entry || '').match(/(?:Class\s*)?(\d+)\s*[-\s]*([A-Za-z])?/i);
+        if (!m) return true;
+        const g = m[1];
+        const s = (m[2] || '').toUpperCase();
+        return !(g === deletedGradeBare && (!deletedSec || s === deletedSec));
+      });
+      if (filtered.length !== duties.classes_taught.length) {
+        duties.classes_taught = filtered;
+        await query(`UPDATE institutional_staff SET academic_duties = $1::jsonb, updated_at = NOW() WHERE id = $2;`, [
+          JSON.stringify(duties),
+          st.id,
+        ]).catch(() => {});
+      }
+    }
+
+    await query(
+      `DELETE FROM institutional_classes
        WHERE id = $1 AND institution_id = $2;`,
       [id, instId]
     );
 
     await logInstitutionAudit({
       institutionId: instId,
-      action: 'CLASS_ARCHIVED',
+      action: 'CLASS_HARD_DELETED',
       entity: 'institutional_classes',
       entityId: id,
-      details: `Archived ${cls.class_grade}-${cls.section} while preserving historical enrollments and fee structures`,
+      details: `Permanently deleted ${cls.class_grade}-${cls.section} and cleared associated schedules & enrollments`,
       severity: 'warning',
     });
 
     invalidateCache('api_institution_');
     invalidateCache(`students:${instId}`);
     invalidateCache('api_teacher_');
-    return NextResponse.json({ success: true, message: 'Class deleted' });
+    invalidateCache('api_mobile_bundle_');
+    return NextResponse.json({ success: true, deleted: true, message: 'Class & section permanently deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
   }

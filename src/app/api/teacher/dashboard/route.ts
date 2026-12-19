@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
@@ -53,12 +53,13 @@ export async function GET(request: Request) {
         );
 
     // 2. Fetch institution, infrastructure, students, schedules, notices concurrently
-    const [instRes, infraRes, studentsRes, schedulesRes, noticesRes, subjectsCatalog, qual] = await Promise.all([
+    const [instRes, infraRes, studentsRes, schedulesRes, noticesRes, subjectsCatalog, qual, teacherClassSubjects] = await Promise.all([
       query(`SELECT id, name, slug, domain, contact_email FROM institutions WHERE id = $1 LIMIT 1;`, [institutionId]),
       query(
         `SELECT id, room_number, class_label as name, 'classroom' as space_type, academic_year as building_block,
                 '' as floor_number, REGEXP_REPLACE(class_grade, '^Class\\s*', '', 'i') as assigned_grade,
-                section as assigned_section, max_capacity as standard_capacity, max_capacity as exam_capacity
+                section as assigned_section, max_capacity as standard_capacity, max_capacity as exam_capacity,
+                homeroom_teacher_id
          FROM institutional_classes
          WHERE institution_id = $1 AND is_active = true
          ORDER BY room_number ASC;`,
@@ -96,6 +97,13 @@ export async function GET(request: Request) {
         [institutionId]
       ),
       getTeacherSubjectQualifications(institutionId, teacher.id, teacher.academic_duties),
+      query<{ class_id: string; subject_name: string }>(
+        `SELECT cs.class_id::text, COALESCE(s.name, '') AS subject_name
+         FROM institutional_class_subjects cs
+         LEFT JOIN institutional_subjects s ON s.id = cs.subject_id
+         WHERE cs.institution_id = $1 AND cs.teacher_id = $2;`,
+        [institutionId, teacher.id]
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     const institution = instRes[0] ?? null;
@@ -107,41 +115,78 @@ export async function GET(request: Request) {
         ? duties.classes_taught
         : [];
 
-    // Map classes with student counts and infrastructure rooms
-    const classes = rawClassesTaught.map((clsStr: string, idx: number) => {
-      // e.g. "Class 10 A" or "Class 9 A"
-      const match = clsStr.match(/(?:Class\s*)?(\d+)\s*([A-Za-z])?/i);
+    // Map classes from: (1) institutional_class_subjects, (2) homeroom_teacher_id, and (3) academic_duties.classes_taught
+    // Always matched against active institutional_classes (infraRes) so deleted sections never appear.
+    const subjectsByClassId = new Map<string, string[]>();
+    for (const row of teacherClassSubjects || []) {
+      const cid = String(row.class_id || '');
+      const sName = String(row.subject_name || '').trim();
+      if (!cid) continue;
+      if (!subjectsByClassId.has(cid)) subjectsByClassId.set(cid, []);
+      if (sName && !subjectsByClassId.get(cid)!.includes(sName)) {
+        subjectsByClassId.get(cid)!.push(sName);
+      }
+    }
+
+    const assignedRoomMap = new Map<string, { room: any; label?: string }>();
+
+    // 1) Homeroom & subject-assigned active classes
+    for (const room of infraRes) {
+      const rid = String(room.id);
+      if (room.homeroom_teacher_id === teacher.id || subjectsByClassId.has(rid)) {
+        assignedRoomMap.set(rid, {
+          room,
+          label: room.name || `Class ${room.assigned_grade} - ${room.assigned_section}`,
+        });
+      }
+    }
+
+    // 2) Explicit classes_taught in academic_duties (filtered to active sections)
+    for (const clsStr of rawClassesTaught) {
+      const match = clsStr.match(/(?:Class\s*)?(\d+)\s*[-\s]*([A-Za-z])?/i);
       const grade = match ? match[1] : '';
       const section = match && match[2] ? match[2].toUpperCase() : '';
-      const badge = `${grade}${section}` || '—';
+      if (!grade) continue;
 
-      // Find matching room in infrastructure
       const matchingRoom = infraRes.find(
-        (r) => String(r.assigned_grade) === grade && (!section || r.assigned_section === section)
+        (r) =>
+          String(r.assigned_grade).trim() === grade &&
+          (!section || String(r.assigned_section || '').trim().toUpperCase() === section)
       );
+      if (matchingRoom && !assignedRoomMap.has(String(matchingRoom.id))) {
+        assignedRoomMap.set(String(matchingRoom.id), { room: matchingRoom, label: clsStr });
+      }
+    }
 
-      // Count students belonging to this class
+    const classes = Array.from(assignedRoomMap.values()).map(({ room, label }) => {
+      const grade = String(room.assigned_grade || '').trim();
+      const section = String(room.assigned_section || '').trim().toUpperCase();
+      const badge = `${grade}${section}` || '—';
+      const classSubjectsList = subjectsByClassId.get(String(room.id)) || [];
+      const fallbackSubject = Array.isArray(duties?.subjectsTaught) ? String(duties.subjectsTaught[0] || '') : '';
+      const subjectLabel = classSubjectsList.length > 0 ? classSubjectsList.join(', ') : fallbackSubject;
+
       const matchingStudents = studentsRes.filter((s) => {
         const sGrade = String(s.class_grade || '').replace(/\D/g, '');
-        return sGrade === grade && (!section || s.section === section);
+        return sGrade === grade && (!section || String(s.section || '').trim().toUpperCase() === section);
       });
 
-      if (!grade) return null;
-
       return {
-        id: `cls-${grade}-${section || idx}`,
-        name: clsStr,
+        id: room.id,
+        name: label || `Class ${grade} - ${section}`,
         grade,
         class_grade: grade,
         section,
-        subject: Array.isArray(duties?.subjectsTaught) ? String(duties.subjectsTaught[0] || '') : '',
+        subject: subjectLabel,
+        subjects: classSubjectsList,
+        isHomeroom: room.homeroom_teacher_id === teacher.id,
         badge,
-        roomNumber: matchingRoom ? matchingRoom.room_number : 'Room not specified',
-        buildingBlock: matchingRoom ? matchingRoom.building_block : 'Not specified',
+        roomNumber: room.room_number || 'Room not specified',
+        buildingBlock: room.building_block || 'Not specified',
         studentCount: matchingStudents.length,
         students: matchingStudents,
       };
-    }).filter((item): item is NonNullable<typeof item> => item !== null);
+    });
 
     // If teacher had no classes listed in academic_duties, derive only explicitly assigned infrastructure classes
     if (classes.length === 0 && infraRes.length > 0) {
@@ -162,6 +207,8 @@ export async function GET(request: Request) {
           class_grade: grade,
           section,
           subject: Array.isArray(duties?.subjectsTaught) ? String(duties.subjectsTaught[0] || '') : '',
+          subjects: [],
+          isHomeroom: room.homeroom_teacher_id === teacher.id,
           badge: `${grade}${section}`,
           roomNumber: room.room_number,
           buildingBlock: room.building_block || 'Not specified',
@@ -433,6 +480,7 @@ export async function GET(request: Request) {
       languages: Array.isArray(pd.languages) ? pd.languages : [],
       alt_phone: pd.alt_phone || null,
       bio: pd.bio || null,
+      teaching_philosophy: pd.teaching_philosophy || null,
       primary_subjects: qual.primary_subjects,
       secondary_subjects: qual.secondary_subjects,
       max_periods_per_week: qual.max_periods_per_week,
@@ -471,11 +519,12 @@ export async function GET(request: Request) {
       pendingWork,
       upcomingEvents,
       homeroomClass,
+      assignedHomeroom: homeroomClass ? `${homeroomClass.class_grade}${homeroomClass.section ? `-${homeroomClass.section}` : ''}` : null,
       examinations: activeExamsRes,
       examDuties,
       stats: {
         assignedClassesCount: classes.length,
-        totalStudentsCount: studentsRes.length,
+        totalStudentsCount,
         attendanceRate,
         pendingEvaluationsCount: pendingWork.length,
       },

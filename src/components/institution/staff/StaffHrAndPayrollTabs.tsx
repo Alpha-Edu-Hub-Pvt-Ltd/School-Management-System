@@ -27,7 +27,7 @@ export function StaffHrAndPayrollTabs({
         {/* ========================================================
             TAB 5: ATTENDANCE
            ======================================================== */}
-        {activeTab === 'attendance' && (
+        {activeTab === 'attendance_leave' && (
           <div className="space-y-6">
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <div className="bg-white rounded-2xl p-4 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
@@ -131,7 +131,7 @@ export function StaffHrAndPayrollTabs({
         {/* ========================================================
             TAB 6: LEAVE
            ======================================================== */}
-        {activeTab === 'leave' && (
+        {activeTab === 'attendance_leave' && (
           <div className="space-y-6">
             {/* Balances */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -220,7 +220,7 @@ export function StaffHrAndPayrollTabs({
         {/* ========================================================
             TAB 7: SALARY & PAYROLL
            ======================================================== */}
-        {activeTab === 'salary' && (
+        {activeTab === 'payroll_docs' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
               {/* Earnings Breakdown */}

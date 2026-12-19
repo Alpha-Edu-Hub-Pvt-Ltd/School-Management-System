@@ -43,13 +43,10 @@ export function StaffComplianceAndHistoryTabs({
         {/* ========================================================
             TAB 8: DOCUMENTS
            ======================================================== */}
-        {activeTab === 'documents' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+        {activeTab === 'payroll_docs' && (
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">Uploaded Certificates & Legal Documents</h2>
-                <p className="text-xs text-slate-400">Educational degrees, experience letters, identity verification, and contracts</p>
-              </div>
+              <h2 className="text-base font-semibold text-slate-900">Certificates &amp; Legal Documents</h2>
               <button
                 onClick={() => setIsDocUploadOpen(true)}
                 className="px-3.5 py-2 text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl transition-colors"
@@ -125,7 +122,7 @@ export function StaffComplianceAndHistoryTabs({
         {/* ========================================================
             TAB 9: PERFORMANCE
            ======================================================== */}
-        {activeTab === 'performance' && (
+        {activeTab === 'academics' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Appraisal Summary */}
@@ -217,11 +214,10 @@ export function StaffComplianceAndHistoryTabs({
         {/* ========================================================
             TAB 10: ACCOUNT & ACCESS
            ======================================================== */}
-        {activeTab === 'access' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+        {activeTab === 'payroll_docs' && (
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
             <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-base font-bold text-slate-900">Portal Credentials & Security Permissions</h2>
-              <p className="text-xs text-slate-400">Institutional SSO login status, role assignments, and authentication audit</p>
+              <h2 className="text-base font-semibold text-slate-900">Portal Credentials &amp; Security Permissions</h2>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 text-xs">
@@ -283,11 +279,10 @@ export function StaffComplianceAndHistoryTabs({
         {/* ========================================================
             TAB 11: HISTORY
            ======================================================== */}
-        {activeTab === 'history' && (
-          <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
+        {activeTab === 'profile' && (
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] space-y-6">
             <div className="border-b border-slate-100 pb-4">
-              <h2 className="text-base font-bold text-slate-900">Career & Institutional History Timeline</h2>
-              <p className="text-xs text-slate-400">Promotions, designation adjustments, salary appraisals, and confirmation milestones</p>
+              <h2 className="text-base font-semibold text-slate-900">Career &amp; Institutional History</h2>
             </div>
 
             {history.length > 0 ? (

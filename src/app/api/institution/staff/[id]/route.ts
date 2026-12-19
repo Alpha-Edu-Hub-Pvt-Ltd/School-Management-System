@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, invalidateCacheAsync } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -31,8 +31,8 @@ export async function GET(
       SELECT 
         id, institution_id, staff_code, full_name, email, phone,
         designation, staff_type, department, employment_type,
-        to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
-        to_char(date_joined, 'DD Month YYYY') as date_joined_formatted,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') as date_joined_iso,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') as date_joined_formatted,
         reporting_to, status, avatar_url, monthly_salary,
         personal_details, employment_details, academic_duties,
         attendance_stats, leave_details, salary_payroll,
@@ -371,8 +371,8 @@ export async function PUT(
         updated_at = NOW()
       WHERE id = $17 AND institution_id = $18
       RETURNING *,
-        to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
-        to_char(date_joined, 'DD Month YYYY') as date_joined_formatted;
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') as date_joined_iso,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') as date_joined_formatted;
       `,
       [
         targetName ?? null,
@@ -407,6 +407,7 @@ export async function PUT(
     invalidateCache('api_institution_timetable_');
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
+    await invalidateCacheAsync('api_mobile_bundle_faculty_');
 
     try {
       await query(

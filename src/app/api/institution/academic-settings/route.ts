@@ -27,7 +27,7 @@ export async function GET(request: Request) {
 
     const cacheKey = `api_institution_academic_settings_${instId}`;
     const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
-      const [instRows, subjects, designations, staffDesignationCounts, classes, timetableConfigRows, gradingScales] =
+      const [instRows, subjects, designations, staffDesignationCounts, classes, timetableConfigRows, gradingScales, facultyRows, classSubjectRows] =
         await Promise.all([
           query(
             `SELECT id, name, slug, current_academic_year
@@ -98,6 +98,25 @@ export async function GET(request: Request) {
              ORDER BY is_default DESC, created_at DESC;`,
             [instId]
           ),
+          query(
+            `SELECT id, staff_code, full_name, email, designation, staff_type, academic_duties
+             FROM institutional_staff
+             WHERE institution_id = $1
+               AND COALESCE(status, 'active') = 'active'
+               AND COALESCE(staff_type, 'Teacher') = 'Teacher'
+             ORDER BY full_name ASC;`,
+            [instId]
+          ),
+          query(
+            `SELECT cs.class_id::text, cs.subject_id::text, cs.teacher_id::text,
+                    COALESCE(s.name, '') AS subject_name,
+                    COALESCE(c.class_label, CONCAT(c.class_grade, '-', c.section)) AS class_label
+             FROM institutional_class_subjects cs
+             JOIN institutional_classes c ON c.id = cs.class_id AND COALESCE(c.is_active, true) = true
+             LEFT JOIN institutional_subjects s ON s.id = cs.subject_id
+             WHERE cs.institution_id = $1 AND cs.teacher_id IS NOT NULL;`,
+            [instId]
+          ),
         ]);
 
       const staffCountMap = new Map<string, number>();
@@ -110,12 +129,42 @@ export async function GET(request: Request) {
         staff_count: staffCountMap.get(String(d.name || '').trim().toLowerCase()) || 0,
       }));
 
+      const faculty = (facultyRows || []).map((f: any) => {
+        const duties = f.academic_duties && typeof f.academic_duties === 'object' ? f.academic_duties : {};
+        const pairs = (classSubjectRows || []).filter((r: any) => r.teacher_id === f.id);
+        const homerooms = (classes || []).filter((c: any) => c.homeroom_teacher_id === f.id);
+        const dutyClasses: string[] = Array.isArray(duties.classes_taught) ? duties.classes_taught : [];
+        const dutySubjects: string[] = Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : [];
+
+        return {
+          id: f.id,
+          staff_code: f.staff_code,
+          full_name: f.full_name,
+          email: f.email,
+          designation: f.designation || 'Teacher',
+          academic_duties: duties,
+          homeroom_classes: homerooms.map((c: any) => ({
+            id: c.id,
+            label: c.class_label || `${c.class_grade}-${c.section}`,
+          })),
+          subject_class_pairs: pairs.map((p: any) => ({
+            class_id: p.class_id,
+            class_label: p.class_label,
+            subject_id: p.subject_id,
+            subject_name: p.subject_name,
+          })),
+          duty_classes: dutyClasses,
+          duty_subjects: dutySubjects,
+        };
+      });
+
       return {
         success: true,
         institution: instRows[0] || tenant,
         subjects: subjects || [],
         designations: enrichedDesignations,
         classes: classes || [],
+        faculty,
         timetableConfig: timetableConfigRows[0] || null,
         gradingScales: gradingScales || [],
       };
@@ -164,20 +213,39 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Subject name is required' }, { status: 400 });
       }
 
-      const existing = await query(
-        `SELECT id, is_active FROM institutional_subjects
+      const existing = await query<{ id: string; is_active: boolean; name: string; code: string }>(
+        `SELECT id, is_active, name, code FROM institutional_subjects
          WHERE institution_id = $1 AND (LOWER(TRIM(name)) = LOWER($2) OR (UPPER(TRIM(code)) = UPPER($3) AND $3 <> ''))
-         LIMIT 1;`,
+         ORDER BY is_active DESC;`,
         [instId, name, rawCode]
       );
 
-      let subjectRow: any;
-      if (existing.length > 0 && existing[0].is_active) {
+      const activeDup = existing.find((r) => r.is_active);
+      if (activeDup) {
         return NextResponse.json(
           { success: false, error: `Subject "${name}" or code "${rawCode}" already exists.` },
           { status: 409 }
         );
-      } else if (existing.length > 0 && !existing[0].is_active) {
+      }
+
+      // Clean up any leftover soft-deleted rows matching name or code so uq_inst_subject_name never collides
+      for (const stale of existing.filter((r) => !r.is_active)) {
+        await query(
+          `DELETE FROM institutional_class_subjects WHERE subject_id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+        await query(
+          `DELETE FROM institutional_staff_subjects WHERE subject_id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+        await query(
+          `DELETE FROM institutional_subjects WHERE id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+      }
+
+      let subjectRow: any;
+      if (false) {
         const reactivated = await query(
           `UPDATE institutional_subjects
            SET is_active = true, name = $2, code = $3, category = $4,
@@ -285,6 +353,106 @@ export async function POST(request: Request) {
         success: true,
         mappedCount: classIds.length,
         message: `Mapped ${sub.name} to ${classIds.length} class(es)`,
+      });
+    }
+
+    // 4. Update Faculty Class & Subject Assignments
+    if (action === 'update_faculty_assignments') {
+      const staffId = typeof body.staff_id === 'string' ? body.staff_id.trim() : '';
+      if (!staffId || !isValidUUID(staffId)) {
+        return NextResponse.json({ success: false, error: 'Valid staff_id is required' }, { status: 400 });
+      }
+
+      const staffRes = await query<{ id: string; full_name: string; academic_duties: any }>(
+        `SELECT id, full_name, academic_duties FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [staffId, instId]
+      );
+      if (!staffRes.length) {
+        return NextResponse.json({ success: false, error: 'Faculty member not found' }, { status: 404 });
+      }
+
+      const classIds: string[] = Array.isArray(body.class_ids)
+        ? body.class_ids.filter((id: unknown) => typeof id === 'string' && isValidUUID(id))
+        : [];
+      const subjectIds: string[] = Array.isArray(body.subject_ids)
+        ? body.subject_ids.filter((id: unknown) => typeof id === 'string' && isValidUUID(id))
+        : [];
+      const pairs: Array<{ class_id: string; subject_id: string }> = Array.isArray(body.class_subject_pairs)
+        ? body.class_subject_pairs.filter(
+            (p: any) => p && typeof p.class_id === 'string' && isValidUUID(p.class_id) && typeof p.subject_id === 'string' && isValidUUID(p.subject_id)
+          )
+        : [];
+
+      const [activeClasses, activeSubjects] = await Promise.all([
+        query<{ id: string; class_grade: string; section: string; class_label: string | null }>(
+          `SELECT id, class_grade, section, class_label FROM institutional_classes WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`,
+          [instId]
+        ),
+        query<{ id: string; name: string; default_max_marks: number | null; default_passing_marks: number | null }>(
+          `SELECT id, name, default_max_marks, default_passing_marks FROM institutional_subjects WHERE institution_id = $1 AND is_active = true;`,
+          [instId]
+        ),
+      ]);
+
+      const classLabelMap = new Map(
+        activeClasses.map((c) => [c.id, c.class_label || `${c.class_grade}-${c.section}`])
+      );
+      const subjectObjMap = new Map(activeSubjects.map((s) => [s.id, s]));
+
+      const classesTaught = classIds
+        .map((cid) => classLabelMap.get(cid))
+        .filter((v): v is string => Boolean(v));
+      const subjectsTaught = subjectIds
+        .map((sid) => subjectObjMap.get(sid)?.name)
+        .filter((v): v is string => Boolean(v));
+
+      const existingDuties =
+        staffRes[0].academic_duties && typeof staffRes[0].academic_duties === 'object'
+          ? { ...staffRes[0].academic_duties }
+          : {};
+      const nextDuties = {
+        ...existingDuties,
+        classes_taught: classesTaught,
+        subjectsTaught,
+      };
+
+      await query(
+        `UPDATE institutional_staff SET academic_duties = $1::jsonb, updated_at = NOW() WHERE id = $2 AND institution_id = $3;`,
+        [JSON.stringify(nextDuties), staffId, instId]
+      );
+
+      // Sync institutional_class_subjects mappings for this teacher
+      await query(
+        `UPDATE institutional_class_subjects SET teacher_id = NULL, updated_at = NOW() WHERE institution_id = $1 AND teacher_id = $2;`,
+        [instId, staffId]
+      );
+
+      const touchedClassIds = new Set<string>();
+      for (const pair of pairs) {
+        const sub = subjectObjMap.get(pair.subject_id);
+        if (!sub || !classLabelMap.has(pair.class_id)) continue;
+        await query(
+          `INSERT INTO institutional_class_subjects (
+             institution_id, class_id, subject_id, teacher_id, max_marks, passing_marks, periods_per_week
+           )
+           VALUES ($1, $2, $3, $4, $5, $6, 5)
+           ON CONFLICT (institution_id, class_id, subject_id)
+           DO UPDATE SET teacher_id = $4, updated_at = NOW();`,
+          [instId, pair.class_id, pair.subject_id, staffId, sub.default_max_marks ?? 100, sub.default_passing_marks ?? 33]
+        );
+        touchedClassIds.add(pair.class_id);
+      }
+      for (const cid of Array.from(touchedClassIds)) {
+        await syncClassSubjectsJsonb(instId, cid);
+      }
+
+      invalidateCache('api_institution_');
+      invalidateCache('api_teacher_');
+      invalidateCache('api_mobile_bundle_');
+
+      return NextResponse.json({
+        success: true,
+        message: `Updated class & subject assignments for ${staffRes[0].full_name}`,
       });
     }
 
@@ -476,14 +644,13 @@ export async function DELETE(request: Request) {
     }
 
     await query(
-      `UPDATE institutional_designations
-       SET is_active = false, updated_at = NOW()
+      `DELETE FROM institutional_designations
        WHERE id = $1 AND institution_id = $2;`,
       [designationId, instId]
     );
 
     invalidateCache('api_institution_');
-    return NextResponse.json({ success: true, message: 'Designation removed from catalog' });
+    return NextResponse.json({ success: true, deleted: true, message: 'Designation permanently deleted' });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete designation' },

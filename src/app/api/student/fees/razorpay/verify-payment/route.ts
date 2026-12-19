@@ -1,8 +1,10 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
 import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
+import { invalidateCacheAsync } from '@/lib/cache';
 import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
@@ -37,14 +39,18 @@ export async function POST(request: Request) {
       );
     }
     const paymentLinkId = String(body.paymentLinkId || '').trim();
+    const razorpayOrderId = String(body.razorpayOrderId || '').trim();
+    const razorpayPaymentId = String(body.razorpayPaymentId || '').trim();
+    const razorpaySignature = String(body.razorpaySignature || '').trim();
     const studentCode = String(body.studentCode || '').trim();
     const studentId = auth.userId;
     const institutionId = auth.tenantId;
     const title = String(body.title || 'Academic Fee Payment').trim();
 
-    if (!paymentLinkId || !studentCode) {
+    const isOrderCheckout = Boolean(razorpayOrderId && razorpayPaymentId && razorpaySignature);
+    if (!studentCode || (!paymentLinkId && !isOrderCheckout)) {
       return NextResponse.json(
-        { success: false, error: 'paymentLinkId and studentCode are required.' },
+        { success: false, error: 'Payment verification reference and studentCode are required.' },
         { status: 400 }
       );
     }
@@ -61,44 +67,141 @@ export async function POST(request: Request) {
       );
     }
     const { keyId, keySecret } = creds;
-
     const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
-    const rzpRes = await fetch(
-      `https://api.razorpay.com/v1/payment_links/${encodeURIComponent(paymentLinkId)}`,
-      {
-        method: 'GET',
-        headers: { Authorization: `Basic ${authHeader}` },
+
+    let isPaid = false;
+    let status = 'created';
+    let paymentId: string | undefined;
+    let amountPaidInRupees = 0;
+
+    if (isOrderCheckout) {
+      const expectedSig = crypto
+        .createHmac('sha256', keySecret)
+        .update(`${razorpayOrderId}|${razorpayPaymentId}`)
+        .digest('hex');
+      const expectedBuf = Buffer.from(expectedSig, 'utf8');
+      const actualBuf = Buffer.from(razorpaySignature, 'utf8');
+      if (
+        expectedBuf.length !== actualBuf.length ||
+        !crypto.timingSafeEqual(expectedBuf, actualBuf)
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid payment signature.' },
+          { status: 403 }
+        );
       }
-    );
 
-    const data = (await rzpRes.json().catch(() => ({}))) as {
-      status?: string;
-      amount_paid?: number;
-      payments?: { payment_id?: string; status?: string }[];
-      notes?: { student_id?: string; institution_id?: string };
-      error?: { description?: string };
-    };
+      const [orderRes, paymentRes] = await Promise.all([
+        fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpayOrderId)}`, {
+          method: 'GET',
+          headers: { Authorization: `Basic ${authHeader}` },
+        }),
+        fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}`, {
+          method: 'GET',
+          headers: { Authorization: `Basic ${authHeader}` },
+        }),
+      ]);
 
-    if (!rzpRes.ok) {
-      return NextResponse.json(
-        { success: false, error: data?.error?.description || 'Failed to verify Razorpay payment.' },
-        { status: 502 }
+      const orderData = (await orderRes.json().catch(() => ({}))) as {
+        notes?: { student_id?: string; institution_id?: string };
+        error?: { description?: string };
+      };
+      const paymentData = (await paymentRes.json().catch(() => ({}))) as {
+        id?: string;
+        order_id?: string;
+        status?: string;
+        amount?: number;
+        currency?: string;
+        error?: { description?: string };
+      };
+
+      if (!orderRes.ok || !paymentRes.ok) {
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              paymentData?.error?.description ||
+              orderData?.error?.description ||
+              'Failed to verify Razorpay order payment.',
+          },
+          { status: 502 }
+        );
+      }
+
+      if (
+        orderData.notes?.student_id !== studentId ||
+        orderData.notes?.institution_id !== institutionId ||
+        paymentData.order_id !== razorpayOrderId
+      ) {
+        return NextResponse.json(
+          { success: false, error: 'Payment order is outside your session.' },
+          { status: 403 }
+        );
+      }
+
+      if (paymentData.status === 'authorized' && paymentData.amount) {
+        const capRes = await fetch(
+          `https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpayPaymentId)}/capture`,
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Basic ${authHeader}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              amount: paymentData.amount,
+              currency: paymentData.currency || 'INR',
+            }),
+          }
+        );
+        if (capRes.ok) {
+          paymentData.status = 'captured';
+        }
+      }
+
+      status = paymentData.status || 'created';
+      isPaid = status === 'captured';
+      paymentId = paymentData.id || razorpayPaymentId;
+      amountPaidInRupees = Number(paymentData.amount ?? 0) / 100;
+    } else {
+      const rzpRes = await fetch(
+        `https://api.razorpay.com/v1/payment_links/${encodeURIComponent(paymentLinkId)}`,
+        {
+          method: 'GET',
+          headers: { Authorization: `Basic ${authHeader}` },
+        }
       );
-    }
 
-    if (data.notes?.student_id !== studentId || data.notes?.institution_id !== institutionId) {
-      return NextResponse.json({ success: false, error: 'Payment link is outside your session.' }, { status: 403 });
-    }
+      const data = (await rzpRes.json().catch(() => ({}))) as {
+        status?: string;
+        amount_paid?: number;
+        payments?: { payment_id?: string; status?: string }[];
+        notes?: { student_id?: string; institution_id?: string };
+        error?: { description?: string };
+      };
 
-    const isPaid = data.status === 'paid';
-    const paymentId = data.payments?.find((payment) => payment.status === 'captured')?.payment_id;
-    const amountPaidInRupees = Number(data.amount_paid ?? 0) / 100;
+      if (!rzpRes.ok) {
+        return NextResponse.json(
+          { success: false, error: data?.error?.description || 'Failed to verify Razorpay payment.' },
+          { status: 502 }
+        );
+      }
+
+      if (data.notes?.student_id !== studentId || data.notes?.institution_id !== institutionId) {
+        return NextResponse.json({ success: false, error: 'Payment link is outside your session.' }, { status: 403 });
+      }
+
+      status = data?.status || 'created';
+      isPaid = status === 'paid';
+      paymentId = data.payments?.find((payment) => payment.status === 'captured')?.payment_id;
+      amountPaidInRupees = Number(data.amount_paid ?? 0) / 100;
+    }
 
     if (!isPaid) {
       return NextResponse.json({
         success: true,
         isPaid: false,
-        status: data?.status || 'created',
+        status,
         paymentId,
         amountPaidInRupees,
       });
@@ -113,17 +216,20 @@ export async function POST(request: Request) {
       breakdown: { 'Institutional Fee Payment': amountPaidInRupees },
     });
 
-    await dispatchFeeConfirmationPush({
-      institutionId,
-      studentId: atomicResult?.receipt?.student_id || studentId,
-      amountPaid: amountPaidInRupees,
-      receiptNumber: atomicResult?.receipt?.receipt_number,
-    });
+    await Promise.all([
+      dispatchFeeConfirmationPush({
+        institutionId,
+        studentId: atomicResult?.receipt?.student_id || studentId,
+        amountPaid: amountPaidInRupees,
+        receiptNumber: atomicResult?.receipt?.receipt_number,
+      }),
+      invalidateCacheAsync(`api_mobile_bundle_student_${institutionId}_${studentId}`),
+    ]);
 
     return NextResponse.json({
       success: true,
       isPaid: true,
-      status: data?.status || 'paid',
+      status: status || 'paid',
       paymentId,
       amountPaidInRupees,
       receipt: atomicResult.receipt ?? null,
