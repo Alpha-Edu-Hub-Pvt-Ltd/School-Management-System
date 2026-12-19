@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { withCachedQuery } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { publicInstitutionMetadata } from '@/lib/security/institution-response';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
       query(
         `SELECT 
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
-          i.contact_email, i.contact_phone, i.status, i.plan_id, i.app_display_name,
+          i.contact_email, i.contact_phone, i.status, i.plan_id, i.app_display_name, i.notes,
           (SELECT COUNT(*)::int FROM institutional_students WHERE deleted_at IS NULL AND institution_id = i.id) as student_count,
           (SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = i.id) as staff_count,
           i.max_student_capacity, i.max_staff_capacity, i.monthly_fee,
@@ -72,10 +73,12 @@ export async function GET(request: Request) {
       ),
     ]);
 
-    const institution = inst[0] ?? null;
-    if (!institution) {
+    const institutionRow = inst[0] ?? null;
+    if (!institutionRow) {
       return null;
     }
+    const { notes: institutionNotes, ...institutionBase } = institutionRow;
+    const institution = { ...institutionBase, metadata: publicInstitutionMetadata(institutionNotes) };
     const schedules: any[] = schedulesResult;
     const calendarEvents: any[] = calendarEventsResult;
     const notices: any[] = noticesResult;
