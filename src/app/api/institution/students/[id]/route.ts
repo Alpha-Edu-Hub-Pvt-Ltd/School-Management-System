@@ -1,6 +1,6 @@
 import { studentStatuses } from '@/lib/auth/account-status';
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
@@ -436,21 +436,56 @@ export async function DELETE(
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
+    const tenantId = auth.actor.tenantId;
+
+    // Clean up child records & tokens before permanently deleting the student row
+    await query(
+      `DELETE FROM refresh_tokens WHERE user_id::text = $1 AND tenant_id::text = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM user_push_tokens WHERE user_id::text = $1 AND institution_id::text = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM student_subject_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_class_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_assignment_submissions WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_seating WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_marks WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_attendance_records WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+
     const deleted = await query(
-      `UPDATE institutional_students
-       SET deleted_at = NOW(), updated_at = NOW()
-       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL
+      `DELETE FROM institutional_students
+       WHERE id = $1 AND institution_id = $2
        RETURNING id;`,
-      [id, auth.actor.tenantId]
+      [id, tenantId]
     );
     if (deleted.length === 0) {
       return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
     }
 
-    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_']) {
+    for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_', 'api_mobile_bundle_']) {
       invalidateCache(prefix);
     }
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: true, deleted: true });
   } catch (error) {
     return NextResponse.json({ success: false, error: 'Could not delete student' }, { status: getHttpErrorStatus(error) });
   }

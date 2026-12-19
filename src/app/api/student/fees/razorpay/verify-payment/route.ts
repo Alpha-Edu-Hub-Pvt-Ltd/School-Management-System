@@ -4,6 +4,7 @@ import { getHttpErrorStatus } from '@/lib/db';
 import { recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
+import { invalidateCacheAsync } from '@/lib/cache';
 import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
@@ -215,12 +216,15 @@ export async function POST(request: Request) {
       breakdown: { 'Institutional Fee Payment': amountPaidInRupees },
     });
 
-    await dispatchFeeConfirmationPush({
-      institutionId,
-      studentId: atomicResult?.receipt?.student_id || studentId,
-      amountPaid: amountPaidInRupees,
-      receiptNumber: atomicResult?.receipt?.receipt_number,
-    });
+    await Promise.all([
+      dispatchFeeConfirmationPush({
+        institutionId,
+        studentId: atomicResult?.receipt?.student_id || studentId,
+        amountPaid: amountPaidInRupees,
+        receiptNumber: atomicResult?.receipt?.receipt_number,
+      }),
+      invalidateCacheAsync(`api_mobile_bundle_student_${institutionId}_${studentId}`),
+    ]);
 
     return NextResponse.json({
       success: true,

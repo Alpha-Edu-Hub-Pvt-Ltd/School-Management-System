@@ -213,20 +213,39 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Subject name is required' }, { status: 400 });
       }
 
-      const existing = await query(
-        `SELECT id, is_active FROM institutional_subjects
+      const existing = await query<{ id: string; is_active: boolean; name: string; code: string }>(
+        `SELECT id, is_active, name, code FROM institutional_subjects
          WHERE institution_id = $1 AND (LOWER(TRIM(name)) = LOWER($2) OR (UPPER(TRIM(code)) = UPPER($3) AND $3 <> ''))
-         LIMIT 1;`,
+         ORDER BY is_active DESC;`,
         [instId, name, rawCode]
       );
 
-      let subjectRow: any;
-      if (existing.length > 0 && existing[0].is_active) {
+      const activeDup = existing.find((r) => r.is_active);
+      if (activeDup) {
         return NextResponse.json(
           { success: false, error: `Subject "${name}" or code "${rawCode}" already exists.` },
           { status: 409 }
         );
-      } else if (existing.length > 0 && !existing[0].is_active) {
+      }
+
+      // Clean up any leftover soft-deleted rows matching name or code so uq_inst_subject_name never collides
+      for (const stale of existing.filter((r) => !r.is_active)) {
+        await query(
+          `DELETE FROM institutional_class_subjects WHERE subject_id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+        await query(
+          `DELETE FROM institutional_staff_subjects WHERE subject_id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+        await query(
+          `DELETE FROM institutional_subjects WHERE id = $1 AND institution_id = $2;`,
+          [stale.id, instId]
+        );
+      }
+
+      let subjectRow: any;
+      if (false) {
         const reactivated = await query(
           `UPDATE institutional_subjects
            SET is_active = true, name = $2, code = $3, category = $4,
@@ -625,14 +644,13 @@ export async function DELETE(request: Request) {
     }
 
     await query(
-      `UPDATE institutional_designations
-       SET is_active = false, updated_at = NOW()
+      `DELETE FROM institutional_designations
        WHERE id = $1 AND institution_id = $2;`,
       [designationId, instId]
     );
 
     invalidateCache('api_institution_');
-    return NextResponse.json({ success: true, message: 'Designation removed from catalog' });
+    return NextResponse.json({ success: true, deleted: true, message: 'Designation permanently deleted' });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to delete designation' },

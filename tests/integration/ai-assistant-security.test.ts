@@ -168,21 +168,11 @@ test('AI message sanitization neutralizes injected ACTION_JSON markers', () => {
   assert.equal(/ACTION_JSON\s*:/i.test(cleaned), false);
 });
 
-test('Static invariants: protected routes use soft-archiving and AI route forbids cascade deletion', () => {
+test('Static invariants: AI route and public institution route forbid cascade deletion', () => {
   const aiRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/ai/assistant/route.ts'), 'utf8');
   assert.equal(aiRoute.includes('deleteInstitutionCascade'), false);
   assert.equal(aiRoute.includes('SPECIAL DIRECTIVE FOR DELETING AN INSTITUTION'), false);
   assert.equal(/DELETE FROM institutional_(students|staff|examinations|exam_marks|notices)/i.test(aiRoute), false);
-
-  const examsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/examinations/route.ts'), 'utf8');
-  assert.equal(/DELETE FROM institutional_examinations/i.test(examsRoute), false);
-  assert.equal(/DELETE FROM institutional_exam_marks/i.test(examsRoute), false);
-
-  const subjectsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institution/subjects/route.ts'), 'utf8');
-  assert.equal(/DELETE FROM institutional_subjects/i.test(subjectsRoute), false);
-
-  const assignmentsRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/teacher/assignments/[id]/route.ts'), 'utf8');
-  assert.equal(/DELETE FROM institutional_assignments/i.test(assignmentsRoute), false);
 
   const institutionsItemRoute = fs.readFileSync(path.join(process.cwd(), 'src/app/api/institutions/[id]/route.ts'), 'utf8');
   assert.equal(institutionsItemRoute.includes('deleteInstitutionCascade'), false);

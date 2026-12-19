@@ -32,8 +32,10 @@ export default function RouteProgressBar() {
   useEffect(() => {
     let p1: NodeJS.Timeout;
     let p2: NodeJS.Timeout;
+    let safetyTimer: NodeJS.Timeout;
 
     const handleAnchorClick = (e: MouseEvent) => {
+      if (e.defaultPrevented) return;
       const target = (e.target as HTMLElement)?.closest('a');
       if (!target) return;
 
@@ -73,8 +75,18 @@ export default function RouteProgressBar() {
       setIsVisible(true);
       setProgress(25);
 
+      clearTimeout(p1);
+      clearTimeout(p2);
+      clearTimeout(safetyTimer);
       p1 = setTimeout(() => setProgress(65), 140);
       p2 = setTimeout(() => setProgress(88), 380);
+      safetyTimer = setTimeout(() => {
+        setProgress(100);
+        setTimeout(() => {
+          setIsVisible(false);
+          setProgress(0);
+        }, 200);
+      }, 4000);
     };
 
     document.addEventListener('click', handleAnchorClick, { capture: true });
@@ -82,6 +94,7 @@ export default function RouteProgressBar() {
       document.removeEventListener('click', handleAnchorClick, { capture: true });
       clearTimeout(p1);
       clearTimeout(p2);
+      clearTimeout(safetyTimer);
     };
   }, []);
 

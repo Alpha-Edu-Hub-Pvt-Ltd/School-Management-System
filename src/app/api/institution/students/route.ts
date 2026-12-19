@@ -346,6 +346,8 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_students');
     invalidateCache('api_institution_data');
     invalidateCache('api_dashboard');
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     await logSecurityEvent({
       actorName: 'Institutional Administrator',
@@ -477,8 +479,11 @@ export async function PATCH(request: Request) {
       }
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       invalidateCache(`api_institution_classes_${instId}`);
       invalidateCache('api_institution_classes');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Successfully transferred ${validIds.length} students to ${targetGrade}${targetSection ? ` - ${targetSection}` : ''}.` 
@@ -499,6 +504,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Assigned House/Group "${group_tag}" to ${validIds.length} students.` 
@@ -517,6 +523,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Updated fee status to "${cleanFeeStatus}" for ${validIds.length} students.` 
@@ -537,6 +544,7 @@ export async function PATCH(request: Request) {
       );
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Updated status to "${cleanStatus}" for ${validIds.length} students.` 
@@ -597,6 +605,7 @@ export async function PATCH(request: Request) {
 
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache('api_institution_students');
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
         message: `Dispatched Gmail credentials to ${dispatchedCount} of ${validIds.length} students.` 
