@@ -625,7 +625,7 @@ export default function MasterTimetableModule() {
           <div className="font-semibold flex items-center gap-1.5">
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Draft Diagnostics: {draftMeta.shortfalls?.length || 0} capacity notice(s), {draftMeta.unqualifiedAssignments || 0} fallback assignment(s)
+              Draft Diagnostics: {draftMeta.shortfalls?.length || 0} unscheduled period notice(s)
             </span>
           </div>
           {Array.isArray(draftMeta.shortfalls) && draftMeta.shortfalls.slice(0, 3).map((msg: string, idx: number) => (
