@@ -1010,32 +1010,10 @@ export async function generateMasterTimetable(
           if (chosenTeacher && chosenSubjectIndex === -1) continue;
         }
 
-        // Pass 4: Relaxation (any free teacher respecting constraints first, then any free teacher; log unqualified fallback transparently)
-        if (!chosenTeacher) {
-          const allFree = teachers
-            .filter((t) => !busyTeachers.has(t.id) && !isTeacherBlockedByConstraint(t.id, day, period.number))
-            .sort((a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0));
-          const fallbackFree =
-            allFree.length > 0
-              ? allFree
-              : teachers
-                  .filter((t) => !busyTeachers.has(t.id))
-                  .sort((a, b) => (teacherPeriodsCount[a.id] || 0) - (teacherPeriodsCount[b.id] || 0));
-          if (fallbackFree.length > 0) {
-            chosenTeacher = fallbackFree[0];
-            chosenSubjectIndex = 0;
-            wasQualified = false;
-            unqualifiedAssignments++;
-            conflictDetails.push(
-              `Unqualified substitution at ${day} ${period.label} (${classKey}): assigned ${chosenTeacher.name} to ${pool[0]} because subject faculty were busy.`
-            );
-          } else {
-            conflicts++;
-            chosenTeacher = teachers[0];
-            chosenSubjectIndex = 0;
-            wasQualified = false;
-            conflictDetails.push(`Hard teacher collision at ${day} ${period.label} for ${classKey}.`);
-          }
+        // If no assigned/qualified teacher is available for this period without violating constraints,
+        // leave this period blank and move to the next period (never force an unqualified or clashing teacher).
+        if (!chosenTeacher || chosenSubjectIndex === -1) {
+          continue;
         }
 
         const subject = pool.splice(chosenSubjectIndex, 1)[0];
