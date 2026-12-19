@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { withCachedQuery, invalidateCache } from '@/lib/cache';
@@ -1085,16 +1085,21 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
-    // Soft-archive examination to preserve historical marks, papers, duties, and seating records
-    const archived = await query(
-      `UPDATE institutional_examinations
-       SET status = 'Archived', is_locked = true
+    // Permanently hard-delete examination and its child records
+    await query(`DELETE FROM institutional_result_audits WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
+    await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
+    await query(`DELETE FROM institutional_exam_duties WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
+    await query(`DELETE FROM institutional_exam_marks WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
+    await query(`DELETE FROM institutional_exam_papers WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
+
+    const deleted = await query(
+      `DELETE FROM institutional_examinations
        WHERE id = $1 AND institution_id = $2
        RETURNING id, title;`,
       [id, instId]
     );
 
-    if (!archived.length) {
+    if (!deleted.length) {
       return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
     }
 
@@ -1107,8 +1112,8 @@ export async function DELETE(request: Request) {
 
     return NextResponse.json({
       success: true,
-      archived: true,
-      message: 'Examination archived successfully while preserving associated marks and records.',
+      deleted: true,
+      message: 'Examination permanently deleted.',
     });
   } catch (error: any) {
     console.error('Error deleting examination:', error);

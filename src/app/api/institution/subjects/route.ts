@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
@@ -358,14 +358,29 @@ export async function DELETE(request: Request) {
     }
 
     if (id && isValidUUID(id)) {
+      const affectedClasses = await query<{ class_id: string }>(
+        `DELETE FROM institutional_class_subjects WHERE subject_id = $1 AND institution_id = $2 RETURNING class_id;`,
+        [id, instId]
+      ).catch(fallbackOnOptionalError([]));
       await query(
-        `UPDATE institutional_subjects
-         SET is_active = FALSE, updated_at = NOW()
-         WHERE id = $1 AND institution_id = $2;`,
+        `DELETE FROM institutional_staff_subjects WHERE subject_id = $1 AND institution_id = $2;`,
+        [id, instId]
+      ).catch(fallbackOnOptionalError(undefined));
+      await query(
+        `DELETE FROM student_subject_enrollments WHERE subject_id = $1 AND institution_id = $2;`,
+        [id, instId]
+      ).catch(fallbackOnOptionalError(undefined));
+      await query(
+        `DELETE FROM institutional_subjects WHERE id = $1 AND institution_id = $2;`,
         [id, instId]
       );
+      for (const row of affectedClasses) {
+        await syncClassSubjectsJsonb(instId, row.class_id);
+      }
       invalidateCache('api_institution_');
-      return NextResponse.json({ success: true, archived: true, message: 'Subject deactivated (archived)' });
+      invalidateCache('api_teacher_');
+      invalidateCache('api_mobile_bundle_');
+      return NextResponse.json({ success: true, deleted: true, message: 'Subject permanently deleted' });
     }
 
     return NextResponse.json({ success: false, error: 'Missing id parameter' }, { status: 400 });
