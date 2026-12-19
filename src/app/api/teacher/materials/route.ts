@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import { isTenantFolderKey } from '@/lib/storage/keys';
 
 export const dynamic = 'force-dynamic';
 
@@ -157,6 +158,15 @@ export async function POST(request: Request) {
       );
     }
 
+    // New uploads are stored as R2 keys; a key must stay inside this school's documents folder.
+    // Legacy non-R2 values are still accepted so existing clients keep working.
+    if (finalUrl.startsWith('institutions/') && !isTenantFolderKey(finalUrl, teacher.institution_id, 'documents')) {
+      return NextResponse.json(
+        { success: false, error: 'Invalid file storage key.' },
+        { status: 400 }
+      );
+    }
+    
     const finalTeacherName = teacher_name || teacher.full_name;
 
     const insertRes = await query(

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -10,9 +10,12 @@ import {
   ExternalLink,
   Loader2,
   Plus,
+  Upload,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
+import { isR2Key } from '@/lib/storage/keys';
 
 interface TeacherAcademicAndStudentsTabsProps {
   activeNav: string;
@@ -65,6 +68,10 @@ export function TeacherAcademicAndStudentsTabs({
     file_url: '',
   });
 
+  const [materialFile, setMaterialFile] = useState<File | null>(null);
+  const [materialProgress, setMaterialProgress] = useState(0);
+  const materialFileRef = useRef<HTMLInputElement>(null);
+
   useEffect(() => {
     if (activeNav !== 'materials' || !teacher?.id) return;
     let active = true;
@@ -90,6 +97,21 @@ export function TeacherAcademicAndStudentsTabs({
     setMaterialError(null);
     setUploadingMaterial(true);
     try {
+      let fileKey = materialForm.file_url.trim();
+      let fileMeta: Record<string, unknown> = {};
+      if (materialFile) {
+        const uploaded = await uploadToR2(materialFile, 'documents', setMaterialProgress);
+        fileKey = uploaded.key;
+        fileMeta = {
+          file_name: uploaded.filename,
+          file_size_bytes: uploaded.size,
+          file_type: uploaded.contentType,
+        };
+      }
+      if (!fileKey) {
+        setMaterialError('Please choose a file to upload.');
+        return;
+      }      
       const res = await fetch('/api/teacher/materials', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -97,6 +119,8 @@ export function TeacherAcademicAndStudentsTabs({
           staff_id: teacher?.id,
           teacher_name: teacher?.full_name,
           ...materialForm,
+          file_url: fileKey,
+          ...fileMeta,
         }),
       });
       const json = await res.json();
@@ -108,6 +132,8 @@ export function TeacherAcademicAndStudentsTabs({
         setMaterialsList((prev) => [json.material, ...prev]);
       }
       setShowUploadModal(false);
+      setMaterialFile(null);
+      setMaterialProgress(0);      
       setMaterialForm({
         title: '',
         subject: teacher?.subject || 'Mathematics',
@@ -116,15 +142,36 @@ export function TeacherAcademicAndStudentsTabs({
         description: '',
         file_url: '',
       });
-    } catch {
-      setMaterialError('Network error while saving study material.');
+    } catch (err) {
+      setMaterialError(
+        err instanceof StorageError ? err.message : 'Network error while saving study material.'
+      );
     } finally {
       setUploadingMaterial(false);
     }
   };
 
-  const handleDownloadMaterial = (m: any) => {
+  const handleDownloadMaterial = async (m: any) => {
     const url = String(m.fileUrl || m.file_url || '').trim();
+    if (isR2Key(url)) {
+      // Open the tab first so the browser doesn't block it, then point it at the signed link
+      const win = window.open('', '_blank');
+      try {
+        const signed = await getDownloadUrl(url);
+        if (win) {
+          win.opener = null;
+          win.location.href = signed;
+        } else {
+          window.location.href = signed;
+        }
+      } catch {
+        win?.close();
+        setMaterialError(
+          'Could not open this file. Storage may not be configured in this environment.'
+        );
+      }
+      return;
+    }
     if (url && /^https?:\/\//i.test(url)) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;
@@ -418,6 +465,11 @@ export function TeacherAcademicAndStudentsTabs({
             <span>Upload Document</span>
           </button>
         </div>
+              {materialError && !showUploadModal && (
+          <div className="p-2.5 bg-red-50 border border-red-200 rounded-lg text-red-700 text-[11px]">
+            {materialError}
+          </div>
+        )}
 
         {materialsLoading ? (
           <div className="py-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
@@ -430,7 +482,7 @@ export function TeacherAcademicAndStudentsTabs({
             <p className="text-[11px] text-slate-400">Upload lecture notes, formula banks, or worksheet links for your students.</p>
             <button
               type="button"
-              onClick={() => setShowUploadModal(true)}
+              onClick={() => { setMaterialError(null); setShowUploadModal(true); }}
               className="mt-2 px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs font-semibold hover:bg-indigo-100 cursor-pointer"
             >
               Upload First Resource
@@ -533,15 +585,38 @@ export function TeacherAcademicAndStudentsTabs({
                     />
                   </div>
                 </div>
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">Resource Link / File URL *</label>
+                          <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Study File *</label>
+                  <input
+                    ref={materialFileRef}
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xls,.xlsx,.docx,.pptx,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const picked = e.target.files?.[0] || null;
+                      e.target.value = '';
+                      setMaterialFile(picked);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => materialFileRef.current?.click()}
+                    className="w-full px-3 py-2 border border-dashed border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span className="truncate">
+                      {materialFile ? materialFile.name : 'Choose a file (PDF, Word, PowerPoint, image or text, up to 10 MB)'}
+                    </span>
+                  </button>
+                  {uploadingMaterial && materialFile && (
+                    <p className="text-[10px] text-slate-500 mt-1">Uploading {materialProgress}%</p>
+                  )}
                   <input
                     type="url"
-                    required
                     value={materialForm.file_url}
                     onChange={(e) => setMaterialForm({ ...materialForm, file_url: e.target.value })}
-                    placeholder="https://drive.google.com/..."
-                    className="w-full px-3 py-2 border border-slate-200 rounded-lg"
+                    placeholder="Or paste a link (https://...)"
+                    className="w-full mt-2 px-3 py-2 border border-slate-200 rounded-lg"
                   />
                 </div>
                 <div>
