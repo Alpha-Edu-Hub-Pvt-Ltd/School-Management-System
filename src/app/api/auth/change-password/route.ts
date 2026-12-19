@@ -79,8 +79,8 @@ export async function POST(request: Request) {
     tenantId,
     role,
     email,
-    firstName: cookieSession?.firstName || '',
-    lastName: cookieSession?.lastName || '',
+    firstName: cookieSession?.firstName || bearerSession?.firstName || '',
+    lastName: cookieSession?.lastName || bearerSession?.lastName || '',
     mustChangePassword: false,
   });
 

@@ -83,6 +83,7 @@ export async function GET(request: Request) {
       languages: Array.isArray(personalDetails.languages) ? personalDetails.languages : [],
       alt_phone: personalDetails.alt_phone || null,
       bio: personalDetails.bio || null,
+      teaching_philosophy: personalDetails.teaching_philosophy || null,
       leave_balance: leaveDetails.casual_leave_balance !== undefined ? leaveDetails.casual_leave_balance : null,
       salary_net: teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null,
     };
@@ -112,6 +113,7 @@ export async function PUT(request: Request) {
     const body = await request.json();
     const {
       id,
+      staff_id,
       staff_code,
       full_name,
       phone,
@@ -138,7 +140,7 @@ export async function PUT(request: Request) {
       teaching_philosophy,
     } = body;
 
-    const targetId = id || staff_code;
+    const targetId = id || staff_id || staff_code;
     const auth = await resolveAuthorizedTeacher(request, targetId);
     if (!auth.ok) return auth.response;
 
@@ -190,17 +192,21 @@ export async function PUT(request: Request) {
       ...(notes !== undefined ? { notes } : {}),
     };
 
+    const canEditMaxPeriods = Boolean(auth.actor.isInstitutionAdmin || auth.actor.isSuperAdmin);
     if (
       primary_subjects !== undefined ||
       secondary_subjects !== undefined ||
-      max_periods_per_week !== undefined ||
+      (canEditMaxPeriods && max_periods_per_week !== undefined) ||
       academic_duties?.primary_subjects !== undefined ||
       academic_duties?.secondary_subjects !== undefined
     ) {
+      const resolvedMaxPeriods = canEditMaxPeriods
+        ? (max_periods_per_week ?? academic_duties?.max_periods_per_week ?? mergedDuties.max_periods_per_week ?? 30)
+        : (mergedDuties.max_periods_per_week ?? existingDuties.max_periods_per_week ?? 30);
       const synced = await syncTeacherSubjectQualifications(existing[0].institution_id, existing[0].id, {
         primary_subjects: primary_subjects ?? academic_duties?.primary_subjects ?? mergedDuties.primary_subjects ?? [],
         secondary_subjects: secondary_subjects ?? academic_duties?.secondary_subjects ?? mergedDuties.secondary_subjects ?? [],
-        max_periods_per_week: max_periods_per_week ?? academic_duties?.max_periods_per_week ?? mergedDuties.max_periods_per_week ?? 30,
+        max_periods_per_week: resolvedMaxPeriods,
       });
       const combined = Array.from(new Set([...synced.primary_subjects, ...synced.secondary_subjects]));
       mergedDuties = {
@@ -284,6 +290,7 @@ export async function PUT(request: Request) {
       languages: Array.isArray(mergedPersonal.languages) ? mergedPersonal.languages : [],
       alt_phone: mergedPersonal.alt_phone || null,
       bio: mergedPersonal.bio || null,
+      teaching_philosophy: mergedPersonal.teaching_philosophy || null,
       leave_balance: updatedLeaveDetails.casual_leave_balance !== undefined ? updatedLeaveDetails.casual_leave_balance : null,
       salary_net: updated[0].monthly_salary ? parseFloat(updated[0].monthly_salary) : null,
     };

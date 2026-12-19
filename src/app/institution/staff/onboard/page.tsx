@@ -1402,28 +1402,6 @@ export default function FacultyOnboardingStudioPage() {
                   </div>
                 </div>
 
-                {/* Section 4: Primary & Secondary Teaching Subject Matrix */}
-                <div className="space-y-3">
-                  <div>
-                    <h4 className="text-[11px] font-medium uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-1.5">
-                      4. Primary &amp; Secondary Subject Qualifications (Subject + Class Roman)
-                    </h4>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Check Primary (P) and Secondary (S) subjects per class grade (e.g. Science VI vs Physics XII) so timetables assign only level-qualified teachers.
-                    </p>
-                  </div>
-                  <TeacherSubjectMatrix
-                    primarySubjects={singleStaff.primary_subjects}
-                    secondarySubjects={singleStaff.secondary_subjects}
-                    onChange={(nextP, nextS) =>
-                      setSingleStaff({ ...singleStaff, primary_subjects: nextP, secondary_subjects: nextS })
-                    }
-                    classesCatalog={availableClasses}
-                    subjectsCatalog={subjectsCatalog}
-                    compact
-                  />
-                </div>
-
                 {/* Dynamic Credential Projection Banner */}
                 <div className="p-4 rounded-2xl bg-sky-50/80 border border-sky-100 flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">

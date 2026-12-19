@@ -37,6 +37,13 @@ export interface MobileSupabaseClaimInput {
   ttlSeconds?: number;
 }
 
+function normalizeClaimRole(rawRole: string | null | undefined): string {
+  const upper = String(rawRole || 'STUDENT').trim().toUpperCase();
+  if (upper === 'FACULTY') return 'TEACHER';
+  if (upper === 'INSTITUTION_ADMIN') return 'ADMIN';
+  return upper || 'STUDENT';
+}
+
 /**
  * Mints a compact HMAC-SHA256 claim token verified directly inside Supabase
  * PostgreSQL RLS functions (`private.decode_alpha_claim`).
@@ -53,7 +60,7 @@ export async function signSupabaseMobileClaim(
   const payload = {
     sub: input.userId,
     institution_id: input.institutionId,
-    role: String(input.role || 'STUDENT').toUpperCase(),
+    role: normalizeClaimRole(input.role),
     exp: Math.floor(Date.now() / 1000) + ttl,
   };
 

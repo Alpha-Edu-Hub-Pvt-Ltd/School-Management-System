@@ -8,6 +8,15 @@ export interface AuthenticatedContext {
   email: string;
   role: string;
   tenantId: string | null;
+  firstName?: string;
+  lastName?: string;
+}
+
+function normalizeMobileRole(rawRole: unknown): string {
+  const upper = String(rawRole || '').trim().toUpperCase();
+  if (upper === 'FACULTY') return 'TEACHER';
+  if (upper === 'INSTITUTION_ADMIN') return 'ADMIN';
+  return upper;
 }
 
 /**
@@ -27,8 +36,10 @@ export async function authenticateRequest(
       return {
         userId: payload.sub,
         email: payload.email || '',
-        role: String(payload.role || '').toUpperCase(),
+        role: normalizeMobileRole(payload.role),
         tenantId: payload.tenantId ?? null,
+        firstName: payload.firstName || '',
+        lastName: payload.lastName || '',
       };
     }
 
@@ -41,11 +52,15 @@ export async function authenticateRequest(
       const instSession = await verifyInstToken(bearerToken);
       if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
         if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null))) return null;
+        const rawName = String((instSession as any).name || '').trim();
+        const nameParts = rawName ? rawName.split(/\s+/) : [];
         return {
           userId: String((instSession as any).userId || (instSession as any).sub || ''),
           email: String((instSession as any).email || ''),
-          role: String((instSession as any).role || '').toUpperCase(),
+          role: normalizeMobileRole((instSession as any).role),
           tenantId: String((instSession as any).institutionId || '') || null,
+          firstName: nameParts[0] || '',
+          lastName: nameParts.slice(1).join(' '),
         };
       }
     } catch {
