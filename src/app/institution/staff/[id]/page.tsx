@@ -21,7 +21,7 @@ import { StaffHrAndPayrollTabs } from '@/components/institution/staff/StaffHrAnd
 import { StaffComplianceAndHistoryTabs } from '@/components/institution/staff/StaffComplianceAndHistoryTabs';
 import { StaffDetailModals } from '@/components/institution/staff/StaffDetailModals';
 interface TabItem {
-  id: 'overview' | 'personal' | 'employment' | 'duties' | 'attendance' | 'leave' | 'salary' | 'documents' | 'performance' | 'access' | 'history';
+  id: 'overview' | 'profile' | 'academics' | 'attendance_leave' | 'payroll_docs';
   label: string;
   icon: any;
   badge?: string;
@@ -41,17 +41,7 @@ export default function StaffProfilePage() {
   const [designationsCatalog, setDesignationsCatalog] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<
-    | 'overview'
-    | 'personal'
-    | 'employment'
-    | 'duties'
-    | 'attendance'
-    | 'leave'
-    | 'salary'
-    | 'documents'
-    | 'performance'
-    | 'access'
-    | 'history'
+    'overview' | 'profile' | 'academics' | 'attendance_leave' | 'payroll_docs'
   >('overview');
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -518,16 +508,10 @@ export default function StaffProfilePage() {
 
   const tabs: TabItem[] = [
     { id: 'overview', label: 'Overview', icon: BookOpen },
-    { id: 'personal', label: 'Personal Details', icon: User },
-    { id: 'employment', label: 'Employment', icon: Building2 },
-    { id: 'duties', label: 'Academic / Duties', icon: Layers },
-    { id: 'attendance', label: 'Attendance', icon: Clock },
-    { id: 'leave', label: 'Leave', icon: Calendar },
-    { id: 'salary', label: 'Salary & Payroll', icon: DollarSign },
-    { id: 'documents', label: 'Documents', icon: FileText, count: documents.length },
-    { id: 'performance', label: 'Performance', icon: Award },
-    { id: 'access', label: 'Account & Access', icon: Key },
-    { id: 'history', label: 'History', icon: History },
+    { id: 'profile', label: 'Profile & Employment', icon: User },
+    { id: 'academics', label: 'Academics & Schedule', icon: Layers },
+    { id: 'attendance_leave', label: 'Attendance & Leave', icon: Calendar },
+    { id: 'payroll_docs', label: 'Payroll & Compliance', icon: DollarSign, count: documents.length },
   ];
 
   return (
@@ -559,13 +543,13 @@ export default function StaffProfilePage() {
         </div>
       </div>
 
-      {/* SLEEK PROFILE HEADER — ALWAYS VISIBLE (Per User Specification) */}
-      <div className="bg-white rounded-3xl p-6 border border-slate-100 shadow-[0_2px_8px_rgba(0,0,0,0.04)] relative">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      {/* PROFILE HEADER */}
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-[0_1px_4px_rgba(0,0,0,0.03)] relative">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Left Avatar & Identity */}
-          <div className="flex items-start sm:items-center gap-4">
-            <div className="relative">
-              <div className="w-20 h-20 rounded-2xl bg-gradient-to-tr from-[#185adb] via-sky-600 to-[#3e83f7] text-white font-bold text-2xl flex items-center justify-center shadow-md">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <div className="relative shrink-0">
+              <div className="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl bg-gradient-to-tr from-[#185adb] via-sky-600 to-[#3e83f7] text-white font-bold text-xl flex items-center justify-center shadow-sm">
                 {initials}
               </div>
               <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-emerald-500 border-2 border-white flex items-center justify-center" title="Active Staff">
@@ -573,43 +557,43 @@ export default function StaffProfilePage() {
               </span>
             </div>
 
-            <div className="space-y-1">
+            <div className="space-y-1.5 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+                <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight truncate">
                   {staff.full_name}
                 </h1>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Active
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                  {String(staff.status || 'active').toLowerCase() === 'inactive' ? 'Inactive' : 'Active'}
                 </span>
-                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-50 text-[#185adb] border border-sky-100">
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-50 text-[#185adb] border border-sky-200/70">
                   {staff.staff_type === 'Teacher' ? 'Teaching Staff' : `${staff.staff_type} Staff`}
                 </span>
               </div>
 
-              <p className="text-xs text-slate-500 font-medium flex items-center gap-2">
+              <p className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-2">
                 <span className="font-mono text-slate-600 font-semibold">{staff.staff_code}</span>
-                <span>•</span>
-                <span className="text-slate-700 font-semibold">{staff.designation}</span>
+                <span className="text-slate-300">•</span>
+                <span className="text-slate-700 font-semibold">{staff.designation || 'Faculty'}</span>
               </p>
 
               {/* Key metadata strip */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-1 pt-2 text-xs">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-8 gap-y-2 pt-2 text-xs border-t border-slate-100 mt-2">
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Department</span>
-                  <span className="font-semibold text-slate-800">{staff.department}</span>
+                  <span className="text-[10px] uppercase font-semibold text-slate-400 block tracking-wider">Department</span>
+                  <span className="font-semibold text-slate-800">{staff.department || '—'}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Date joined</span>
-                  <span className="font-semibold text-slate-800">{staff.date_joined_formatted || 'Not specified'}</span>
+                  <span className="text-[10px] uppercase font-semibold text-slate-400 block tracking-wider">Date Joined</span>
+                  <span className="font-semibold text-slate-800">{staff.date_joined_formatted || '—'}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Employment type</span>
-                  <span className="font-semibold text-slate-800">{staff.employment_type || 'Not specified'}</span>
+                  <span className="text-[10px] uppercase font-semibold text-slate-400 block tracking-wider">Employment</span>
+                  <span className="font-semibold text-slate-800">{staff.employment_type || '—'}</span>
                 </div>
                 <div>
-                  <span className="text-[10px] uppercase font-bold text-slate-400 block tracking-wider">Reporting to</span>
-                  <span className="font-semibold text-slate-800">{staff.reporting_to || 'Not specified'}</span>
+                  <span className="text-[10px] uppercase font-semibold text-slate-400 block tracking-wider">Reporting To</span>
+                  <span className="font-semibold text-slate-800">{staff.reporting_to || '—'}</span>
                 </div>
               </div>
             </div>
@@ -681,9 +665,9 @@ export default function StaffProfilePage() {
         </div>
       </div>
 
-      {/* 11 TABS NAVIGATION BAR */}
-      <div className="bg-white rounded-2xl border border-slate-100 p-1.5 shadow-xs overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1 min-w-max">
+      {/* GROUPED TABS NAVIGATION BAR */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-1.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 min-w-max">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;

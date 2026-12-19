@@ -30,8 +30,8 @@ export async function GET(
       SELECT 
         id, institution_id, staff_code, full_name, email, phone,
         designation, staff_type, department, employment_type,
-        to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
-        to_char(date_joined, 'DD Month YYYY') as date_joined_formatted,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') as date_joined_iso,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') as date_joined_formatted,
         reporting_to, status, avatar_url, monthly_salary,
         personal_details, employment_details, academic_duties,
         attendance_stats, leave_details, salary_payroll,
@@ -358,8 +358,8 @@ export async function PUT(
         updated_at = NOW()
       WHERE id = $17 AND institution_id = $18
       RETURNING *,
-        to_char(date_joined, 'YYYY-MM-DD') as date_joined_iso,
-        to_char(date_joined, 'DD Month YYYY') as date_joined_formatted;
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') as date_joined_iso,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') as date_joined_formatted;
       `,
       [
         targetName ?? null,

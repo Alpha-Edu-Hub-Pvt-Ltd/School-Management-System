@@ -26,7 +26,7 @@ export async function POST(request: Request) {
       );
     }
 
-    if (auth.role === 'STUDENT') {
+    if (!['TEACHER', 'ADMIN', 'SUPER_ADMIN'].includes(auth.role)) {
       return NextResponse.json(
         { success: false, error: 'Only faculty or administration can generate quizzes.' },
         { status: 403 }
