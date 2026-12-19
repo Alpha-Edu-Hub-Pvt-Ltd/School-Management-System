@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Building2,
   School,
@@ -31,12 +31,15 @@ import {
   FileText,
   User,
   Sliders,
+  Upload,
+  
 } from 'lucide-react';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { cn } from '@/lib/utils';
-
+import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
+import { isR2Key } from '@/lib/storage/keys';
 export default function InstitutionSettingsModule() {
   const { institution: contextInst } = useInstitution();
   const { success, error: toastError } = useToast();
@@ -81,6 +84,12 @@ export default function InstitutionSettingsModule() {
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
+  // Campus logo state
+  const [logoKey, setLogoKey] = useState('');
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoProgress, setLogoProgress] = useState(0);
+  const logoInputRef = useRef<HTMLInputElement>(null);
   const populateFromInstitution = (targetInst: any) => {
     setInst(targetInst);
 
@@ -90,7 +99,7 @@ export default function InstitutionSettingsModule() {
         ? JSON.parse(targetInst.notes)
         : (targetInst.notes || {});
     } catch {}
-
+    setLogoKey(String(targetInst.metadata?.logo_key || parsedNotes.logo_key || ''));
     setFormData({
       name: targetInst.name || '',
       app_display_name: targetInst.app_display_name || '',
@@ -141,7 +150,42 @@ export default function InstitutionSettingsModule() {
       }
     } catch {}
   };
+  useEffect(() => {
+    let cancelled = false;
+    if (!isR2Key(logoKey)) {
+      setLogoPreview(null);
+      return;
+    }
+    getDownloadUrl(logoKey)
+      .then((url) => { if (!cancelled) setLogoPreview(url); })
+      .catch(() => { if (!cancelled) setLogoPreview(null); });
+    return () => { cancelled = true; };
+  }, [logoKey]);
 
+  const handleLogoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+      toastError('Please choose a PNG, JPG or WebP image.');
+      return;
+    }
+    setLogoUploading(true);
+    setLogoProgress(0);
+    try {
+      const result = await uploadToR2(file, 'logos', setLogoProgress);
+      setLogoKey(result.key);
+      success('Logo uploaded. Click Save Changes to apply it.');
+    } catch (err) {
+      if (err instanceof StorageError && err.code === 'NOT_CONFIGURED') {
+        toastError('File storage is not set up in this environment yet.');
+      } else {
+        toastError(err instanceof Error ? err.message : 'Logo upload failed.');
+      }
+    } finally {
+      setLogoUploading(false);
+    }
+  };
   const copyToClipboard = (text: string, field: string) => {
     navigator.clipboard.writeText(text);
     setCopiedField(field);
@@ -173,6 +217,7 @@ export default function InstitutionSettingsModule() {
           admin_phone: formData.admin_phone,
           admin_designation: formData.admin_designation,
           academic_levels: formData.academic_levels,
+          ...(logoKey ? { logo_key: logoKey } : {}),
         }),
       });
 
@@ -567,6 +612,42 @@ export default function InstitutionSettingsModule() {
 
               <div className="space-y-3.5 text-xs">
                 <div>
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">Campus Logo</label>
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-14 h-14 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-center overflow-hidden shrink-0">
+                      {logoPreview ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={logoPreview} alt="Campus logo" className="w-full h-full object-cover" />
+                      ) : (
+                        <School className="w-5 h-5 text-slate-400" />
+                      )}
+                    </div>
+                    <div className="space-y-1">
+                      <input
+                        ref={logoInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        onChange={handleLogoSelect}
+                      />
+                      <button
+                        type="button"
+                        disabled={logoUploading}
+                        onClick={() => logoInputRef.current?.click()}
+                        className="px-3.5 py-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-700 font-semibold transition-all flex items-center gap-2 cursor-pointer"
+                      >
+                        {logoUploading ? (
+                          <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5" />
+                        )}
+                        <span>{logoUploading ? `Uploading ${logoProgress}%` : 'Upload Logo'}</span>
+                      </button>
+                      <p className="text-[11px] text-slate-400">PNG, JPG or WebP, up to 10 MB. Click Save to apply.</p>
+                    </div>
+                  </div>
+                </div>                  
                   <label className="block font-semibold text-slate-700 mb-1">
                     Institution Legal Name <span className="text-red-500">*</span>
                   </label>
