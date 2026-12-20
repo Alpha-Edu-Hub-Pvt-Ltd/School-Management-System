@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getHttpErrorStatus, query } from '@/lib/db';
+import { fallbackOnOptionalError, getHttpErrorStatus, query } from '@/lib/db';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 
@@ -73,7 +73,7 @@ export async function POST(request: Request) {
     const instRows = await query<{ app_display_name: string | null; name: string | null }>(
       `SELECT app_display_name, name FROM institutions WHERE id = $1 LIMIT 1;`,
       [auth.tenantId]
-    ).catch(() => []);
+    ).catch (fallbackOnOptionalError([]));
     const schoolName =
       instRows[0]?.app_display_name || instRows[0]?.name || 'School Fee Desk';
 
