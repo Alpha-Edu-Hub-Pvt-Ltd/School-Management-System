@@ -197,6 +197,7 @@ test.describe('Auth OTP Modals & Landing Page E2E Regression Suite', () => {
         window.scrollTo({ top: section.getBoundingClientRect().top + window.scrollY - 56, behavior: 'instant' });
       }
     });
+    await page.waitForTimeout(400);
     await expect(slide3Dot).toBeVisible();
     await expect(slide1Dot).toBeVisible();
 
@@ -212,11 +213,19 @@ test.describe('Auth OTP Modals & Landing Page E2E Regression Suite', () => {
         };
       });
 
+    // Click the real dot pixels directly so Playwright's scrollIntoViewIfNeeded() cannot mask or inject vertical jumps
+    const clickDot = async (dot: typeof slide3Dot) => {
+      const box = await dot.boundingBox();
+      if (!box) throw new Error('Carousel dot is not visible in viewport');
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    };
+
     const before3 = await snap();
-    await slide3Dot.click();
+    await clickDot(slide3Dot);
     await expect
       .poll(async () => track.evaluate((el) => el.scrollLeft), { timeout: 5000 })
       .toBeGreaterThan(initialScrollLeft + 100);
+    await page.waitForTimeout(600);
     const after3 = await snap();
     expect(
       Math.abs(after3.y - before3.y),
@@ -224,10 +233,11 @@ test.describe('Auth OTP Modals & Landing Page E2E Regression Suite', () => {
     ).toBeLessThanOrEqual(5);
 
     const before1 = await snap();
-    await slide1Dot.click();
+    await clickDot(slide1Dot);
     await expect
       .poll(async () => track.evaluate((el) => el.scrollLeft), { timeout: 5000 })
       .toBeLessThan(100);
+    await page.waitForTimeout(600);
     const after1 = await snap();
     expect(
       Math.abs(after1.y - before1.y),
