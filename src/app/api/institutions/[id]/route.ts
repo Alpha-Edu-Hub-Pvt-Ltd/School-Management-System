@@ -5,6 +5,7 @@ import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
+import { isTenantFolderKey } from '@/lib/storage/keys';
 
 export const dynamic = 'force-dynamic';
 
@@ -104,7 +105,18 @@ export async function PUT(
       admin_phone,
       admin_designation,
       academic_levels,
+      logo_key,
     } = body;
+
+    // A logo key must point inside this institution's own logos folder
+    if (logo_key !== undefined && logo_key !== null && logo_key !== '') {
+      if (typeof logo_key !== 'string' || !isTenantFolderKey(logo_key, id, 'logos')) {
+        return NextResponse.json(
+          { success: false, error: 'Invalid logo storage key.' },
+          { status: 400 }
+        );
+      }
+    }
 
     // Fetch existing institution to merge notes cleanly
     let existingNotes: any = {};
@@ -130,6 +142,7 @@ export async function PUT(
       ...(admin_phone !== undefined ? { admin_phone } : {}),
       ...(admin_designation !== undefined ? { admin_designation } : {}),
       ...(academic_levels !== undefined ? { academic_levels } : {}),
+      ...(logo_key !== undefined ? { logo_key: logo_key || '' } : {}),
     };
 
     const finalNotesString = JSON.stringify(mergedNotes);

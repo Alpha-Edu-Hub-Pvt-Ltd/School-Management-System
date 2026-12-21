@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
+import { isTenantFolderKey } from '@/lib/storage/keys';
 
 export const dynamic = 'force-dynamic';
 
@@ -196,6 +197,7 @@ export async function POST(request: Request) {
       due_date,
       max_marks,
       instructions = '',
+      attachments: rawAttachments = [],
     } = body;
 
     if (!title?.trim() || !class_target?.trim() || !due_date || !assignment_type || max_marks == null || max_marks === '' || !Number.isFinite(Number(max_marks)) || Number(max_marks) <= 0) {
@@ -219,6 +221,31 @@ export async function POST(request: Request) {
     const institutionId = teacherRow.institution_id;
     const teacherName = teacherRow.full_name;
 
+    // Attachments are R2 keys that must stay inside this school's assignments folder
+    const attachments: { key: string; name: string; size: number; type: string }[] = [];
+    if (Array.isArray(rawAttachments)) {
+      if (rawAttachments.length > 5) {
+        return NextResponse.json(
+          { success: false, error: 'You can attach up to 5 files.' },
+          { status: 400 }
+        );
+      }
+      for (const item of rawAttachments) {
+        const key = typeof item?.key === 'string' ? item.key : '';
+        if (!isTenantFolderKey(key, institutionId, 'assignments')) {
+          return NextResponse.json(
+            { success: false, error: 'Invalid attachment storage key.' },
+            { status: 400 }
+          );
+        }
+        attachments.push({
+          key,
+          name: String(item?.name || 'attachment').slice(0, 200),
+          size: Number(item?.size) || 0,
+          type: String(item?.type || '').slice(0, 100),
+        });
+      }
+    }
     // Parse class grade & section
     const match = class_target.match(/(?:Class\s*)?(\d+)\s*[-—–\s]?\s*([A-Za-z])?/i);
     const grade = match ? match[1] : '';
@@ -249,8 +276,8 @@ export async function POST(request: Request) {
         institution_id, academic_year, teacher_id, teacher_name, title, description,
         class_target, class_grade, section, subject, assignment_type,
         assigned_date, due_date, max_marks, total_students, total_submissions,
-        evaluated_count, status, instructions
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_DATE, $12, $13, $14, 0, 0, 'active', $15)
+        evaluated_count, status, instructions, attachments
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, CURRENT_DATE, $12, $13, $14, 0, 0, 'active', $15, $16::jsonb)
       RETURNING *;`,
       [
         institutionId,
@@ -268,6 +295,7 @@ export async function POST(request: Request) {
         parseInt(String(max_marks), 10) || 20,
         totalStudents,
         instructions || '',
+        JSON.stringify(attachments),
       ]
     );
 

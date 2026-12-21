@@ -6,7 +6,7 @@ import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
-const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 const ALLOWED_FOLDERS = new Set(['documents', 'assignments', 'logos', 'reports', 'receipts', 'avatars']);
 const ALLOWED_CONTENT_TYPES = new Set([
   'application/pdf',
@@ -16,6 +16,9 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'text/csv',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'text/plain',
 ]);
 
 function sanitizeFilename(name: string): string {
@@ -77,14 +80,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: false, error: 'Unsupported file content type.' }, { status: 400 });
   }
 
-  if (body?.fileSize !== undefined) {
-    const sizeNum = Number(body.fileSize);
-    if (!Number.isFinite(sizeNum) || sizeNum <= 0 || sizeNum > MAX_UPLOAD_BYTES) {
-      return NextResponse.json(
-        { success: false, error: 'File size must be between 1 byte and 25 MB.' },
-        { status: 400 }
-      );
-    }
+  const sizeNum = Number(body?.fileSize);
+  if (!Number.isInteger(sizeNum) || sizeNum <= 0 || sizeNum > MAX_UPLOAD_BYTES) {
+    return NextResponse.json(
+      { success: false, error: 'A valid file size is required and must be between 1 byte and 10 MB.' },
+      { status: 400 }
+    );
   }
 
   const key = `institutions/${targetTenantId}/${folder}/${Date.now()}-${randomUUID()}-${filename}`;

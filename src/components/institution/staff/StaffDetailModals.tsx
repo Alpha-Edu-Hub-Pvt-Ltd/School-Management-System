@@ -185,13 +185,28 @@ export function StaffDetailModals({
                 </select>
               </div>
               <div>
-                <label className="block font-semibold text-slate-700 mb-1">File URL (Optional)</label>
+                <label className="block font-semibold text-slate-700 mb-1">Document File</label>
+                <label className="w-full px-3 py-2 bg-slate-50 border border-dashed border-slate-300 rounded-xl text-slate-600 hover:bg-slate-100 flex items-center justify-center cursor-pointer">
+                  <input
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.docx,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const picked = e.target.files?.[0] || null;
+                      e.target.value = '';
+                      setDocForm({ ...docForm, file: picked });
+                    }}
+                  />
+                  <span className="truncate">
+                    {docForm.file ? docForm.file.name : 'Choose a file (PDF, image, Word or text, up to 10 MB)'}
+                  </span>
+                </label>
                 <input
                   type="url"
-                  placeholder="https://..."
+                  placeholder="Or paste a link (https://...)"
                   value={docForm.file_url}
                   onChange={(e) => setDocForm({ ...docForm, file_url: e.target.value })}
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
+                  className="w-full mt-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">

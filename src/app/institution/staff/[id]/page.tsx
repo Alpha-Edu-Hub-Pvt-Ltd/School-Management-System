@@ -20,6 +20,8 @@ import { StaffCoreProfileTabs } from '@/components/institution/staff/StaffCorePr
 import { StaffHrAndPayrollTabs } from '@/components/institution/staff/StaffHrAndPayrollTabs';
 import { StaffComplianceAndHistoryTabs } from '@/components/institution/staff/StaffComplianceAndHistoryTabs';
 import { StaffDetailModals } from '@/components/institution/staff/StaffDetailModals';
+import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
+import { isR2Key } from '@/lib/storage/keys';
 interface TabItem {
   id: 'overview' | 'profile' | 'academics' | 'attendance_leave' | 'payroll_docs';
   label: string;
@@ -56,7 +58,12 @@ export default function StaffProfilePage() {
     reason: '',
   });
   const [isDocUploadOpen, setIsDocUploadOpen] = useState(false);
-  const [docForm, setDocForm] = useState({ name: '', type: 'Education', file_url: '' });
+  const [docForm, setDocForm] = useState<{ name: string; type: string; file_url: string; file: File | null }>({
+    name: '',
+    type: 'Education',
+    file_url: '',
+    file: null,
+  });
   const [previewDoc, setPreviewDoc] = useState<any>(null);
   const [isAccessModalOpen, setIsAccessModalOpen] = useState(false);
   const [accessForm, setAccessForm] = useState({
@@ -382,17 +389,27 @@ export default function StaffProfilePage() {
   const handleUploadDocumentSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const existingDocs = Array.isArray(staff?.documents) ? staff.documents : [];
-    const nextDoc = {
-      name: docForm.name.trim(),
-      type: docForm.type,
-      file_url: docForm.file_url.trim(),
-      verified: true,
-      size: docForm.file_url ? 'Linked' : 'Verified Record',
-      upload_date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-    };
-    const nextDocs = [nextDoc, ...existingDocs];
     setSaveLoading(true);
     try {
+      let fileRef = docForm.file_url.trim();
+      let sizeLabel = fileRef ? 'Linked' : 'Verified Record';
+      if (docForm.file) {
+        const uploaded = await uploadToR2(docForm.file, 'documents');
+        fileRef = uploaded.key;
+        sizeLabel =
+          uploaded.size >= 1048576
+            ? `${(uploaded.size / 1048576).toFixed(1)} MB`
+            : `${Math.max(1, Math.round(uploaded.size / 1024))} KB`;
+      }
+      const nextDoc = {
+        name: docForm.name.trim(),
+        type: docForm.type,
+        file_url: fileRef,
+        verified: true,
+        size: sizeLabel,
+        upload_date: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
+      };
+      const nextDocs = [nextDoc, ...existingDocs];
       const res = await fetch(`/api/institution/staff/${staffId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -402,21 +419,40 @@ export default function StaffProfilePage() {
       if (json.success && json.staff) {
         setStaff((prev: any) => ({ ...prev, ...json.staff, documents: nextDocs }));
         invalidateClientNavCache(cacheKey);
+      } else if (!json.success) {
+        showToastFeedback(json.error || 'Failed to save document.');
+        return;
       } else {
         setStaff((prev: any) => ({ ...prev, documents: nextDocs }));
       }
       setIsDocUploadOpen(false);
-      setDocForm({ name: '', type: 'Education', file_url: '' });
+      setDocForm({ name: '', type: 'Education', file_url: '', file: null });
       showToastFeedback(`Document "${nextDoc.name}" added to dossier.`);
-    } catch {
-      showToastFeedback('Failed to upload document.');
+    } catch (err) {
+      showToastFeedback(err instanceof StorageError ? err.message : 'Failed to upload document.');
     } finally {
       setSaveLoading(false);
     }
   };
 
-  const handleDownloadDoc = (doc: any) => {
+  const handleDownloadDoc = async (doc: any) => {
     const url = String(doc.file_url || doc.url || '').trim();
+    if (isR2Key(url)) {
+      const win = window.open('', '_blank');
+      try {
+        const signed = await getDownloadUrl(url);
+        if (win) {
+          win.opener = null;
+          win.location.href = signed;
+        } else {
+          window.location.href = signed;
+        }
+      } catch {
+        win?.close();
+        showToastFeedback('Could not open this file. Storage may not be configured in this environment.');
+      }
+      return;
+    }
     if (url && /^https?:\/\//i.test(url)) {
       window.open(url, '_blank', 'noopener,noreferrer');
       return;

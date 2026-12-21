@@ -4,6 +4,7 @@ import { invalidateCache, invalidateCacheAsync } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import { isTenantFolderKey } from '@/lib/storage/keys';
 import {
   getTeacherSubjectQualifications,
   syncTeacherSubjectQualifications,
@@ -246,6 +247,18 @@ export async function PUT(
           ...(typeof employment_details === 'object' && employment_details !== null ? employment_details : {}),
         }
       : existingEmployment;
+    // R2 keys must stay inside this school's documents folder; legacy links are left as they are
+    if (Array.isArray(documents)) {
+      for (const d of documents) {
+        const ref = typeof d?.file_url === 'string' ? d.file_url.trim() : '';
+        if (ref.startsWith('institutions/') && !isTenantFolderKey(ref, String(current.institution_id), 'documents')) {
+          return NextResponse.json(
+            { success: false, error: 'Invalid document storage key.' },
+            { status: 400 }
+          );
+        }
+      }
+    }
 
     const finalDocuments = Array.isArray(documents) ? documents : existingDocuments;
 

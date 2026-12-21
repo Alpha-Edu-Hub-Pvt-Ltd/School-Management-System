@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import {
   FileEdit,
+  Upload,
   Plus,
   Search,
   Download,
@@ -12,6 +13,8 @@ import {
   BookOpen,
   AlertCircle,
 } from 'lucide-react';
+
+import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
 
 interface TeacherAssignmentsViewProps {
   teacher: any;
@@ -49,6 +52,9 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   const [assignmentCreating, setAssignmentCreating] = useState(false);
   const [assignmentCreated, setAssignmentCreated] = useState(false);
   const [assignmentError, setAssignmentError] = useState<string | null>(null);
+  const [assignmentFiles, setAssignmentFiles] = useState<File[]>([]);
+  const [assignmentUploadPct, setAssignmentUploadPct] = useState(0);
+  const assignmentFileRef = React.useRef<HTMLInputElement>(null);
 
   // Grade Submissions Modal
   const [evaluatingAssignment, setEvaluatingAssignment] = useState<any | null>(null);
@@ -86,6 +92,21 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   useEffect(() => {
     fetchAssignmentsRef.current();
   }, [teacher?.id, assignmentClassFilter, assignmentStatusFilter, assignmentSearchQuery]);
+  const openAttachment = async (key: string) => {
+    const win = window.open('', '_blank');
+    try {
+      const signed = await getDownloadUrl(key);
+      if (win) {
+        win.opener = null;
+        win.location.href = signed;
+      } else {
+        window.location.href = signed;
+      }
+    } catch {
+      win?.close();
+      setAssignmentError('Could not open this file. Storage may not be configured in this environment.');
+    }
+  };
 
   // Create Assignment via API
   const handleCreateAssignment = async (e: React.FormEvent) => {
@@ -97,6 +118,22 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
       const targetClass =
         assignmentForm.class_target ||
         (assignmentClassFilter !== 'all' ? assignmentClassFilter : (classes[0]?.name || 'Class 10 - A'));
+
+      const attachments: { key: string; name: string; size: number; type: string }[] = [];
+      try {
+        for (let i = 0; i < assignmentFiles.length; i++) {
+          const up = await uploadToR2(assignmentFiles[i], 'assignments', (pct) =>
+            setAssignmentUploadPct(Math.round(((i + pct / 100) / assignmentFiles.length) * 100))
+          );
+          attachments.push({ key: up.key, name: up.filename, size: up.size, type: up.contentType });
+        }
+      } catch (uploadErr) {
+        setAssignmentError(
+          uploadErr instanceof StorageError ? uploadErr.message : 'File upload failed. Please try again.'
+        );
+        setAssignmentCreating(false);
+        return;
+      }
 
       const res = await fetch('/api/teacher/assignments', {
         method: 'POST',
@@ -111,6 +148,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
           due_date: assignmentForm.due_date,
           max_marks: assignmentForm.max_marks || 20,
           instructions: assignmentForm.instructions || '',
+          attachments,          
         }),
       });
 
@@ -120,6 +158,8 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
         setTimeout(() => {
           setAssignmentCreated(false);
           setShowCreateAssignment(false);
+          setAssignmentFiles([]);
+          setAssignmentUploadPct(0);          
           setAssignmentForm({
             title: '',
             subject: teacher?.department || 'Mathematics',
@@ -512,6 +552,22 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                             {asg.description}
                           </p>
                         )}
+                        {Array.isArray(asg.attachments) && asg.attachments.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {asg.attachments.map((att: any, i: number) =>
+                              att?.key ? (
+                                <button
+                                  key={`${att.key}-${i}`}
+                                  type="button"
+                                  onClick={() => openAttachment(att.key)}
+                                  className="text-[10px] font-semibold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded hover:underline cursor-pointer"
+                                >
+                                  {att.name || 'Attachment'}
+                                </button>
+                              ) : null
+                            )}
+                          </div>
+                        )}                        
                         <div className="flex items-center gap-2 mt-1">
                           <span className="text-[9px] font-bold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
                             Max: {asg.max_marks || 20} marks
@@ -754,6 +810,51 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                   placeholder="e.g. Submit handwritten notebook solutions before morning roll call."
                   className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal"
                 />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">Attachments (optional)</label>
+                <input
+                  ref={assignmentFileRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.xls,.xlsx,.docx,.pptx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const picked = Array.from(e.target.files || []);
+                    e.target.value = '';
+                    setAssignmentFiles((prev) => [...prev, ...picked].slice(0, 5));
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => assignmentFileRef.current?.click()}
+                  className="w-full px-3 py-2 border border-dashed border-slate-300 rounded-lg text-slate-600 hover:bg-slate-50 flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Add files (up to 5, 10 MB each)</span>
+                </button>
+                {assignmentFiles.length > 0 && (
+                  <ul className="mt-2 space-y-1">
+                    {assignmentFiles.map((f, i) => (
+                      <li
+                        key={`${f.name}-${i}`}
+                        className="flex items-center justify-between gap-2 px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-700"
+                      >
+                        <span className="truncate">{f.name}</span>
+                        <button
+                          type="button"
+                          onClick={() => setAssignmentFiles((prev) => prev.filter((_, idx) => idx !== i))}
+                          className="text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {assignmentCreating && assignmentFiles.length > 0 && (
+                  <p className="text-[10px] text-slate-500 mt-1">Uploading {assignmentUploadPct}%</p>
+                )}
               </div>
 
               {assignmentError && (
