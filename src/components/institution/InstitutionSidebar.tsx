@@ -89,23 +89,17 @@ export const InstitutionSidebar: React.FC = () => {
   ];
 
   const currentSchoolName = institution?.name || 'Loading Campus...';
-  const instAny = institution as unknown as {
-    app_display_name?: string | null;
-    logo_url?: string | null;
-    primary_color?: string | null;
-    features?: Record<string, boolean> | null;
-  } | null;
-  const isWhiteLabel = Boolean(instAny?.features?.white_label);
+  const isWhiteLabel = Boolean(institution?.features?.white_label);
   const brandTitle =
-    isWhiteLabel && instAny?.app_display_name?.trim()
-      ? instAny.app_display_name.trim()
+    isWhiteLabel && institution?.app_display_name?.trim()
+      ? institution.app_display_name.trim()
       : isWhiteLabel && institution?.name
         ? institution.name
         : 'Alpha Edu Hub';
-  const brandLogoUrl = isWhiteLabel ? instAny?.logo_url || null : null;
+  const brandLogoUrl = isWhiteLabel ? institution?.logo_url || null : null;
   const brandPrimary =
-    isWhiteLabel && instAny?.primary_color && /^#[0-9a-fA-F]{6}$/.test(instAny.primary_color)
-      ? instAny.primary_color
+    isWhiteLabel && institution?.primary_color && /^#[0-9a-fA-F]{6}$/.test(institution.primary_color)
+      ? institution.primary_color
       : '#3e83f7';
 
   return (

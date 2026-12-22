@@ -106,6 +106,11 @@ export async function PUT(
       admin_designation,
       academic_levels,
       logo_key,
+      primary_color,
+      teacher_primary_color,
+      logo_url,
+      tagline,
+      features,
     } = body;
 
     // A logo key must point inside this institution's own logos folder
@@ -149,6 +154,22 @@ export async function PUT(
     const normalizedAppDisplayName = app_display_name !== undefined
       ? (String(app_display_name).trim() || null)
       : undefined;
+    const normalizedPrimaryColor = primary_color !== undefined
+      ? (String(primary_color).trim() || null)
+      : undefined;
+    const normalizedTeacherPrimaryColor = teacher_primary_color !== undefined
+      ? (String(teacher_primary_color).trim() || null)
+      : undefined;
+    const normalizedLogoUrl = logo_url !== undefined
+      ? (String(logo_url).trim() || null)
+      : undefined;
+    const normalizedTagline = tagline !== undefined
+      ? (String(tagline).trim() || null)
+      : undefined;
+    const normalizedFeatures =
+      features !== undefined && features !== null && typeof features === 'object' && !Array.isArray(features)
+        ? features
+        : undefined;
 
     const res = await query(
       `
@@ -156,6 +177,11 @@ export async function PUT(
       SET 
         name = COALESCE($1, name),
         app_display_name = CASE WHEN $19::boolean THEN $20 ELSE app_display_name END,
+        primary_color = CASE WHEN $21::boolean THEN $22 ELSE primary_color END,
+        teacher_primary_color = CASE WHEN $23::boolean THEN $24 ELSE teacher_primary_color END,
+        logo_url = CASE WHEN $25::boolean THEN $26 ELSE logo_url END,
+        tagline = CASE WHEN $27::boolean THEN $28 ELSE tagline END,
+        features = CASE WHEN $29::boolean THEN $30::jsonb ELSE features END,
         location = COALESCE($2, location),
         city = COALESCE($3, city),
         state = COALESCE($4, state),
@@ -197,6 +223,16 @@ export async function PUT(
         id,
         app_display_name !== undefined,
         normalizedAppDisplayName ?? null,
+        primary_color !== undefined,
+        normalizedPrimaryColor ?? null,
+        teacher_primary_color !== undefined,
+        normalizedTeacherPrimaryColor ?? null,
+        logo_url !== undefined,
+        normalizedLogoUrl ?? null,
+        tagline !== undefined,
+        normalizedTagline ?? null,
+        normalizedFeatures !== undefined,
+        JSON.stringify(normalizedFeatures ?? {}),
       ]
     );
 
