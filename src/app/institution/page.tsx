@@ -264,37 +264,35 @@ export default function InstitutionalDashboard() {
   const activeBannerStyle = activeBanner ? getNoticeVisualStyle(activeBanner) : null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Interactive Notice & Broadcast Banner */}
       {activeBanner && activeBannerStyle && (
-        <div
-          className={`rounded-2xl border p-4 shadow-2xs transition-colors ${activeBannerStyle.cardClass}`}
-        >
+        <div className="bg-white rounded-xl border border-slate-200/80 border-l-4 border-l-[#185adb] px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center shrink-0">
-                <Radio className={`w-4 h-4 ${activeBannerStyle.iconClass}`} />
+              <div className="w-8 h-8 rounded-lg bg-slate-50 border border-slate-200/80 flex items-center justify-center shrink-0 mt-0.5">
+                <Radio className="w-4 h-4 text-[#185adb]" />
               </div>
-              <div className="min-w-0 space-y-1">
+              <div className="min-w-0 space-y-0.5">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {(activeBanner.is_banner || activeBanner.is_pinned) && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-200 text-slate-700">
-                      <Pin className="w-2.5 h-2.5 text-[#185adb]" /> Banner
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700">
+                      <Pin className="w-2.5 h-2.5 text-[#185adb]" /> Pinned
                     </span>
                   )}
                   {activeBanner.category && (
-                    <span className={`px-2 py-0.5 rounded-full border text-[10px] font-semibold ${activeBannerStyle.categoryBadgeClass}`}>
+                    <span className="px-2 py-0.5 rounded-md text-[10px] font-semibold bg-slate-100 text-slate-700">
                       {activeBanner.category}
                     </span>
                   )}
-                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium bg-white border border-slate-200 text-slate-700">
+                  <span className="px-2 py-0.5 rounded-md text-[10px] font-medium bg-slate-50 border border-slate-200/80 text-slate-600">
                     {getNoticeAudienceLabel(activeBanner.target_audience)}
                   </span>
                 </div>
-                <h3 className={`text-sm font-bold truncate ${activeBannerStyle.headingClass}`}>
+                <h3 className="text-sm font-semibold text-slate-900 truncate">
                   {activeBanner.is_banner && activeBanner.banner_title ? activeBanner.banner_title : activeBanner.title}
                 </h3>
-                <p className="text-xs text-slate-600 line-clamp-2">
+                <p className="text-xs text-slate-500 line-clamp-1">
                   {activeBanner.is_banner && activeBanner.banner_subtitle ? activeBanner.banner_subtitle : activeBanner.content}
                 </p>
               </div>
@@ -302,7 +300,7 @@ export default function InstitutionalDashboard() {
 
             <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
               {bannerNotices.length > 1 && (
-                <div className="flex items-center gap-1 mr-1 bg-white border border-slate-200 rounded-lg px-1.5 py-1 text-[11px] text-slate-600 tabular-nums">
+                <div className="flex items-center gap-1 mr-1 bg-slate-50 border border-slate-200/80 rounded-lg px-1.5 py-1 text-[11px] text-slate-600 tabular-nums">
                   <button
                     type="button"
                     onClick={() => setBannerIndex((i) => (i - 1 + bannerNotices.length) % bannerNotices.length)}
@@ -327,21 +325,21 @@ export default function InstitutionalDashboard() {
               <button
                 type="button"
                 onClick={openBroadcastModal}
-                className="px-3 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Send className="w-3 h-3" />
                 <span>Broadcast</span>
               </button>
               <Link
                 href="/institution/notices"
-                className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer"
+                className="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium cursor-pointer transition-colors"
               >
                 Manage
               </Link>
               <button
                 type="button"
                 onClick={() => dismissBannerNotice(activeBanner.id)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-white/80 cursor-pointer"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer transition-colors"
                 title="Dismiss banner"
                 aria-label="Dismiss banner"
               >
@@ -353,19 +351,19 @@ export default function InstitutionalDashboard() {
       )}
       {/* Fresh Tenant Onboarding & Activation Quickstart */}
       {!isOnboardingDismissed && (studentsCount === 0 || staffCount === 0 || calendarEvents.length === 0) && (
-        <div className="bg-gradient-to-r from-sky-50/90 via-blue-50/50 to-white rounded-2xl border border-sky-200/90 p-3.5 shadow-2xs">
-          <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-sky-100">
+        <div className="bg-white rounded-xl border border-slate-200/80 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2.5 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-sky-100 text-[#185adb] text-[10px] font-bold uppercase tracking-wider">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[10px] font-semibold uppercase tracking-wider">
                 <Sparkles className="w-3 h-3 text-[#185adb]" />
-                <span>Quick Setup</span>
-              </div>
-              <h2 className="text-xs sm:text-sm font-bold text-slate-900 tracking-tight">
+                <span>Setup</span>
+              </span>
+              <h2 className="text-xs sm:text-sm font-semibold text-slate-900 tracking-tight">
                 {institutionData?.name ? `${institutionData.name} Launchpad` : 'Campus Launchpad'}
               </h2>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <div className="text-[11px] font-semibold px-2.5 py-0.5 bg-white border border-sky-200 text-[#185adb] rounded-lg shadow-2xs">
+              <div className="text-[11px] font-semibold px-2.5 py-0.5 bg-slate-50 border border-slate-200 text-slate-700 rounded-md tabular-nums">
                 {[classesCount > 0, studentsCount > 0, calendarEvents.length > 0].filter(Boolean).length}/3 Ready
               </div>
               <button
@@ -462,118 +460,93 @@ export default function InstitutionalDashboard() {
         </div>
       )}
 
-      {/* 2. 5 KPI Stat Cards (Directly Connected to Database) */}
+      {/* 2. 5 Minimal Flat 2D KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        {/* 1. Total Students — Subtle Sky Card */}
-        <div className="rounded-2xl p-4 border border-sky-200/80 hover:border-sky-300 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-sky-200/90 shadow-2xs flex items-center justify-center text-[#185adb]">
-              <Users className="w-4 h-4" />
-            </div>
-            <span className="px-2 py-0.5 rounded-full border border-sky-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-[#185adb] shadow-2xs">
-              STUDENTS
+        {/* 1. Total Students */}
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300/90 transition-colors flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Students
             </span>
+            <Users className="w-4 h-4 text-slate-400" />
           </div>
           <div>
-            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">
               {studentsCount}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-600 mt-1 truncate">
-              Total Students
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium pt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-1.5 truncate">
               {maxStudents > 0 ? `Capacity: ${maxStudents.toLocaleString('en-IN')}` : 'Open Capacity'}
             </p>
           </div>
         </div>
 
-        {/* 2. Total Faculty — Subtle Emerald Card */}
-        <div className="rounded-2xl p-4 border border-emerald-300/80 hover:border-emerald-400/90 bg-gradient-to-br from-emerald-50/70 via-white to-emerald-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-emerald-200/90 shadow-2xs flex items-center justify-center text-emerald-600">
-              <GraduationCap className="w-4 h-4" />
-            </div>
-            <span className="px-2 py-0.5 rounded-full border border-emerald-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-emerald-800 shadow-2xs">
-              FACULTY
+        {/* 2. Total Faculty */}
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300/90 transition-colors flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Total Faculty
             </span>
+            <GraduationCap className="w-4 h-4 text-slate-400" />
           </div>
           <div>
-            <h3 className="text-2xl font-semibold text-emerald-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">
               {staffCount}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-900/80 mt-1 truncate">
-              Total Faculty
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium pt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-1.5 truncate">
               {maxStaff > 0 ? `Quota: ${maxStaff.toLocaleString('en-IN')}` : 'Open Quota'}
             </p>
           </div>
         </div>
 
-        {/* 3. Active Classes — Subtle Sky Blue Card */}
-        <div className="rounded-2xl p-4 border border-sky-300/80 hover:border-sky-400/90 bg-gradient-to-br from-sky-50/70 via-white to-sky-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-sky-200/90 shadow-2xs flex items-center justify-center text-sky-600">
-              <LayoutGrid className="w-4 h-4" />
-            </div>
-            <span className="px-2 py-0.5 rounded-full border border-sky-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-sky-800 shadow-2xs">
-              ACADEMICS
+        {/* 3. Active Classes */}
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300/90 transition-colors flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Active Classes
             </span>
+            <LayoutGrid className="w-4 h-4 text-slate-400" />
           </div>
           <div>
-            <h3 className="text-2xl font-semibold text-sky-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">
               {classesCount}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-sky-900/80 mt-1 truncate">
-              Active Classes
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium pt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-1.5 truncate">
               {classContext}
             </p>
           </div>
         </div>
 
-        {/* 4. Today's Attendance — Subtle Teal Card */}
-        <div className="rounded-2xl p-4 border border-teal-300/80 hover:border-teal-400/90 bg-gradient-to-br from-teal-50/70 via-white to-teal-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-teal-200/90 shadow-2xs flex items-center justify-center text-teal-600">
-              <CheckCircle2 className="w-4 h-4" />
-            </div>
-            <span className="px-2 py-0.5 rounded-full border border-teal-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-teal-800 shadow-2xs">
-              ROLL CALL
+        {/* 4. Attendance Rate */}
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300/90 transition-colors flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Attendance Rate
             </span>
+            <CheckCircle2 className="w-4 h-4 text-slate-400" />
           </div>
           <div>
-            <h3 className="text-2xl font-semibold text-teal-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">
               {todayAttendance}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-teal-900/80 mt-1 truncate">
-              Attendance Rate
-            </p>
-            <p className="text-[10px] text-teal-700 font-medium pt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-1.5 truncate">
               {attendanceContext}
             </p>
           </div>
         </div>
 
-        {/* 5. Fee Collected — Subtle Amber Card */}
-        <div className="rounded-2xl p-4 border border-amber-300/80 hover:border-amber-400/90 bg-gradient-to-br from-amber-50/70 via-white to-amber-50/20 shadow-2xs hover:shadow-xs transition-all duration-200 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-2.5">
-            <div className="w-8 h-8 rounded-xl bg-white border border-amber-200/90 shadow-2xs flex items-center justify-center text-amber-700 font-semibold text-sm">
-              ₹
-            </div>
-            <span className="px-2 py-0.5 rounded-full border border-amber-200/90 bg-white/90 text-[9.5px] font-bold tracking-wider uppercase text-amber-800 shadow-2xs">
-              COLLECTIONS
+        {/* 5. Fees Collected */}
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] hover:border-slate-300/90 transition-colors flex flex-col justify-between">
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              Fees Collected
             </span>
+            <span className="text-xs font-semibold text-slate-400">₹</span>
           </div>
           <div>
-            <h3 className="text-2xl font-semibold text-amber-950 tracking-tight leading-none">
+            <h3 className="text-2xl font-semibold text-slate-900 tracking-tight leading-none tabular-nums">
               {feeCollected}
             </h3>
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-900/80 mt-1 truncate">
-              Fees Collected
-            </p>
-            <p className="text-[10px] text-slate-500 font-medium pt-0.5 truncate">
+            <p className="text-[11px] text-slate-500 mt-1.5 truncate">
               {feeContext}
             </p>
           </div>
@@ -584,64 +557,59 @@ export default function InstitutionalDashboard() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Column */}
         <div className="lg:col-span-7 space-y-5">
-          {/* Card 1: Attendance Verification Summary (SSOT Driven) */}
-          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#185adb] border border-sky-200/80 flex items-center justify-center">
-                  <BarChart2 className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 leading-tight">
-                    Attendance &amp; Roll Call
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    Daily live register
-                  </p>
-                </div>
+          {/* Card 1: Attendance Verification Summary */}
+          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 leading-tight">
+                  Attendance &amp; Roll Call
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Daily live register
+                </p>
               </div>
 
               <Link
                 href="/institution/attendance"
-                className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
+                className="text-xs font-medium text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Full Register</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs pt-1">
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200/70 space-y-1">
                 <span className="text-slate-500 text-[11px] font-medium block">Overall Attendance</span>
-                <span className="text-lg font-bold text-slate-900 block">{todayAttendance}</span>
-                <span className="text-[10.5px] text-emerald-600 font-semibold block">Term average</span>
+                <span className="text-lg font-semibold text-slate-900 block tabular-nums">{todayAttendance}</span>
+                <span className="text-[10.5px] text-emerald-600 font-medium block">Term average</span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200/70 space-y-1">
                 <span className="text-slate-500 text-[11px] font-medium block">Student Presence</span>
-                <span className="text-lg font-bold text-slate-900 block">{studentsCount} / {studentsCount}</span>
-                <span className="text-[10.5px] text-slate-500 font-medium block">
+                <span className="text-lg font-semibold text-slate-900 block tabular-nums">{studentsCount} / {studentsCount}</span>
+                <span className="text-[10.5px] text-slate-500 block">
                   {studentsCount > 0 ? 'Active cohort' : 'No cohort'}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-slate-50/80 border border-slate-200/70 space-y-1">
+              <div className="p-3.5 rounded-lg bg-slate-50/70 border border-slate-200/70 space-y-1">
                 <span className="text-slate-500 text-[11px] font-medium block">Faculty Duty</span>
-                <span className="text-lg font-bold text-slate-900 block">{staffCount} / {staffCount}</span>
-                <span className="text-[10.5px] text-slate-500 font-medium block">
+                <span className="text-lg font-semibold text-slate-900 block tabular-nums">{staffCount} / {staffCount}</span>
+                <span className="text-[10.5px] text-slate-500 block">
                   {staffCount > 0 ? 'On duty' : 'No punches'}
                 </span>
               </div>
             </div>
 
-            <div className="p-3 bg-sky-50/70 rounded-xl border border-sky-200/70 flex items-center justify-between text-xs">
-              <div className="flex items-center gap-2 text-slate-800 font-medium">
-                <Check className="w-4 h-4 text-[#185adb] shrink-0" />
+            <div className="px-3.5 py-2.5 bg-slate-50/80 rounded-lg border border-slate-200/70 flex items-center justify-between text-xs">
+              <div className="flex items-center gap-2 text-slate-700 font-medium">
+                <span className={`w-2 h-2 rounded-full ${classesCount > 0 ? 'bg-emerald-500' : 'bg-slate-400'}`} />
                 <span>
                   {classesCount > 0 ? 'Roll call synced' : 'No active roll call'}
                 </span>
               </div>
-              <span className="text-[10.5px] text-[#185adb] font-semibold">
+              <span className="text-[11px] text-slate-500 font-medium">
                 {classesCount > 0 ? 'Synced' : 'Standby'}
               </span>
             </div>
@@ -659,10 +627,10 @@ export default function InstitutionalDashboard() {
         {/* Right Column */}
         <div className="lg:col-span-5 space-y-5">
           {/* Card 1: Quick Actions */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-            <div className="flex items-center gap-2.5 mb-5">
-              <SlidersHorizontal className="w-4 h-4 text-[#185adb]" />
+          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)]">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <h3 className="text-sm font-semibold text-slate-900">Quick Actions</h3>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-slate-400" />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -672,12 +640,10 @@ export default function InstitutionalDashboard() {
                   <Link
                     key={act.label}
                     href={act.href}
-                    className="p-3.5 rounded-xl border border-slate-100 hover:border-sky-200 hover:bg-sky-50/40 transition-all flex flex-col items-center justify-center text-center gap-2 group cursor-pointer"
+                    className="px-3.5 py-2.5 rounded-lg bg-slate-50/70 border border-slate-200/70 hover:bg-slate-100/70 hover:border-slate-300 transition-colors flex items-center gap-2.5 group cursor-pointer"
                   >
-                    <div className="w-8 h-8 rounded-xl bg-sky-50 text-[#185adb] border border-sky-100 flex items-center justify-center group-hover:scale-105 transition-transform">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span className="text-xs font-semibold text-slate-700 group-hover:text-[#185adb] transition-colors">
+                    <Icon className="w-4 h-4 text-slate-500 group-hover:text-[#185adb] transition-colors shrink-0" />
+                    <span className="text-xs font-medium text-slate-700 group-hover:text-slate-900 truncate">
                       {act.label}
                     </span>
                   </Link>
@@ -686,33 +652,28 @@ export default function InstitutionalDashboard() {
             </div>
           </div>
 
-          {/* Card 2: Recent Notices (From Supabase Database) */}
-          <div className="bg-white rounded-2xl p-5 sm:p-6 border border-slate-200/90 shadow-2xs space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-sky-50 text-[#185adb] border border-sky-200/80 flex items-center justify-center">
-                  <Megaphone className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 leading-tight">
-                    Recent Notices
-                  </h3>
-                  <p className="text-[11px] text-slate-500">Campus circulars</p>
-                </div>
+          {/* Card 2: Recent Notices */}
+          <div className="bg-white rounded-xl p-5 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-900 leading-tight">
+                  Recent Notices
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">Campus circulars</p>
               </div>
 
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
                   onClick={openBroadcastModal}
-                  className="text-xs font-semibold text-white bg-[#185adb] hover:bg-[#1344a8] px-2.5 py-1 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-xs font-medium text-white bg-[#185adb] hover:bg-[#1344a8] px-2.5 py-1.5 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <Send className="w-3 h-3" />
                   <span>Broadcast</span>
                 </button>
                 <Link
                   href="/institution/notices"
-                  className="text-xs font-semibold text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="text-xs font-medium text-[#185adb] hover:text-[#1344a8] flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <span>View All</span>
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -721,51 +682,50 @@ export default function InstitutionalDashboard() {
             </div>
 
             {/* Notices List */}
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {notices.length === 0 ? (
                 <div className="p-6 text-center text-slate-400 text-xs space-y-2">
                   <div>No circulars posted.</div>
                   <button
                     type="button"
                     onClick={openBroadcastModal}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-[#185adb] font-medium hover:bg-sky-100 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 font-medium hover:bg-slate-200 cursor-pointer"
                   >
                     <Send className="w-3 h-3" /> Send Broadcast
                   </button>
                 </div>
               ) : (
                 notices.slice(0, 5).map((n) => {
-                  const style = getNoticeVisualStyle(n);
                   const displayTitle = n.is_banner && n.banner_title ? n.banner_title : n.title;
                   const displayContent = n.is_banner && n.banner_subtitle ? n.banner_subtitle : n.content;
                   return (
                     <div
                       key={n.id}
-                      className={`p-3.5 rounded-xl border transition-colors space-y-1.5 text-xs ${style.cardClass}`}
+                      className="p-3 rounded-lg bg-slate-50/70 border border-slate-200/70 hover:bg-slate-50 transition-colors space-y-1 text-xs"
                     >
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           {n.is_banner || n.is_pinned ? (
-                            <Pin className={`w-3.5 h-3.5 shrink-0 ${style.iconClass}`} />
+                            <Pin className="w-3.5 h-3.5 shrink-0 text-[#185adb]" />
                           ) : (
-                            <Bell className={`w-3.5 h-3.5 shrink-0 ${style.iconClass}`} />
+                            <Bell className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                           )}
-                          <h4 className={`text-[13px] font-bold truncate ${style.headingClass}`}>
+                          <h4 className="text-xs font-semibold text-slate-900 truncate">
                             {displayTitle}
                           </h4>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {n.category && (
-                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${style.categoryBadgeClass}`}>
+                            <span className="text-[10px] font-medium px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-600">
                               {n.category}
                             </span>
                           )}
-                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-slate-200 text-slate-600 font-medium">
+                          <span className="text-[10px] px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-500">
                             {getNoticeAudienceLabel(n.target_audience)}
                           </span>
                         </div>
                       </div>
-                      <p className="text-[11.5px] text-slate-600 pl-5 leading-snug line-clamp-2">
+                      <p className="text-[11px] text-slate-500 pl-5 leading-snug line-clamp-1">
                         {displayContent}
                       </p>
                     </div>
