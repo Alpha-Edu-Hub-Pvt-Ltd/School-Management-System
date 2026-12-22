@@ -54,6 +54,8 @@ export const FloatingAiAssistant: React.FC = () => {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [isModalOverlayOpen, setIsModalOverlayOpen] = useState(false);
+  const [isDismissed, setIsDismissed] = useState(false);
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [loading, setLoading] = useState(false);
@@ -80,6 +82,24 @@ export const FloatingAiAssistant: React.FC = () => {
       scrollToBottom();
     }
   }, [messages, isOpen, loading]);
+
+  useEffect(() => {
+    setIsDismissed(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    const checkOverlays = () => {
+      const hasOverlay = Boolean(
+        document.querySelector('[role="dialog"], .fixed.inset-0.z-50, .fixed.inset-0.z-40')
+      );
+      setIsModalOverlayOpen(hasOverlay);
+    };
+    checkOverlays();
+    const observer = new MutationObserver(checkOverlays);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, []);
 
   // Adjust contextual role and current view
   const isSuperAdmin = pathname === '/' || pathname.startsWith('/admin') || pathname.startsWith('/new-superadmin');
@@ -257,26 +277,45 @@ export const FloatingAiAssistant: React.FC = () => {
   ];
 
   return (
-    <div className="fixed bottom-6 right-6 z-50 select-none">
-      {/* 1. COLLAPSED FLOATING TRIGGER PILL */}
-      {!isOpen && (
-        <button
-          onClick={() => setIsOpen(true)}
-          className="group flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
-        >
-          <div className="relative flex items-center justify-center">
-            <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-xs">
-              <AlphaCopilotSparkle className="w-3.5 h-3.5 text-white" />
+    <div
+      className={cn(
+        'fixed bottom-6 right-6 select-none',
+        isOpen ? 'z-50' : 'z-20'
+      )}
+    >
+      {/* 1. COLLAPSED FLOATING TRIGGER PILL (hidden when any modal/drawer is open or manually dismissed) */}
+      {!isOpen && !isModalOverlayOpen && !isDismissed && (
+        <div className="group relative flex items-center">
+          <button
+            onClick={() => setIsOpen(true)}
+            className="flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
+          >
+            <div className="relative flex items-center justify-center">
+              <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-xs">
+                <AlphaCopilotSparkle className="w-3.5 h-3.5 text-white" />
+              </div>
+              <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
             </div>
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
-          </div>
-          <span className="text-xs font-bold text-slate-900 tracking-tight">
-            Alpha AI
-          </span>
-          <span className="text-[11px] font-semibold text-[#3e83f7] bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100 hidden sm:inline">
-            Copilot
-          </span>
-        </button>
+            <span className="text-xs font-bold text-slate-900 tracking-tight">
+              Alpha AI
+            </span>
+            <span className="text-[11px] font-semibold text-[#3e83f7] bg-sky-50 px-2 py-0.5 rounded-md border border-sky-100 hidden sm:inline">
+              Copilot
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsDismissed(true);
+            }}
+            title="Hide Copilot on this page"
+            aria-label="Hide Copilot"
+            className="ml-1.5 w-6 h-6 rounded-full bg-white/90 border border-slate-200 text-slate-400 hover:text-slate-700 hover:bg-white shadow-xs flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+          >
+            <X className="w-3 h-3" />
+          </button>
+        </div>
       )}
 
       {/* 2. EXPANDED MODAL INTERFACE (Anchored 3-Part Solid Layout) */}
