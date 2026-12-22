@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveTenant } from '@/lib/tenant';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import { isTenantFolderKey } from '@/lib/storage/keys';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,9 @@ export async function GET(request: Request) {
     if (!instId) {
       return NextResponse.json({ success: true, materials: [] });
     }
+
+    const featureBlocked = await requireInstitutionFeature(instId, 'study_materials', 'Study materials');
+    if (featureBlocked) return featureBlocked;
 
     const whereClauses: string[] = ['institution_id = $1'];
     const queryParams: any[] = [instId];
@@ -149,6 +153,12 @@ export async function POST(request: Request) {
       'id, institution_id, full_name, email, staff_code'
     );
     if (!auth.ok) return auth.response;
+
+    const postInstId = auth.teacher?.institution_id || auth.actor.tenantId;
+    if (postInstId) {
+      const featureBlocked = await requireInstitutionFeature(postInstId, 'study_materials', 'Study materials');
+      if (featureBlocked) return featureBlocked;
+    }
     const teacher: any = auth.teacher;
 
     if (!teacher) {

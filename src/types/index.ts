@@ -232,6 +232,13 @@ export interface Institution {
   max_student_capacity: number;
   max_staff_capacity: number;
   logo_icon?: string;
+  logo_url?: string | null;
+  app_display_name?: string | null;
+  primary_color?: string | null;
+  teacher_primary_color?: string | null;
+  tagline?: string | null;
+  features?: Record<string, boolean> | null;
+  current_academic_year?: string | null;
   monthly_fee: number;
   per_student_fee?: number;
   base_fee?: number;
