@@ -14,6 +14,11 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'image/jpeg',
   'image/webp',
   'text/csv',
+  'text/plain',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ]);
@@ -35,7 +40,9 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
   const { actor } = auth;
 
-  if (!['super_admin', 'institution_admin', 'faculty', 'accountant'].includes(actor.role)) {
+  const isStaffUploader = ['super_admin', 'institution_admin', 'faculty', 'accountant'].includes(actor.role);
+  const isStudentOrParent = ['student', 'parent'].includes(actor.role);
+  if (!isStaffUploader && !isStudentOrParent) {
     return NextResponse.json(
       { success: false, error: 'Forbidden: Upload privileges required.' },
       { status: 403 }
@@ -71,6 +78,13 @@ export async function POST(request: Request) {
 
   if (!ALLOWED_FOLDERS.has(folder)) {
     return NextResponse.json({ success: false, error: 'Invalid storage folder.' }, { status: 400 });
+  }
+
+  if (isStudentOrParent && folder !== 'assignments') {
+    return NextResponse.json(
+      { success: false, error: 'Forbidden: Students may only upload assignment submissions.' },
+      { status: 403 }
+    );
   }
 
   if (!ALLOWED_CONTENT_TYPES.has(contentType)) {

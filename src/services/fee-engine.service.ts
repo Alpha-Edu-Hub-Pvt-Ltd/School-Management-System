@@ -198,6 +198,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
 
     const receiptNumber = `RCP-${randomUUID()}`;
     const resolvedTitle = payment.title?.trim() || 'Institutional Fee Payment';
+    const resolvedTerm = payment.term?.trim() || 'Annual Fee';
 
     const { rows: [balance] } = await client.query(
       `UPDATE institutional_students
@@ -229,7 +230,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
         amount,
         receiptNumber,
         resolvedTitle,
-        payment.term ?? null,
+        resolvedTerm,
         payment.paymentMode,
         payment.transactionId || null,
         payment.remarks ?? null,
@@ -264,7 +265,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
         student.class_id || null,
         receiptNumber,
         resolvedTitle,
-        payment.term ?? null,
+        resolvedTerm,
         payment.paymentMode,
         payment.transactionId || null,
         amount,

@@ -4,7 +4,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
-import { syncClassFeeStructureToStudents } from '@/lib/feeSync';
+import { syncClassFeeStructureToStudents, computeFeeStatus } from '@/lib/feeSync';
 import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
@@ -60,18 +60,61 @@ export async function GET(request: Request) {
         ),
       ]);
 
-      const totalCollected = (students || []).reduce(
+      const paidByStudent = new Map<string, number>();
+      for (const r of receipts || []) {
+        const st = String(r.payment_status || 'PAID').toUpperCase();
+        if (st === 'FAILED' || st === 'PENDING' || !r.student_id) continue;
+        paidByStudent.set(r.student_id, (paidByStudent.get(r.student_id) || 0) + Number(r.amount_paid || 0));
+      }
+
+      const structureByClassId = new Map<string, number>();
+      const structureByGrade = new Map<string, number>();
+      for (const fs of feeStructures || []) {
+        const total = Number(fs.total_annual_fee || 0);
+        if (fs.class_id && !structureByClassId.has(fs.class_id)) {
+          structureByClassId.set(fs.class_id, total);
+        }
+        const gradeKey = String(fs.class_grade || '').trim().toLowerCase();
+        if (gradeKey && !structureByGrade.has(gradeKey)) {
+          structureByGrade.set(gradeKey, total);
+        }
+      }
+
+      const reconciledStudents = (students || []).map((s: any) => {
+        const dbPaid = Number(s.fee_amount_paid || 0);
+        const receiptPaid = paidByStudent.get(s.id) || 0;
+        const paid = Math.max(dbPaid, receiptPaid);
+        const gradeKey = String(s.class_grade || '').trim().toLowerCase();
+        const structureTotal =
+          (s.class_id && structureByClassId.has(s.class_id)
+            ? structureByClassId.get(s.class_id)!
+            : null) ??
+          (gradeKey && structureByGrade.has(gradeKey) ? structureByGrade.get(gradeKey)! : null);
+        const due =
+          structureTotal !== null && structureTotal > 0
+            ? Math.max(0, structureTotal - paid)
+            : Math.max(0, Number(s.fee_amount_due || 0) - Math.max(0, paid - dbPaid));
+        const feeStatus = computeFeeStatus({ feeAmountDue: due, feeAmountPaid: paid });
+        return {
+          ...s,
+          fee_amount_paid: paid,
+          fee_amount_due: due,
+          fee_status: feeStatus,
+        };
+      });
+
+      const totalCollected = reconciledStudents.reduce(
         (sum: number, s: any) => sum + Number(s.fee_amount_paid || 0),
         0
       );
-      const totalDue = (students || []).reduce(
+      const totalDue = reconciledStudents.reduce(
         (sum: number, s: any) => sum + Number(s.fee_amount_due || 0),
         0
       );
-      const paidCount = (students || []).filter(
+      const paidCount = reconciledStudents.filter(
         (s: any) => String(s.fee_status || '').toLowerCase() === 'paid' && Number(s.fee_amount_due || 0) <= 0
       ).length;
-      const dueCount = (students || []).filter(
+      const dueCount = reconciledStudents.filter(
         (s: any) => Number(s.fee_amount_due || 0) > 0 || String(s.fee_status || '').toLowerCase() !== 'paid'
       ).length;
 
@@ -79,7 +122,7 @@ export async function GET(request: Request) {
         success: true,
         feeStructures: feeStructures || [],
         receipts: receipts || [],
-        students: students || [],
+        students: reconciledStudents,
         classes: classes || [],
         summary: {
           totalCollected,
