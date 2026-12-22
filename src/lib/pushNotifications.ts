@@ -52,7 +52,10 @@ export async function dispatchInstitutionalPush(
     `;
 
     if (params.targetRoles && params.targetRoles.length > 0) {
-      sqlParams.push(params.targetRoles.map((r) => r.toUpperCase()));
+      const normalizedRoles = new Set(params.targetRoles.map((r) => r.toUpperCase()));
+      if (normalizedRoles.has('TEACHER')) normalizedRoles.add('FACULTY');
+      if (normalizedRoles.has('FACULTY')) normalizedRoles.add('TEACHER');
+      sqlParams.push(Array.from(normalizedRoles));
       sql += ` AND UPPER(COALESCE(user_role, 'STUDENT')) = ANY($${sqlParams.length}::text[])`;
     }
 

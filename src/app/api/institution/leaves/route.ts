@@ -4,6 +4,7 @@ import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,8 @@ export async function GET(request: Request) {
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: true, leaves: [], staff: [], students: [] });
     }
+    const featureBlocked = await requireInstitutionFeature(instId, 'leave_management', 'Leave management');
+    if (featureBlocked) return featureBlocked;
 
     const [leaves, staff, students] = await Promise.all([
       query(
@@ -62,6 +65,8 @@ export async function POST(request: Request) {
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
+    const featureBlocked = await requireInstitutionFeature(instId, 'leave_management', 'Leave management');
+    if (featureBlocked) return featureBlocked;
 
     const body = await request.json();
     const {
@@ -139,6 +144,8 @@ export async function PATCH(request: Request) {
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
+    const featureBlocked = await requireInstitutionFeature(instId, 'leave_management', 'Leave management');
+    if (featureBlocked) return featureBlocked;
 
     const body = await request.json();
     const { id, status, remarks = '', reviewed_by = 'Institutional Admin' } = body;
@@ -175,7 +182,7 @@ export async function PATCH(request: Request) {
         category: 'circular',
         title: `Leave Request ${decisionLabel}`,
         body: `Your ${leaveRow.leave_type || 'leave'} request (${leaveRow.start_date} – ${leaveRow.end_date}) was ${decisionLabel.toLowerCase()}.`,
-        route: isStudent ? '/notices' : '/(teacher)/leaves',
+        route: isStudent ? '/(student)/leave' : '/(teacher)/leave',
         data: { leaveId: leaveRow.id, status: normStatus },
       }).catch(() => {});
     }
