@@ -174,6 +174,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
        FROM institutional_students s
        LEFT JOIN institutions i ON i.id = s.institution_id
        WHERE s.institution_id::text = $1
+         AND s.deleted_at IS NULL
          AND (CASE WHEN $2::text IS NOT NULL THEN s.id::text = $2 ELSE s.student_code = $3 END)
        ORDER BY s.id LIMIT 2 FOR UPDATE OF s;`,
       [payment.tenantId, payment.studentId, payment.studentCode || null]
@@ -198,6 +199,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
 
     const receiptNumber = `RCP-${randomUUID()}`;
     const resolvedTitle = payment.title?.trim() || 'Institutional Fee Payment';
+    const resolvedTerm = payment.term?.trim() || 'Annual Fee';
 
     const { rows: [balance] } = await client.query(
       `UPDATE institutional_students
@@ -229,7 +231,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
         amount,
         receiptNumber,
         resolvedTitle,
-        payment.term ?? null,
+        resolvedTerm,
         payment.paymentMode,
         payment.transactionId || null,
         payment.remarks ?? null,
@@ -264,7 +266,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
         student.class_id || null,
         receiptNumber,
         resolvedTitle,
-        payment.term ?? null,
+        resolvedTerm,
         payment.paymentMode,
         payment.transactionId || null,
         amount,

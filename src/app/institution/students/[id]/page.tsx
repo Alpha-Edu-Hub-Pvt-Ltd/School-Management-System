@@ -135,6 +135,7 @@ export default function StudentDossierPage() {
   const [editProfile, setEditProfile] = useState<Partial<StudentRecord>>({});
   const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
   const [isSaving, setIsSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
 
   // New Fee Payment Form
@@ -244,7 +245,7 @@ export default function StudentDossierPage() {
     try {
       setIsSaving(true);
       setSaveSuccess(null);
-      setError(null);
+      setActionError(null);
       const res = await fetch(`/api/institution/students/${studentId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -259,10 +260,10 @@ export default function StudentDossierPage() {
         window.dispatchEvent(new CustomEvent('platform-data-changed'));
         setTimeout(() => setSaveSuccess(null), 3000);
       } else {
-        setError(data.error || 'Failed to save student changes.');
+        setActionError(data.error || 'Failed to save student changes.');
       }
     } catch (err: any) {
-      setError(err?.message || 'Failed to save student changes.');
+      setActionError(err?.message || 'Failed to save student changes.');
     } finally {
       setIsSaving(false);
     }
@@ -277,6 +278,7 @@ export default function StudentDossierPage() {
 
     try {
       setIsSaving(true);
+      setActionError(null);
       const res = await fetch('/api/institution/fees', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -288,11 +290,12 @@ export default function StudentDossierPage() {
           payment_mode: newPayment.method,
           transaction_id: newPayment.receipt_no?.trim() || undefined,
           title: newPayment.remarks?.trim() || 'Institutional Fee Payment',
+          term: student.class_fee_structure?.academic_year || 'Annual Fee',
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setError(data.error || 'Failed to record payment');
+        setActionError(data.error || 'Failed to record payment');
         return;
       }
 
@@ -301,11 +304,16 @@ export default function StudentDossierPage() {
       const detailJson = await detailRes.json();
       if (detailJson.success && detailJson.student) {
         setStudent(detailJson.student);
+        setClientNavCache(cacheKey, detailJson.student);
       }
 
       const issuedReceipt = data.receipt?.receipt_number || newPayment.receipt_no || 'Generated';
-      const remainingDue = Number(data.result?.fee_amount_due ?? Math.max(0, (student.fee_amount_due || 0) - paymentAmount));
-      setError(null);
+      const remainingDue = Number(
+        detailJson?.student?.fee_amount_due ??
+          data.result?.fee_amount_due ??
+          Math.max(0, (student.fee_amount_due || 0) - paymentAmount)
+      );
+      setActionError(null);
       setSaveSuccess(`Payment of ₹${paymentAmount.toLocaleString('en-IN')} logged. Receipt #${issuedReceipt} issued.`);
       setNewPayment({
         amount: remainingDue > 0 ? String(remainingDue) : '',
@@ -317,7 +325,7 @@ export default function StudentDossierPage() {
       setTimeout(() => setSaveSuccess(null), 3500);
     } catch (err: any) {
       console.error(err);
-      setError(err?.message || 'Unable to record fee payment');
+      setActionError(err?.message || 'Unable to record fee payment');
     } finally {
       setIsSaving(false);
     }
@@ -604,11 +612,26 @@ export default function StudentDossierPage() {
         </div>
       </div>
 
-      {/* 3. Success Alert */}
+      {/* 3. Success & Action Error Alerts */}
       {saveSuccess && (
         <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800 flex items-center gap-2 shadow-2xs">
           <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
           <span>{saveSuccess}</span>
+        </div>
+      )}
+      {actionError && (
+        <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800 flex items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-rose-500 hover:text-rose-800 font-bold px-1.5"
+          >
+            ×
+          </button>
         </div>
       )}
 

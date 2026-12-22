@@ -123,13 +123,36 @@ export async function GET(
       mergedHistory.push(h);
     }
 
+    const receiptsPaidTotal = mergedHistory
+      .filter((entry) => {
+        const st = String(entry?.status || 'PAID').toUpperCase();
+        return st !== 'FAILED' && st !== 'PENDING';
+      })
+      .reduce((sum, entry) => sum + Number(entry?.amount_paid ?? entry?.amount ?? 0), 0);
+
+    const dbPaid = Number(student.fee_amount_paid || 0);
+    const reconciledPaid = Math.max(dbPaid, receiptsPaidTotal);
+    const classStructure = feeStructureRows[0] || null;
+    const structureTotal = classStructure ? Number(classStructure.total_annual_fee || 0) : null;
+    const reconciledDue =
+      structureTotal !== null && structureTotal > 0
+        ? Math.max(0, structureTotal - reconciledPaid)
+        : Math.max(0, Number(student.fee_amount_due || 0) - Math.max(0, reconciledPaid - dbPaid));
+    const reconciledStatus = computeFeeStatus({
+      feeAmountDue: reconciledDue,
+      feeAmountPaid: reconciledPaid,
+    });
+
     return NextResponse.json({
       success: true,
       student: sanitizeRecordAccountAccess({
         ...student,
+        fee_amount_paid: reconciledPaid,
+        fee_amount_due: reconciledDue,
+        fee_status: reconciledStatus,
         fee_history: mergedHistory,
         fee_receipts: feeReceipts || [],
-        class_fee_structure: feeStructureRows[0] || null,
+        class_fee_structure: classStructure,
       }),
     });
   } catch (error: any) {
