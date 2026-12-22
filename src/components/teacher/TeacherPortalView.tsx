@@ -1081,23 +1081,25 @@ export default function TeacherLandingPage() {
                 Academic Resources
               </div>
               <div className="space-y-1">
-                <button
-                  onClick={() => setActiveNav('materials')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'materials'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <FolderOpen
+                {institution?.features?.study_materials !== false && (
+                  <button
+                    onClick={() => setActiveNav('materials')}
                     className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'materials' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
+                      'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
+                      activeNav === 'materials'
+                        ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                     )}
-                  />
-                  <span className="truncate">Study Materials</span>
-                </button>
+                  >
+                    <FolderOpen
+                      className={cn(
+                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
+                        activeNav === 'materials' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
+                      )}
+                    />
+                    <span className="truncate">Study Materials</span>
+                  </button>
+                )}
                 <button
                   onClick={() => setActiveNav('syllabus')}
                   className={cn(
@@ -1154,35 +1156,37 @@ export default function TeacherLandingPage() {
                   </span>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('leave')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'leave'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <CalendarDays
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'leave' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
-                    <span className="truncate">Leave Quota</span>
-                  </div>
-                  <span
+                {institution?.features?.leave_management !== false && (
+                  <button
+                    onClick={() => setActiveNav('leave')}
                     className={cn(
-                      'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
+                      'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
                       activeNav === 'leave'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-sky-100 text-sky-700 border border-sky-200'
+                        ? 'bg-sky-500 text-white font-semibold shadow-xs'
+                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
                     )}
                   >
-                    {teacher?.leave_details?.casual_leave_balance || 8}d left
-                  </span>
-                </button>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <CalendarDays
+                        className={cn(
+                          'w-[18px] h-[18px] flex-shrink-0 transition-colors',
+                          activeNav === 'leave' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
+                        )}
+                      />
+                      <span className="truncate">Leave Quota</span>
+                    </div>
+                    <span
+                      className={cn(
+                        'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
+                        activeNav === 'leave'
+                          ? 'bg-white/20 text-white font-bold'
+                          : 'bg-sky-100 text-sky-700 border border-sky-200'
+                      )}
+                    >
+                      {teacher?.leave_details?.casual_leave_balance || 8}d left
+                    </span>
+                  </button>
+                )}
 
                 <button
                   onClick={() => setActiveNav('payslip')}

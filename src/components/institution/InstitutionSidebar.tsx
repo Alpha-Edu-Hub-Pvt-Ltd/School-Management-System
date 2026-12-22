@@ -52,6 +52,7 @@ export const InstitutionSidebar: React.FC = () => {
     await performSecureLogout('/login');
   };
 
+  const leaveEnabled = institution?.features?.leave_management !== false;
   const navSections: NavSection[] = [
     {
       title: 'CORE',
@@ -78,7 +79,7 @@ export const InstitutionSidebar: React.FC = () => {
         { label: 'Billing', href: '/institution/billing', icon: Receipt },
         { label: 'Support', href: '/institution/support', icon: LifeBuoy },
         { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
-        { label: 'Leaves', href: '/institution/leaves', icon: CalendarDays },
+        ...(leaveEnabled ? [{ label: 'Leaves', href: '/institution/leaves', icon: CalendarDays }] : []),
         { label: 'Duties', href: '/institution/duties', icon: Briefcase },
         { label: 'Notices', href: '/institution/notices', icon: Megaphone },
         { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
@@ -88,27 +89,59 @@ export const InstitutionSidebar: React.FC = () => {
   ];
 
   const currentSchoolName = institution?.name || 'Loading Campus...';
+  const instAny = institution as unknown as {
+    app_display_name?: string | null;
+    logo_url?: string | null;
+    primary_color?: string | null;
+    features?: Record<string, boolean> | null;
+  } | null;
+  const isWhiteLabel = Boolean(instAny?.features?.white_label);
+  const brandTitle =
+    isWhiteLabel && instAny?.app_display_name?.trim()
+      ? instAny.app_display_name.trim()
+      : isWhiteLabel && institution?.name
+        ? institution.name
+        : 'Alpha Edu Hub';
+  const brandLogoUrl = isWhiteLabel ? instAny?.logo_url || null : null;
+  const brandPrimary =
+    isWhiteLabel && instAny?.primary_color && /^#[0-9a-fA-F]{6}$/.test(instAny.primary_color)
+      ? instAny.primary_color
+      : '#3e83f7';
 
   return (
     <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-20">
       {/* 1. Fixed Signature Brand & Campus Authority Header */}
       <div className="p-5 pb-3.5 border-b border-sky-100/80 shrink-0 bg-[#F4F9FD]">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] shadow-xs flex items-center justify-center text-white font-bold text-base shrink-0">
-            α
-          </div>
+          {brandLogoUrl ? (
+            <img
+              src={brandLogoUrl}
+              alt={brandTitle}
+              className="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shadow-xs shrink-0"
+            />
+          ) : (
+            <div
+              className="w-9 h-9 rounded-xl shadow-xs flex items-center justify-center text-white font-bold text-base shrink-0"
+              style={{ backgroundColor: brandPrimary }}
+            >
+              {isWhiteLabel ? brandTitle.charAt(0).toUpperCase() : 'α'}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between">
               <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
-                Alpha Edu Hub
+                {brandTitle}
               </h1>
               <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded">
                 AY 26-27
               </span>
             </div>
             <div className="flex items-center gap-1.5 mt-1">
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-50 text-[#3e83f7] border border-sky-200/80">
-                <ShieldCheck className="w-3 h-3 text-[#3e83f7]" />
+              <span
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase bg-sky-50 border border-sky-200/80"
+                style={{ color: brandPrimary }}
+              >
+                <ShieldCheck className="w-3 h-3" style={{ color: brandPrimary }} />
                 CAMPUS ADMIN
               </span>
             </div>
@@ -143,6 +176,7 @@ export const InstitutionSidebar: React.FC = () => {
                   <Link
                     key={item.href}
                     href={item.href}
+                    style={isActive && isWhiteLabel ? { backgroundColor: brandPrimary } : undefined}
                     className={cn(
                       'w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
                       isActive

@@ -54,7 +54,12 @@ export async function GET(request: Request) {
 
     // 2. Fetch institution, infrastructure, students, schedules, notices concurrently
     const [instRes, infraRes, studentsRes, schedulesRes, noticesRes, subjectsCatalog, qual, teacherClassSubjects] = await Promise.all([
-      query(`SELECT id, name, slug, domain, contact_email FROM institutions WHERE id = $1 LIMIT 1;`, [institutionId]),
+      query(
+        `SELECT id, name, slug, domain, contact_email, app_display_name,
+                primary_color, teacher_primary_color, logo_url, tagline, features, current_academic_year
+         FROM institutions WHERE id = $1 LIMIT 1;`,
+        [institutionId]
+      ),
       query(
         `SELECT id, room_number, class_label as name, 'classroom' as space_type, academic_year as building_block,
                 '' as floor_number, REGEXP_REPLACE(class_grade, '^Class\\s*', '', 'i') as assigned_grade,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,12 @@ export async function GET(request: Request) {
       'id, institution_id, staff_code, full_name, designation, department, email, phone, leave_details'
     );
     if (!auth.ok) return auth.response;
+
+    const postInstId = (auth.teacher as any)?.institution_id || auth.actor.tenantId;
+    if (postInstId) {
+      const featureBlocked = await requireInstitutionFeature(postInstId, 'leave_management', 'Leave management');
+      if (featureBlocked) return featureBlocked;
+    }
     const teacher: any = auth.teacher;
 
     if (!teacher) {
@@ -23,6 +30,9 @@ export async function GET(request: Request) {
         { status: 404 }
       );
     }
+
+    const featureBlocked = await requireInstitutionFeature(teacher.institution_id, 'leave_management', 'Leave management');
+    if (featureBlocked) return featureBlocked;
 
     const ld = typeof teacher.leave_details === 'string'
       ? JSON.parse(teacher.leave_details)
@@ -99,6 +109,12 @@ export async function POST(request: Request) {
       'id, institution_id, full_name, email, leave_details'
     );
     if (!auth.ok) return auth.response;
+
+    const postInstId = (auth.teacher as any)?.institution_id || auth.actor.tenantId;
+    if (postInstId) {
+      const featureBlocked = await requireInstitutionFeature(postInstId, 'leave_management', 'Leave management');
+      if (featureBlocked) return featureBlocked;
+    }
 
     if (!start_date || !end_date) {
       return NextResponse.json(
