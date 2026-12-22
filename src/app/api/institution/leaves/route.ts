@@ -182,7 +182,7 @@ export async function PATCH(request: Request) {
         category: 'circular',
         title: `Leave Request ${decisionLabel}`,
         body: `Your ${leaveRow.leave_type || 'leave'} request (${leaveRow.start_date} – ${leaveRow.end_date}) was ${decisionLabel.toLowerCase()}.`,
-        route: isStudent ? '/notices' : '/(teacher)/leaves',
+        route: isStudent ? '/(student)/leave' : '/(teacher)/leave',
         data: { leaveId: leaveRow.id, status: normStatus },
       }).catch(() => {});
     }
