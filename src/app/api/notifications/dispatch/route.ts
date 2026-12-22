@@ -4,7 +4,7 @@ import {
   dispatchInstitutionalPush,
   PushCategory,
 } from '@/lib/pushNotifications';
-import { getHttpErrorStatus } from '@/lib/db';
+import { getHttpErrorStatus, query } from '@/lib/db';
 import { publishBackgroundJob } from '@/lib/queue/qstash';
 
 export const dynamic = 'force-dynamic';
@@ -22,8 +22,8 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => null);
-    const targetUserIds = Array.isArray(body?.targetUserIds)
-      ? body.targetUserIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
+    const targetUserIds: string[] = Array.isArray(body?.targetUserIds)
+      ? Array.from(new Set(body.targetUserIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)))
       : [];
 
     const isAdminOrFaculty =
@@ -40,13 +40,21 @@ export async function POST(request: Request) {
       );
     }
 
+    const requestedInstId = typeof body?.institutionId === 'string' ? body.institutionId.trim() : '';
+    if (!actor.isSuperAdmin && requestedInstId && requestedInstId !== String(actor.tenantId || '')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Cross-tenant notification dispatch denied.' },
+        { status: 403 }
+      );
+    }
+
     const title = String(body?.title || '').trim();
     const messageBody = String(body?.body || '').trim();
     const category = ALLOWED_CATEGORIES.includes(body?.category)
       ? (body.category as PushCategory)
       : 'circular';
     const targetInstId = actor.isSuperAdmin
-      ? String(body?.institutionId || actor.tenantId || '')
+      ? String(requestedInstId || actor.tenantId || '')
       : String(actor.tenantId || '');
 
     if (!targetInstId || !title || !messageBody) {
@@ -54,6 +62,21 @@ export async function POST(request: Request) {
         { success: false, error: 'institutionId, title, and body are required.' },
         { status: 400 }
       );
+    }
+
+    // M4: Students and parents may only notify verified active staff/admins within their own institution.
+    if (isDirectUserMessage && !isAdminOrFaculty) {
+      const staffRows = await query<{ id: string }>(
+        `SELECT id::text AS id FROM institutional_staff
+         WHERE institution_id = $1 AND id::text = ANY($2::text[]) AND status = 'active';`,
+        [targetInstId, targetUserIds]
+      );
+      if (staffRows.length !== targetUserIds.length) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Students and parents may only notify authorized school staff.' },
+          { status: 403 }
+        );
+      }
     }
 
     const pushPayload = {

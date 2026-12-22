@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
+import { getSessionCookieOptions } from '@/lib/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,15 +18,12 @@ const COOKIES_TO_CLEAR = [
 ];
 
 function expireAllAuthCookies(response: NextResponse) {
+  const clearOptions = {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  };
   for (const name of COOKIES_TO_CLEAR) {
-    response.cookies.set(name, '', {
-      maxAge: 0,
-      path: '/',
-      expires: new Date(0),
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-    });
+    response.cookies.set(name, '', clearOptions);
   }
 }
 

@@ -325,9 +325,10 @@ export async function POST(request: Request) {
       breakdown: { 'Institutional Fee Payment': amountPaidInRupees },
     });
 
-    invalidateCache('api_institution_students_');
-    invalidateCache('api_institution_classes_');
-    invalidateCache('api_institution_data_');
+    invalidateCache(`api_institution_students_${institutionId}`);
+    invalidateCache(`api_institution_classes_${institutionId}`);
+    invalidateCache(`api_institution_data_${institutionId}`);
+    invalidateCache(`api_institution_fees_${institutionId}`);
 
     await Promise.all([
       dispatchFeeConfirmationPush({

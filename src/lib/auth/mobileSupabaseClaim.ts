@@ -56,12 +56,17 @@ export async function signSupabaseMobileClaim(
   }
 
   const secret = await getMobileClaimSigningSecret();
-  const ttl = Math.max(300, input.ttlSeconds ?? 60 * 60 * 24 * 7);
+  const configuredTtl = Number(process.env.MOBILE_SUPABASE_CLAIM_TTL_SECONDS || 15 * 60);
+  const baseTtl = Number.isFinite(configuredTtl) ? configuredTtl : 15 * 60;
+  const ttl = Math.min(3600, Math.max(300, input.ttlSeconds ?? baseTtl));
+  const nowSec = Math.floor(Date.now() / 1000);
   const payload = {
     sub: input.userId,
     institution_id: input.institutionId,
     role: normalizeClaimRole(input.role),
-    exp: Math.floor(Date.now() / 1000) + ttl,
+    iat: nowSec,
+    jti: crypto.randomUUID(),
+    exp: nowSec + ttl,
   };
 
   const payloadB64Url = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');

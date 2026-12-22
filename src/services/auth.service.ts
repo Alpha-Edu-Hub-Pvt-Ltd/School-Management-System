@@ -1,5 +1,6 @@
 import { isAccountDisabled } from '@/lib/auth/account-status';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { generateRandomPassword } from '@/lib/auth/temporary-password';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query as queryPg, getDbPool, fallbackOnOptionalError } from '@/lib/db';
@@ -48,7 +49,7 @@ interface ResolvedAuthAccount {
   status: string;
   instStatus?: string | null;
   passwordHash: string | null;
-  temporaryPassword: string | null;
+  temporaryPasswordHash: string | null;
   mustChangePassword: boolean;
   mustResetPassword?: boolean;
   rawJsonMeta: Record<string, any>;
@@ -83,7 +84,7 @@ function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
     status: String(s.status || 'active'),
     instStatus: s.inst_status ?? null,
     passwordHash: acc.password_hash || null,
-    temporaryPassword: acc.temporary_password || null,
+    temporaryPasswordHash: acc.temporary_password_hash || null,
     mustChangePassword: Boolean(acc.must_change_password),
     rawJsonMeta: acc,
   };
@@ -106,7 +107,7 @@ function mapStudentAuthRow(stu: any, cleanFallback: string): ResolvedAuthAccount
     status: String(stu.status || 'active'),
     instStatus: stu.inst_status ?? null,
     passwordHash: acc.password_hash || null,
-    temporaryPassword: acc.temporary_password || null,
+    temporaryPasswordHash: acc.temporary_password_hash || null,
     mustChangePassword: Boolean(acc.must_change_password),
     rawJsonMeta: acc,
   };
@@ -168,7 +169,7 @@ async function resolvePgAuthAccounts(
       role: 'ADMIN' as RoleType,
       status: String(inst.status || 'active'),
       passwordHash: notesObj.password_hash || null,
-      temporaryPassword: null,
+      temporaryPasswordHash: notesObj.temporary_password_hash || null,
       mustResetPassword: Boolean(inst.must_reset_password),
       mustChangePassword: Boolean(notesObj.must_change_password),
       rawJsonMeta: notesObj,
@@ -238,7 +239,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       role: 'TEACHER' as RoleType,
       status: String(s.status || 'active'),
       passwordHash: acc.password_hash || null,
-      temporaryPassword: acc.temporary_password || null,
+      temporaryPasswordHash: acc.temporary_password_hash || null,
       mustChangePassword: Boolean(acc.must_change_password),
       rawJsonMeta: acc,
     };
@@ -267,7 +268,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       role: 'ADMIN' as RoleType,
       status: String(inst.status || 'active'),
       passwordHash: notesObj.password_hash || null,
-      temporaryPassword: null,
+      temporaryPasswordHash: notesObj.temporary_password_hash || null,
       mustResetPassword: Boolean(inst.must_reset_password),
       mustChangePassword: Boolean(notesObj.must_change_password),
       rawJsonMeta: notesObj,
@@ -300,7 +301,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       role: 'STUDENT' as RoleType,
       status: String(stu.status || 'active'),
       passwordHash: acc.password_hash || null,
-      temporaryPassword: acc.temporary_password || null,
+      temporaryPasswordHash: acc.temporary_password_hash || null,
       mustChangePassword: Boolean(acc.must_change_password),
       rawJsonMeta: acc,
     };
@@ -356,7 +357,7 @@ export class AuthService {
   }
 
   static generateSecureTemporaryPassword(): string {
-    return 'alphaeduhub@12';
+    return generateRandomPassword(12);
   }
 
   static async login(
@@ -399,12 +400,8 @@ export class AuthService {
     let account: ResolvedAuthAccount | null = null;
     for (const candidate of candidates) {
       let matches = false;
-      if (
-        candidate.temporaryPassword &&
-        (rawPassword === candidate.temporaryPassword ||
-          rawPassword.trim() === candidate.temporaryPassword.trim())
-      ) {
-        matches = true;
+      if (candidate.temporaryPasswordHash) {
+        matches = await this.verifyPassword(rawPassword, candidate.temporaryPasswordHash);
       }
       if (!matches && candidate.passwordHash) {
         matches = await this.verifyPassword(rawPassword, candidate.passwordHash);
@@ -428,12 +425,10 @@ export class AuthService {
         severity: 'warning',
       });
 
-      const errMsg =
-        primary.kind === 'institution_admin'
-          ? 'Invalid password. Please verify the credentials emailed to your administrator address.'
-          : 'Invalid password. Please verify the credentials emailed to your Gmail address.';
-
-      return { success: false, error: errMsg };
+      return {
+        success: false,
+        error: 'Invalid credentials. Please verify your Mobile Number / Email / Roll Number and password.',
+      };
     }
 
     if (account.mustResetPassword) {
@@ -598,7 +593,23 @@ export class AuthService {
     otpInput: string,
     metadata?: { ipAddress?: string; userAgent?: string }
   ): Promise<AuthenticationResult> {
+    const ip = metadata?.ipAddress || 'unknown';
+    const rl = await rateLimit({
+      prefix: 'rl:2fa-verify',
+      key: `${ip}:${challengeId}`,
+      maxRequests: 10,
+      windowSeconds: OTP_TTL_SECONDS,
+      failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
+    });
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: 'Too many incorrect verification attempts. Please sign in again to request a new code.',
+      };
+    }
+
     const challengeKey = `login_challenge:${challengeId}`;
+    const attemptsKey = `login_challenge_attempts:${challengeId}`;
     let challenge: {
       userId: string;
       email: string;
@@ -633,9 +644,26 @@ export class AuthService {
       };
     }
 
-    if (challenge.attempts >= MAX_OTP_ATTEMPTS) {
+    // Atomically increment attempt counter BEFORE bcrypt.compare to eliminate TOCTOU races
+    let attemptCount = 0;
+    if (activeRedis) {
+      try {
+        attemptCount = await activeRedis.incr(attemptsKey);
+        if (attemptCount === 1) {
+          const ttl = Math.max(1, Math.floor((challenge.expiresAt - Date.now()) / 1000));
+          await activeRedis.expire(attemptsKey, ttl);
+        }
+      } catch {
+        attemptCount = (challenge.attempts || 0) + 1;
+      }
+    } else {
+      challenge.attempts = (challenge.attempts || 0) + 1;
+      attemptCount = challenge.attempts;
+    }
+
+    if (attemptCount > MAX_OTP_ATTEMPTS) {
       if (activeRedis) {
-        try { await activeRedis.del(challengeKey); } catch {}
+        try { await activeRedis.del(challengeKey, attemptsKey); } catch {}
       }
       memoryOtpStore.delete(challengeKey);
       return {
@@ -646,26 +674,32 @@ export class AuthService {
 
     const isValidOtp = await bcrypt.compare(otpInput, challenge.hash);
     if (!isValidOtp) {
-      challenge.attempts += 1;
-      if (activeRedis) {
-        try {
-          const ttl = Math.max(1, Math.floor((challenge.expiresAt - Date.now()) / 1000));
-          await activeRedis.set(challengeKey, JSON.stringify(challenge), 'EX', ttl);
-        } catch {}
-      } else {
-        memoryOtpStore.set(challengeKey, challenge as unknown as { hash: string; expiresAt: number; attempts: number });
-      }
-
       return {
         success: false,
-        error: `Incorrect verification code. ${MAX_OTP_ATTEMPTS - challenge.attempts} attempts remaining.`,
+        error: `Incorrect verification code. ${Math.max(0, MAX_OTP_ATTEMPTS - attemptCount)} attempts remaining.`,
       };
     }
 
+    // Atomically consume the challenge so concurrent requests cannot reuse the same OTP
     if (activeRedis) {
-      try { await activeRedis.del(challengeKey); } catch {}
+      try {
+        const deleted = await activeRedis.del(challengeKey, attemptsKey);
+        if (deleted === 0) {
+          return {
+            success: false,
+            error: 'Login session expired or invalid. Please sign in again.',
+          };
+        }
+      } catch {}
+    } else {
+      const existed = memoryOtpStore.delete(challengeKey);
+      if (!existed) {
+        return {
+          success: false,
+          error: 'Login session expired or invalid. Please sign in again.',
+        };
+      }
     }
-    memoryOtpStore.delete(challengeKey);
 
     const account = await resolvePgAuthAccountById(challenge.userId);
     if (!account || isAccountDisabled(account.status)) {
@@ -927,12 +961,10 @@ export class AuthService {
       }
 
       let matches = false;
-      if (
-        account.temporaryPassword &&
-        (currentPassword === account.temporaryPassword || currentPassword.trim() === account.temporaryPassword.trim())
-      ) {
-        matches = true;
-      } else if (account.passwordHash) {
+      if (account.temporaryPasswordHash) {
+        matches = await this.verifyPassword(currentPassword, account.temporaryPasswordHash);
+      }
+      if (!matches && account.passwordHash) {
         matches = await this.verifyPassword(currentPassword, account.passwordHash);
       }
 
@@ -946,6 +978,7 @@ export class AuthService {
         ...account.rawJsonMeta,
         password_hash: newHash,
         temporary_password: null,
+        temporary_password_hash: null,
         must_change_password: false,
         password_updated_at: new Date().toISOString(),
       };

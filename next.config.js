@@ -115,6 +115,15 @@ const nextConfig = {
         ],
       },
       {
+        source: '/api/(institution|teacher|student|mobile|auth|storage|notifications|superadmin|ai)/(.*)',
+        headers: [
+          {
+            key: 'Cache-Control',
+            value: 'private, no-store, max-age=0',
+          },
+        ],
+      },
+      {
         source: '/(.*).(svg|jpg|jpeg|png|webp|avif|ico|woff|woff2|ttf|eot)',
         headers: [
           {

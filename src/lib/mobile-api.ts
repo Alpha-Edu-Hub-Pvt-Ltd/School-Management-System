@@ -1,6 +1,4 @@
-import { canUseAccount } from '@/lib/auth/account-status';
-import { isSessionRevoked } from '@/lib/session-revocation';
-import { verifySessionToken } from '@/lib/jwt';
+import { authenticateRequest as authenticateCanonicalRequest } from '@/lib/auth/guards';
 import { query } from '@/lib/db';
 
 export interface AuthenticatedContext {
@@ -13,62 +11,31 @@ export interface AuthenticatedContext {
 }
 
 function normalizeMobileRole(rawRole: unknown): string {
-  const upper = String(rawRole || '').trim().toUpperCase();
-  if (upper === 'FACULTY') return 'TEACHER';
-  if (upper === 'INSTITUTION_ADMIN') return 'ADMIN';
-  return upper;
+  const lower = String(rawRole || '').trim().toLowerCase();
+  if (lower === 'faculty' || lower === 'teacher') return 'TEACHER';
+  if (lower === 'institution_admin' || lower === 'admin') return 'ADMIN';
+  if (lower === 'super_admin' || lower === 'superadmin') return 'SUPER_ADMIN';
+  return lower.toUpperCase();
 }
 
 /**
- * Verifies a mobile Bearer JWT (issued by /api/auth/login) or web session cookie.
+ * Verifies a mobile Bearer JWT or web session cookie by delegating directly
+ * to the canonical auth guard (`src/lib/auth/guards.ts`).
  */
 export async function authenticateRequest(
   request: Request
 ): Promise<AuthenticatedContext | null> {
-  const authHeader = request.headers.get('authorization') || '';
-  const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-  const bearerToken = bearerMatch?.[1]?.trim();
+  const actor = await authenticateCanonicalRequest(request);
+  if (!actor) return null;
 
-  if (bearerToken) {
-    const payload = await verifySessionToken(bearerToken);
-    if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
-      if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
-      return {
-        userId: payload.sub,
-        email: payload.email || '',
-        role: normalizeMobileRole(payload.role),
-        tenantId: payload.tenantId ?? null,
-        firstName: payload.firstName || '',
-        lastName: payload.lastName || '',
-      };
-    }
-
-    // A malformed/expired JWT must not be reinterpreted as a legacy HMAC
-    // credential. Two-part HMAC tokens remain accepted only for older clients.
-    if (bearerToken.split('.').length === 3) return null;
-
-    try {
-      const { verifySessionToken: verifyInstToken } = await import('@/lib/auth/session');
-      const instSession = await verifyInstToken(bearerToken);
-      if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
-        if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null))) return null;
-        const rawName = String((instSession as any).name || '').trim();
-        const nameParts = rawName ? rawName.split(/\s+/) : [];
-        return {
-          userId: String((instSession as any).userId || (instSession as any).sub || ''),
-          email: String((instSession as any).email || ''),
-          role: normalizeMobileRole((instSession as any).role),
-          tenantId: String((instSession as any).institutionId || '') || null,
-          firstName: nameParts[0] || '',
-          lastName: nameParts.slice(1).join(' '),
-        };
-      }
-    } catch {
-      // Ignore fallback error
-    }
-  }
-
-  return null;
+  return {
+    userId: actor.userId,
+    email: actor.email || '',
+    role: normalizeMobileRole(actor.role),
+    tenantId: actor.tenantId ?? null,
+    firstName: '',
+    lastName: '',
+  };
 }
 
 export async function getServerRazorpayCredentials(): Promise<{

@@ -65,7 +65,7 @@ export async function POST(request: Request) {
       key: ipAddress,
       maxRequests: 25,
       windowSeconds: 300,
-      failClosed: false,
+      failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
     });
     if (!ipRateCheck.allowed) {
       return NextResponse.json(
@@ -128,12 +128,16 @@ export async function POST(request: Request) {
     const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase();
     const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
     const originHeader = (request.headers.get('origin') || '').toLowerCase();
+    const refererHeader = (request.headers.get('referer') || '').toLowerCase();
+    const hasBrowserSignals =
+      Boolean(secFetchSite) ||
+      Boolean(secFetchMode) ||
+      Boolean(originHeader) ||
+      Boolean(refererHeader);
     const isExplicitWebLogin =
       clientPlatform === 'web' ||
-      (clientPlatform !== 'mobile' &&
-        (secFetchSite === 'same-origin' ||
-          secFetchMode === 'cors' ||
-          originHeader.includes('alphaeduhub.in')));
+      hasBrowserSignals ||
+      clientPlatform !== 'mobile';
 
     if (isInstitutionalStudent && isExplicitWebLogin) {
       return NextResponse.json(

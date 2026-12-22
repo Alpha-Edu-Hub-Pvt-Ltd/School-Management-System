@@ -267,8 +267,20 @@ export async function PUT(
     const remarks = body.remarks !== undefined ? JSON.stringify(body.remarks) : JSON.stringify(current.remarks || []);
 
     let accountAccess = { ...(current.account_access || {}) };
-    if (body.account_access) {
-      accountAccess = { ...accountAccess, ...body.account_access };
+    if (body.account_access && typeof body.account_access === 'object' && !Array.isArray(body.account_access)) {
+      const ALLOWED_ACCOUNT_ACCESS_KEYS = new Set([
+        'portal_enabled',
+        'app_enabled',
+        'is_locked',
+        'must_change_password',
+        'login_username',
+        'notes',
+      ]);
+      for (const [k, v] of Object.entries(body.account_access as Record<string, unknown>)) {
+        if (ALLOWED_ACCOUNT_ACCESS_KEYS.has(k)) {
+          accountAccess[k] = v;
+        }
+      }
     }
     delete accountAccess.temporary_password;
 

@@ -62,10 +62,12 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
     if (payload.iat > now + 60 || payload.exp <= payload.iat) return null;
     if (payload.exp - payload.iat > MAX_SESSION_LIFETIME_SECONDS) return null;
 
-    // Accept pre-hardening tokens only when both registered claims are absent.
+    // Accept pre-hardening tokens only when both registered claims are absent
+    // and strict enforcement (JWT_REQUIRE_ISS_AUD=true) is not enabled.
     const hasIssuer = payload.iss !== undefined;
     const hasAudience = payload.aud !== undefined;
     if (hasIssuer !== hasAudience) return null;
+    if (!hasIssuer && process.env.JWT_REQUIRE_ISS_AUD === 'true') return null;
     if (hasIssuer) {
       if (payload.iss !== JWT_ISSUER) return null;
       const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];

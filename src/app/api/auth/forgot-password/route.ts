@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       key: `${ip}:${cleanEmail}`,
       maxRequests: 5,
       windowSeconds: 600,
-      failClosed: false,
+      failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
     });
 
     if (!rl.allowed) {

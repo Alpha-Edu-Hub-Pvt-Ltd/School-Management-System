@@ -5,6 +5,7 @@ import { getHttpErrorStatus } from '@/lib/db';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME, getSessionMaxAgeForRole } from '@/lib/session';
 import { revokeAllRefreshTokensForUser, rotateRefreshToken } from '@/lib/auth/refresh-tokens';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { extractClientIp, rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -22,15 +23,12 @@ function readCookie(request: Request, name: string): string | null {
 }
 
 function clearSessionCookies(response: NextResponse): NextResponse {
+  const clearOptions = {
+    ...getSessionCookieOptions(0),
+    expires: new Date(0),
+  };
   for (const name of [SESSION_COOKIE_NAME, 'refresh_token', 'alpha_session']) {
-    response.cookies.set(name, '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 0,
-      expires: new Date(0),
-    });
+    response.cookies.set(name, '', clearOptions);
   }
   return response;
 }
@@ -70,11 +68,24 @@ async function handleRefresh(request: Request, redirectTo?: string) {
     return redirectFailure('Session renewal required. Please sign in again.', 401);
   }
 
+  const ipAddress = extractClientIp(request);
+  const rl = await rateLimit({
+    prefix: 'rl:auth-refresh',
+    key: ipAddress,
+    maxRequests: 30,
+    windowSeconds: 300,
+    failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
+  });
+  if (!rl.allowed) {
+    return redirectFailure('Too many session refresh attempts. Please sign in again.', 429);
+  }
+
   try {
     const userAgent = request.headers.get('user-agent') || undefined;
-    const forwardedFor = request.headers.get('x-forwarded-for');
-    const ipAddress = forwardedFor?.split(',')[0]?.trim() || undefined;
-    const rotation = await rotateRefreshToken(refreshToken, { userAgent, ipAddress });
+    const rotation = await rotateRefreshToken(refreshToken, {
+      userAgent,
+      ipAddress: ipAddress === 'unknown-ip' ? undefined : ipAddress,
+    });
 
     if (!rotation.ok) {
       return redirectFailure('Session expired or invalid. Please sign in again.', 401);

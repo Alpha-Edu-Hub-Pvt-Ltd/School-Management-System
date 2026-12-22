@@ -33,6 +33,14 @@ export async function GET(request: Request) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
 
+    const NON_FINANCIAL_REPORT_TYPES = new Set(['rosters', 'attendance', 'results', 'subject_analytics']);
+    if (auth.actor.role === 'accountant' && NON_FINANCIAL_REPORT_TYPES.has(type)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Accountants may only access financial reports.' },
+        { status: 403 }
+      );
+    }
+
     if (type === 'rosters') {
       const rows = await query(
         `SELECT s.student_code, s.full_name, s.student_email, s.class_grade, s.section, s.roll_number,

@@ -231,7 +231,8 @@ export async function PUT(request: Request) {
         personal_details = $6::jsonb,
         academic_duties = $7::jsonb,
         updated_at = NOW()
-      WHERE id::text = $8 OR staff_code = $8
+      WHERE (id::text = $8 OR staff_code = $8)
+        AND institution_id = $9
       RETURNING *;
       `,
       [
@@ -243,12 +244,17 @@ export async function PUT(request: Request) {
         JSON.stringify(mergedPersonal),
         JSON.stringify(mergedDuties),
         existing[0].id,
+        existing[0].institution_id,
       ]
     );
 
-    invalidateCache('api_teacher_');
-    invalidateCache('api_institution_staff_');
-    invalidateCache('api_institution_timetable_');
+    const teacherInstId = existing[0].institution_id;
+    const teacherId = existing[0].id;
+    invalidateCache(`api_teacher_profile_${teacherInstId}_${teacherId}`);
+    invalidateCache(`api_teacher_dashboard_${teacherInstId}_${teacherId}`);
+    invalidateCache(`api_teacher_timetable_${teacherInstId}_${teacherId}`);
+    invalidateCache(`api_institution_staff_${teacherInstId}`);
+    invalidateCache(`api_institution_timetable_${teacherInstId}`);
 
     try {
       await query(

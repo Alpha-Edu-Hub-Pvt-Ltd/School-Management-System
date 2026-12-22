@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
 import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
+import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
@@ -624,10 +625,20 @@ export async function POST(request: Request) {
 
     if (action === 'apply_leave') {
       const { leave_type, days_count, start_date, reason } = payload || {};
-      const staffRes = await query(
-        `SELECT leave_details FROM institutional_staff WHERE id = $1 LIMIT 1;`,
-        [staff_id]
-      );
+      const targetStaffId = auth.effectiveTeacherId;
+      if (!targetStaffId || !isValidUUID(targetStaffId)) {
+        return NextResponse.json({ success: false, error: 'A valid staff ID is required.' }, { status: 400 });
+      }
+
+      const staffRes = auth.actor.isSuperAdmin
+        ? await query(
+            `SELECT leave_details FROM institutional_staff WHERE id = $1 LIMIT 1;`,
+            [targetStaffId]
+          )
+        : await query(
+            `SELECT leave_details FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+            [targetStaffId, auth.actor.tenantId]
+          );
 
       if (!['Casual Leave', 'Earned Leave', 'Medical Leave'].includes(leave_type)) {
         return NextResponse.json({ success: false, error: 'A valid leave type is required.' }, { status: 400 });
@@ -668,32 +679,58 @@ export async function POST(request: Request) {
       };
       details.recent_applications = [newApp, ...(details.recent_applications || [])];
 
-      await query(
-        `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2;`,
-        [JSON.stringify(details), staff_id]
-      );
+      if (auth.actor.isSuperAdmin) {
+        await query(
+          `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2;`,
+          [JSON.stringify(details), targetStaffId]
+        );
+      } else {
+        await query(
+          `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2 AND institution_id = $3;`,
+          [JSON.stringify(details), targetStaffId, auth.actor.tenantId]
+        );
+      }
 
       return NextResponse.json({ success: true, leave_details: details });
     }
 
     if (action === 'broadcast_announcement') {
       const { title, content, target_class, institution_id } = payload || {};
-      if (institution_id) {
-        await query(
-          `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority, created_at)
-           VALUES ($1, $2, $3, $4, $5, NOW());`,
-          [
-            institution_id,
-            title || `Class Announcement: ${target_class}`,
-            content || 'Notice from class teacher',
-            'parents',
-            'normal',
-          ]
+      const requestedInstitutionId = typeof institution_id === 'string' ? institution_id.trim() : '';
+
+      if (!auth.actor.isSuperAdmin && requestedInstitutionId && requestedInstitutionId !== auth.actor.tenantId) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Cross-tenant announcement rejected.' },
+          { status: 403 }
         );
-        invalidateCache('api_institution_notices_');
-        invalidateCache('api_institution_data_');
-        invalidateCache('api_teacher_');
       }
+
+      const targetInstitutionId =
+        auth.actor.isSuperAdmin && isValidUUID(requestedInstitutionId)
+          ? requestedInstitutionId
+          : auth.actor.tenantId;
+
+      if (!targetInstitutionId || !isValidUUID(targetInstitutionId)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden: Valid institution tenant is required.' },
+          { status: 403 }
+        );
+      }
+
+      await query(
+        `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority, created_at)
+         VALUES ($1, $2, $3, $4, $5, NOW());`,
+        [
+          targetInstitutionId,
+          title || `Class Announcement: ${target_class}`,
+          content || 'Notice from class teacher',
+          'parents',
+          'normal',
+        ]
+      );
+      invalidateCache(`api_institution_notices_${targetInstitutionId}`);
+      invalidateCache(`api_institution_data_${targetInstitutionId}`);
+      invalidateCache(`api_teacher_dashboard_${targetInstitutionId}`);
       return NextResponse.json({ success: true, message: 'Broadcast published to database' });
     }
 

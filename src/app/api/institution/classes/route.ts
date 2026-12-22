@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { query, getDbPool, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
@@ -678,7 +678,9 @@ export async function POST(request: Request) {
         details: `Created ${created.length} class section(s) across ${grades.length} grade(s)`,
       });
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({
         success: true,
         createdCount: created.length,
@@ -729,7 +731,9 @@ export async function POST(request: Request) {
         [instId, normGrade, nextSection, label, sessionYear]
       );
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({
         success: true,
         classItem: inserted[0],
@@ -816,7 +820,9 @@ export async function POST(request: Request) {
         details: `Created ${label}`,
       });
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
     }
 
@@ -865,9 +871,15 @@ export async function POST(request: Request) {
         [homeroom_teacher_id && isValidUUID(homeroom_teacher_id) ? homeroom_teacher_id : null, class_id, instId]
       );
 
-      invalidateCache('api_institution_');
-      invalidateCache('api_teacher_');
-      invalidateCache('api_mobile_bundle_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
+      invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+      invalidateCache(`api_mobile_bundle_parent_${instId}`);
       return NextResponse.json({ success: true, classItem: updated[0], message: 'Homeroom updated' });
     }
 
@@ -937,7 +949,9 @@ export async function POST(request: Request) {
         totalAnnualFee: total,
       });
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
       invalidateCache('api_dashboard');
@@ -986,7 +1000,9 @@ export async function POST(request: Request) {
         }
       }
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({
         success: true,
         rpcResult: rpcRes[0]?.result ?? null,
@@ -1024,23 +1040,34 @@ export async function POST(request: Request) {
       });
       const classFeeTotal = Number(resolvedFee || 0);
 
-      let enrolledCount = 0;
-      for (const item of students) {
-        const stuId = item.student_id;
-        if (!isValidUUID(stuId)) continue;
+      const verifiedStudents: Array<{
+        item: any;
+        stuId: string;
+        existingPaid: number;
+        existingDue: number;
+        feeStatus: string;
+      }> = [];
 
-        // Archive any existing ACTIVE enrollment in another class to satisfy uq_inst_one_active_enrollment
-        await query(
-          `UPDATE institutional_class_enrollments
-           SET status = 'ARCHIVED', updated_at = NOW()
-           WHERE institution_id = $1 AND student_id = $2 AND status = 'ACTIVE' AND class_id <> $3;`,
-          [instId, stuId, class_id]
-        );
+      for (const item of students) {
+        const stuId = item?.student_id;
+        if (!stuId || !isValidUUID(stuId)) {
+          return NextResponse.json(
+            { success: false, error: 'Valid student_id UUID is required for all students.' },
+            { status: 400 }
+          );
+        }
 
         const stuRows = await query(
-          `SELECT fee_amount_paid, fee_amount_due FROM institutional_students WHERE deleted_at IS NULL AND id = $1 LIMIT 1;`,
-          [stuId]
+          `SELECT id, fee_amount_paid, fee_amount_due FROM institutional_students WHERE deleted_at IS NULL AND id = $1 AND institution_id = $2 LIMIT 1;`,
+          [stuId, instId]
         );
+        if (stuRows.length === 0) {
+          return NextResponse.json(
+            { success: false, error: 'Forbidden: One or more students do not belong to this institution.' },
+            { status: 403 }
+          );
+        }
+
         const existingPaid = Number(stuRows[0]?.fee_amount_paid || 0);
         let existingDue = Number(stuRows[0]?.fee_amount_due || 0);
         if (existingPaid === 0 && existingDue === 0 && classFeeTotal > 0) {
@@ -1052,45 +1079,81 @@ export async function POST(request: Request) {
           feeAmountPaid: existingPaid,
         });
 
-        await query(
-          `UPDATE institutional_students
-           SET class_id = $1,
-               class_grade = $2,
-               section = $3,
-               roll_number = COALESCE($4, roll_number),
-               fee_amount_due = $5,
-               fee_status = $6,
-               updated_at = NOW()
-           WHERE id = $7;`,
-          [class_id, cls.class_grade, cls.section, item.roll_number || null, existingDue, feeStatus, stuId]
-        );
-
-        await query(
-          `INSERT INTO institutional_class_enrollments (
-            institution_id, class_id, student_id, academic_year, roll_number, status,
-            accepted_at, fee_amount_paid, fee_amount_due, fee_status
-          )
-          VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
-          ON CONFLICT (institution_id, class_id, student_id, academic_year)
-          DO UPDATE SET
-            status = 'ACTIVE',
-            roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
-            accepted_at = NOW(),
-            updated_at = NOW();`,
-          [instId, class_id, stuId, activeSessionYear, item.roll_number || null, existingPaid, existingDue, feeStatus]
-        );
-
-        // Mark any pending invite as accepted
-        await query(
-          `UPDATE institutional_class_invitations SET status = 'ACCEPTED', responded_at = NOW(), updated_at = NOW()
-           WHERE institution_id = $1 AND class_id = $2 AND invitee_id = $3 AND status = 'PENDING';`,
-          [instId, class_id, stuId]
-        );
-
-        enrolledCount++;
+        verifiedStudents.push({ item, stuId, existingPaid, existingDue, feeStatus });
       }
 
-      invalidateCache('api_institution_');
+      let enrolledCount = 0;
+      const pool = getDbPool() as any;
+      const txClient = typeof pool?.connect === 'function' ? await pool.connect() : null;
+      const execQuery = txClient
+        ? (sql: string, params: unknown[]) => txClient.query(sql, params)
+        : (sql: string, params: unknown[]) => query(sql, params);
+
+      try {
+        if (txClient) await execQuery('BEGIN', []);
+        for (const entry of verifiedStudents) {
+          const { item, stuId, existingPaid, existingDue, feeStatus } = entry;
+
+          // Archive any existing ACTIVE enrollment in another class to satisfy uq_inst_one_active_enrollment
+          await execQuery(
+            `UPDATE institutional_class_enrollments
+             SET status = 'ARCHIVED', updated_at = NOW()
+             WHERE institution_id = $1 AND student_id = $2 AND status = 'ACTIVE' AND class_id <> $3;`,
+            [instId, stuId, class_id]
+          );
+
+          await execQuery(
+            `UPDATE institutional_students
+             SET class_id = $1,
+                 class_grade = $2,
+                 section = $3,
+                 roll_number = COALESCE($4, roll_number),
+                 fee_amount_due = $5,
+                 fee_status = $6,
+                 updated_at = NOW()
+             WHERE id = $7 AND institution_id = $8;`,
+            [class_id, cls.class_grade, cls.section, item.roll_number || null, existingDue, feeStatus, stuId, instId]
+          );
+
+          await execQuery(
+            `INSERT INTO institutional_class_enrollments (
+              institution_id, class_id, student_id, academic_year, roll_number, status,
+              accepted_at, fee_amount_paid, fee_amount_due, fee_status
+            )
+            VALUES ($1, $2, $3, $4, $5, 'ACTIVE', NOW(), $6, $7, $8)
+            ON CONFLICT (institution_id, class_id, student_id, academic_year)
+            DO UPDATE SET
+              status = 'ACTIVE',
+              roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+              accepted_at = NOW(),
+              updated_at = NOW();`,
+            [instId, class_id, stuId, activeSessionYear, item.roll_number || null, existingPaid, existingDue, feeStatus]
+          );
+
+          // Mark any pending invite as accepted
+          await execQuery(
+            `UPDATE institutional_class_invitations SET status = 'ACCEPTED', responded_at = NOW(), updated_at = NOW()
+             WHERE institution_id = $1 AND class_id = $2 AND invitee_id = $3 AND status = 'PENDING';`,
+            [instId, class_id, stuId]
+          );
+
+          enrolledCount++;
+        }
+        if (txClient) await execQuery('COMMIT', []);
+      } catch (txErr) {
+        if (txClient) {
+          try { await execQuery('ROLLBACK', []); } catch {}
+        }
+        throw txErr;
+      } finally {
+        if (txClient && typeof txClient.release === 'function') {
+          txClient.release();
+        }
+      }
+
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({ success: true, enrolledCount, message: `Enrolled ${enrolledCount} student(s)` });
     }
 
@@ -1116,7 +1179,9 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({ success: true, message: 'Archived' });
     }
 
@@ -1141,7 +1206,9 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({ success: true, message: 'Invitation cancelled' });
     }
 
@@ -1179,9 +1246,13 @@ export async function POST(request: Request) {
         entityId: target_class_id,
         details: `Promoted ${result.promoted_count || 0} students from ${source_class_id} to ${target_class_id} (${target_academic_year})`,
       });
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
 
       return NextResponse.json({
         success: true,
@@ -1225,7 +1296,9 @@ export async function POST(request: Request) {
         }
       }
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
       return NextResponse.json({ success: true, count: seq, message: `Assigned roll 1–${seq}` });
     }
@@ -1327,9 +1400,13 @@ export async function POST(request: Request) {
         moved++;
       }
 
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
       return NextResponse.json({
         success: true,
         moved,
@@ -1447,7 +1524,9 @@ export async function POST(request: Request) {
       );
 
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
       return NextResponse.json({ success: true, slot: ins[0], message: 'Period saved' });
     }
 
@@ -1461,7 +1540,9 @@ export async function POST(request: Request) {
         [slot_id, instId]
       );
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
       return NextResponse.json({ success: true, message: 'Slot cleared' });
     }
 
@@ -1478,7 +1559,9 @@ export async function POST(request: Request) {
         [nextStatus, instId, class_id]
       );
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
       return NextResponse.json({
         success: true,
         status: nextStatus,
@@ -1496,7 +1579,9 @@ export async function POST(request: Request) {
         `UPDATE institutions SET current_academic_year = $1, updated_at = NOW() WHERE id = $2;`,
         [year, instId]
       );
-      invalidateCache('api_institution_');
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
       return NextResponse.json({ success: true, academic_year: year, message: `Session set to ${year}` });
     }
 
@@ -1606,7 +1691,9 @@ export async function PATCH(request: Request) {
         );
       }
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
     }
 
     if (Array.isArray(subjects)) {
@@ -1637,7 +1724,9 @@ export async function PATCH(request: Request) {
       }
     }
 
-    invalidateCache('api_institution_');
+    invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
     return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
@@ -1752,10 +1841,16 @@ export async function DELETE(request: Request) {
       severity: 'warning',
     });
 
-    invalidateCache('api_institution_');
+    invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_students_${instId}`);
     invalidateCache(`students:${instId}`);
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_timetable_${instId}`);
+      invalidateCache(`api_teacher_profile_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+      invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+      invalidateCache(`api_mobile_bundle_parent_${instId}`);
     return NextResponse.json({ success: true, deleted: true, message: 'Class & section permanently deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });

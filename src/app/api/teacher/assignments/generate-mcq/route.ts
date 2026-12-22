@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
 import { authenticateRequest, getServerGroqCredentials } from '@/lib/mobile-api';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -30,6 +31,21 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { success: false, error: 'Only faculty or administration can generate quizzes.' },
         { status: 403 }
+      );
+    }
+
+    const clientIp = extractClientIp(request);
+    const rateCheck = await rateLimit({
+      prefix: 'rl:generate-mcq',
+      key: `${auth.userId}:${clientIp}`,
+      maxRequests: 20,
+      windowSeconds: 600,
+      failClosed: false,
+    });
+    if (!rateCheck.allowed) {
+      return NextResponse.json(
+        { success: false, error: 'Too many quiz generation requests. Please try again later.' },
+        { status: 429 }
       );
     }
 

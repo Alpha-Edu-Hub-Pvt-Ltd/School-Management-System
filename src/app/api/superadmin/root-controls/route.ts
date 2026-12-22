@@ -8,17 +8,10 @@ import { logInstitutionAudit } from '@/lib/audit';
 import { deleteInstitutionCascade } from '@/lib/institution-deletion';
 import { removeInstitutionRazorpaySecrets } from '@/lib/security/payment-secrets';
 import { isR2Configured, uploadObjectToR2 } from '@/lib/storage/r2';
+import { exportTenantSnapshot } from '@/lib/backup/tenant-snapshot';
 import { getGlobalMaintenanceState, setGlobalMaintenanceState } from '@/lib/maintenance';
 
 export const dynamic = 'force-dynamic';
-
-async function safeTableRows(sql: string, params: unknown[]): Promise<any[]> {
-  try {
-    return await query(sql, params);
-  } catch {
-    return [];
-  }
-}
 
 export async function GET(request: Request) {
   const auth = await requireRootOwner(request);
@@ -37,7 +30,7 @@ export async function GET(request: Request) {
         FROM subscription_plans
         ORDER BY monthly_price ASC;
       `),
-      safeTableRows(
+      query(
         `
         SELECT id, actor_name, actor_email, action, entity, entity_id, details, ip_address, severity, created_at
         FROM audit_logs
@@ -45,10 +38,10 @@ export async function GET(request: Request) {
         LIMIT 120;
         `,
         []
-      ),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
-    const rootAuditLogs = auditRows.map((row) => ({
+    const rootAuditLogs = auditRows.map((row: any) => ({
       ...row,
       isRootActor: isRootOwnerEmail(row.actor_email),
     }));
@@ -207,45 +200,33 @@ export async function POST(request: Request) {
         );
       }
 
-      // 1. Mandatory pre-delete R2 JSON snapshot
-      let snapshotKey: string | null = null;
-      const [classes, students, teachers, notices, feeStructures, feeRecords] = await Promise.all([
-        safeTableRows(`SELECT * FROM classes WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM students WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM teachers WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM notices WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM fee_structures WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM fee_records WHERE institution_id = $1;`, [institutionId]),
-      ]);
-
-      const snapshotPayload = {
-        schemaVersion: 1,
-        trigger: 'PRE_HARD_DELETE',
-        exportedAt: new Date().toISOString(),
-        deletedBy: auth.actor.email,
-        institution,
-        tables: {
-          classes,
-          students,
-          teachers,
-          notices,
-          fee_structures: feeStructures,
-          fee_records: feeRecords,
-        },
-      };
-
-      if (isR2Configured()) {
-        const slug = String(institution.slug || institution.id)
-          .toLowerCase()
-          .replace(/[^a-z0-9-_]/g, '-');
-        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        snapshotKey = `backups/pre-delete/predelete_${slug}_${stamp}.json`;
-        await uploadObjectToR2({
-          key: snapshotKey,
-          body: JSON.stringify(snapshotPayload, null, 2),
-          contentType: 'application/json',
-        });
+      // 1. Mandatory fail-closed pre-delete R2 JSON snapshot (verified institutional_* tables)
+      if (!isR2Configured()) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Refusing permanent institution deletion: Cloudflare R2 backup storage is not configured for mandatory pre-delete snapshot.',
+          },
+          { status: 503 }
+        );
       }
+
+      const snapshotPayload = await exportTenantSnapshot({
+        institutionId,
+        exportedBy: auth.actor.email,
+        trigger: 'PRE_HARD_DELETE',
+      });
+
+      const slug = String(institution.slug || institution.id)
+        .toLowerCase()
+        .replace(/[^a-z0-9-_]/g, '-');
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const snapshotKey = `backups/pre-delete/predelete_${slug}_${stamp}.json`;
+      await uploadObjectToR2({
+        key: snapshotKey,
+        body: JSON.stringify(snapshotPayload, null, 2),
+        contentType: 'application/json',
+      });
 
       // 2. Purge encrypted payment secrets & cascade delete all DB records
       await removeInstitutionRazorpaySecrets(institutionId).catch(fallbackOnOptionalError(undefined));

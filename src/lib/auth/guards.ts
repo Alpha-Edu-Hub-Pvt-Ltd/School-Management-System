@@ -334,6 +334,13 @@ export async function requireStudentAccess(
     };
   }
 
+  if (actor.role === 'accountant') {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+
   if (actor.role === 'student' || actor.role === 'parent') {
     if (requestedStudentId && requestedStudentId.trim() !== actor.userId) {
       return {

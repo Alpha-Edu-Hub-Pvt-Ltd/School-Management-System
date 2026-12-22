@@ -4,6 +4,7 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { Role, type RoleType, type UserSession } from '@/types';
+import { extractClientIp, rateLimit } from '@/lib/rate-limit';
 import {
   createSessionToken,
   getRoleDefaultPath,
@@ -113,6 +114,20 @@ async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null>
 }
 
 export async function POST(request: Request) {
+  const ip = extractClientIp(request);
+  const rl = await rateLimit({
+    prefix: 'rl:auth-google',
+    key: ip,
+    maxRequests: 20,
+    windowSeconds: 300,
+    failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: `Too many sign-in attempts. Please wait ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+    );
+  }
   try {
     const body = await request.json().catch(() => ({}));
     let email = (body.email || '').toLowerCase().trim();

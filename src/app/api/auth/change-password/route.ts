@@ -6,11 +6,26 @@ import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { cookies } from 'next/headers';
 import { ChangePasswordSchema } from '@/lib/validations/auth';
 import { AuthService } from '@/services/auth.service';
+import { extractClientIp, rateLimit } from '@/lib/rate-limit';
 import type { RoleType } from '@/types';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
+  const ipAddress = extractClientIp(request);
+  const ipRate = await rateLimit({
+    prefix: 'rl:auth-change-pw',
+    key: ipAddress,
+    maxRequests: 15,
+    windowSeconds: 900,
+    failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
+  });
+  if (!ipRate.allowed) {
+    return NextResponse.json(
+      { success: false, error: `Too many password change attempts. Please wait ${ipRate.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(ipRate.retryAfterSeconds) } }
+    );
+  }
   const rawBody = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   const normalizedBody = rawBody
     ? {

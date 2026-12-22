@@ -1,3 +1,5 @@
+import { extractSupabaseStudyMaterialPath } from '@/lib/storage/keys';
+
 export type UploadFolder =
   | 'documents'
   | 'assignments'
@@ -106,9 +108,13 @@ export async function uploadToR2(
   return { key, filename: file.name, contentType, size: file.size };
 }
 
-/** Fetches a short-lived (15 min) download URL for a stored key. */
+/** Fetches a short-lived (15 min) download URL for a stored R2 key or Supabase study-materials reference. */
 export async function getDownloadUrl(key: string): Promise<string> {
-  const res = await fetch(`/api/storage/presign?key=${encodeURIComponent(key)}`);
+  const isSupabaseRef = Boolean(extractSupabaseStudyMaterialPath(key));
+  const endpoint = isSupabaseRef
+    ? `/api/storage/supabase-sign?ref=${encodeURIComponent(key)}`
+    : `/api/storage/presign?key=${encodeURIComponent(key)}`;
+  const res = await fetch(endpoint);
 
   if (res.status === 503) {
     throw new StorageError('File storage is not configured.', 'NOT_CONFIGURED');
@@ -119,5 +125,5 @@ export async function getDownloadUrl(key: string): Promise<string> {
   if (!res.ok) throw new StorageError('Could not get file link.', 'FAILED');
 
   const data = await res.json();
-  return data.downloadUrl;
+  return isSupabaseRef ? data.signedUrl : data.downloadUrl;
 }

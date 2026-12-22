@@ -3,6 +3,7 @@ import { requireRootOwner } from '@/lib/auth/guards';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { logInstitutionAudit } from '@/lib/audit';
+import { exportTenantSnapshot } from '@/lib/backup/tenant-snapshot';
 import {
   isR2Configured,
   listObjectsInR2,
@@ -31,14 +32,6 @@ function isSafeBackupKey(key: unknown): key is string {
     !trimmed.includes('\\') &&
     trimmed.length > 'backups/'.length
   );
-}
-
-async function safeTenantTableQuery(sql: string, params: unknown[]): Promise<any[]> {
-  try {
-    return await query(sql, params);
-  } catch {
-    return [];
-  }
 }
 
 export async function GET(request: Request) {
@@ -258,44 +251,24 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Valid institutionId is required' }, { status: 400 });
       }
 
-      const instRows = await query(`SELECT * FROM institutions WHERE id = $1 LIMIT 1;`, [institutionId]);
-      if (instRows.length === 0) {
-        return NextResponse.json({ success: false, error: 'Institution not found' }, { status: 404 });
+      let snapshot;
+      try {
+        snapshot = await exportTenantSnapshot({
+          institutionId,
+          exportedBy: auth.actor.email,
+          trigger: 'MANUAL_EXPORT',
+        });
+      } catch (err: any) {
+        if (err?.message === 'Institution not found') {
+          return NextResponse.json({ success: false, error: 'Institution not found' }, { status: 404 });
+        }
+        return NextResponse.json(
+          { success: false, error: `Tenant snapshot failed: ${err?.message || 'Required table query failed'}` },
+          { status: getHttpErrorStatus(err, 500) }
+        );
       }
-      const institution = instRows[0];
 
-      const [classes, students, teachers, notices, feeStructures, feeRecords] = await Promise.all([
-        safeTenantTableQuery(`SELECT * FROM classes WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM students WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM teachers WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM notices WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM fee_structures WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM fee_records WHERE institution_id = $1;`, [institutionId]),
-      ]);
-
-      const snapshot = {
-        schemaVersion: 1,
-        exportedAt: new Date().toISOString(),
-        exportedBy: auth.actor.email,
-        institution,
-        counts: {
-          classes: classes.length,
-          students: students.length,
-          teachers: teachers.length,
-          notices: notices.length,
-          feeStructures: feeStructures.length,
-          feeRecords: feeRecords.length,
-        },
-        tables: {
-          classes,
-          students,
-          teachers,
-          notices,
-          fee_structures: feeStructures,
-          fee_records: feeRecords,
-        },
-      };
-
+      const institution = snapshot.institution;
       const slug = String(institution.slug || institution.id)
         .toLowerCase()
         .replace(/[^a-z0-9-_]/g, '-');
@@ -318,7 +291,7 @@ export async function POST(request: Request) {
           action: 'TENANT_SNAPSHOT_SAVED_TO_R2',
           entity: 'system_backups',
           entityId: key,
-          details: `Saved tenant snapshot for ${institution.name} (${students.length} students, ${teachers.length} teachers) to R2: ${key}.`,
+          details: `Saved verified v2 tenant snapshot for ${institution.name} (${snapshot.counts.institutional_students} students, ${snapshot.counts.institutional_staff} staff, sha256=${snapshot.checksumSha256.slice(0, 12)}) to R2: ${key}.`,
           severity: 'info',
         });
 
@@ -327,6 +300,8 @@ export async function POST(request: Request) {
           key,
           fileName,
           counts: snapshot.counts,
+          checksumSha256: snapshot.checksumSha256,
+          missingOptionalTables: snapshot.missingOptionalTables,
         });
       }
 
@@ -337,7 +312,7 @@ export async function POST(request: Request) {
         action: 'TENANT_SNAPSHOT_DOWNLOADED',
         entity: 'system_backups',
         entityId: institutionId,
-        details: `Downloaded JSON tenant snapshot for ${institution.name}.`,
+        details: `Downloaded verified v2 JSON tenant snapshot for ${institution.name} (sha256=${snapshot.checksumSha256.slice(0, 12)}).`,
         severity: 'info',
       });
 
@@ -345,6 +320,8 @@ export async function POST(request: Request) {
         success: true,
         fileName,
         counts: snapshot.counts,
+        checksumSha256: snapshot.checksumSha256,
+        missingOptionalTables: snapshot.missingOptionalTables,
         snapshotJson: jsonString,
       });
     }

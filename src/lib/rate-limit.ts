@@ -152,12 +152,18 @@ export function extractClientIp(request?: Pick<Request, 'headers'>): string {
   if (!request?.headers) return 'unknown-ip';
   const cfIp = request.headers.get('cf-connecting-ip')?.trim();
   if (cfIp) return cfIp;
+  const vercelIp = request.headers.get('x-vercel-forwarded-for')?.split(',').pop()?.trim();
+  if (vercelIp) return vercelIp;
   const realIp = request.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp;
   const forwarded = request.headers.get('x-forwarded-for');
   if (forwarded) {
-    const firstIp = forwarded.split(',')[0]?.trim();
-    if (firstIp) return firstIp;
+    const hops = forwarded
+      .split(',')
+      .map((ip) => ip.trim())
+      .filter(Boolean);
+    const rightmostIp = hops[hops.length - 1];
+    if (rightmostIp) return rightmostIp;
   }
   return 'unknown-ip';
 }

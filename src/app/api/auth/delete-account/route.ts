@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       key: `${auth.userId}:${extractClientIp(request)}`,
       maxRequests: 2,
       windowSeconds: 24 * 60 * 60,
-      failClosed: false,
+      failClosed: process.env.REDIS_FAIL_CLOSED === 'true',
     });
     if (!rl.allowed) {
       return NextResponse.json(
