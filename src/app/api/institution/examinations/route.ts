@@ -1085,27 +1085,22 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
-    // Permanently hard-delete examination and its child records
-    await query(`DELETE FROM institutional_result_audits WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
-    await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
-    await query(`DELETE FROM institutional_exam_duties WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
-    await query(`DELETE FROM institutional_exam_marks WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
-    await query(`DELETE FROM institutional_exam_papers WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
-
-    const deleted = await query(
-      `DELETE FROM institutional_examinations
+    // Soft-archive examination to preserve historical marks, seating, duties, papers, and audit trails
+    const archived = await query(
+      `UPDATE institutional_examinations
+       SET status = 'archived', updated_at = NOW()
        WHERE id = $1 AND institution_id = $2
-       RETURNING id, title;`,
+       RETURNING id, title, status;`,
       [id, instId]
     );
 
-    if (!deleted.length) {
+    if (!archived.length) {
       return NextResponse.json({ success: false, error: 'Examination not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_exams_');
-    invalidateCache('api_institution_results_');
-    invalidateCache('api_teacher_');
+    invalidateCache(`api_institution_exams_${instId}`);
+    invalidateCache(`api_institution_results_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
     invalidateCache(`api_student_examinations_${instId}`);
     invalidateCache(`api_mobile_bundle_student_${instId}`);
     invalidateCache(`api_mobile_bundle_faculty_${instId}`);

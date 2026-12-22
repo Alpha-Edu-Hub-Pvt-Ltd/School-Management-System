@@ -65,7 +65,7 @@ async function authReq(
 }
 
 test('Live Redis: multi-instance session revocation & logout across isolated memory stores', { skip: !LIVE_STAGING }, async () => {
-  const userId = `live-redis-user-${Date.now()}`;
+  const userId = ADMIN_A;
   const { token, request } = await authReq('http://localhost:3000/api/auth/logout', {
     method: 'POST',
     role: Role.ADMIN,

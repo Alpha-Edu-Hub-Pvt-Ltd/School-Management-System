@@ -197,6 +197,11 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
       }
     }
 
+    const resolvedStudentCode = String(student.student_code || payment.studentCode || '').trim();
+    if (!resolvedStudentCode) {
+      throw new FeePaymentError('Student code is required to record a fee receipt', 400);
+    }
+
     const receiptNumber = `RCP-${randomUUID()}`;
     const resolvedTitle = payment.title?.trim() || 'Institutional Fee Payment';
     const resolvedTerm = payment.term?.trim() || 'Annual Fee';
@@ -262,7 +267,7 @@ export async function recordInstitutionalPayment(payment: InstitutionalPayment) 
       [
         payment.tenantId,
         student.id,
-        student.student_code || payment.studentCode || null,
+        resolvedStudentCode,
         student.class_id || null,
         receiptNumber,
         resolvedTitle,

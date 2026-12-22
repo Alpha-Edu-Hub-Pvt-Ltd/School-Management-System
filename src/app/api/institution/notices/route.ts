@@ -263,10 +263,12 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Notice not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_notices_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+    invalidateCache(`api_mobile_bundle_parent_${instId}`);
 
     return NextResponse.json({ success: true, notice: updated[0] });
   } catch (error: any) {
@@ -293,17 +295,33 @@ export async function DELETE(request: Request) {
     }
 
     await query(
-      `DELETE FROM institutional_notices WHERE id = $1 AND institution_id = $2;`,
+      `ALTER TABLE institutional_notices
+       ADD COLUMN IF NOT EXISTS status VARCHAR(30) NOT NULL DEFAULT 'active',
+       ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();`
+    ).catch(() => {});
+
+    const archived = await query(
+      `UPDATE institutional_notices
+       SET status = 'archived', updated_at = NOW()
+       WHERE id = $1 AND institution_id = $2
+       RETURNING id, status;`,
       [id, instId]
     );
-    invalidateCache('api_institution_notices_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    if (!archived.length) {
+      return NextResponse.json({ success: false, error: 'Notice not found' }, { status: 404 });
+    }
 
-    return NextResponse.json({ success: true, deleted: true });
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+    invalidateCache(`api_mobile_bundle_parent_${instId}`);
+
+    return NextResponse.json({ success: true, archived: true, notice: archived[0] });
   } catch (error: any) {
     return NextResponse.json(
-      { success: false, error: error.message || 'Failed to delete notice' },
+      { success: false, error: error.message || 'Failed to archive notice' },
       { status: getHttpErrorStatus(error) }
     );
   }
