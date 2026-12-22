@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 import { authenticateRequest, getServerGroqCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -32,6 +33,13 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
+
+    const featureBlocked = await requireInstitutionFeature(
+      auth.tenantId,
+      'ai_mcq',
+      'AI MCQ generator'
+    );
+    if (featureBlocked) return featureBlocked;
 
     const body = await request.json().catch(() => ({}));
     const topic = String(body.topic || '').trim();
