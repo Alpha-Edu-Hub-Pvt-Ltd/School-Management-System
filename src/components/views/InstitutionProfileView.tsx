@@ -65,6 +65,22 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
   const [isImpersonating, setIsImpersonating] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
+  // White-Label & Feature Controls state
+  const [brandDisplayName, setBrandDisplayName] = useState('');
+  const [brandTagline, setBrandTagline] = useState('');
+  const [brandLogoUrl, setBrandLogoUrl] = useState('');
+  const [brandPrimaryColor, setBrandPrimaryColor] = useState('#0066FF');
+  const [brandTeacherColor, setBrandTeacherColor] = useState('#059669');
+  const [brandFeatures, setBrandFeatures] = useState<Record<string, boolean>>({
+    white_label: false,
+    online_fees: true,
+    ai_mcq: true,
+    study_materials: true,
+    leave_management: true,
+    biometric_lock: true,
+  });
+  const [isSavingBrand, setIsSavingBrand] = useState(false);
+
   // Password rotation modal
   const [rotatedPasswordModal, setRotatedPasswordModal] = useState<{
     newPassword: string;
@@ -80,6 +96,20 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
       const json = await res.json();
       if (json.success && json.data) {
         setProfileData(json.data);
+        const inst = json.data.institution || {};
+        setBrandDisplayName(inst.app_display_name || '');
+        setBrandTagline(inst.tagline || '');
+        setBrandLogoUrl(inst.logo_url || '');
+        setBrandPrimaryColor(inst.primary_color || '#0066FF');
+        setBrandTeacherColor(inst.teacher_primary_color || '#059669');
+        setBrandFeatures({
+          white_label: Boolean(inst.features?.white_label),
+          online_fees: inst.features?.online_fees !== false,
+          ai_mcq: inst.features?.ai_mcq !== false,
+          study_materials: inst.features?.study_materials !== false,
+          leave_management: inst.features?.leave_management !== false,
+          biometric_lock: inst.features?.biometric_lock !== false,
+        });
       } else {
         toastError(json.error || 'Failed to load institution dossier.');
       }
@@ -106,6 +136,36 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
     setCopiedField(fieldKey);
     setTimeout(() => setCopiedField(null), 2000);
     info('Copied to clipboard');
+  };
+
+  const handleSaveBrandAndFeatures = async () => {
+    if (isSavingBrand) return;
+    setIsSavingBrand(true);
+    try {
+      const res = await fetch(`/api/institutions/${institutionId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          app_display_name: brandDisplayName.trim() || null,
+          tagline: brandTagline.trim() || null,
+          logo_url: brandLogoUrl.trim() || null,
+          primary_color: brandPrimaryColor.trim() || null,
+          teacher_primary_color: brandTeacherColor.trim() || null,
+          features: brandFeatures,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        success('White-label branding & feature toggles saved.');
+        await fetchProfile();
+      } else {
+        toastError(json.error || 'Failed to save branding & features.');
+      }
+    } catch {
+      toastError('Network error saving branding & features.');
+    } finally {
+      setIsSavingBrand(false);
+    }
   };
 
   // 1. Impersonate / Login As handler
@@ -920,6 +980,136 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                       ))}
                     </div>
                   )}
+                </div>
+              </div>
+
+              {/* Row 3: White-Label Branding & Feature Toggles */}
+              <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
+                  <div>
+                    <h3 className="font-bold text-sm text-slate-900 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-[#3e83f7]" />
+                      White-Label Branding &amp; Feature Toggles
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Customize mobile app theme colors, logo, display name, and enabled modules for this institute.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveBrandAndFeatures}
+                    disabled={isSavingBrand}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 disabled:opacity-60 text-white text-xs font-bold cursor-pointer transition-all"
+                  >
+                    {isSavingBrand ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    <span>{isSavingBrand ? 'Saving...' : 'Save Branding & Features'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">App Display Name</label>
+                    <input
+                      type="text"
+                      value={brandDisplayName}
+                      onChange={(e) => setBrandDisplayName(e.target.value)}
+                      placeholder="e.g. DPS Campus App"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 font-medium focus:outline-none focus:border-[#3e83f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Tagline</label>
+                    <input
+                      type="text"
+                      value={brandTagline}
+                      onChange={(e) => setBrandTagline(e.target.value)}
+                      placeholder="e.g. Institutional Academic Gateway"
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 font-medium focus:outline-none focus:border-[#3e83f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Logo URL (HTTPS PNG/SVG)</label>
+                    <input
+                      type="url"
+                      value={brandLogoUrl}
+                      onChange={(e) => setBrandLogoUrl(e.target.value)}
+                      placeholder="https://..."
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 text-slate-900 font-medium focus:outline-none focus:border-[#3e83f7]"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Student Primary Color</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(brandPrimaryColor) ? brandPrimaryColor : '#0066FF'}
+                        onChange={(e) => setBrandPrimaryColor(e.target.value)}
+                        className="w-10 h-9 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={brandPrimaryColor}
+                        onChange={(e) => setBrandPrimaryColor(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Teacher Primary Color</label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="color"
+                        value={/^#[0-9a-fA-F]{6}$/.test(brandTeacherColor) ? brandTeacherColor : '#059669'}
+                        onChange={(e) => setBrandTeacherColor(e.target.value)}
+                        className="w-10 h-9 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white"
+                      />
+                      <input
+                        type="text"
+                        value={brandTeacherColor}
+                        onChange={(e) => setBrandTeacherColor(e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50/70 font-mono text-slate-900 focus:outline-none focus:border-[#3e83f7]"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-100">
+                  <p className="text-xs font-bold text-slate-700 mb-2.5">Module &amp; White-Label Feature Toggles</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    {[
+                      { key: 'white_label', label: 'White-Label Branding' },
+                      { key: 'online_fees', label: 'Online Fee Payment' },
+                      { key: 'ai_mcq', label: 'AI MCQ Quiz Generator' },
+                      { key: 'study_materials', label: 'Study Materials Library' },
+                      { key: 'leave_management', label: 'Leave Applications' },
+                      { key: 'biometric_lock', label: 'Biometric App Lock' },
+                    ].map((item) => {
+                      const enabled = Boolean(brandFeatures[item.key]);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() =>
+                            setBrandFeatures((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                          }
+                          className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
+                            enabled
+                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                              : 'bg-slate-50 border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <span>{item.label}</span>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${
+                              enabled ? 'bg-emerald-600 text-white' : 'bg-slate-300 text-slate-700'
+                            }`}
+                          >
+                            {enabled ? 'ON' : 'OFF'}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </div>

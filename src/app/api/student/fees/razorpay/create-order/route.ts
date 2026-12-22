@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { fallbackOnOptionalError, getHttpErrorStatus, query } from '@/lib/db';
 import { authenticateRequest } from '@/lib/mobile-api';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +46,13 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+
+    const featureBlocked = await requireInstitutionFeature(
+      auth.tenantId,
+      'online_fees',
+      'Online fee payment'
+    );
+    if (featureBlocked) return featureBlocked;
 
     const amountInRupees = Number(body.amountInRupees);
     const amountPaise = Math.round(amountInRupees * 100);

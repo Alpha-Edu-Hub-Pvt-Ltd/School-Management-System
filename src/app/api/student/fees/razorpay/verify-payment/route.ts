@@ -6,6 +6,7 @@ import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engine.service';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,8 @@ export async function POST(request: Request) {
         (body.institutionId && body.institutionId !== auth.tenantId)) {
       return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
     }
+    const featureBlocked = await requireInstitutionFeature(auth.tenantId, 'online_fees', 'Online fee payments');
+    if (featureBlocked) return featureBlocked;
     if (process.env.ENABLE_RAZORPAY_CHECKOUT === 'false') {
       return NextResponse.json(
         {

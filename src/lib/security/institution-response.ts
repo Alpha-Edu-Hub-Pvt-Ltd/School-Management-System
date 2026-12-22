@@ -4,6 +4,7 @@ const institutionFields = [
   'max_student_capacity', 'max_staff_capacity', 'logo_icon', 'monthly_fee',
   'per_student_fee', 'base_fee', 'payment_status', 'next_due_date', 'last_paid_at',
   'last_paid_amount', 'billing_cycle', 'created_at', 'updated_at', 'app_display_name',
+  'primary_color', 'teacher_primary_color', 'logo_url', 'tagline', 'features',
 ] as const;
 
 const metadataFields = [

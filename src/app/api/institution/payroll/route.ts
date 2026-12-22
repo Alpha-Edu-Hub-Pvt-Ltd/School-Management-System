@@ -148,17 +148,18 @@ export async function POST(request: Request) {
       ]
     );
 
-    if (statusNorm === 'DISBURSED') {
-      await dispatchInstitutionalPush({
-        institutionId: instId,
-        targetRoles: ['TEACHER'],
-        targetUserIds: [staff_id],
-        category: 'circular',
-        title: 'Salary Slip Published',
-        body: `Your payslip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been disbursed.`,
-        route: '/(teacher)/payroll',
-      }).catch(() => {});
-    }
+    await dispatchInstitutionalPush({
+      institutionId: instId,
+      targetRoles: ['TEACHER'],
+      targetUserIds: [staff_id],
+      category: 'circular',
+      title: statusNorm === 'DISBURSED' ? 'Salary Slip Published' : 'Salary Slip Generated',
+      body:
+        statusNorm === 'DISBURSED'
+          ? `Your payslip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been disbursed.`
+          : `Your salary slip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been generated.`,
+      route: '/(teacher)/payroll',
+    }).catch(() => {});
 
     invalidateCache('api_institution_payroll');
     invalidateCache('api_teacher_');

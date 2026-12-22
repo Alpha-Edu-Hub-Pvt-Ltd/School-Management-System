@@ -180,6 +180,21 @@ export const InstitutionTopNav: React.FC = () => {
 
   const directoryTitle = getDirectoryName(pathname);
   const isDashboard = pathname === '/institution';
+  const isWhiteLabel = Boolean(institution?.features?.white_label);
+  const heroTitle =
+    isWhiteLabel && institution?.app_display_name?.trim()
+      ? institution.app_display_name.trim()
+      : instName;
+  const heroTagline =
+    isWhiteLabel && institution?.tagline?.trim()
+      ? institution.tagline.trim()
+      : 'Campus Operations Hub';
+  const brandPrimary =
+    isWhiteLabel &&
+    institution?.primary_color &&
+    /^#[0-9a-fA-F]{6}$/.test(institution.primary_color)
+      ? institution.primary_color
+      : null;
 
   // =========================================================================
   // 1. DASHBOARD HERO BANNER (ONLY ON MAIN DASHBOARD: /institution)
@@ -187,8 +202,15 @@ export const InstitutionTopNav: React.FC = () => {
   if (isDashboard) {
     return (
       <div className="w-full select-none">
-        {/* Clean Blue Hero Banner */}
-        <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1652cc] via-[#256ef0] to-[#4b91fa] text-white shadow-[0_10px_28px_rgba(24,90,219,0.16)] min-h-[136px] sm:min-h-[146px] flex flex-col justify-between px-6 py-5 sm:px-7 sm:py-6 border border-blue-400/35">
+        {/* Clean Hero Banner */}
+        <div
+          style={
+            brandPrimary
+              ? { background: `linear-gradient(120deg, ${brandPrimary}, #0f172a)` }
+              : undefined
+          }
+          className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#1652cc] via-[#256ef0] to-[#4b91fa] text-white shadow-[0_10px_28px_rgba(24,90,219,0.16)] min-h-[136px] sm:min-h-[146px] flex flex-col justify-between px-6 py-5 sm:px-7 sm:py-6 border border-blue-400/35"
+        >
           {/* Top Bar Row: Identity & Controls */}
           <div className="relative z-10 flex items-start justify-between gap-4">
             <div className="max-w-xl">
@@ -196,10 +218,10 @@ export const InstitutionTopNav: React.FC = () => {
                 INSTITUTIONAL DIRECTORY
               </div>
               <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-0.5 truncate">
-                {instName}
+                {heroTitle}
               </h1>
               <p className="text-xs sm:text-[13px] text-sky-100/95 font-medium mt-1">
-                Campus Operations Hub
+                {heroTagline}
               </p>
             </div>
 

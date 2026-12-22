@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 import { authenticateRequest, getServerGroqCredentials } from '@/lib/mobile-api';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 
@@ -33,6 +34,13 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
+
+    const featureBlocked = await requireInstitutionFeature(
+      auth.tenantId,
+      'ai_mcq',
+      'AI MCQ generator'
+    );
+    if (featureBlocked) return featureBlocked;
 
     const clientIp = extractClientIp(request);
     const rateCheck = await rateLimit({
