@@ -3,7 +3,7 @@ export type { UserSession };
 
 import { requireSigningSecret } from './signing-secret';
 export const SESSION_COOKIE_NAME = 'alpha_session';
-const LEGACY_SESSION_MAX_LIFETIME_MS = 366 * 24 * 60 * 60 * 1000;
+const LEGACY_SESSION_MAX_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const TENANT_UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const LEGACY_ROLES = new Set<UserSession['role']>(['super_admin', 'institution_admin', 'faculty']);
 

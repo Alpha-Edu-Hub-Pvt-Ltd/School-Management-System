@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getSignedR2Url, isR2Configured } from '@/lib/storage/r2';
 import { isValidUUID } from '@/lib/tenant';
 
@@ -21,9 +22,6 @@ const ALLOWED_CONTENT_TYPES = new Set([
   'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-  'text/plain',
 ]);
 
 function sanitizeFilename(name: string): string {
@@ -49,6 +47,20 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { success: false, error: 'Forbidden: Upload privileges required.' },
       { status: 403 }
+    );
+  }
+
+  const rl = await rateLimit({
+    prefix: 'rl:storage-presign',
+    key: `${actor.userId}:${extractClientIp(request)}`,
+    maxRequests: 40,
+    windowSeconds: 60,
+    failClosed: false,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { success: false, error: `Too many upload requests. Retry in ${rl.retryAfterSeconds}s.` },
+      { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
     );
   }
 
