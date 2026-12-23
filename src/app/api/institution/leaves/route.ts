@@ -3,7 +3,11 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache } from '@/lib/cache';
-import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
+import {
+  dispatchInstitutionalPush,
+  formatNotificationDate,
+  formatNotificationLabel,
+} from '@/lib/pushNotifications';
 import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
@@ -175,13 +179,17 @@ export async function PATCH(request: Request) {
     if ((normStatus === 'APPROVED' || normStatus === 'REJECTED') && leaveRow?.applicant_id) {
       const isStudent = String(leaveRow.applicant_type || '').toUpperCase() === 'STUDENT';
       const decisionLabel = normStatus === 'APPROVED' ? 'Approved' : 'Rejected';
+      const startFmt = formatNotificationDate(leaveRow.start_date);
+      const endFmt = formatNotificationDate(leaveRow.end_date);
+      const dateRange = startFmt && endFmt && startFmt !== endFmt ? `${startFmt} – ${endFmt}` : startFmt || endFmt;
+      const leaveTypeLabel = formatNotificationLabel(leaveRow.leave_type, 'Leave');
       await dispatchInstitutionalPush({
         institutionId: instId,
         targetRoles: [isStudent ? 'STUDENT' : 'TEACHER'],
         targetUserIds: [String(leaveRow.applicant_id)],
         category: 'circular',
-        title: `Leave Request ${decisionLabel}`,
-        body: `Your ${leaveRow.leave_type || 'leave'} request (${leaveRow.start_date} – ${leaveRow.end_date}) was ${decisionLabel.toLowerCase()}.`,
+        title: `Leave ${decisionLabel}`,
+        body: `Your ${leaveTypeLabel} leave (${dateRange}) was ${decisionLabel.toLowerCase()}.`,
         route: isStudent ? '/(student)/leave' : '/(teacher)/leave',
         data: { leaveId: leaveRow.id, status: normStatus },
       }).catch(() => {});

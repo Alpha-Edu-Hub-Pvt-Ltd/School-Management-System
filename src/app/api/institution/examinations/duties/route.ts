@@ -4,7 +4,11 @@ import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { timeRangesOverlap } from '@/lib/examUtils';
-import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
+import {
+  dispatchInstitutionalPush,
+  formatNotificationDate,
+  formatNotificationTime,
+} from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -168,8 +172,8 @@ export async function POST(request: Request) {
       if (notifiedStaffIds.size > 0) {
         void dispatchInstitutionalPush({
           institutionId: instId,
-          title: 'Exam Invigilation Duties Assigned',
-          body: `You have been scheduled for ${assignedCount > 1 ? 'invigilation duty' : 'an exam duty'}. Check your timetable & circular notices.`,
+          title: 'Exam Duty Assigned',
+          body: `You have ${assignedCount > 1 ? `${assignedCount} invigilation duties` : 'an invigilation duty'} scheduled.`,
           category: 'exam',
           targetRoles: ['TEACHER'],
           targetUserIds: Array.from(notifiedStaffIds),
@@ -285,10 +289,13 @@ export async function POST(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
 
+    const dateFmt = formatNotificationDate(exam_date);
+    const startFmt = formatNotificationTime(start_time);
+    const endFmt = formatNotificationTime(end_time);
     void dispatchInstitutionalPush({
       institutionId: instId,
-      title: `Exam Invigilation Duty: Room ${room_number}`,
-      body: `${role} on ${exam_date} (${start_time} - ${end_time}).`,
+      title: `Exam Duty: Room ${room_number}`,
+      body: `${role} • ${dateFmt}, ${startFmt}–${endFmt}`,
       category: 'exam',
       targetRoles: ['TEACHER'],
       targetUserIds: [staff.id],
@@ -351,10 +358,13 @@ export async function PATCH(request: Request) {
     invalidateCache('api_institution_exams_');
     invalidateCache('api_teacher_');
 
+    const patchDateFmt = formatNotificationDate(updated[0].exam_date);
+    const patchStartFmt = formatNotificationTime(updated[0].start_time);
+    const patchEndFmt = formatNotificationTime(updated[0].end_time);
     void dispatchInstitutionalPush({
       institutionId: instId,
-      title: `Exam Invigilation Duty: Room ${updated[0].room_number || 'TBD'}`,
-      body: `${updated[0].role || 'Room Invigilator'} on ${updated[0].exam_date || 'TBD'} (${updated[0].start_time || ''} - ${updated[0].end_time || ''}).`,
+      title: `Exam Duty: Room ${updated[0].room_number || 'TBD'}`,
+      body: `${updated[0].role || 'Invigilator'} • ${patchDateFmt || 'TBD'}, ${patchStartFmt}–${patchEndFmt}`,
       category: 'exam',
       targetRoles: ['TEACHER'],
       targetUserIds: [staff.id],

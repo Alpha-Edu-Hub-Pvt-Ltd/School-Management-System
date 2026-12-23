@@ -13,6 +13,83 @@ export interface DispatchPushParams {
   data?: Record<string, unknown>;
 }
 
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * Strips HTML/Markdown/whitespace noise and truncates cleanly at a word boundary.
+ */
+export function cleanNotificationText(raw: unknown, maxLen = 140): string {
+  const str = String(raw ?? '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .replace(/[*_`~#>]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (str.length <= maxLen) return str;
+  const sliced = str.slice(0, Math.max(1, maxLen - 1));
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace > maxLen * 0.55 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[.,:;!?-]+$/, '')}…`;
+}
+
+/**
+ * Formats a Date or YYYY-MM-DD string into a compact human date (e.g. "23 Dec").
+ */
+export function formatNotificationDate(value: unknown): string {
+  if (!value) return '';
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return `${value.getDate()} ${MONTHS_SHORT[value.getMonth()]}`;
+  }
+  const str = String(value).trim();
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
+  if (isoMatch) {
+    const monthIdx = Number(isoMatch[2]) - 1;
+    const day = Number(isoMatch[3]);
+    if (monthIdx >= 0 && monthIdx < 12 && day >= 1 && day <= 31) {
+      return `${day} ${MONTHS_SHORT[monthIdx]}`;
+    }
+  }
+  const parsed = new Date(str);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getDate()} ${MONTHS_SHORT[parsed.getMonth()]}`;
+  }
+  return str;
+}
+
+/**
+ * Formats a 24h time string (e.g. "09:30:00" or "14:00") into "9:30 AM" / "2:00 PM".
+ */
+export function formatNotificationTime(value: unknown): string {
+  const str = String(value ?? '').trim();
+  const match = /^(\d{1,2}):(\d{2})/.exec(str);
+  if (!match) return str;
+  const hour24 = Number(match[1]);
+  const minute = match[2];
+  if (Number.isNaN(hour24) || hour24 < 0 || hour24 > 23) return str;
+  const period = hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = hour24 % 12 === 0 ? 12 : hour24 % 12;
+  return `${hour12}:${minute} ${period}`;
+}
+
+/**
+ * Normalizes enum-style leave types ("SICK", "CASUAL_LEAVE") into clean title case ("Sick").
+ */
+export function formatNotificationLabel(value: unknown, fallback = 'Leave'): string {
+  const str = String(value ?? '').trim();
+  if (!str) return fallback;
+  return str
+    .replace(/[_-]+/g, ' ')
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
 interface PushTokenRow {
   id: string;
   user_id: string;
@@ -104,6 +181,18 @@ export async function dispatchInstitutionalPush(
     const deadTokens: string[] = [];
     let sent = 0;
 
+    const cleanTitle = cleanNotificationText(params.title, 65);
+    const cleanBody = cleanNotificationText(params.body, 140);
+    if (!cleanTitle || !cleanBody) {
+      return { sent: 0, skipped: 0 };
+    }
+    const channelId =
+      params.category === 'exam' ||
+      params.category === 'homework' ||
+      params.category === 'circular'
+        ? params.category
+        : 'default';
+
     // Expo Push API accepts up to 100 messages per batch
     for (let i = 0; i < eligibleTokens.length; i += 100) {
       const chunk = eligibleTokens.slice(i, i + 100);
@@ -111,14 +200,14 @@ export async function dispatchInstitutionalPush(
         to,
         sound: 'default',
         badge: 1,
-        title: params.title.slice(0, 120),
-        body: params.body.slice(0, 240),
+        title: cleanTitle,
+        body: cleanBody,
         data: {
           category: params.category,
           route: params.route || undefined,
           ...(params.data ?? {}),
         },
-        channelId: 'default',
+        channelId,
       }));
 
       const res = await fetch('https://exp.host/--/api/v2/push/send', {
@@ -184,8 +273,8 @@ export async function dispatchFeeConfirmationPush({
     targetRoles: ['STUDENT'],
     targetUserIds: [studentId],
     category: 'circular',
-    title: 'Fee Payment Confirmed',
-    body: `Payment of ₹${formattedAmt} has been recorded${receiptSuffix}.`,
+    title: 'Fee Payment Received',
+    body: `₹${formattedAmt} payment recorded${receiptSuffix}.`,
     route: '/(student)/fees',
     data: { receiptNumber: receiptNumber || undefined, amountPaid },
   }).catch(() => {});

@@ -141,8 +141,8 @@ export async function POST(request: Request) {
 
       void dispatchInstitutionalPush({
         institutionId: instId,
-        title: `Results Published: ${updatedExam[0].title}`,
-        body: 'Your official examination marks and report card are now available to view.',
+        title: 'Exam Results Published',
+        body: `${updatedExam[0].title} marks and report card are now available.`,
         category: 'exam',
         targetRoles: ['STUDENT'],
         route: '/(student)/(tabs)/examination',

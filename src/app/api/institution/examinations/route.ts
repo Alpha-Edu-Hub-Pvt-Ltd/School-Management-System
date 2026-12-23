@@ -719,7 +719,7 @@ export async function POST(request: Request) {
     void dispatchInstitutionalPush({
       institutionId: instId,
       title: `Exam Scheduled: ${exam.title}`,
-      body: `${phase} datesheet is now live (${createdPapers.length} subject papers).`,
+      body: `${phase} datesheet is live (${createdPapers.length} papers).`,
       category: 'exam',
       targetRoles: ['STUDENT'],
       route: '/(student)/(tabs)/examination',

@@ -153,11 +153,8 @@ export async function POST(request: Request) {
       targetRoles: ['TEACHER'],
       targetUserIds: [staff_id],
       category: 'circular',
-      title: statusNorm === 'DISBURSED' ? 'Salary Slip Published' : 'Salary Slip Generated',
-      body:
-        statusNorm === 'DISBURSED'
-          ? `Your payslip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been disbursed.`
-          : `Your salary slip for ${month.name} ${billingYear} (₹${net.toLocaleString('en-IN')}) has been generated.`,
+      title: statusNorm === 'DISBURSED' ? 'Salary Disbursed' : 'Salary Slip Ready',
+      body: `${month.name} ${billingYear} payslip (₹${net.toLocaleString('en-IN')}) ${statusNorm === 'DISBURSED' ? 'has been disbursed' : 'is ready'}.`,
       route: '/(teacher)/payroll',
     }).catch(() => {});
 
@@ -209,7 +206,7 @@ export async function PATCH(request: Request) {
         targetUserIds: [String(updated[0].staff_id)],
         category: 'circular',
         title: 'Salary Disbursed',
-        body: `Your salary slip for ${mLabel} ${updated[0].billing_year} (₹${Number(updated[0].net_salary || 0).toLocaleString('en-IN')}) has been marked disbursed.`,
+        body: `${mLabel} ${updated[0].billing_year} payslip (₹${Number(updated[0].net_salary || 0).toLocaleString('en-IN')}) has been disbursed.`,
         route: '/(teacher)/payroll',
       }).catch(() => {});
     }
