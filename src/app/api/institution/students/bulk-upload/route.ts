@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { logSecurityEvent } from '@/lib/security/audit';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { isValidUUID } from '@/lib/tenant';
 import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import bcrypt from 'bcryptjs';
@@ -18,6 +19,20 @@ export async function POST(request: Request) {
     const auth = await requireInstitutionTenant(request);
     if (!auth.ok) return auth.response;
     const { tenant, instId } = auth;
+
+    const rl = await rateLimit({
+      prefix: 'rl:students-bulk-upload',
+      key: `${instId}:${extractClientIp(request)}`,
+      maxRequests: 10,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many bulk import requests. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
 
     const body = await request.json();
     const { students } = body;

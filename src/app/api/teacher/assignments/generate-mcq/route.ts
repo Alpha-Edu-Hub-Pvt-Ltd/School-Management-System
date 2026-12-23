@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionFeature } from '@/lib/auth/features';
+import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { authenticateRequest, getServerGroqCredentials } from '@/lib/mobile-api';
 
 export const dynamic = 'force-dynamic';
@@ -40,6 +41,20 @@ export async function POST(request: Request) {
       'AI MCQ generator'
     );
     if (featureBlocked) return featureBlocked;
+
+    const rl = await rateLimit({
+      prefix: 'rl:ai-mcq',
+      key: `${auth.userId}:${extractClientIp(request)}`,
+      maxRequests: 20,
+      windowSeconds: 60,
+      failClosed: false,
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { success: false, error: `Too many quiz generation requests. Retry in ${rl.retryAfterSeconds}s.` },
+        { status: 429, headers: { 'Retry-After': String(rl.retryAfterSeconds) } }
+      );
+    }
 
     const body = await request.json().catch(() => ({}));
     const topic = String(body.topic || '').trim();

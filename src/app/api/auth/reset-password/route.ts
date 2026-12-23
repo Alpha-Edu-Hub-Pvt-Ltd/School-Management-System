@@ -45,7 +45,7 @@ export async function POST(request: Request) {
       key: `${ip}:${cleanEmail}`,
       maxRequests: 10,
       windowSeconds: 600,
-      failClosed: false,
+      failClosed: process.env.NODE_ENV === 'production',
     });
 
     if (!rl.allowed) {
