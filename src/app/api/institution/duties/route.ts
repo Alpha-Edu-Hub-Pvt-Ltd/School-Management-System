@@ -133,8 +133,8 @@ export async function POST(request: Request) {
       targetRoles: ['TEACHER'],
       targetUserIds: [faculty.id],
       category: 'circular',
-      title: 'New Campus Duty Assigned',
-      body: `${dutyType} at ${location} (${timeSlot})`,
+      title: 'New Duty Assigned',
+      body: `${dutyType} • ${location} (${timeSlot})`,
       route: '/notices',
       data: { dutyId: inserted[0]?.id },
     }).catch(() => {});

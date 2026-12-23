@@ -147,7 +147,7 @@ export async function POST(request: Request) {
 
     void dispatchInstitutionalPush({
       institutionId: instId,
-      title: bannerEnabled ? `Banner: ${cleanBannerTitle || effectiveTitle}` : `New Notice: ${effectiveTitle}`,
+      title: bannerEnabled ? (cleanBannerTitle || effectiveTitle || 'Campus Notice') : (effectiveTitle || 'Campus Notice'),
       body: bannerEnabled ? (cleanBannerSubtitle || effectiveContent) : effectiveContent,
       category: 'circular',
       targetRoles,

@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
-import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
+import {
+  dispatchInstitutionalPush,
+  formatNotificationDate,
+} from '@/lib/pushNotifications';
 import { isTenantFolderKey } from '@/lib/storage/keys';
 
 export const dynamic = 'force-dynamic';
@@ -299,10 +302,11 @@ export async function POST(request: Request) {
       ]
     );
 
+    const dueLabel = formatNotificationDate(due_date);
     void dispatchInstitutionalPush({
       institutionId,
-      title: `New Assignment: ${title.trim()}`,
-      body: `${subject || 'Classwork'} for ${class_target.trim()} (Due ${due_date})`,
+      title: title.trim(),
+      body: `${subject || 'Assignment'} • ${class_target.trim()}${dueLabel ? ` • Due ${dueLabel}` : ''}`,
       category: 'homework',
       targetRoles: ['STUDENT'],
       route: '/(student)/(tabs)/academic?tab=assignments',
