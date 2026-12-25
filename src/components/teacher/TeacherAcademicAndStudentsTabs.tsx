@@ -552,7 +552,7 @@ export function TeacherAcademicAndStudentsTabs({
                     required
                     value={materialForm.title}
                     onChange={(e) => setMaterialForm({ ...materialForm, title: e.target.value })}
-                    placeholder="e.g. Quadratic Equations Formula Bank"
+                    placeholder="Quadratic Equations Formula Bank"
                     className="w-full px-3 py-2 border border-slate-200 rounded-lg"
                   />
                 </div>

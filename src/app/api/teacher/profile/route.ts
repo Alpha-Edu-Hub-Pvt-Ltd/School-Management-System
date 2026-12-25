@@ -14,7 +14,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const teacherId = searchParams.get('id') || searchParams.get('staff_id');
 
-    const auth = await resolveAuthorizedTeacher(request, teacherId);
+    const selectCols = `*, to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') AS date_joined_iso, to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') AS date_joined_formatted`;
+    const auth = await resolveAuthorizedTeacher(request, teacherId, selectCols);
     if (!auth.ok) return auth.response;
     const teacher: any = auth.teacher;
 
@@ -62,6 +63,8 @@ export async function GET(request: Request) {
 
     const enrichedTeacher = {
       ...teacher,
+      date_joined: teacher.date_joined_iso || teacher.date_joined || null,
+      date_joined_formatted: teacher.date_joined_formatted || null,
       personal_details: personalDetails,
       leave_details: leaveDetails,
       academic_duties: {
@@ -232,7 +235,9 @@ export async function PUT(request: Request) {
         academic_duties = $7::jsonb,
         updated_at = NOW()
       WHERE id::text = $8 OR staff_code = $8
-      RETURNING *;
+      RETURNING *,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') AS date_joined_iso,
+        to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') AS date_joined_formatted;
       `,
       [
         full_name ?? null,
@@ -275,6 +280,8 @@ export async function PUT(request: Request) {
 
     const enrichedUpdatedTeacher = {
       ...updated[0],
+      date_joined: updated[0].date_joined_iso || updated[0].date_joined || null,
+      date_joined_formatted: updated[0].date_joined_formatted || null,
       personal_details: mergedPersonal,
       leave_details: updatedLeaveDetails,
       academic_duties: mergedDuties,

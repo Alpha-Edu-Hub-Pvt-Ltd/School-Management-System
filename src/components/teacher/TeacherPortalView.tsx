@@ -179,8 +179,6 @@ export default function TeacherLandingPage() {
   const [facultyLanguages, setFacultyLanguages] = useState('');
   const [facultyQualifications, setFacultyQualifications] = useState('');
   const [facultyBio, setFacultyBio] = useState('');
-  const [facultyPrimarySubjects, setFacultyPrimarySubjects] = useState<string[]>([]);
-  const [facultySecondarySubjects, setFacultySecondarySubjects] = useState<string[]>([]);
   const [facultyMaxPeriods, setFacultyMaxPeriods] = useState<number>(30);
   const [facultyNotes, setFacultyNotes] = useState('');
   const [isSavingFacultyProfile, setIsSavingFacultyProfile] = useState(false);
@@ -211,20 +209,6 @@ export default function TeacherLandingPage() {
       );
       setFacultyQualifications(pd.qualifications || '');
       setFacultyBio(pd.bio || '');
-      setFacultyPrimarySubjects(
-        Array.isArray(data.teacher.primary_subjects)
-          ? data.teacher.primary_subjects
-          : Array.isArray(ad.primary_subjects)
-          ? ad.primary_subjects
-          : []
-      );
-      setFacultySecondarySubjects(
-        Array.isArray(data.teacher.secondary_subjects)
-          ? data.teacher.secondary_subjects
-          : Array.isArray(ad.secondary_subjects)
-          ? ad.secondary_subjects
-          : []
-      );
       setFacultyMaxPeriods(Number(data.teacher.max_periods_per_week || ad.max_periods_per_week || 30));
       setFacultyNotes(ad.notes || '');
     }
@@ -250,8 +234,6 @@ export default function TeacherLandingPage() {
           full_name: facultyFullName,
           phone: facultyPhone,
           email: facultyEmail,
-          primary_subjects: facultyPrimarySubjects,
-          secondary_subjects: facultySecondarySubjects,
           max_periods_per_week: facultyMaxPeriods,
           notes: facultyNotes,
           personal_details: {
@@ -1791,10 +1773,6 @@ export default function TeacherLandingPage() {
                 setFacultyGender={setFacultyGender}
                 facultyLanguages={facultyLanguages}
                 setFacultyLanguages={setFacultyLanguages}
-                facultyPrimarySubjects={facultyPrimarySubjects}
-                setFacultyPrimarySubjects={setFacultyPrimarySubjects}
-                facultySecondarySubjects={facultySecondarySubjects}
-                setFacultySecondarySubjects={setFacultySecondarySubjects}
                 facultyMaxPeriods={facultyMaxPeriods}
                 setFacultyMaxPeriods={setFacultyMaxPeriods}
                 facultyNotes={facultyNotes}
