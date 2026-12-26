@@ -70,3 +70,9 @@ All automated checks below were executed on branch `security/production-readines
   - Verified `tests/unit/sandeep-day1-security.test.ts` (3/3 pass): teacher profile PUT allowlist + `institution_id` scoping, storage presign traversal + `isTenantKey` + folder blocking, student `[id]` cookie self-read + `account_access` allowlist + password strength + soft-delete with token revocation.
   - Note: 7 skipped tests are `RUN_LIVE_STAGING_TESTS`-gated tests requiring live PostgreSQL & Redis (no local `psql`/`redis-server` binary in VM; see `BLOCKERS.md` B-001).
 
+## 10. 15-Day ERP Transformation — Day 2 Verification
+- **Anupam (`3d8849a`)**: Migrations `014` & `015` + rollbacks, `scripts/seed-erp-rbac.ts`, `institution-deletion.ts` (`SAVEPOINT`), `backups` & `root-controls` real table names. `type-check` PASS.
+- **Bilal (`c71cdac`)**: Structured `audit_logs` columns with `42703` fallback + recursive secret redaction. `type-check` PASS.
+- **Sachin (`dbf6d22`)**: Shared `ModuleGate`, `PermissionGate`, `ModuleDisabledState`, `WorkspaceSwitcher`. `type-check` PASS.
+- **Sandeep (Day 2 tests)**: `type-check` PASS, `lint` PASS, `npm test` **113 total — 106 pass, 0 fail, 7 skipped** (`8685 ms`). Verified `tests/unit/day2-audit-and-migrations.test.ts` (5/5 pass). Live PG execution deferred to CI (B-001).
+

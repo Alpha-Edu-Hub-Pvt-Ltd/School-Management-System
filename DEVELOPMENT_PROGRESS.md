@@ -9,10 +9,10 @@ Workflow: Sequential commits labeled `[Owner: <Name> | Day <N>]`, single consoli
 | 2 | 1 | 2 | Anupam | Hardening `institutions/[id]`, billing verify-payment, 5 fee Razorpay gates | DONE | PR #58 (`c154237`) | CI + Vercel green |
 | 3 | 1 | 3 | Sachin | `camera=(self)` policy, UI barrel exports, `src/config/navigation.ts` | DONE | `451d23c` (from `9e0ca41`) | typecheck, lint, 98/98 tests |
 | 4 | 1 | 4 | Sandeep | Harden `teacher/profile`, `storage/presign`, `institution/students/[id]` (soft delete) | DONE | Committed on branch | typecheck, lint, 101/101 tests |
-| 5 | 2 | 1 | Anupam | Migrations `014`, `015` + rollbacks, `seed-erp-rbac.ts`, fix `institution-deletion.ts`, `backups`, `root-controls` | PENDING | - | - |
-| 6 | 2 | 2 | Bilal | Update `src/lib/security/audit.ts` for structured tenant/actor/module columns | PENDING | - | - |
-| 7 | 2 | 3 | Sachin | Shared gates: `ModuleGate`, `PermissionGate`, `ModuleDisabledState`, `WorkspaceSwitcher` | PENDING | - | - |
-| 8 | 2 | 4 | Sandeep | Day 2 unit/SQL static validation tests for migrations & audit | PENDING | - | - |
+| 5 | 2 | 1 | Anupam | Migrations `014`, `015` + rollbacks, `seed-erp-rbac.ts`, fix `institution-deletion.ts`, `backups`, `root-controls` | DONE | `3d8849a` | typecheck PASS |
+| 6 | 2 | 2 | Bilal | Update `src/lib/security/audit.ts` & `src/lib/audit.ts` for structured tenant/actor/module columns | DONE | `c71cdac` | typecheck PASS |
+| 7 | 2 | 3 | Sachin | Shared gates: `ModuleGate`, `PermissionGate`, `ModuleDisabledState`, `WorkspaceSwitcher` | DONE | `dbf6d22` | typecheck PASS |
+| 8 | 2 | 4 | Sandeep | Day 2 unit/SQL static validation tests for migrations & audit | DONE | Committed on branch | typecheck, lint, 106/106 tests |
 | 9 | 3 | 1 | Bilal | 7-step `permissions.ts`, `workspace.ts`, staff role fix, `rbac.ts`, `features.ts`, `guards.ts`, 9 RBAC/approval APIs | PENDING | - | - |
 | 10 | 3 | 2 | Anupam | Migrations `016`, `017`, `018` + rollbacks (admissions/finance, library/smart-id, attendance corrections) | PENDING | - | - |
 | 11 | 3 | 3 | Sachin | Update `RoleAuthContext.tsx`, `InstitutionContext.tsx`, `logout.ts` (cache clear) | PENDING | - | - |
