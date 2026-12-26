@@ -7,7 +7,6 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
-import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 import { isInstitutionFeatureEnabled } from '@/lib/auth/features';
 import { resolveEffectivePermissions } from '@/lib/auth/permissions';
 import { resolvePostLoginRedirect } from '@/lib/auth/portals';
@@ -40,23 +39,12 @@ export async function POST(request: Request) {
     const { email, password, tenantId, portal } = validation.data;
     const cleanEmail = email.toLowerCase().trim();
 
-    const turnstile = await verifyTurnstileForRequest(
-      request,
-      body?.turnstileToken || body?.['cf-turnstile-response']
-    );
-    if (!turnstile.ok) {
-      return NextResponse.json(
-        { success: false, error: turnstile.error || 'Security verification failed.' },
-        { status: 403 }
-      );
-    }
-
     // Enforce Google OAuth only for Super Admin — no password login allowed
     if (isAuthorizedSuperAdminEmail(cleanEmail) || cleanEmail.includes('superadmin')) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
+          error: 'Super Admin password login is disabled. Google login is temporarily paused pending redesign.',
         },
         { status: 403 }
       );

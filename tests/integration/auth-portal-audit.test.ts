@@ -67,13 +67,17 @@ test('Turnstile configuration helper requires both server secret and client site
   }
 });
 
-test('Super Admin login UI hides password form, Turnstile handles retry/expiry/timeout, and CSP stays tight', () => {
+test('Login temporarily excludes Turnstile and Google SSO while keeping Super Admin password block, TurnstileWidget hardening, and tight CSP', () => {
   const loginPage = read('src/app/login/page.tsx');
+  assert.doesNotMatch(loginPage, /TurnstileWidget/);
+  assert.doesNotMatch(loginPage, /signInWithGoogleSupabase/);
   assert.match(loginPage, /isSuperAdminOnlyPortal \? \(/);
-  assert.match(loginPage, /Super Admin password sign-in is disabled/);
-  assert.match(loginPage, /getPublicAuthCapabilitiesAction/);
-  assert.match(loginPage, /onStatusChange=\{setTurnstileStatus\}/);
-  assert.match(loginPage, /turnstileStatus !== 'disabled' && !turnstileToken/);
+  assert.match(loginPage, /Super Admin/);
+
+  const loginRoute = read('src/app/api/auth/login/route.ts');
+  assert.doesNotMatch(loginRoute, /verifyTurnstileForRequest/);
+  assert.match(loginRoute, /rl:auth-login-ip/);
+  assert.match(loginRoute, /Super Admin password login is disabled/);
 
   const turnstile = read('src/components/security/TurnstileWidget.tsx');
   assert.match(turnstile, /addEventListener\('error', onScriptError\)/);
