@@ -27,6 +27,8 @@ import {
   Ticket,
   ClipboardCheck,
   UserPlus,
+  MessageSquareWarning,
+  Bus,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -111,6 +113,22 @@ function getSidebarTheme(role?: string, brandPrimary?: string, isWhiteLabel?: bo
     };
   }
 
+  if (role === 'operations') {
+    return {
+      asideBg: 'bg-[#F0F9FF]',
+      border: 'border-cyan-100/90',
+      headerBg: 'bg-[#F0F9FF]',
+      badgeLabel: 'OPERATIONS DESK',
+      accentHex: '#0284c7',
+      ayBadge: 'text-cyan-800 bg-cyan-100/80',
+      pillClass: 'bg-cyan-50 border-cyan-200/80 text-[#0284c7]',
+      pillIconClass: 'text-[#0284c7]',
+      sectionLabel: 'text-cyan-900/75',
+      activeNav: 'bg-[#0284c7] text-white shadow-xs shadow-cyan-600/20 font-semibold',
+      iconDefault: 'text-cyan-700 group-hover:text-cyan-800',
+      iconBadge: 'bg-cyan-100 text-[#0284c7] border border-cyan-200/70',
+    };
+  }
   if (role === 'institution_admin' || role === 'super_admin') {
     return {
       asideBg: 'bg-[#F4F9FD]',
@@ -192,6 +210,7 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Billing', href: '/institution/billing', icon: FileCheck2 },
           { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
+          { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
         ],
       },
       ...(role === 'finance'
@@ -247,6 +266,19 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Duties', href: '/institution/duties', icon: Briefcase },
           { label: 'Students', href: '/institution/students', icon: GraduationCap, badge: stats?.studentCount },
           { label: 'Classes', href: '/institution/classes', icon: BookOpen },
+          { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
+        ],
+      },
+    ];
+  } else if (role === 'operations') {
+    navSections = [
+      {
+        title: 'OPERATIONS DESK',
+        items: [
+          { label: 'Dashboard', href: '/operations', icon: LayoutDashboard, exact: true },
+          { label: 'Transport & Fleet', href: '/institution/transport', icon: Bus },
+          { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
+          { label: 'Notices', href: '/institution/notices', icon: Megaphone },
         ],
       },
     ];
@@ -276,6 +308,8 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Fees', href: '/institution/fees', icon: CreditCard },
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
+          { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
+          { label: 'Transport', href: '/institution/transport', icon: Bus },
           { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
           { label: 'Settings', href: '/institution/settings', icon: Settings },
         ],

@@ -40,6 +40,7 @@ const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
 const isFinanceRoute = createRouteMatcher(['/finance(.*)']);
 const isAdmissionsRoute = createRouteMatcher(['/admissions(.*)']);
 const isExamControllerRoute = createRouteMatcher(['/exam-controller(.*)']);
+const isOperationsRoute = createRouteMatcher(['/operations(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
 const isRetiredStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
@@ -48,7 +49,8 @@ function isAccountantInstitutionSubpath(pathname: string): boolean {
     pathname.startsWith('/institution/fees') ||
     pathname.startsWith('/institution/payroll') ||
     pathname.startsWith('/institution/billing') ||
-    pathname.startsWith('/institution/reports')
+    pathname.startsWith('/institution/reports') ||
+    pathname.startsWith('/institution/grievances')
   );
 }
 
@@ -72,9 +74,18 @@ function isExamControllerInstitutionSubpath(pathname: string): boolean {
     pathname.startsWith('/institution/examinations') ||
     pathname.startsWith('/institution/results') ||
     pathname.startsWith('/institution/duties') ||
+    pathname.startsWith('/institution/grievances') ||
     pathname === '/institution/students' ||
     /^\/institution\/students\/[^/]+$/.test(pathname) ||
     pathname.startsWith('/institution/classes')
+  );
+}
+
+function isOperationsInstitutionSubpath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/institution/transport') ||
+    pathname.startsWith('/institution/grievances') ||
+    pathname.startsWith('/institution/notices')
   );
 }
 
@@ -268,7 +279,8 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname)) &&
         !(session.role === 'FINANCE' && isFinanceInstitutionSubpath(pathname)) &&
         !(session.role === 'ADMISSIONS' && isAdmissionsInstitutionSubpath(pathname)) &&
-        !(session.role === 'EXAM_CONTROLLER' && isExamControllerInstitutionSubpath(pathname))
+        !(session.role === 'EXAM_CONTROLLER' && isExamControllerInstitutionSubpath(pathname)) &&
+        !(session.role === 'OPERATIONS' && isOperationsInstitutionSubpath(pathname))
       ) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
@@ -286,6 +298,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
       if (isExamControllerRoute(request) && !['EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Exam Controller role required.' }, { status: 403 });
+        return NextResponse.redirect(new URL('/unauthorized', request.url));
+      }
+
+      if (isOperationsRoute(request) && !['OPERATIONS', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Operations role required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
 

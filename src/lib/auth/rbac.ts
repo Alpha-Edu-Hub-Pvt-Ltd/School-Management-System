@@ -10,6 +10,7 @@ export type UserRole =
   | 'finance'
   | 'admissions'
   | 'exam_controller'
+  | 'operations'
   | 'faculty';
 
 export type Permission =
@@ -126,6 +127,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'students:read',
     'students:write',
     'admissions:manage',
+    'notices:view',
+  ],
+  operations: [
+    'institution:read',
     'notices:view',
   ],
   exam_controller: [

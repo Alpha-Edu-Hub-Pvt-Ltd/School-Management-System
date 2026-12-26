@@ -14,6 +14,7 @@ export async function GET(request: Request) {
       allowFinance: true,
       allowAdmissions: true,
       allowExamController: true,
+      allowOperations: true,
     });
     if (!auth.ok) return auth.response;
     const { instId } = auth;

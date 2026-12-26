@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils';
 import ModalPortal from '@/components/ui/ModalPortal';
 
 const getDirectoryName = (pathname: string): string => {
+  if (pathname === '/operations') return 'Operations Overview';
   if (pathname === '/institution') return 'Dashboard';
   if (pathname === '/finance') return 'Finance Overview';
   if (pathname.startsWith('/finance/expenses')) return 'Expenses & Vouchers';
@@ -58,6 +59,8 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/duties')) return 'Duties';
   if (pathname.startsWith('/institution/notices')) return 'Notices';
   if (pathname.startsWith('/institution/reports')) return 'Reports';
+  if (pathname.startsWith('/institution/grievances')) return 'Grievances & RMS';
+  if (pathname.startsWith('/institution/transport')) return 'Transport & Fleet';
   if (pathname.startsWith('/institution/settings')) return 'Settings';
   if (pathname.startsWith('/institution/assignments')) return 'Assignments';
   if (pathname.startsWith('/institution/payment')) return 'Payments';
@@ -124,6 +127,17 @@ export const InstitutionTopNav: React.FC = () => {
           avatarBgClass: 'bg-amber-100 text-[#b45309]',
           ayPillClass: 'bg-amber-50/80 border-amber-100 text-amber-800',
           iconColor: 'text-[#b45309]',
+          isDepartmentUser: true,
+        }
+      : user?.role === 'operations'
+      ? {
+          portalTitle: 'Operations & Campus Desk',
+          roleLabel: 'Operations Officer',
+          pillClass: 'text-[#0284c7] bg-cyan-50 border-cyan-200/80',
+          iconBoxClass: 'bg-cyan-50 border-cyan-200/80 text-[#0284c7]',
+          avatarBgClass: 'bg-cyan-100 text-[#0284c7]',
+          ayPillClass: 'bg-cyan-50/80 border-cyan-100 text-cyan-800',
+          iconColor: 'text-[#0284c7]',
           isDepartmentUser: true,
         }
       : user?.role === 'institution_admin' || user?.role === 'super_admin'

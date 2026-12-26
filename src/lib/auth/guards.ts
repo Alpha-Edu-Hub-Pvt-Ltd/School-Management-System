@@ -20,6 +20,8 @@ export interface VerifiedActor {
     | 'finance'
     | 'admissions'
     | 'exam_controller'
+    | 'operations'
+    | 'driver'
     | 'faculty'
     | 'student'
     | 'parent';
@@ -84,6 +86,8 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
       FINANCE: 'finance',
       ADMISSIONS: 'admissions',
       EXAM_CONTROLLER: 'exam_controller',
+      OPERATIONS: 'operations',
+      DRIVER: 'driver',
       TEACHER: 'faculty',
       PARENT: 'parent',
       STUDENT: 'student',
@@ -173,6 +177,7 @@ export async function requireSuperAdminOrInstitutionAdmin(
     allowFinance?: boolean;
     allowAdmissions?: boolean;
     allowExamController?: boolean;
+    allowOperations?: boolean;
   }
 ): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
   const actor = await authenticateRequest(request);
@@ -190,7 +195,8 @@ export async function requireSuperAdminOrInstitutionAdmin(
     (options?.allowAccountant === true && (actor.role === 'accountant' || actor.role === 'finance')) ||
     (options?.allowFinance === true && actor.role === 'finance') ||
     (options?.allowAdmissions === true && actor.role === 'admissions') ||
-    (options?.allowExamController === true && actor.role === 'exam_controller');
+    (options?.allowExamController === true && actor.role === 'exam_controller') ||
+    (options?.allowOperations === true && actor.role === 'operations');
 
   if (hasDepartmentRole && actor.tenantId) {
     if (!targetInstitutionId || actor.tenantId === targetInstitutionId) {
@@ -229,6 +235,7 @@ export async function requireInstitutionTenant(
     allowFinance?: boolean;
     allowAdmissions?: boolean;
     allowExamController?: boolean;
+    allowOperations?: boolean;
   }
 ): Promise<
   | { ok: true; actor: VerifiedActor; instId: string; tenant: ResolvedTenantContext }
@@ -258,7 +265,8 @@ export async function requireInstitutionTenant(
     (options?.allowAccountant === true && (actor.role === 'accountant' || actor.role === 'finance')) ||
     (options?.allowFinance === true && actor.role === 'finance') ||
     (options?.allowAdmissions === true && actor.role === 'admissions') ||
-    (options?.allowExamController === true && actor.role === 'exam_controller');
+    (options?.allowExamController === true && actor.role === 'exam_controller') ||
+    (options?.allowOperations === true && actor.role === 'operations');
 
   if (isAllowedTenantRole && actor.tenantId && isValidUUID(actor.tenantId)) {
     const headerInst = request.headers.get('x-institution-id')?.trim();
