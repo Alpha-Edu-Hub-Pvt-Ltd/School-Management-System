@@ -93,7 +93,10 @@ Maintain a respectful, clear, and reassuring tone.`;
     }
 
     case 'ADMIN':
-    case 'ACCOUNTANT': {
+    case 'ACCOUNTANT':
+    case 'FINANCE':
+    case 'ADMISSIONS':
+    case 'EXAM_CONTROLLER': {
       const admin = context.admin;
       roleGuidance = `You are speaking with a School Administrator (${role}) named "${user.name}".
 Assist them with school oversight, student and staff metrics, daily attendance rates, operational alerts, fees, and administrative procedures.

@@ -1,7 +1,12 @@
 import nodemailer from 'nodemailer';
+import {
+  normalizeStaffPortalRole,
+  STAFF_PORTAL_ROLE_CONFIG,
+  type StaffPortalRole,
+} from '@/lib/auth/portal-roles';
 
 /**
- * Enterprise Email Dispatcher for Teacher & Institutional Admin Onboarding
+ * Enterprise Email Dispatcher for Staff, Faculty & Institutional Admin Onboarding
  * 
  * Supports high-availability direct delivery:
  * 1. Primary: Direct SMTP / Gmail via Nodemailer with App Password
@@ -18,6 +23,7 @@ export interface FacultyEmailParams {
   institutionName?: string;
   designation?: string;
   department?: string;
+  portalRole?: StaffPortalRole | string;
   loginUrl?: string;
 }
 
@@ -62,11 +68,18 @@ export interface EmailDispatchResult {
 }
 
 export { generateRandomPassword } from '@/lib/auth/temporary-password';
+import { buildCampusLoginId } from '@/lib/campus-login-id';
 
 /**
- * Formats standard login username: "registration number + @alphaeduhub.in"
+ * Formats standard login username: "<regNo>@<school_nickname>" (fallback: 3-letter campus prefix).
  */
-export function formatTeacherUsername(registrationNumber: string): string {
+export function formatTeacherUsername(
+  registrationNumber: string,
+  inst?: { nickname?: string | null; name?: string | null } | null
+): string {
+  if (inst) {
+    return buildCampusLoginId(registrationNumber, inst);
+  }
   const clean = String(registrationNumber || '')
     .trim()
     .replace(/\s+/g, '');
@@ -331,38 +344,45 @@ export async function sendFacultyOnboardingEmail(
       ? `${process.env.NEXT_PUBLIC_APP_URL}/login`
       : 'https://alphaeduhub.in/login');
 
+  const resolvedRole = normalizeStaffPortalRole(params.portalRole, undefined, params.designation);
+  const roleTheme = STAFF_PORTAL_ROLE_CONFIG[resolvedRole];
+  const roleLabel = roleTheme.staffTypeLabel;
   const institution = params.institutionName || 'Alpha Edu Hub';
-  const subject = `Welcome to ${institution} — Your Faculty Login Credentials`;
+  const effectiveDesignation = params.designation || roleTheme.emailDefaultDesignation;
+  const effectiveDepartment = params.department || roleTheme.emailDefaultDepartment;
+
+  const subject = `Welcome to ${institution} — Your ${roleTheme.portalLabel} Credentials`;
   const text = `Dear ${params.toName},\n\n` +
-    `Your faculty account for ${institution} is ready. Sign in using either your Gmail or Registration ID.\n\n` +
+    `Your ${roleLabel} account for ${institution} is ready. Sign in using either your Gmail or Registration ID to open your ${roleTheme.portalLabel}.\n\n` +
+    `Assigned Scope: ${roleTheme.responsibilitiesSummary}\n\n` +
     `Portal URL: ${loginUrl}\n` +
     `Login Gmail: ${params.toEmail}\n` +
     `Registration ID: ${params.registrationNumber}\n` +
     `Password: ${params.password}\n` +
-    `Role: ${params.designation || 'Faculty Member'} · ${params.department || 'Academic Instruction'}\n\n` +
+    `Role & Dept: ${effectiveDesignation} · ${effectiveDepartment}\n\n` +
     `Please change your password upon first sign-in.\n\n` +
     `Best regards,\n${institution} Administration & Alpha Edu Hub`;
 
-  const preheaderText = `Your ${institution} faculty login credentials are ready.`;
+  const preheaderText = `Your ${institution} ${roleTheme.portalLabel} login credentials are ready.`;
   const html = buildCompactOnboardingEmailHtml({
     subject,
     preheaderText,
-    portalLabel: 'Faculty Portal',
-    badgeText: 'Faculty Account',
-    accentColor: '#0284c7',
-    badgeBg: '#f0f9ff',
-    badgeBorder: '#bae6fd',
-    badgeTextColor: '#0284c7',
+    portalLabel: roleTheme.portalLabel,
+    badgeText: roleTheme.badgeText,
+    accentColor: roleTheme.accentHex,
+    badgeBg: roleTheme.emailBadgeBg,
+    badgeBorder: roleTheme.emailBadgeBorder,
+    badgeTextColor: roleTheme.accentHex,
     institution,
     toName: params.toName,
-    introText: `your faculty account for <strong>${institution}</strong> is ready. Sign in with either your Gmail or Registration ID below.`,
+    introText: `your <strong>${roleLabel}</strong> account for <strong>${institution}</strong> is ready (${roleTheme.responsibilitiesSummary}). Sign in with either your Gmail or Registration ID below.`,
     email: params.toEmail,
     registrationNumber: params.registrationNumber,
     password: params.password,
     metaLabel: 'Role & Dept',
-    metaValue: `${params.designation || 'Faculty Member'} &middot; ${params.department || 'Academic Instruction'}`,
+    metaValue: `${effectiveDesignation} &middot; ${effectiveDepartment}`,
     loginUrl,
-    ctaLabel: 'Sign In to Faculty Portal',
+    ctaLabel: `Sign In to ${roleTheme.portalLabel}`,
     footerNote: 'Please change your password after first login. Contact your school admin if you need help.',
   });
 

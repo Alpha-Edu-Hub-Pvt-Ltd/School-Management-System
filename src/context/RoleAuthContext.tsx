@@ -31,14 +31,11 @@ const UnauthorizedAlertHandler: React.FC = () => {
   return null;
 };
 
-export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<RoleAuthContextType['user']>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const router = useRouter();
-  const { success, error: toastError } = useToast();
+let inFlightSessionFetch: Promise<any> | null = null;
 
-  const fetchSession = async () => {
-    try {
+async function fetchSessionDeduplicated() {
+  if (!inFlightSessionFetch) {
+    inFlightSessionFetch = (async () => {
       let res = await fetch('/api/auth/session', { cache: 'no-store' });
       let data = await res.json();
 
@@ -55,7 +52,23 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           data = await res.json();
         }
       }
+      return data;
+    })().finally(() => {
+      inFlightSessionFetch = null;
+    });
+  }
+  return inFlightSessionFetch;
+}
 
+export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<RoleAuthContextType['user']>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const router = useRouter();
+  const { success, error: toastError } = useToast();
+
+  const fetchSession = async () => {
+    try {
+      const data = await fetchSessionDeduplicated();
       setUser(data.success && data.authenticated ? data.user : null);
     } catch (err) {
       console.error('Failed to load role auth session:', err);

@@ -49,7 +49,11 @@ function matchesClassAssignment(assignment: any, cls: any): boolean {
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, {
+      allowFinance: true,
+      allowAdmissions: true,
+      allowExamController: true,
+    });
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 

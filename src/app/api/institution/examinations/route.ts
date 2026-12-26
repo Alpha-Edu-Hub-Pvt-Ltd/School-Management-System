@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
     if (!auth.ok) return auth.response;
     const { instId, tenant } = auth;
 
@@ -298,7 +298,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const body = await request.json();
@@ -745,7 +745,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const body = await request.json();
@@ -1075,7 +1075,7 @@ export async function PATCH(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
     if (!auth.ok) return auth.response;
     const { instId } = auth;
     const url = new URL(request.url);

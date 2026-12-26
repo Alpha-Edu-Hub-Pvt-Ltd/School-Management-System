@@ -39,9 +39,9 @@ export default function ChangePasswordPage() {
       } else {
         setSuccessMessage('Password updated successfully! Redirecting...');
         setTimeout(() => {
-          router.push('/');
+          router.push(res.redirectUrl || '/');
           router.refresh();
-        }, 1500);
+        }, 1200);
       }
     });
   };

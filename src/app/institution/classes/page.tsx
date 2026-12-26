@@ -5,14 +5,17 @@ import Link from 'next/link';
 import {
   Plus, X, Loader2, RefreshCw, Trash2, CheckCircle2,
   AlertCircle, ExternalLink, Search, Copy, UserPlus,
-  ArrowRightLeft, ArrowLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2
+  ArrowRightLeft, ArrowLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2, FileSpreadsheet
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { ClassWorkspaceModals } from '@/components/institution/classes/ClassWorkspaceModals';
 import { ClassAcademicsTab, ClassTimetableTab } from '@/components/institution/classes/ClassAcademicsAndTimetableTabs';
 import { ClassSetupPanel, BatchConfigurePayload } from '@/components/institution/classes/ClassSetupPanel';
 import { ClassActivityAndExportsTab } from '@/components/institution/classes/ClassActivityAndExportsTab';
+import { ClassExportModal } from '@/components/institution/classes/ClassExportModal';
 import { AcademicSettingsWorkspace } from '@/components/institution/classes/AcademicSettingsWorkspace';
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
@@ -26,8 +29,30 @@ function extractGradeNumber(grade: string): number {
   return m ? parseInt(m[1], 10) : -10;
 }
 
+function compareByRollNumber(
+  a: { roll_number?: string | number | null; student_name?: string | null },
+  b: { roll_number?: string | number | null; student_name?: string | null }
+): number {
+  const ra = String(a.roll_number ?? '').trim();
+  const rb = String(b.roll_number ?? '').trim();
+  if (!ra && !rb) {
+    return String(a.student_name || '').localeCompare(String(b.student_name || ''), undefined, {
+      sensitivity: 'base',
+    });
+  }
+  if (!ra) return 1;
+  if (!rb) return -1;
+  const cmp = ra.localeCompare(rb, undefined, { numeric: true, sensitivity: 'base' });
+  if (cmp !== 0) return cmp;
+  return String(a.student_name || '').localeCompare(String(b.student_name || ''), undefined, {
+    sensitivity: 'base',
+  });
+}
+
 export default function ClassesDirectoryPage() {
   const { institution } = useInstitution();
+  const { role } = useRoleAuth();
+  const canAdministerClasses = !role || role === 'institution_admin' || role === 'super_admin';
 
   const [loading, setLoading] = useState(true);
   const [classes, setClasses] = useState<any[]>([]);
@@ -48,7 +73,6 @@ export default function ClassesDirectoryPage() {
   const [selectedClassId, setSelectedClassId] = useState('');
   const [activeSessionYear, setActiveSessionYear] = useState('');
   const [mainTab, setMainTab] = useState<'roster' | 'academics' | 'timetable' | 'activity'>('roster');
-  const [rosterSubTab, setRosterSubTab] = useState<'active' | 'invited' | 'archived'>('active');
   const [showAcademicSettings, setShowAcademicSettings] = useState(false);
 
   const [inlineError, setInlineError] = useState<string | null>(null);
@@ -71,9 +95,10 @@ export default function ClassesDirectoryPage() {
   const [isTransferOpen, setIsTransferOpen] = useState(false);
   const [transferTargetClassId, setTransferTargetClassId] = useState('');
 
-  // Roster Search, Quick Filter & Child Pulse Drawer
+  // Roster Search & Child Pulse Drawer + Export Modal
   const [rosterSearch, setRosterSearch] = useState('');
-  const [rosterFilter, setRosterFilter] = useState<'all' | 'low_att' | 'pending_tasks' | 'fee_due' | 'alerts'>('all');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [inspectedStudent, setInspectedStudent] = useState<any | null>(null);
 
   // Academics State (Homeroom + Subjects Chip Editor + Room + Capacity + Fee Plan)
@@ -243,7 +268,7 @@ export default function ClassesDirectoryPage() {
     setInlineError(null);
     setSelectedRosterIds({});
     setRosterSearch('');
-    setRosterFilter('all');
+    setSearchOpen(false);
     setInspectedStudent(null);
     const fs = currentClass.fee_structure;
     setFeeForm({
@@ -291,7 +316,10 @@ export default function ClassesDirectoryPage() {
   }, [enrollments, students, studentById, currentClass]);
 
   const activeRoster = useMemo(
-    () => classEnrollments.filter((e) => e.status === 'ACTIVE'),
+    () =>
+      classEnrollments
+        .filter((e) => e.status === 'ACTIVE')
+        .sort(compareByRollNumber),
     [classEnrollments]
   );
 
@@ -343,39 +371,13 @@ export default function ClassesDirectoryPage() {
 
   const filteredActiveRoster = useMemo(() => {
     const q = rosterSearch.trim().toLowerCase();
-    return activeRoster.filter((en) => {
-      const stu = en.student;
-      if (q) {
-        const hit =
-          String(en.student_name || '').toLowerCase().includes(q) ||
-          String(en.student_code || '').toLowerCase().includes(q) ||
-          String(en.roll_number || '').toLowerCase().includes(q);
-        if (!hit) return false;
-      }
-      if (rosterFilter === 'low_att') {
-        const pct = stu?.attendance_metrics?.percentage;
-        return pct !== null && pct !== undefined && Number(pct) < 75;
-      }
-      if (rosterFilter === 'pending_tasks') {
-        return classAssignmentsCount > 0 && Number(stu?.assignment_metrics?.attempted_count || 0) < classAssignmentsCount;
-      }
-      if (rosterFilter === 'fee_due') {
-        return stu && (stu.fee_status !== 'paid' || Number(stu.fee_amount_due || 0) > 0);
-      }
-      if (rosterFilter === 'alerts') {
-        return Boolean(
-          (stu?.discipline_metrics?.open_grievances || 0) > 0 ||
-          (stu?.leave_metrics?.pending_count || 0) > 0
-        );
-      }
-      return true;
-    });
-  }, [activeRoster, rosterSearch, rosterFilter, classAssignmentsCount]);
-
-  const archivedRoster = useMemo(
-    () => classEnrollments.filter((e) => e.status === 'ARCHIVED'),
-    [classEnrollments]
-  );
+    if (!q) return activeRoster;
+    return activeRoster.filter((en) => (
+      String(en.student_name || '').toLowerCase().includes(q) ||
+      String(en.student_code || '').toLowerCase().includes(q) ||
+      String(en.roll_number || '').toLowerCase().includes(q)
+    ));
+  }, [activeRoster, rosterSearch]);
 
   const activeRosterStudents = useMemo(
     () => activeRoster.map((en) => en.student).filter(Boolean),
@@ -553,7 +555,6 @@ export default function ClassesDirectoryPage() {
       if (json.success) {
         setSelectedAddIds({});
         setIsAddDrawerOpen(false);
-        setRosterSubTab(mode === 'invite' ? 'invited' : 'active');
         notify(json.message);
         await fetchData();
       } else {
@@ -954,77 +955,99 @@ export default function ClassesDirectoryPage() {
         </div>
       )}
 
-      {/* Action Toolbar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
-        <div className="flex items-center gap-2">
-          {showAcademicSettings && (
-            <button
-              type="button"
-              onClick={() => setShowAcademicSettings(false)}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Back to Classes</span>
-            </button>
-          )}
+      {/* Floating Action Dock */}
+      <FloatingActionDock>
+        {showAcademicSettings && (
+          <button
+            type="button"
+            onClick={() => setShowAcademicSettings(false)}
+            className="px-3 py-1.5 rounded-full hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Back</span>
+          </button>
+        )}
+        {canAdministerClasses && (
           <button
             type="button"
             onClick={() => setShowAcademicSettings((prev) => !prev)}
             aria-pressed={showAcademicSettings}
             className={cn(
-              'px-3.5 py-2 rounded-xl border text-xs font-medium flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
+              'px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors',
               showAcademicSettings
-                ? 'bg-slate-900 border-slate-900 text-white'
-                : 'bg-white border-slate-200 hover:border-[#185adb] text-slate-700 hover:text-[#185adb]'
+                ? 'bg-slate-900 text-white'
+                : 'hover:bg-slate-100 text-slate-700 hover:text-[#185adb]'
             )}
           >
             <Settings2 className="w-3.5 h-3.5" />
             <span>Academic Settings</span>
           </button>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {classes.length > 0 && !showAcademicSettings && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !transferMode;
-                setTransferMode(next);
-                if (!next) {
-                  setSelectedRosterIds({});
-                  setIsTransferOpen(false);
-                }
-              }}
-              className={cn(
-                'p-2 rounded-xl border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer transition-colors',
-                transferMode
-                  ? 'bg-sky-50 border-[#185adb] text-[#185adb]'
-                  : 'bg-white border-slate-200 hover:bg-slate-50 text-slate-500'
-              )}
-              title={transferMode ? 'Exit Transfer Mode' : 'Toggle Student Transfer Mode'}
-              aria-pressed={transferMode}
-            >
-              <ArrowRightLeft className="w-4 h-4" />
-            </button>
-          )}
+        )}
+        {canAdministerClasses && classes.length > 0 && !showAcademicSettings && (
           <button
-            onClick={fetchData}
-            className="p-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
-            title="Refresh"
+            type="button"
+            onClick={() => {
+              const next = !transferMode;
+              setTransferMode(next);
+              if (!next) {
+                setSelectedRosterIds({});
+                setIsTransferOpen(false);
+              }
+            }}
+            className={cn(
+              'p-2 rounded-full cursor-pointer transition-colors',
+              transferMode
+                ? 'bg-sky-100 text-[#185adb]'
+                : 'hover:bg-slate-100 text-slate-500'
+            )}
+            title={transferMode ? 'Exit Transfer Mode' : 'Toggle Student Transfer Mode'}
+            aria-pressed={transferMode}
           >
-            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
+            <ArrowRightLeft className="w-3.5 h-3.5" />
           </button>
-          {classes.length > 0 && !showAcademicSettings && (
-            <button
-              onClick={openGradeSetupModal}
-              className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Grades / Sections</span>
-            </button>
-          )}
-        </div>
-      </div>
+        )}
+        <button
+          onClick={fetchData}
+          className="p-2 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
+          title="Refresh"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+        </button>
+        {currentClass && !showAcademicSettings && (
+          <button
+            type="button"
+            onClick={() => setIsExportModalOpen(true)}
+            className="p-2 rounded-full hover:bg-slate-100 text-slate-600 hover:text-emerald-700 cursor-pointer transition-colors"
+            title="Export Class Sheet & Results"
+            aria-label="Export Class Sheet & Results"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+          </button>
+        )}
+        {canAdministerClasses && currentClass && !showAcademicSettings && (
+          <button
+            type="button"
+            onClick={() => {
+              setAddSearch('');
+              setSelectedAddIds({});
+              setIsAddDrawerOpen(true);
+            }}
+            className="px-3 py-1.5 rounded-full border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <UserPlus className="w-3.5 h-3.5 text-[#185adb]" />
+            <span>Add Students</span>
+          </button>
+        )}
+        {canAdministerClasses && classes.length > 0 && !showAcademicSettings && (
+          <button
+            onClick={openGradeSetupModal}
+            className="px-3.5 py-1.5 rounded-full bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Sections</span>
+          </button>
+        )}
+      </FloatingActionDock>
 
       {/* Inline Constraint Error Banner */}
       {inlineError && (
@@ -1046,30 +1069,30 @@ export default function ClassesDirectoryPage() {
           onUpdated={fetchData}
         />
       ) : loading && classes.length === 0 ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-4 space-y-3">
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)] gap-4 items-start">
+          <div className="space-y-3">
             {[1, 2].map((i) => (
-              <div key={i} className="bg-white rounded-2xl border border-slate-200 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-3">
+              <div key={i} className="bg-white rounded-xl border border-slate-200 p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <div className="h-3.5 w-20 skel-bar" />
-                  <div className="h-5 w-16 skel-bar rounded-full" />
+                  <div className="h-3.5 w-16 skel-bar" />
+                  <div className="h-4 w-8 skel-bar rounded-full" />
                 </div>
-                <div className="h-12 w-full rounded-xl border border-slate-200/80 px-3 flex items-center justify-between">
-                  <div className="h-3.5 w-24 skel-bar" />
-                  <div className="h-4 w-14 skel-bar" />
+                <div className="h-11 w-full rounded-lg border border-slate-200/80 px-2.5 flex items-center justify-between">
+                  <div className="h-3 w-20 skel-bar" />
+                  <div className="h-3.5 w-8 skel-bar" />
                 </div>
               </div>
             ))}
           </div>
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+          <div className="min-w-0 bg-white rounded-xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
               <div className="h-4 w-36 skel-bar" />
-              <div className="h-7 w-24 skel-bar rounded-xl" />
+              <div className="h-7 w-24 skel-bar rounded-lg" />
             </div>
             <div className="divide-y divide-slate-100">
               {[1, 2, 3, 4].map((r) => (
                 <div key={r} className="px-5 py-3.5 flex items-center gap-5">
-                  <div className="h-3.5 w-16 skel-bar" />
+                  <div className="h-3.5 w-12 skel-bar" />
                   <div className="h-3.5 w-36 skel-bar" />
                   <div className="h-3.5 w-20 skel-bar ml-auto" />
                 </div>
@@ -1087,19 +1110,19 @@ export default function ClassesDirectoryPage() {
           onSubmit={handleConfigureGrades}
         />
       ) : (
-        /* GRADE-GROUPED LIST + 4-TAB CLASS COMMAND CENTER */
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Left: Grade Groups */}
-          <div className="lg:col-span-4 space-y-3.5">
+        /* COMPACT GRADE-GROUPED LIST + SPACIOUS CLASS WORKSPACE */
+        <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)] gap-4 items-start">
+          {/* Left: Compact Grade & Section Selector */}
+          <div className="space-y-2.5">
             {groupedGrades.map(({ grade, sections }) => {
               const isAdding = busy === `add-${grade}`;
               return (
-                <div key={grade} className="bg-white rounded-2xl border border-slate-200/90 overflow-hidden">
-                  <div className="px-4 py-2.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-slate-900">{grade}</span>
-                      <span className="px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-medium text-slate-600">
-                        {sections.length} {sections.length === 1 ? 'Section' : 'Sections'}
+                <div key={grade} className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+                  <div className="px-3 py-2 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 truncate">{grade}</span>
+                      <span className="px-1.5 py-0.5 rounded-md bg-white border border-slate-200/80 text-[10px] font-medium text-slate-500">
+                        {sections.length}
                       </span>
                     </div>
 
@@ -1108,13 +1131,13 @@ export default function ClassesDirectoryPage() {
                       disabled={isAdding}
                       onClick={() => handleAutoAddSection(grade)}
                       title={`Add next section to ${grade}`}
-                      className="w-7 h-7 rounded-lg bg-white border border-slate-200 hover:border-[#185adb] hover:text-[#185adb] text-slate-600 flex items-center justify-center transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer"
+                      className="w-6 h-6 rounded-md bg-white border border-slate-200 hover:border-[#185adb] hover:text-[#185adb] text-slate-500 flex items-center justify-center transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer shrink-0"
                     >
-                      {isAdding ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+                      {isAdding ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
                     </button>
                   </div>
 
-                  <div className="p-2.5 space-y-2">
+                  <div className="p-2 space-y-1.5">
                     {sections.map((cls) => {
                       const active = currentClass?.id === cls.id;
                       const hasHomeroom = Boolean(cls.homeroom_teacher_id);
@@ -1123,37 +1146,37 @@ export default function ClassesDirectoryPage() {
                           key={cls.id}
                           onClick={() => setSelectedClassId(cls.id)}
                           className={cn(
-                            'p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2',
+                            'group px-2.5 py-2 rounded-lg border transition-all cursor-pointer flex items-center justify-between gap-1.5',
                             active
-                              ? 'bg-sky-50/70 border-[#185adb] shadow-2xs'
-                              : 'bg-white border-slate-200/80 hover:border-slate-300 hover:bg-slate-50/40'
+                              ? 'bg-sky-50/80 border-[#185adb]'
+                              : 'bg-white border-slate-200/70 hover:border-slate-300 hover:bg-slate-50/50'
                           )}
                         >
-                          <div className="min-w-0 space-y-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-semibold text-slate-900">
-                                Section {cls.section}
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-slate-900 truncate">
+                                Sec {cls.section}
+                              </span>
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-medium text-slate-600 tabular-nums shrink-0">
+                                {cls.active_count || 0}
                               </span>
                               {cls.room_number && (
-                                <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[10px] font-mono text-slate-600">
-                                  Room {cls.room_number}
+                                <span className="text-[10px] font-mono text-slate-400 truncate">
+                                  · {cls.room_number}
                                 </span>
                               )}
-                              <span className="px-1.5 py-0.5 rounded-md bg-sky-50 text-[#185adb] text-[10px] font-medium">
-                                {cls.active_count || 0} Students
-                              </span>
                             </div>
 
-                            <div className="flex items-center gap-1.5 text-[11px]">
+                            <div className="flex items-center gap-1 text-[11px] min-w-0">
                               {hasHomeroom ? (
                                 <>
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                                  <span className="text-slate-700 font-medium truncate">
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600 shrink-0" />
+                                  <span className="text-slate-600 truncate">
                                     {cls.homeroom_teacher_name || 'Assigned'}
                                   </span>
                                 </>
                               ) : (
-                                <span className="px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200/70 text-[10px] font-medium">
+                                <span className="text-amber-700 text-[10px] font-medium">
                                   Unassigned
                                 </span>
                               )}
@@ -1167,9 +1190,9 @@ export default function ClassesDirectoryPage() {
                               setDeleteTarget(cls);
                             }}
                             title="Delete Class"
-                            className="p-1.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
+                            className="p-1 rounded-md text-slate-300 opacity-70 group-hover:opacity-100 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0 cursor-pointer"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3 h-3" />
                           </button>
                         </div>
                       );
@@ -1180,260 +1203,232 @@ export default function ClassesDirectoryPage() {
             })}
           </div>
 
-          {/* Right: 4-Tab Class Command Center */}
+          {/* Right: Spacious, Minimal Class Command Workspace */}
           {currentClass && (
-            <div className="lg:col-span-8 space-y-4">
-              {/* Compact Summary Header */}
-              <div className="bg-white rounded-2xl p-4 border border-slate-200 flex flex-wrap items-center justify-between gap-4 text-xs">
-                <div className="flex items-center gap-4 flex-wrap">
-                  <div>
-                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Class</span>
-                    <span className="text-sm font-semibold text-slate-900">
-                      {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
-                    </span>
-                  </div>
-                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
-                  <div>
-                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Homeroom</span>
-                    <div className="flex items-center gap-1 mt-0.5">
-                      {currentClass.homeroom_teacher_id && (
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <div className="min-w-0 space-y-3.5">
+              {/* Unified Class Header & Underline Navigation */}
+              <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+                <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2.5 flex-wrap">
+                      <h2 className="text-base font-semibold text-slate-900 tracking-tight">
+                        {currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`}
+                      </h2>
+                      {currentClass.room_number && (
+                        <span className="px-2 py-0.5 rounded-md bg-slate-100 text-xs font-medium text-slate-600">
+                          Room {currentClass.room_number}
+                        </span>
                       )}
-                      <span className="font-semibold text-slate-800">
-                        {currentClass.homeroom_teacher_name || 'Unassigned'}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        {currentClass.homeroom_teacher_id ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                        ) : (
+                          <AlertCircle className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                        )}
+                        <span className="text-slate-700 font-medium">
+                          {currentClass.homeroom_teacher_name || 'No homeroom assigned'}
+                        </span>
                       </span>
+                      <span className="text-slate-300">•</span>
+                      <span className="text-slate-700 font-medium tabular-nums">
+                        {currentClass.active_count || 0} Active Students
+                      </span>
+                      <span className="text-slate-300">•</span>
+                      <Link
+                        href="/institution/fees"
+                        className="inline-flex items-center gap-1 font-medium text-[#185adb] hover:underline"
+                      >
+                        <span>
+                          Fee Plan:{' '}
+                          {currentClass.fee_structure
+                            ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}`
+                            : 'Unset'}
+                        </span>
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
                     </div>
                   </div>
-                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
-                  <div>
-                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Enrolled</span>
-                    <span className="font-semibold text-emerald-700">{currentClass.active_count || 0} Active</span>
-                  </div>
-                  <div className="h-7 w-px bg-slate-200 hidden sm:block" />
-                  <div>
-                    <span className="text-[10px] font-medium text-slate-400 uppercase block">Fee Plan</span>
-                    <Link
-                      href="/institution/fees"
-                      className="font-semibold text-[#185adb] hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>
-                        {currentClass.fee_structure
-                          ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}`
-                          : 'Unset'}
-                      </span>
-                      <ExternalLink className="w-3 h-3" />
-                    </Link>
-                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setDeleteTarget(currentClass)}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-medium text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                  >
+                    Delete Class
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setDeleteTarget(currentClass)}
-                  className="px-3 py-1.5 rounded-xl text-red-600 hover:bg-red-50 border border-transparent hover:border-red-200 text-xs font-medium cursor-pointer"
-                >
-                  Delete
-                </button>
-              </div>
-
-              {/* 4 Reorganized Logical Workspace Tabs */}
-              <div className="flex items-center gap-1 bg-white p-1 rounded-2xl border border-slate-200 overflow-x-auto">
-                {[
-                  { id: 'roster', label: 'Students & Roster' },
-                  { id: 'academics', label: 'Academics & Setup' },
-                  { id: 'timetable', label: 'Timetable' },
-                  { id: 'activity', label: 'Activity & Exports' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => setMainTab(t.id as any)}
-                    className={cn(
-                      'px-4 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#185adb]/40 cursor-pointer',
-                      mainTab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50'
-                    )}
-                  >
-                    {t.label}
-                  </button>
-                ))}
+                {/* Clean Underline Tabs */}
+                <div className="px-5 border-t border-slate-100 bg-slate-50/40 flex items-center gap-6 overflow-x-auto">
+                  {[
+                    { id: 'roster', label: 'Students' },
+                    { id: 'academics', label: 'Academics' },
+                    { id: 'timetable', label: 'Timetable' },
+                    { id: 'activity', label: 'Activity' },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      onClick={() => setMainTab(t.id as any)}
+                      className={cn(
+                        'py-2.5 text-[13px] border-b-2 transition-colors whitespace-nowrap focus-visible:outline-none cursor-pointer',
+                        mainTab === t.id
+                          ? 'border-[#185adb] text-[#185adb] font-semibold'
+                          : 'border-transparent text-slate-500 hover:text-slate-900 font-medium'
+                      )}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* TAB 1: ROSTER */}
               {mainTab === 'roster' && (
-                <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-                  {/* Roster Toolbar */}
-                  <div className="p-3.5 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2.5">
-                    <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
-                      {[
-                        { id: 'active', label: `Active (${activeRoster.length})` },
-                        { id: 'archived', label: `Archived (${archivedRoster.length})` },
-                      ].map((sp) => (
-                        <button
-                          key={sp.id}
-                          onClick={() => setRosterSubTab(sp.id as any)}
-                          className={cn(
-                            'px-3 py-1 rounded-lg font-medium transition-colors cursor-pointer',
-                            rosterSubTab === sp.id ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
-                          )}
-                        >
-                          {sp.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="flex items-center gap-2 flex-wrap">
-                      {rosterSubTab === 'active' && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={activeRoster.length === 0 || busy === 'autoroll'}
-                            onClick={handleAutoRollNumbers}
-                            className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
-                          >
-                            <Hash className="w-3.5 h-3.5" />
-                            <span>{busy === 'autoroll' ? 'Sorting...' : 'Auto Roll #'}</span>
-                          </button>
-
-                          {transferMode && selectedTransferIds.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const alt = classes.find((c) => c.id !== currentClass.id);
-                                setTransferTargetClassId(alt?.id || '');
-                                setIsTransferOpen(true);
-                              }}
-                              className="px-3 py-1.5 rounded-xl border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <ArrowRightLeft className="w-3.5 h-3.5" />
-                              <span>Transfer ({selectedTransferIds.length})</span>
-                            </button>
-                          )}
-                        </>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAddSearch('');
-                          setSelectedAddIds({});
-                          setIsAddDrawerOpen(true);
-                        }}
-                        className="px-3.5 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <UserPlus className="w-3.5 h-3.5" />
-                        <span>Add Students</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Class Child Monitoring Health Strip & Filter Bar */}
-                  {rosterSubTab === 'active' && activeRoster.length > 0 && (
-                    <div className="px-3.5 py-3 bg-slate-50/70 border-b border-slate-100 space-y-2.5">
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
-                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
-                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Class Attendance</span>
-                          <div className="flex items-baseline gap-1.5 mt-0.5">
-                            <span className="text-sm font-bold text-slate-900">
-                              {rosterSummary.avgAttPct !== null ? `${rosterSummary.avgAttPct}%` : '—'}
-                            </span>
-                            {rosterSummary.lowAttCount > 0 && (
-                              <span className="text-[10px] font-semibold text-red-600">
-                                {rosterSummary.lowAttCount} &lt;75%
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
-                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Assignments Attempted</span>
-                          <div className="flex items-baseline gap-1.5 mt-0.5">
-                            <span className="text-sm font-bold text-slate-900">
-                              {classAssignmentsCount > 0
-                                ? `${rosterSummary.attemptedTotal}/${rosterSummary.expectedAttempts}`
-                                : `${rosterSummary.attemptedTotal}`}
-                            </span>
-                            <span className="text-[10px] text-slate-500">
-                              ({classAssignmentsCount} issued{rosterSummary.attemptRatePct !== null ? ` • ${rosterSummary.attemptRatePct}%` : ''})
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
-                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Exam Average</span>
-                          <div className="flex items-baseline gap-1.5 mt-0.5">
-                            <span className="text-sm font-bold text-slate-900">
-                              {rosterSummary.avgExamPct !== null ? `${rosterSummary.avgExamPct}%` : '—'}
-                            </span>
-                            <span className="text-[10px] text-slate-400">class mean</span>
-                          </div>
-                        </div>
-
-                        <div className="bg-white rounded-xl px-3 py-2 border border-slate-200/80">
-                          <span className="text-[10px] font-medium text-slate-400 uppercase block">Fees &amp; Alerts</span>
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className={cn('text-xs font-bold', rosterSummary.feeDueCount > 0 ? 'text-amber-600' : 'text-emerald-600')}>
-                              {rosterSummary.feeDueCount > 0 ? `${rosterSummary.feeDueCount} Due` : 'Fees Clear'}
-                            </span>
-                            <span className="text-slate-300">•</span>
-                            <span className={cn('text-xs font-semibold', rosterSummary.alertsCount > 0 ? 'text-red-600' : 'text-slate-500')}>
-                              {rosterSummary.alertsCount} Flag{rosterSummary.alertsCount === 1 ? '' : 's'}
-                            </span>
-                          </div>
+                <div className="space-y-3.5">
+                  {/* Minimal 4-Card Summary Strip */}
+                  {activeRoster.length > 0 && (
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <span className="text-xs font-medium text-slate-500 block">Attendance</span>
+                        <div className="flex items-baseline justify-between gap-2 mt-1">
+                          <span className="text-lg font-semibold text-slate-900 tabular-nums">
+                            {rosterSummary.avgAttPct !== null ? `${rosterSummary.avgAttPct}%` : '—'}
+                          </span>
+                          <span className={cn('text-xs font-medium', rosterSummary.lowAttCount > 0 ? 'text-red-600' : 'text-slate-400')}>
+                            {rosterSummary.lowAttCount > 0 ? `${rosterSummary.lowAttCount} <75%` : 'All ≥75%'}
+                          </span>
                         </div>
                       </div>
 
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="relative w-full sm:w-56">
-                          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                          <input
-                            type="text"
-                            value={rosterSearch}
-                            onChange={(e) => setRosterSearch(e.target.value)}
-                            placeholder="Filter student, roll #, code..."
-                            className="w-full pl-8 pr-3 py-1.5 bg-white border border-slate-200 rounded-lg text-[11px] focus:outline-none focus:border-[#185adb]"
-                          />
+                      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <span className="text-xs font-medium text-slate-500 block">Assignments</span>
+                        <div className="flex items-baseline justify-between gap-2 mt-1">
+                          <span className="text-lg font-semibold text-slate-900 tabular-nums">
+                            {classAssignmentsCount > 0
+                              ? `${rosterSummary.attemptedTotal}/${rosterSummary.expectedAttempts}`
+                              : `${rosterSummary.attemptedTotal}`}
+                          </span>
+                          <span className="text-xs text-slate-500 tabular-nums">
+                            {classAssignmentsCount} issued{rosterSummary.attemptRatePct !== null ? ` · ${rosterSummary.attemptRatePct}%` : ''}
+                          </span>
                         </div>
+                      </div>
 
-                        <div className="flex items-center gap-1 flex-wrap text-[11px]">
-                          {[
-                            { id: 'all', label: 'All' },
-                            { id: 'low_att', label: 'Low Att <75%' },
-                            { id: 'pending_tasks', label: 'Pending Tasks' },
-                            { id: 'fee_due', label: 'Fee Due' },
-                            { id: 'alerts', label: 'Flags / Leaves' },
-                          ].map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              onClick={() => setRosterFilter(f.id as any)}
-                              className={cn(
-                                'px-2.5 py-1 rounded-lg font-medium transition-colors cursor-pointer border',
-                                rosterFilter === f.id
-                                  ? 'bg-slate-900 text-white border-slate-900'
-                                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
-                              )}
-                            >
-                              {f.label}
-                            </button>
-                          ))}
+                      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <span className="text-xs font-medium text-slate-500 block">Exam Average</span>
+                        <div className="flex items-baseline justify-between gap-2 mt-1">
+                          <span className="text-lg font-semibold text-slate-900 tabular-nums">
+                            {rosterSummary.avgExamPct !== null ? `${rosterSummary.avgExamPct}%` : '—'}
+                          </span>
+                          <span className="text-xs text-slate-400">Class mean</span>
+                        </div>
+                      </div>
+
+                      <div className="bg-white rounded-xl border border-slate-200/90 px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+                        <span className="text-xs font-medium text-slate-500 block">Fees &amp; Alerts</span>
+                        <div className="flex items-baseline justify-between gap-2 mt-1">
+                          <span className={cn('text-lg font-semibold tabular-nums', rosterSummary.feeDueCount > 0 ? 'text-amber-700' : 'text-emerald-700')}>
+                            {rosterSummary.feeDueCount > 0 ? `${rosterSummary.feeDueCount} Due` : 'Clear'}
+                          </span>
+                          <span className={cn('text-xs font-medium', rosterSummary.alertsCount > 0 ? 'text-red-600' : 'text-slate-400')}>
+                            {rosterSummary.alertsCount} Flag{rosterSummary.alertsCount === 1 ? '' : 's'}
+                          </span>
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {/* Sub-tab tables */}
-                  {rosterSubTab === 'active' && (
-                    activeRoster.length === 0 ? (
-                      <div className="py-12 text-center text-xs text-slate-500">No Active Students</div>
+                  {/* Roster Table Card */}
+                  <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+                    {/* Compact Toolbar */}
+                    <div className="px-4 py-2.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-800">
+                          Class Roster ({activeRoster.length})
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {activeRoster.length > 0 && (
+                          searchOpen ? (
+                            <div className="relative w-52 sm:w-60 transition-all">
+                              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="text"
+                                autoFocus
+                                value={rosterSearch}
+                                onChange={(e) => setRosterSearch(e.target.value)}
+                                placeholder="Search name, roll #, ID"
+                                className="w-full h-8 pl-8 pr-7 bg-white border border-[#185adb] rounded-lg text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#185adb]/15"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setRosterSearch('');
+                                  setSearchOpen(false);
+                                }}
+                                className="p-1 text-slate-400 hover:text-slate-700 absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+                                aria-label="Close search"
+                              >
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setSearchOpen(true)}
+                              className="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-500 hover:text-slate-800 flex items-center justify-center cursor-pointer transition-colors"
+                              title="Search students"
+                              aria-label="Search students"
+                            >
+                              <Search className="w-3.5 h-3.5" />
+                            </button>
+                          )
+                        )}
+
+                        <button
+                          type="button"
+                          disabled={activeRoster.length === 0 || busy === 'autoroll'}
+                          onClick={handleAutoRollNumbers}
+                          className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5 disabled:opacity-40 cursor-pointer"
+                        >
+                          <Hash className="w-3.5 h-3.5 text-slate-500" />
+                          <span>{busy === 'autoroll' ? 'Sorting...' : 'Auto Roll #'}</span>
+                        </button>
+
+                        {transferMode && selectedTransferIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const alt = classes.find((c) => c.id !== currentClass.id);
+                              setTransferTargetClassId(alt?.id || '');
+                              setIsTransferOpen(true);
+                            }}
+                            className="h-8 px-3 rounded-lg border border-sky-200 bg-sky-50 text-[#185adb] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                          >
+                            <ArrowRightLeft className="w-3.5 h-3.5" />
+                            <span>Transfer ({selectedTransferIds.length})</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Roster Table */}
+                    {activeRoster.length === 0 ? (
+                      <div className="py-10 text-center text-xs text-slate-500">No students enrolled yet</div>
                     ) : filteredActiveRoster.length === 0 ? (
-                      <div className="py-10 text-center text-xs text-slate-500">
-                        No students match the current filter.
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        No students match &ldquo;{rosterSearch}&rdquo;.
                       </div>
                     ) : (
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs">
-                          <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
+                        <table className="w-full text-left">
+                          <thead className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                             <tr>
                               {transferMode && (
-                                <th className="px-3 py-2.5 w-9">
+                                <th className="px-3.5 py-2 w-9">
                                   <input
                                     type="checkbox"
                                     checked={filteredActiveRoster.length > 0 && filteredActiveRoster.every((r) => selectedRosterIds[r.student_id])}
@@ -1448,17 +1443,17 @@ export default function ClassesDirectoryPage() {
                                   />
                                 </th>
                               )}
-                              <th className="px-3 py-2.5">Roll</th>
-                              <th className="px-3 py-2.5">Student</th>
-                              <th className="px-3 py-2.5">Attendance</th>
-                              <th className="px-3 py-2.5">Assignments</th>
-                              <th className="px-3 py-2.5">Exams</th>
-                              <th className="px-3 py-2.5">Fees</th>
-                              <th className="px-3 py-2.5">Flags &amp; Notes</th>
-                              <th className="px-3 py-2.5 text-right">Pulse</th>
+                              <th className="px-3.5 py-2 w-14">Roll</th>
+                              <th className="px-3.5 py-2">Student</th>
+                              <th className="px-3.5 py-2">Attendance</th>
+                              <th className="px-3.5 py-2">Assignments</th>
+                              <th className="px-3.5 py-2">Exams</th>
+                              <th className="px-3.5 py-2">Fees</th>
+                              <th className="px-3.5 py-2">Alerts</th>
+                              <th className="px-3.5 py-2 text-right">Action</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-slate-100">
+                          <tbody className="divide-y divide-slate-100 text-[13px]">
                             {filteredActiveRoster.map((en) => {
                               const stu = en.student || {};
                               const att = stu.attendance_metrics || {};
@@ -1468,14 +1463,17 @@ export default function ClassesDirectoryPage() {
                               const disc = stu.discipline_metrics || {};
                               const attPct = att.percentage !== null && att.percentage !== undefined ? Number(att.percentage) : null;
                               const attempted = Number(assign.attempted_count || 0);
-                              const assignPct = classAssignmentsCount > 0 ? Math.min(100, Math.round((attempted / classAssignmentsCount) * 100)) : 0;
                               const dueAmt = Number(stu.fee_amount_due || 0);
                               const feePaid = stu.fee_status === 'paid' && dueAmt <= 0;
+                              const hasAlerts =
+                                (disc.open_grievances || 0) > 0 ||
+                                (leaves.pending_count || 0) > 0 ||
+                                (disc.remarks_count || 0) > 0;
 
                               return (
-                                <tr key={en.id} className="hover:bg-slate-50/60">
+                                <tr key={en.id} className="hover:bg-slate-50/70 transition-colors">
                                   {transferMode && (
-                                    <td className="px-3 py-2.5">
+                                    <td className="px-3.5 py-2">
                                       <input
                                         type="checkbox"
                                         checked={Boolean(selectedRosterIds[en.student_id])}
@@ -1483,82 +1481,62 @@ export default function ClassesDirectoryPage() {
                                       />
                                     </td>
                                   )}
-                                  <td className="px-3 py-2.5 font-mono font-semibold text-slate-700 whitespace-nowrap">
+                                  <td className="px-3.5 py-2 font-mono text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                                     {en.roll_number || '—'}
                                   </td>
-                                  <td className="px-3 py-2.5">
-                                    <Link href={`/institution/students/${en.student_id}`} className="font-semibold text-slate-900 hover:text-[#185adb] block">
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
+                                    <Link href={`/institution/students/${en.student_id}`} className="font-medium text-slate-900 hover:text-[#185adb]">
                                       {en.student_name}
                                     </Link>
-                                    <span className="text-[10px] font-mono text-slate-400">{en.student_code}</span>
+                                    <span className="text-[11px] font-mono text-slate-400 ml-2">{en.student_code}</span>
                                   </td>
-                                  <td className="px-3 py-2.5 whitespace-nowrap">
-                                    <div className="flex items-center gap-1.5">
-                                      <span
-                                        className={cn(
-                                          'px-2 py-0.5 rounded-full text-[11px] font-semibold',
-                                          attPct === null
-                                            ? 'bg-slate-100 text-slate-500'
-                                            : attPct >= 85
-                                            ? 'bg-emerald-50 text-emerald-700'
-                                            : attPct >= 75
-                                            ? 'bg-amber-50 text-amber-700'
-                                            : 'bg-red-50 text-red-700'
-                                        )}
-                                      >
-                                        {attPct !== null ? `${attPct}%` : '—'}
-                                      </span>
-                                      {Number(att.total_days || 0) > 0 && (
-                                        <span className="text-[10px] text-slate-500 font-mono">
-                                          {att.present_days}/{att.total_days}d
-                                        </span>
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
+                                    <span
+                                      className={cn(
+                                        'font-semibold tabular-nums',
+                                        attPct === null
+                                          ? 'text-slate-400 font-normal'
+                                          : attPct >= 85
+                                          ? 'text-emerald-700'
+                                          : attPct >= 75
+                                          ? 'text-amber-700'
+                                          : 'text-red-600'
                                       )}
-                                    </div>
-                                    {att.last_status && (
-                                      <div className="text-[10px] text-slate-400 mt-0.5">
-                                        Last: <span className={cn('font-medium', att.last_status === 'ABSENT' ? 'text-red-600' : 'text-slate-600')}>{att.last_status}</span>
-                                      </div>
+                                    >
+                                      {attPct !== null ? `${attPct}%` : '—'}
+                                    </span>
+                                    {Number(att.total_days || 0) > 0 && (
+                                      <span className="text-xs text-slate-400 font-mono ml-1.5">
+                                        {att.present_days}/{att.total_days}d
+                                      </span>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 whitespace-nowrap">
-                                    <div className="flex items-center gap-1.5">
-                                      <span className="font-semibold text-slate-800 font-mono">
-                                        {attempted}{classAssignmentsCount > 0 ? `/${classAssignmentsCount}` : ''}
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
+                                    <span className="font-medium text-slate-800 tabular-nums">
+                                      {attempted}{classAssignmentsCount > 0 ? `/${classAssignmentsCount}` : ''}
+                                    </span>
+                                    {assign.avg_score_pct !== null && assign.avg_score_pct !== undefined && (
+                                      <span className="text-xs font-medium text-[#185adb] ml-1.5 tabular-nums">
+                                        {assign.avg_score_pct}%
                                       </span>
-                                      {assign.avg_score_pct !== null && assign.avg_score_pct !== undefined && (
-                                        <span className="text-[10px] font-medium text-[#185adb]">
-                                          ({assign.avg_score_pct}%)
-                                        </span>
-                                      )}
-                                    </div>
-                                    {classAssignmentsCount > 0 && (
-                                      <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
-                                        <div
-                                          className={cn(
-                                            'h-full rounded-full',
-                                            assignPct >= 80 ? 'bg-emerald-500' : assignPct >= 50 ? 'bg-sky-500' : 'bg-amber-500'
-                                          )}
-                                          style={{ width: `${assignPct}%` }}
-                                        />
-                                      </div>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
                                     {exam.avg_percentage !== null && exam.avg_percentage !== undefined ? (
-                                      <div>
-                                        <span className="font-semibold text-slate-800">{exam.avg_percentage}%</span>
-                                        <span className="text-[10px] text-slate-400 block">
-                                          {exam.papers_passed}/{exam.papers_graded} pass
+                                      <div className="inline-flex items-baseline gap-1.5">
+                                        <span className="font-semibold text-slate-900 tabular-nums">{exam.avg_percentage}%</span>
+                                        <span className="text-xs text-slate-400">
+                                          {exam.papers_passed}/{exam.papers_graded}
                                         </span>
                                       </div>
                                     ) : (
                                       <span className="text-slate-400">—</span>
                                     )}
                                   </td>
-                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
                                     <span
                                       className={cn(
-                                        'px-2 py-0.5 rounded-full text-[10px] font-semibold',
+                                        'px-2 py-0.5 rounded-md text-xs font-medium',
                                         feePaid
                                           ? 'bg-emerald-50 text-emerald-700'
                                           : dueAmt > 0
@@ -1575,29 +1553,30 @@ export default function ClassesDirectoryPage() {
                                         : 'Unpaid'}
                                     </span>
                                   </td>
-                                  <td className="px-3 py-2.5 whitespace-nowrap">
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      {(disc.open_grievances || 0) > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[10px] font-semibold">
-                                          {disc.open_grievances} Flag
-                                        </span>
-                                      )}
-                                      {(leaves.pending_count || 0) > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#185adb] text-[10px] font-semibold">
-                                          {leaves.pending_count} Leave
-                                        </span>
-                                      )}
-                                      {(disc.remarks_count || 0) > 0 && (
-                                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">
-                                          {disc.remarks_count} Note{disc.remarks_count === 1 ? '' : 's'}
-                                        </span>
-                                      )}
-                                      {(disc.open_grievances || 0) === 0 && (leaves.pending_count || 0) === 0 && (disc.remarks_count || 0) === 0 && (
-                                        <span className="text-[10px] text-slate-400">Normal</span>
-                                      )}
-                                    </div>
+                                  <td className="px-3.5 py-2 whitespace-nowrap">
+                                    {hasAlerts ? (
+                                      <div className="flex items-center gap-1">
+                                        {(disc.open_grievances || 0) > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-red-50 text-red-700 text-[11px] font-medium">
+                                            {disc.open_grievances} Flag
+                                          </span>
+                                        )}
+                                        {(leaves.pending_count || 0) > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-sky-50 text-[#185adb] text-[11px] font-medium">
+                                            {leaves.pending_count} Leave
+                                          </span>
+                                        )}
+                                        {(disc.remarks_count || 0) > 0 && (
+                                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium">
+                                            {disc.remarks_count} Note{disc.remarks_count === 1 ? '' : 's'}
+                                          </span>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-slate-400">—</span>
+                                    )}
                                   </td>
-                                  <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                                  <td className="px-3.5 py-2 text-right whitespace-nowrap">
                                     <div className="inline-flex items-center gap-1">
                                       <button
                                         type="button"
@@ -1608,10 +1587,11 @@ export default function ClassesDirectoryPage() {
                                           student_code: stu.student_code || en.student_code,
                                           roll_number: stu.roll_number || en.roll_number,
                                         })}
-                                        className="p-1.5 rounded-lg text-slate-500 hover:text-[#185adb] hover:bg-sky-50 cursor-pointer"
+                                        className="px-2 py-1 rounded-md text-xs font-medium text-slate-600 hover:text-[#185adb] hover:bg-sky-50 inline-flex items-center gap-1 cursor-pointer transition-colors"
                                         title="View Child Class Pulse"
                                       >
                                         <Activity className="w-3.5 h-3.5" />
+                                        <span>Pulse</span>
                                       </button>
                                       {transferMode && (
                                         <button
@@ -1622,7 +1602,7 @@ export default function ClassesDirectoryPage() {
                                             setTransferTargetClassId(alt?.id || '');
                                             setIsTransferOpen(true);
                                           }}
-                                          className="px-2 py-1 rounded-lg text-[11px] font-medium text-[#185adb] hover:bg-sky-50 cursor-pointer"
+                                          className="px-2 py-1 rounded-md text-xs font-medium text-[#185adb] hover:bg-sky-50 cursor-pointer"
                                         >
                                           Transfer
                                         </button>
@@ -1635,39 +1615,8 @@ export default function ClassesDirectoryPage() {
                           </tbody>
                         </table>
                       </div>
-                    )
-                  )}
-
-                  {rosterSubTab === 'archived' && (
-                    archivedRoster.length === 0 ? (
-                      <div className="py-12 text-center text-xs text-slate-500">No Archived Students</div>
-                    ) : (
-                      <table className="w-full text-left text-xs">
-                        <thead className="bg-slate-50 border-b border-slate-200 text-[10px] font-semibold text-slate-500 uppercase">
-                          <tr>
-                            <th className="px-4 py-2.5">Student</th>
-                            <th className="px-4 py-2.5">Code</th>
-                            <th className="px-4 py-2.5">Session</th>
-                            <th className="px-4 py-2.5">Status</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {archivedRoster.map((en) => (
-                            <tr key={en.id}>
-                              <td className="px-4 py-2.5 font-semibold text-slate-800">{en.student_name}</td>
-                              <td className="px-4 py-2.5 font-mono text-slate-500">{en.student_code}</td>
-                              <td className="px-4 py-2.5 font-mono text-slate-500">{en.academic_year || '—'}</td>
-                              <td className="px-4 py-2.5">
-                                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 text-[10px] font-semibold">
-                                  ARCHIVED
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )
-                  )}
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -1718,11 +1667,10 @@ export default function ClassesDirectoryPage() {
                 />
               )}
 
-              {/* TAB 4: ACTIVITY LOGS & EXCEL / PDF EXPORTS */}
+              {/* TAB 4: ACTIVITY */}
               {mainTab === 'activity' && (
                 <ClassActivityAndExportsTab
                   currentClass={currentClass}
-                  institutionName={institution?.name}
                   activeRosterStudents={activeRosterStudents}
                   examinations={examinations}
                   studentExamMarks={studentExamMarks}
@@ -1737,6 +1685,17 @@ export default function ClassesDirectoryPage() {
           )}
         </div>
       )}
+
+      <ClassExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        currentClass={currentClass}
+        institutionName={institution?.name}
+        activeRosterStudents={activeRosterStudents}
+        examinations={examinations}
+        studentExamMarks={studentExamMarks}
+        notify={notify}
+      />
 
       <ClassWorkspaceModals
         currentClass={currentClass}

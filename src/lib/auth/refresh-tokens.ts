@@ -33,6 +33,9 @@ export function getRefreshTokenLifetime(role: RoleType): number {
     case 'SUPER_ADMIN':
     case 'ADMIN':
     case 'ACCOUNTANT':
+    case 'FINANCE':
+    case 'ADMISSIONS':
+    case 'EXAM_CONTROLLER':
       return 30 * DAY_SECONDS;
     case 'TEACHER':
     case 'STUDENT':

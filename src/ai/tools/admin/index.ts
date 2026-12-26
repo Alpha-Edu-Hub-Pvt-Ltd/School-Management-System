@@ -3,7 +3,7 @@ import type { AITool, ToolExecutionResult } from '../types';
 import type { AIUserContext } from '../../core/types';
 
 function verifyAdminSession(context: AIUserContext) {
-  if (context.role !== 'ADMIN' && context.role !== 'SUPER_ADMIN' && context.role !== 'ACCOUNTANT') {
+  if (!['ADMIN', 'SUPER_ADMIN', 'ACCOUNTANT', 'FINANCE', 'ADMISSIONS', 'EXAM_CONTROLLER'].includes(context.role)) {
     throw new Error('Unauthorized: Admin tools require administrative privileges.');
   }
   if (!context.tenantId) {

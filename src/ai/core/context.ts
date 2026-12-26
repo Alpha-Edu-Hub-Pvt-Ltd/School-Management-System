@@ -80,7 +80,10 @@ export async function buildAIDashboardContext(
         break;
       }
       case 'ADMIN':
-      case 'ACCOUNTANT': {
+      case 'ACCOUNTANT':
+      case 'FINANCE':
+      case 'ADMISSIONS':
+      case 'EXAM_CONTROLLER': {
         if (!tenantId) break;
         baseContext.admin = await buildAdminContext(tenantId, baseContext.tenant?.name || 'School');
         break;

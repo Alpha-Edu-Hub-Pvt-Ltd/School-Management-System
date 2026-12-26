@@ -14,6 +14,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import OfficeFeePaymentModal from '@/components/institution/fees/OfficeFeePaymentModal';
@@ -232,36 +233,30 @@ export default function FeesModulePage() {
 
   return (
     <div className="space-y-5 pb-16">
-      {/* Action Toolbar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
-        <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-sky-50 text-[#185adb] border border-sky-200">
-          {summary.receiptsCount} Receipts
-        </span>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={loadFees}
-            className="p-2 rounded-xl bg-white border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
-            title="Refresh"
-          >
-            <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
-          </button>
-          <button
-            onClick={() => setIsStructOpen(true)}
-            className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-          >
-            <Layers className="w-3.5 h-3.5 text-[#185adb]" />
-            <span>Class Structure</span>
-          </button>
-          <button
-            onClick={() => openPayModal()}
-            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Record Payment</span>
-          </button>
-        </div>
-      </div>
+      {/* Floating Action Dock */}
+      <FloatingActionDock>
+        <button
+          onClick={loadFees}
+          className="p-2 rounded-full text-slate-600 hover:bg-slate-100 cursor-pointer"
+          title="Refresh"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+        </button>
+        <button
+          onClick={() => setIsStructOpen(true)}
+          className="px-3 py-1.5 rounded-full text-slate-700 hover:bg-slate-100 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+        >
+          <Layers className="w-3.5 h-3.5 text-[#185adb]" />
+          <span>Class Structure</span>
+        </button>
+        <button
+          onClick={() => openPayModal()}
+          className="px-3.5 py-1.5 rounded-full bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 shadow-xs cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Record Payment</span>
+        </button>
+      </FloatingActionDock>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

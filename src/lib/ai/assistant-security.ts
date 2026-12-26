@@ -4,7 +4,14 @@ import { requireSigningSecret } from '@/lib/auth/signing-secret';
 import { ensureRedisConnected } from '@/lib/redis';
 import type { VerifiedActor } from '@/lib/auth/guards';
 
-export type AiUserRole = 'superadmin' | 'institution_admin' | 'accountant' | 'teacher' | 'student';
+export type AiUserRole =
+  | 'superadmin'
+  | 'institution_admin'
+  | 'accountant'
+  | 'admissions'
+  | 'exam_controller'
+  | 'teacher'
+  | 'student';
 
 // Tracks single-use confirmation nonces in-memory (and via Redis when available) to prevent replay
 const usedConfirmationNonces = new Map<string, number>();
@@ -170,6 +177,20 @@ export const AI_ROLE_PERMISSIONS: Record<AiUserRole, readonly string[]> = {
     'update_fee_status',
     'summarise_data',
   ],
+  admissions: [
+    'add_student',
+    'bulk_enrol_students',
+    'update_student',
+    'summarise_data',
+  ],
+  exam_controller: [
+    'create_examination',
+    'update_examination',
+    'submit_marks',
+    'bulk_enter_marks',
+    'publish_examination_results',
+    'summarise_data',
+  ],
   teacher: [
     'submit_marks', 'bulk_enter_marks',
     'mark_attendance', 'bulk_mark_attendance',
@@ -185,7 +206,9 @@ export const AI_ROLE_PERMISSIONS: Record<AiUserRole, readonly string[]> = {
 export function mapActorToAiRole(actor: Pick<VerifiedActor, 'isSuperAdmin' | 'isInstitutionAdmin' | 'role'>): AiUserRole {
   if (actor.isSuperAdmin) return 'superadmin';
   if (actor.isInstitutionAdmin) return 'institution_admin';
-  if (actor.role === 'accountant') return 'accountant';
+  if (actor.role === 'accountant' || actor.role === 'finance') return 'accountant';
+  if (actor.role === 'admissions') return 'admissions';
+  if (actor.role === 'exam_controller') return 'exam_controller';
   if (actor.role === 'faculty') return 'teacher';
   return 'student';
 }

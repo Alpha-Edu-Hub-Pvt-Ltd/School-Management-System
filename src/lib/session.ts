@@ -138,8 +138,14 @@ export function getRoleDefaultPath(role: RoleType): string {
     case Role.SUPER_ADMIN:
       return '/new-superadmin';
     case Role.ADMIN:
-    case Role.ACCOUNTANT:
       return '/institution';
+    case Role.FINANCE:
+    case Role.ACCOUNTANT:
+      return '/finance';
+    case Role.ADMISSIONS:
+      return '/admissions';
+    case Role.EXAM_CONTROLLER:
+      return '/exam-controller';
     case Role.TEACHER:
       return '/new-teacher';
     case Role.STUDENT:

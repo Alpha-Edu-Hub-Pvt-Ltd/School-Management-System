@@ -6,6 +6,7 @@ import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 import { isTenantFolderKey } from '@/lib/storage/keys';
+import { normalizeCampusTag } from '@/lib/campus-login-id';
 
 export const dynamic = 'force-dynamic';
 
@@ -97,6 +98,7 @@ export async function PUT(
 
     const {
       name,
+      nickname,
       app_display_name,
       location,
       city,
@@ -183,6 +185,23 @@ export async function PUT(
     const normalizedTagline = tagline !== undefined
       ? (String(tagline).trim() || null)
       : undefined;
+    const normalizedNickname = nickname !== undefined
+      ? (normalizeCampusTag(nickname) || null)
+      : undefined;
+
+    if (normalizedNickname) {
+      const conflict = await query(
+        `SELECT id FROM institutions WHERE LOWER(TRIM(COALESCE(nickname, ''))) = $1 AND id <> $2 LIMIT 1;`,
+        [normalizedNickname, id]
+      );
+      if (conflict.length > 0) {
+        return NextResponse.json(
+          { success: false, error: `Campus nickname "${normalizedNickname}" is already in use by another institution.` },
+          { status: 409 }
+        );
+      }
+    }
+
     const normalizedFeatures =
       features !== undefined && features !== null && typeof features === 'object' && !Array.isArray(features)
         ? features
@@ -193,6 +212,7 @@ export async function PUT(
       UPDATE institutions
       SET 
         name = COALESCE($1, name),
+        nickname = CASE WHEN $31::boolean THEN $32 ELSE nickname END,
         app_display_name = CASE WHEN $19::boolean THEN $20 ELSE app_display_name END,
         primary_color = CASE WHEN $21::boolean THEN $22 ELSE primary_color END,
         teacher_primary_color = CASE WHEN $23::boolean THEN $24 ELSE teacher_primary_color END,
@@ -250,6 +270,8 @@ export async function PUT(
         normalizedTagline ?? null,
         normalizedFeatures !== undefined,
         JSON.stringify(normalizedFeatures ?? {}),
+        nickname !== undefined,
+        normalizedNickname ?? null,
       ]
     );
 

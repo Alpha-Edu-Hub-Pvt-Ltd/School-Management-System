@@ -10,6 +10,7 @@ import {
   formatTeacherUsername,
   sendFacultyOnboardingEmail,
 } from '@/lib/emailjs';
+import { normalizeStaffPortalRole } from '@/lib/auth/portal-roles';
 import { syncTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
 
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
     if (!auth.ok) return auth.response;
     const { tenant, instId } = auth;
 
@@ -122,7 +123,14 @@ export async function GET(request: Request) {
     const adminSupport = staffMembers.filter((s: any) => s.staff_type !== 'Teacher').length;
     const presentToday = staffMembers.filter((s: any) => s.status === 'active').length;
 
-    const safeStaff = staffMembers.map(sanitizeRecordAccountAccess);
+    const safeStaff = staffMembers.map((row: any) => {
+      const sanitized = sanitizeRecordAccountAccess(row);
+      if (auth.actor.role === 'exam_controller') {
+        const { monthly_salary: _redactedSalary, ...rest } = sanitized;
+        return rest;
+      }
+      return sanitized;
+    });
 
     const payload = {
       success: true,
@@ -169,6 +177,7 @@ export async function POST(request: Request) {
       phone,
       designation = 'Teacher',
       staff_type = 'Teacher',
+      portal_role,
       department = 'General',
       employment_type = 'Full-time',
       monthly_salary = 45000,
@@ -196,6 +205,7 @@ export async function POST(request: Request) {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const resolvedPortalRole = normalizeStaffPortalRole(portal_role, staff_type, designation);
 
     let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
     if (homeroom_class_id && isValidUUID(homeroom_class_id)) {
@@ -225,7 +235,7 @@ export async function POST(request: Request) {
     const manualStaffCode = (registration_number || '').trim();
     let seq = manualStaffCode ? 0 : await getNextGlobalStaffSequence();
     let staff_code = manualStaffCode || formatStaffCode(seq);
-    let login_username = formatTeacherUsername(staff_code);
+    let login_username = formatTeacherUsername(staff_code, auth.tenant);
 
     // Generate secure random password
     const rawPassword = body.password || generateRandomPassword(10);
@@ -273,10 +283,10 @@ export async function POST(request: Request) {
           `
           INSERT INTO institutional_staff (
             institution_id, staff_code, full_name, email, phone, designation,
-            staff_type, department, employment_type, reporting_to, monthly_salary,
+            staff_type, portal_role, department, employment_type, reporting_to, monthly_salary,
             date_joined, personal_details, employment_details, academic_duties,
             account_access, status
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, COALESCE($12::date, CURRENT_DATE), $13::jsonb, $14::jsonb, $15::jsonb, $16, 'active')
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, COALESCE($13::date, CURRENT_DATE), $14::jsonb, $15::jsonb, $16::jsonb, $17, 'active')
           RETURNING *;
           `,
           [
@@ -287,6 +297,7 @@ export async function POST(request: Request) {
             phone.trim(),
             designation || 'Teacher',
             staff_type,
+            resolvedPortalRole,
             department || 'General',
             employment_type,
             reporting_to,
@@ -303,7 +314,7 @@ export async function POST(request: Request) {
         if (err?.code === '23505' && !manualStaffCode && attempt < 4) {
           seq = Math.max(seq + 1, await getNextGlobalStaffSequence());
           staff_code = formatStaffCode(seq);
-          login_username = formatTeacherUsername(staff_code);
+          login_username = formatTeacherUsername(staff_code, auth.tenant);
           account_access.login_username = login_username;
           continue;
         }
@@ -359,7 +370,7 @@ export async function POST(request: Request) {
       [instId]
     );
 
-    // Send credentials via SMTP directly to faculty's personal Gmail
+    // Send credentials via SMTP directly to staff member's personal Gmail
     const emailResult = await sendFacultyOnboardingEmail({
       toName: full_name,
       toEmail: normalizedEmail,
@@ -369,6 +380,7 @@ export async function POST(request: Request) {
       institutionName: tenant.name,
       designation,
       department,
+      portalRole: resolvedPortalRole,
     });
 
     if (emailResult.success) {

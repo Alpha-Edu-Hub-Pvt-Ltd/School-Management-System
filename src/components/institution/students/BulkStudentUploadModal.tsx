@@ -9,7 +9,6 @@ export interface BulkStudentUploadModalProps {
   fileInputRef: React.RefObject<HTMLInputElement | null>;
   handleFileChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
   bulkFileName: string;
-  handleDownloadTemplate: () => void;
   bulkError: string | null;
   bulkSuccessMsg: string | null;
   parsedRows: any[];
@@ -23,7 +22,6 @@ export function BulkStudentUploadModal({
   fileInputRef,
   handleFileChange,
   bulkFileName,
-  handleDownloadTemplate,
   bulkError,
   bulkSuccessMsg,
   parsedRows,
@@ -77,20 +75,6 @@ export function BulkStudentUploadModal({
                 Browse File
               </span>
             </div>
-          </div>
-
-          <div className="flex items-center justify-between p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Need the standard column layout? Download our pre-formatted template.</span>
-            </div>
-            <button
-              type="button"
-              onClick={handleDownloadTemplate}
-              className="text-xs font-bold text-blue-600 hover:text-blue-800 underline shrink-0"
-            >
-              Download Template
-            </button>
           </div>
 
           {bulkError && (
