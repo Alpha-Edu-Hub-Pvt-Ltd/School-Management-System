@@ -27,6 +27,7 @@ function createRouteMatcher(patterns: string[]) {
 // Protected Route Matchers
 const isPublicRoute = createRouteMatcher([
   '/',
+  '/demo(.*)',
   '/portals(.*)',
   '/login(.*)',
   '/sign-in(.*)',
