@@ -2,7 +2,8 @@ import { getPayrollMonth } from '@/lib/payroll-month';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { authenticateRequest } from '@/lib/auth/guards';
+import { authorizeRequest } from '@/lib/auth/permissions';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
@@ -10,9 +11,20 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
+    const actor = await authenticateRequest(request);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (actor.role === 'student' || actor.role === 'parent') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    const auth = await authorizeRequest(request, {
+      actor,
+      module: 'payroll',
+      permission: 'payroll:view',
+    });
     if (!auth.ok) return auth.response;
-    const { instId } = auth;
+    const instId = auth.tenantId;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
     }
@@ -57,9 +69,20 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
+    const actor = await authenticateRequest(request);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (actor.role === 'student' || actor.role === 'parent') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    const auth = await authorizeRequest(request, {
+      actor,
+      module: 'payroll',
+      permission: 'payroll:create',
+    });
     if (!auth.ok) return auth.response;
-    const { instId } = auth;
+    const instId = auth.tenantId;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
@@ -171,9 +194,21 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
+    const actor = await authenticateRequest(request);
+    if (!actor) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (actor.role === 'student' || actor.role === 'parent') {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    const auth = await authorizeRequest(request, {
+      actor,
+      module: 'payroll',
+      permission: ['payroll:edit', 'payroll:approve'],
+      mode: 'any',
+    });
     if (!auth.ok) return auth.response;
-    const { instId } = auth;
+    const instId = auth.tenantId;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }

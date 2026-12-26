@@ -11,6 +11,7 @@ import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 import { isInstitutionFeatureEnabled } from '@/lib/auth/features';
 import { resolveEffectivePermissions } from '@/lib/auth/permissions';
 import { resolvePostLoginRedirect } from '@/lib/auth/portals';
+import { createSessionToken } from '@/lib/jwt';
 import type { UserRole } from '@/lib/auth/rbac';
 
 export const dynamic = 'force-dynamic';
@@ -206,6 +207,8 @@ export async function POST(request: Request) {
 
     let redirectUrl = fallbackRedirectUrl;
     let selectedWorkspaceKey: string | null = null;
+    let portalDenied = false;
+    let cookieSessionToken = result.token;
 
     if (!result.mustChangePassword && isExplicitWebLogin) {
       const resolvedCtx = await resolveEffectivePermissions({
@@ -229,6 +232,31 @@ export async function POST(request: Request) {
       );
       redirectUrl = portalResolution.redirectUrl;
       selectedWorkspaceKey = portalResolution.workspaceKey;
+      portalDenied = portalResolution.portalDenied;
+
+      const wsKeys = resolvedCtx.workspaces
+        .map((w) => w.key)
+        .filter((k) => /^[a-z0-9_]{1,32}$/.test(k))
+        .slice(0, 20);
+      if (
+        wsKeys.length > 0 &&
+        (mappedRole === 'faculty' || mappedRole === 'accountant')
+      ) {
+        const expStr = result.maxAgeSeconds ? `${result.maxAgeSeconds}s` : '7d';
+        cookieSessionToken = await createSessionToken(
+          {
+            sub: result.user.userId,
+            tenantId: result.user.tenantId,
+            role: result.user.role,
+            email: result.user.email,
+            firstName: result.user.firstName,
+            lastName: result.user.lastName,
+            mustChangePassword: false,
+            erpWorkspaces: wsKeys,
+          },
+          expStr
+        );
+      }
     }
 
     // Browser sessions are authenticated by HttpOnly cookies. Do not expose
@@ -246,11 +274,12 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       ...(isExplicitWebLogin ? {} : { token: result.token, supabaseClaimToken }),
+      ...(isExplicitWebLogin && portalDenied ? { portalDenied: true } : {}),
       user: result.user,
       redirectUrl,
     });
 
-    response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
+    response.cookies.set(SESSION_COOKIE_NAME, cookieSessionToken, cookieOptions);
     if (isExplicitWebLogin && selectedWorkspaceKey) {
       response.cookies.set('alpha_workspace', selectedWorkspaceKey, {
         ...getSessionCookieOptions(result.maxAgeSeconds),

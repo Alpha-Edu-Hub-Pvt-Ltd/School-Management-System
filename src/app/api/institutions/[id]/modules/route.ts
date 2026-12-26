@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
-import { requireSuperAdmin } from '@/lib/auth/guards';
+import { requireSuperAdmin, requireModuleOwner } from '@/lib/auth/guards';
 import {
   ALL_FEATURE_KEYS,
   MODULE_REGISTRY,
@@ -61,7 +61,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireModuleOwner(request);
   if (!auth.ok) return auth.response;
   const { id } = await params;
   if (!isValidUUID(id)) {

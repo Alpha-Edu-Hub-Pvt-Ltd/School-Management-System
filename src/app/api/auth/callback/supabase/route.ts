@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { createServerClient } from '@supabase/ssr';
 import { Role, type RoleType } from '@/types';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { sanitizeInternalRedirect } from '@/lib/auth/portals';
 import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import {
@@ -218,8 +219,9 @@ export async function GET(request: Request) {
       return response;
     }
 
-    // Standard redirect for non-superadmin OAuth users
-    const response = NextResponse.redirect(new URL(next || '/', origin));
+    // Standard redirect for non-superadmin OAuth users (strictly internal paths only)
+    const safeNext = sanitizeInternalRedirect(next) || '/';
+    const response = NextResponse.redirect(new URL(safeNext, origin));
     cookiesToSetLater.forEach(({ name, value, options }) => {
       response.cookies.set(name, value, options);
     });

@@ -60,7 +60,7 @@ export const WORKSPACE_REGISTRY: Record<string, WorkspaceDefinition> = {
   payroll: {
     key: 'payroll',
     label: 'Payroll',
-    href: '/institution/staff?tab=payroll',
+    href: '/institution/payroll',
     moduleKey: 'payroll',
     roleSlugs: ['payroll_officer'],
   },
@@ -88,7 +88,7 @@ export const WORKSPACE_REGISTRY: Record<string, WorkspaceDefinition> = {
   teacher: {
     key: 'teacher',
     label: 'Teacher Portal',
-    href: '/teacher',
+    href: '/new-teacher',
     roleSlugs: ['teacher', 'faculty'],
   },
   student: {

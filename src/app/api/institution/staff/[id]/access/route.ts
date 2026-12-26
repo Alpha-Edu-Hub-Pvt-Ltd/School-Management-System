@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { authorizeRequest, bumpStaffPermVersion } from '@/lib/auth/permissions';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { findDisallowedPermissionsForTenant } from '@/lib/auth/staff-login';
 import { isValidUUID } from '@/lib/tenant';
 import { logInstitutionAudit } from '@/lib/audit';
 
@@ -73,6 +74,23 @@ export async function PUT(
     const body = await request.json().catch(() => ({}));
     const revokeSessions = Boolean(body.revoke_sessions);
     const suspendAccount = body.status === 'suspended' || body.status === 'inactive';
+
+    if (Array.isArray(body.overrides) && !auth.actor.isSuperAdmin) {
+      const allowCodes = body.overrides
+        .filter((ov: any) => ov?.effect === 'allow' && typeof ov?.code === 'string')
+        .map((ov: any) => ov.code.trim());
+      const violations = findDisallowedPermissionsForTenant(allowCodes, auth.context.enabledModules);
+      if (violations.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: violations[0].reason === 'reserved' ? 'FORBIDDEN_PERMISSION' : 'MODULE_DISABLED',
+            error: `Cannot grant permissions outside authority or for disabled modules: ${violations.map((v) => v.code).join(', ')}`,
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     if (typeof body.status === 'string' && ['active', 'suspended', 'inactive'].includes(body.status)) {
       await query(

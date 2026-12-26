@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Save, ShieldAlert, Loader2 } from 'lucide-react';
+import { X, Save, ShieldAlert, Loader2, KeyRound } from 'lucide-react';
 import type { RoleRecord } from './RoleMatrixEditor';
 
 interface StaffRolesDrawerProps {
@@ -23,6 +23,8 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        setMessage('Role assignments saved and permission cache invalidated.');
+        setMessage('Role assignments saved, active sessions revoked, and cache invalidated.');
         onSaved?.();
       } else {
         setMessage(data.error || 'Failed to update roles.');
@@ -98,6 +100,25 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
     }
   };
 
+  const handleResetInvite = async () => {
+    setResetting(true);
+    setMessage(null);
+    setInviteUrl(null);
+    try {
+      const res = await fetch(`/api/institution/staff/${staffId}/invite`, { method: 'POST' });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        setInviteUrl(data.inviteUrl || null);
+        setMessage('Access reset: old sessions revoked and new 48h password setup link generated.');
+        onSaved?.();
+      } else {
+        setMessage(data.error || 'Failed to reset access.');
+      }
+    } finally {
+      setResetting(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]">
       <div className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
@@ -121,6 +142,12 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
               {message}
             </div>
           )}
+          {inviteUrl && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[11px] text-emerald-900 break-all">
+              <strong className="block mb-1">48h Password Setup Link:</strong>
+              <code className="font-mono">{inviteUrl}</code>
+            </div>
+          )}
 
           {loading ? (
             <div className="flex items-center justify-center py-10 text-xs text-slate-500">
@@ -130,7 +157,7 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
           ) : (
             <div className="space-y-2">
               {roles
-                .filter((r) => r.slug !== 'super_admin')
+                .filter((r) => !['super_admin', 'institution_admin'].includes(r.slug))
                 .map((r) => (
                   <label
                     key={r.id}
@@ -154,16 +181,27 @@ export const StaffRolesDrawer: React.FC<StaffRolesDrawerProps> = ({
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t border-slate-100 p-4">
-          <button
-            type="button"
-            onClick={handleRevoke}
-            disabled={revoking}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
-          >
-            <ShieldAlert className="h-3.5 w-3.5" />
-            Suspend & Revoke
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 p-4">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleRevoke}
+              disabled={revoking}
+              className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-2 text-[11px] font-semibold text-red-700 hover:bg-red-100 disabled:opacity-60"
+            >
+              <ShieldAlert className="h-3.5 w-3.5" />
+              Suspend
+            </button>
+            <button
+              type="button"
+              onClick={handleResetInvite}
+              disabled={resetting}
+              className="inline-flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+            >
+              <KeyRound className="h-3.5 w-3.5" />
+              Reset Link
+            </button>
+          </div>
           <button
             type="button"
             onClick={handleSave}

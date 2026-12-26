@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useTransition, useCallback, useEffect } from 'react';
-import TurnstileWidget from '@/components/security/TurnstileWidget';
+import TurnstileWidget, { type TurnstileStatus } from '@/components/security/TurnstileWidget';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -110,6 +110,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
+  const [turnstileStatus, setTurnstileStatus] = useState<TurnstileStatus>(
+    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() ? 'loading' : 'disabled'
+  );
+  const [studentAppNotice, setStudentAppNotice] = useState<string | null>(null);
 
   // Step 2: 2FA State (For Admin / Teacher role sessions)
   const [is2FaStep, setIs2FaStep] = useState(false);
@@ -118,14 +122,63 @@ export default function LoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [userRole, setUserRole] = useState<string | null>(null);
 
-  // Google Login State for Super Admin (disabled for customers until staging OAuth verification completes)
-  const isGoogleLoginEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
+  // Google Login State for Super Admin (checked against server ENABLE_GOOGLE_OAUTH too)
+  const clientGoogleLoginEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
+  const [googleOAuthStatus, setGoogleOAuthStatus] = useState<{
+    checked: boolean;
+    ready: boolean;
+    consistent: boolean;
+    serverEnabled: boolean;
+    hasSupabaseConfig: boolean;
+  }>({
+    checked: false,
+    ready: clientGoogleLoginEnabled,
+    consistent: true,
+    serverEnabled: clientGoogleLoginEnabled,
+    hasSupabaseConfig: true,
+  });
+  const isGoogleLoginEnabled = googleOAuthStatus.checked
+    ? googleOAuthStatus.ready
+    : clientGoogleLoginEnabled;
+  const isSuperAdminOnlyPortal = selectedPortal?.authMethod === 'google_oauth';
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const { getPublicAuthCapabilitiesAction } = await import('@/actions/auth');
+        const caps = await getPublicAuthCapabilitiesAction();
+        if (!active || !caps?.googleOAuth) return;
+        setGoogleOAuthStatus({
+          checked: true,
+          ready: caps.googleOAuth.ready,
+          consistent: caps.googleOAuth.consistent,
+          serverEnabled: caps.googleOAuth.serverEnabled,
+          hasSupabaseConfig: caps.googleOAuth.hasSupabaseConfig,
+        });
+      } catch {
+        // Non-blocking capability probe — server routes still enforce ENABLE_GOOGLE_OAUTH fail-closed
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
 
   const handleSuperAdminGoogleLogin = async () => {
     if (!isGoogleLoginEnabled) {
-      setErrorMessage('Google OAuth sign-in is temporarily disabled pending verification.');
+      if (googleOAuthStatus.checked && !googleOAuthStatus.consistent) {
+        setErrorMessage(
+          'Google OAuth is temporarily unavailable due to a client/server configuration mismatch (ENABLE_GOOGLE_OAUTH vs NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH).'
+        );
+      } else if (googleOAuthStatus.checked && !googleOAuthStatus.hasSupabaseConfig) {
+        setErrorMessage('Google OAuth is unavailable because Supabase OAuth is not configured on this deployment.');
+      } else {
+        setErrorMessage('Google OAuth sign-in is temporarily disabled pending verification.');
+      }
       return;
     }
     try {
@@ -163,6 +216,7 @@ export default function LoginPage() {
   const executeLogin = (emailToUse: string, passwordToUse: string) => {
     setErrorMessage(null);
     setIsStudentAppOnly(false);
+    setStudentAppNotice(null);
     setUserId(emailToUse);
     setPassword(passwordToUse);
 
@@ -185,7 +239,15 @@ export default function LoginPage() {
         const result = await response.json();
 
         if (response.ok && result.success && result.redirectUrl) {
-          navigateTo(selectedPortal ? result.redirectUrl : (redirectParam || result.redirectUrl));
+          const target = selectedPortal
+            ? result.redirectUrl
+            : redirectParam || result.redirectUrl;
+          if (result.portalDenied && selectedPortal) {
+            const sep = target.includes('?') ? '&' : '?';
+            navigateTo(`${target}${sep}unauthorized=1`);
+            return;
+          }
+          navigateTo(target);
         } else if (result.requiresOtp && result.challengeId) {
           setChallengeId(result.challengeId);
           setEmailHint(result.emailHint || null);
@@ -193,6 +255,7 @@ export default function LoginPage() {
           setIs2FaStep(true);
         } else if (result.code === 'STUDENT_APP_ONLY') {
           setIsStudentAppOnly(true);
+          setStudentAppNotice(typeof result.error === 'string' ? result.error : null);
           setErrorMessage(null);
         } else {
           setTurnstileToken('');
@@ -209,6 +272,11 @@ export default function LoginPage() {
     e.preventDefault();
     setErrorMessage(null);
 
+    if (isSuperAdminOnlyPortal) {
+      setErrorMessage('Super Admin password login is disabled. Use authorized Google SSO below.');
+      return;
+    }
+
     if (!userId.trim()) {
       setErrorMessage('Please enter your email address or admission ID.');
       return;
@@ -216,6 +284,15 @@ export default function LoginPage() {
 
     if (!password.trim()) {
       setErrorMessage('Please enter your password.');
+      return;
+    }
+
+    if (turnstileStatus !== 'disabled' && !turnstileToken) {
+      setErrorMessage(
+        turnstileStatus === 'loading'
+          ? 'Please wait for the security verification check to finish before logging in.'
+          : 'Please complete or retry the security verification check before logging in.'
+      );
       return;
     }
 
@@ -379,7 +456,7 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {/* Student App-Only Prompt */}
+              {/* Student App-Only / Parent Web Retired Prompt */}
               {isStudentAppOnly && (
                 <div
                   role="status"
@@ -389,9 +466,10 @@ export default function LoginPage() {
                     <Smartphone className="w-4 h-4" />
                   </div>
                   <div className="space-y-1 text-xs sm:text-[13px]">
-                    <p className="font-bold text-slate-900">Use the Mobile App for Student Dashboard</p>
+                    <p className="font-bold text-slate-900">Use the Alpha Edu Hub Mobile App</p>
                     <p className="text-slate-700 leading-relaxed">
-                      Student login is exclusively available on the <strong>Alpha Edu Hub (stu-Teach)</strong> mobile app. Please open the mobile app and sign in with your student credentials to access your timetable, homework, attendance, and results.
+                      {studentAppNotice ||
+                        'The web student portal is not enabled for your institution. Please open the Alpha Edu Hub (stu-Teach) mobile app and sign in with your credentials.'}
                     </p>
                   </div>
                 </div>
@@ -408,6 +486,65 @@ export default function LoginPage() {
                 </div>
               )}
 
+              {isSuperAdminOnlyPortal ? (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
+                        <ShieldCheck className="h-5 w-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-slate-900">Google SSO Required</p>
+                        <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
+                          Super Admin password sign-in is disabled. Only authorized Google accounts listed in the platform allowlist can access root controls.
+                        </p>
+                      </div>
+                    </div>
+
+                    {isGoogleLoginEnabled ? (
+                      <button
+                        type="button"
+                        onClick={handleSuperAdminGoogleLogin}
+                        disabled={isGoogleLoading}
+                        className="w-full h-[50px] rounded-full bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold flex items-center justify-center gap-2.5 transition-all cursor-pointer shadow-sm disabled:opacity-60"
+                        aria-label="Super admin Google sign-in"
+                      >
+                        {isGoogleLoading ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-white" />
+                        ) : (
+                          <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                          </svg>
+                        )}
+                        <span>Continue with Authorized Google Account</span>
+                      </button>
+                    ) : (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900"
+                      >
+                        {googleOAuthStatus.checked && !googleOAuthStatus.consistent
+                          ? 'Google OAuth configuration mismatch detected between client (NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH) and server (ENABLE_GOOGLE_OAUTH).'
+                          : googleOAuthStatus.checked && !googleOAuthStatus.hasSupabaseConfig
+                            ? 'Google OAuth is unavailable because Supabase OAuth environment variables are not configured.'
+                            : 'Google OAuth sign-in is disabled pending staging verification.'}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs font-semibold">
+                    <Link href="/demo/super-admin" className="text-amber-700 hover:text-amber-800 hover:underline">
+                      Explore Super Admin Demo
+                    </Link>
+                    <Link href="/portals" className="text-slate-600 hover:text-blue-700 hover:underline">
+                      Choose Another Portal
+                    </Link>
+                  </div>
+                </div>
+              ) : (
               <form onSubmit={handleCredentialsSubmit} className="space-y-4">
                 {/* Field 1: Email Address Input */}
                 <div>
@@ -491,6 +628,7 @@ export default function LoginPage() {
                 <TurnstileWidget
                   onVerify={setTurnstileToken}
                   onExpire={() => setTurnstileToken('')}
+                  onStatusChange={setTurnstileStatus}
                   resetKey={turnstileResetKey}
                   theme="light"
                   className="flex justify-center"
@@ -499,7 +637,7 @@ export default function LoginPage() {
                 {/* Primary Log In Button (High-contrast, accessible) */}
                 <button
                   type="submit"
-                  disabled={isPending}
+                  disabled={isPending || (turnstileStatus !== 'disabled' && !turnstileToken)}
                   className="w-full h-[52px] rounded-full text-white text-base font-bold transition-all shadow-lg shadow-blue-500/25 hover:shadow-xl hover:shadow-blue-500/35 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700 bg-[length:200%_auto] hover:bg-right"
                 >
                   {isPending ? (
@@ -527,49 +665,42 @@ export default function LoginPage() {
                     </Link>
                   </p>
 
-                  {isGoogleLoginEnabled ? (
-                    <div className="flex items-center justify-center gap-2 pt-0.5">
-                      <span className="text-xs text-slate-600 font-medium">Super admin?</span>
-                      <button
-                        type="button"
-                        onClick={handleSuperAdminGoogleLogin}
-                        disabled={isGoogleLoading || isPending}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300/80 text-xs font-semibold text-slate-800 hover:text-slate-950 transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-98 disabled:opacity-50"
-                        title="Authorized Google Login for Super Admin"
-                        aria-label="Super admin Google sign-in"
-                      >
-                        {isGoogleLoading ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
-                        ) : (
-                          <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
-                            <path
-                              fill="#4285F4"
-                              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-                            />
-                            <path
-                              fill="#34A853"
-                              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-                            />
-                            <path
-                              fill="#FBBC05"
-                              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-                            />
-                            <path
-                              fill="#EA4335"
-                              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-                            />
-                          </svg>
-                        )}
-                        <span>Sign in with Google</span>
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-slate-500 pt-0.5">
-                      Google OAuth sign-in is disabled pending staging verification.
-                    </p>
+                  {!selectedPortal && (
+                    isGoogleLoginEnabled ? (
+                      <div className="flex items-center justify-center gap-2 pt-0.5">
+                        <span className="text-xs text-slate-600 font-medium">Super admin?</span>
+                        <button
+                          type="button"
+                          onClick={handleSuperAdminGoogleLogin}
+                          disabled={isGoogleLoading || isPending}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300/80 text-xs font-semibold text-slate-800 hover:text-slate-950 transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-98 disabled:opacity-50"
+                          title="Authorized Google Login for Super Admin"
+                          aria-label="Super admin Google sign-in"
+                        >
+                          {isGoogleLoading ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+                          ) : (
+                            <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
+                              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
+                              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
+                            </svg>
+                          )}
+                          <span>Sign in with Google</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-[11px] text-slate-500 pt-0.5">
+                        {googleOAuthStatus.checked && !googleOAuthStatus.consistent
+                          ? 'Google OAuth unavailable (client/server flag mismatch).'
+                          : 'Google OAuth sign-in is disabled pending staging verification.'}
+                      </p>
+                    )
                   )}
                 </div>
               </form>
+              )}
             </div>
         </div>
       </section>

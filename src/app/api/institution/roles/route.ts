@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { authorizeRequest, bumpInstitutionPermVersion } from '@/lib/auth/permissions';
+import {
+  findDisallowedPermissionsForTenant,
+  isWorkspaceEnabledForTenant,
+} from '@/lib/auth/staff-login';
 import { isValidUUID } from '@/lib/tenant';
 import { logInstitutionAudit } from '@/lib/audit';
 
@@ -76,6 +80,30 @@ export async function POST(request: Request) {
         { success: false, error: 'Valid custom role name/slug is required (reserved slugs blocked).' },
         { status: 400 }
       );
+    }
+
+    if (!auth.actor.isSuperAdmin) {
+      if (!isWorkspaceEnabledForTenant(workspaceKey, auth.context.enabledModules)) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'MODULE_DISABLED',
+            error: `Cannot create role for workspace "${workspaceKey}" because its module is disabled for this institution.`,
+          },
+          { status: 403 }
+        );
+      }
+      const violations = findDisallowedPermissionsForTenant(permissionCodes, auth.context.enabledModules);
+      if (violations.length > 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: violations[0].reason === 'reserved' ? 'FORBIDDEN_PERMISSION' : 'MODULE_DISABLED',
+            error: `Cannot grant permissions outside authority or for disabled modules: ${violations.map((v) => v.code).join(', ')}`,
+          },
+          { status: 403 }
+        );
+      }
     }
 
     const inserted = await query(

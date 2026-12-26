@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { authorizeRequest, bumpStaffPermVersion } from '@/lib/auth/permissions';
+import { isWorkspaceEnabledForTenant } from '@/lib/auth/staff-login';
+import { revokeAllUserSessions } from '@/lib/session-revocation';
 import { isValidUUID } from '@/lib/tenant';
 import { logInstitutionAudit } from '@/lib/audit';
 
@@ -73,8 +75,8 @@ export async function PUT(
     }
 
     if (roleIds.length > 0) {
-      const validRoles = await query<{ id: string; slug: string }>(
-        `SELECT id, slug FROM roles
+      const validRoles = await query<{ id: string; slug: string; workspace_key: string | null }>(
+        `SELECT id, slug, workspace_key FROM roles
          WHERE id = ANY($1::uuid[])
            AND is_active = TRUE
            AND (institution_id IS NULL OR institution_id = $2::uuid);`,
@@ -83,8 +85,24 @@ export async function PUT(
       if (validRoles.length !== new Set(roleIds).size) {
         return NextResponse.json({ success: false, error: 'One or more role IDs are invalid or belong to another institution.' }, { status: 400 });
       }
-      if (validRoles.some((r) => r.slug === 'super_admin')) {
-        return NextResponse.json({ success: false, error: 'Cannot assign super_admin role.' }, { status: 403 });
+      if (validRoles.some((r) => r.slug === 'super_admin' || r.slug === 'institution_admin')) {
+        return NextResponse.json({ success: false, error: 'Cannot assign super_admin or institution_admin role.' }, { status: 403 });
+      }
+      // Prevent School Admin from granting roles tied to modules disabled by Super Admin
+      if (!auth.actor.isSuperAdmin) {
+        const disabledRole = validRoles.find(
+          (r) => !isWorkspaceEnabledForTenant(r.workspace_key, auth.context.enabledModules)
+        );
+        if (disabledRole) {
+          return NextResponse.json(
+            {
+              success: false,
+              code: 'MODULE_DISABLED',
+              error: `Cannot assign "${disabledRole.slug}" because its module is disabled for this institution.`,
+            },
+            { status: 403 }
+          );
+        }
       }
     }
 
@@ -128,6 +146,7 @@ export async function PUT(
     }
 
     await bumpStaffPermVersion(auth.tenantId, staffId);
+    await revokeAllUserSessions(staffId).catch(() => {});
     await logInstitutionAudit({
       institutionId: auth.tenantId,
       actorName: auth.actor.name,
