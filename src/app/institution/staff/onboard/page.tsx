@@ -30,7 +30,11 @@ import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
 import { invalidateClientNavCache } from '@/lib/client-cache';
-import { STAFF_PORTAL_ROLE_CONFIG, StaffPortalRole } from '@/lib/auth/portal-roles';
+import {
+  ADMIN_ONBOARDABLE_STAFF_ROLES,
+  STAFF_PORTAL_ROLE_CONFIG,
+  StaffPortalRole,
+} from '@/lib/auth/portal-roles';
 
 interface ClassOption {
   id: string;
@@ -841,7 +845,7 @@ export default function FacultyOnboardingStudioPage() {
                               }}
                               className="w-full h-9 px-2.5 bg-white border border-slate-200 focus:border-[#185adb] rounded-lg text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#185adb]/15 transition-all cursor-pointer"
                             >
-                              {Object.values(STAFF_PORTAL_ROLE_CONFIG).map((cfg) => (
+                              {ADMIN_ONBOARDABLE_STAFF_ROLES.map((cfg) => (
                                 <option key={cfg.id} value={cfg.id}>
                                   {cfg.staffTypeLabel}
                                 </option>
@@ -1219,7 +1223,7 @@ export default function FacultyOnboardingStudioPage() {
                         }}
                         className="w-full h-9 px-3 bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-[#185adb] focus:ring-2 focus:ring-[#185adb]/15 text-xs font-medium cursor-pointer"
                       >
-                        {Object.values(STAFF_PORTAL_ROLE_CONFIG).map((cfg) => (
+                        {ADMIN_ONBOARDABLE_STAFF_ROLES.map((cfg) => (
                           <option key={cfg.id} value={cfg.id}>
                             {cfg.staffTypeLabel} ({cfg.portalLabel})
                           </option>

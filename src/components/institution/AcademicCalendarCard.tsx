@@ -24,6 +24,8 @@ export interface CalendarScheduleEvent {
   description?: string;
   event_type: string;
   event_date: string;
+  target_audience?: 'all' | 'students' | 'teachers' | string;
+  class_id?: string | null;
 }
 
 const EVENT_TYPE_META: Record<
@@ -130,6 +132,7 @@ export default function AcademicCalendarCard({
   const [formTitle, setFormTitle] = useState('');
   const [formDescription, setFormDescription] = useState('');
   const [formType, setFormType] = useState('school');
+  const [formAudience, setFormAudience] = useState<'all' | 'students' | 'teachers'>('all');
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -185,6 +188,7 @@ export default function AcademicCalendarCard({
     setFormTitle('');
     setFormDescription('');
     setFormType('school');
+    setFormAudience('all');
     setShowEditor(true);
   };
 
@@ -194,6 +198,8 @@ export default function AcademicCalendarCard({
     setFormTitle(ev.title || '');
     setFormDescription(ev.description || '');
     setFormType(ev.event_type || 'school');
+    const aud = String(ev.target_audience || 'all').toLowerCase();
+    setFormAudience(aud === 'students' || aud === 'teachers' ? aud : 'all');
     setShowEditor(true);
   };
 
@@ -215,6 +221,7 @@ export default function AcademicCalendarCard({
           title: formTitle.trim(),
           description: formDescription.trim(),
           event_type: formType,
+          target_audience: formAudience,
         }),
       });
       const data = await res.json();
@@ -481,6 +488,18 @@ export default function AcademicCalendarCard({
                     <option value="holiday">Holiday</option>
                     <option value="meeting">Meeting</option>
                     <option value="class">Academic</option>
+                  </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="block font-semibold text-slate-700 mb-1">Target Audience</label>
+                  <select
+                    value={formAudience}
+                    onChange={(e) => setFormAudience(e.target.value as 'all' | 'students' | 'teachers')}
+                    className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg font-medium focus:outline-none focus:border-[#185adb]"
+                  >
+                    <option value="all">All Campus (Students &amp; Teachers)</option>
+                    <option value="students">Students &amp; Parents Only</option>
+                    <option value="teachers">Teachers Only</option>
                   </select>
                 </div>
               </div>

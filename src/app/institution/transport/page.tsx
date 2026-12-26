@@ -19,7 +19,7 @@ import { useToast } from '@/context/ToastContext';
 export default function InstitutionTransportPage() {
   const { showToast } = useToast();
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<'buses' | 'routes' | 'logs'>('buses');
+  const [tab, setTab] = useState<'buses' | 'routes' | 'drivers' | 'logs'>('buses');
 
   const [buses, setBuses] = useState<any[]>([]);
   const [routes, setRoutes] = useState<any[]>([]);
@@ -28,11 +28,23 @@ export default function InstitutionTransportPage() {
   const [activityLogs, setActivityLogs] = useState<any[]>([]);
   const [students, setStudents] = useState<any[]>([]);
   const [staff, setStaff] = useState<any[]>([]);
+  const [drivers, setDrivers] = useState<any[]>([]);
 
   const [busy, setBusy] = useState<string | null>(null);
   const [isBusModalOpen, setIsBusModalOpen] = useState(false);
   const [isRouteModalOpen, setIsRouteModalOpen] = useState(false);
   const [isAssignModalOpen, setIsAssignModalOpen] = useState(false);
+  const [isDriverModalOpen, setIsDriverModalOpen] = useState(false);
+  const [lastOnboardedCreds, setLastOnboardedCreds] = useState<any>(null);
+
+  const [driverForm, setDriverForm] = useState({
+    full_name: '',
+    email: '',
+    phone: '',
+    role_title: 'Driver / Conductor',
+    license_number: '',
+    monthly_salary: '18000',
+  });
 
   const [busForm, setBusForm] = useState({
     bus_number: '',
@@ -70,6 +82,7 @@ export default function InstitutionTransportPage() {
         setActivityLogs(json.activityLogs || []);
         setStudents(json.students || []);
         setStaff(json.staff || []);
+        setDrivers(json.drivers || []);
       }
     } catch {
       showToast('Failed to load transport directory.', 'error');
@@ -82,6 +95,38 @@ export default function InstitutionTransportPage() {
     loadTransport();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const handleOnboardDriver = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      setBusy('driver');
+      const res = await fetch('/api/institution/transport', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'onboard_driver', ...driverForm }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setIsDriverModalOpen(false);
+        setDriverForm({
+          full_name: '',
+          email: '',
+          phone: '',
+          role_title: 'Driver / Conductor',
+          license_number: '',
+          monthly_salary: '18000',
+        });
+        setLastOnboardedCreds({ name: json.driver?.full_name, ...json.credentials });
+        setTab('drivers');
+        showToast('Driver / Conductor onboarded', 'success');
+        await loadTransport();
+      } else {
+        showToast(json.error || 'Failed to onboard driver', 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleCreateBus = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -203,6 +248,7 @@ export default function InstitutionTransportPage() {
           {[
             { id: 'buses', label: 'Buses & Live Status', icon: Bus },
             { id: 'routes', label: 'Routes & Checkpoints', icon: Route },
+            { id: 'drivers', label: `Drivers & Conductors (${drivers.length})`, icon: UserPlus },
             { id: 'logs', label: `Conductor Log (${activityLogs.length})`, icon: Activity },
           ].map((item) => {
             const Icon = item.icon;
@@ -224,6 +270,14 @@ export default function InstitutionTransportPage() {
         </div>
 
         <div className="flex items-center gap-2 text-xs">
+          <button
+            type="button"
+            onClick={() => setIsDriverModalOpen(true)}
+            className="h-8 px-3 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-medium flex items-center gap-1.5 cursor-pointer"
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Onboard Driver</span>
+          </button>
           <button
             type="button"
             onClick={() => setIsBusModalOpen(true)}
@@ -400,6 +454,72 @@ export default function InstitutionTransportPage() {
             </div>
           )}
         </div>
+      ) : tab === 'drivers' ? (
+        <div className="space-y-3">
+          {lastOnboardedCreds && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-4 py-3 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-semibold">{lastOnboardedCreds.name}</span> onboarded — Login ID:{' '}
+                <span className="font-mono font-semibold">{lastOnboardedCreds.username}</span> · Temp Password:{' '}
+                <span className="font-mono font-semibold">{lastOnboardedCreds.temporary_password}</span>
+                {lastOnboardedCreds.email_dispatched ? ' (Credentials emailed)' : ''}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLastOnboardedCreds(null)}
+                className="text-emerald-700 hover:text-emerald-900 font-medium cursor-pointer"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+          <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-50/80 border-b border-slate-200/80 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <tr>
+                  <th className="px-4 py-2.5">Driver / Conductor</th>
+                  <th className="px-4 py-2.5">Role &amp; License</th>
+                  <th className="px-4 py-2.5">Phone</th>
+                  <th className="px-4 py-2.5">App Login ID</th>
+                  <th className="px-4 py-2.5">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {drivers.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-10 text-center text-slate-400">
+                      No drivers or conductors onboarded yet. Click &quot;Onboard Driver&quot; to add transport staff.
+                    </td>
+                  </tr>
+                ) : (
+                  drivers.map((drv) => (
+                    <tr key={drv.id} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-2.5 font-semibold text-slate-900">
+                        {drv.full_name}{' '}
+                        <span className="font-mono text-[11px] text-slate-400">({drv.staff_code})</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-700">
+                        {drv.designation || 'Driver / Conductor'}
+                        {drv.employment_details?.license_number
+                          ? ` · DL: ${drv.employment_details.license_number}`
+                          : ''}
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-700">{drv.phone || '—'}</td>
+                      <td className="px-4 py-2.5 font-mono text-[11px] text-slate-600">
+                        {drv.account_access?.login_username || drv.email}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[11px] font-medium">
+                          <CheckCircle2 className="w-3 h-3" /> Active
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
       ) : (
         <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-x-auto">
           <table className="w-full text-left text-xs">
@@ -480,6 +600,32 @@ export default function InstitutionTransportPage() {
                 <label className="block font-medium text-slate-700 mb-1">Registration Plate</label>
                 <input type="text" value={busForm.registration_plate} onChange={(e) => setBusForm({ ...busForm, registration_plate: e.target.value })} placeholder="Vehicle plate number" className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
               </div>
+              {drivers.length > 0 && (
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Select Onboarded Driver (Optional)</label>
+                  <select
+                    value=""
+                    onChange={(e) => {
+                      const drv = drivers.find((d) => d.id === e.target.value);
+                      if (drv) {
+                        setBusForm({
+                          ...busForm,
+                          driver_name: drv.full_name || '',
+                          driver_phone: drv.phone || '',
+                        });
+                      }
+                    }}
+                    className="w-full h-9 px-2.5 border border-slate-200 rounded-lg"
+                  >
+                    <option value="">Choose onboarded driver to auto-fill...</option>
+                    {drivers.map((drv) => (
+                      <option key={drv.id} value={drv.id}>
+                        {drv.full_name} ({drv.phone || drv.staff_code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-medium text-slate-700 mb-1">Driver Name</label>
@@ -494,7 +640,7 @@ export default function InstitutionTransportPage() {
                 <label className="block font-medium text-slate-700 mb-1">Default Conductor (Optional)</label>
                 <select value={busForm.conductor_staff_id} onChange={(e) => setBusForm({ ...busForm, conductor_staff_id: e.target.value })} className="w-full h-9 px-2.5 border border-slate-200 rounded-lg">
                   <option value="">Any / Switchable</option>
-                  {staff.map((stf) => (
+                  {(drivers.length > 0 ? drivers : staff).map((stf) => (
                     <option key={stf.id} value={stf.id}>{stf.full_name} ({stf.staff_code})</option>
                   ))}
                 </select>
@@ -589,6 +735,56 @@ export default function InstitutionTransportPage() {
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button type="button" onClick={() => setIsAssignModalOpen(false)} className="h-8 px-3 rounded-lg border border-slate-200 cursor-pointer">Cancel</button>
                 <button type="submit" disabled={busy === 'assign'} className="h-8 px-4 rounded-lg bg-[#185adb] text-white font-semibold cursor-pointer">{busy === 'assign' ? 'Saving...' : 'Assign'}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Onboard Driver / Conductor Modal */}
+      {isDriverModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/45 flex items-center justify-center p-4" onClick={() => setIsDriverModalOpen(false)}>
+          <div className="w-full max-w-md bg-white rounded-xl border border-slate-200 shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-semibold text-slate-900">Onboard Driver / Conductor</h3>
+              <button type="button" onClick={() => setIsDriverModalOpen(false)} className="text-slate-400 hover:text-slate-700 cursor-pointer"><X className="w-4 h-4" /></button>
+            </div>
+            <form onSubmit={handleOnboardDriver} className="p-5 space-y-3 text-xs">
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Full Name *</label>
+                <input type="text" required value={driverForm.full_name} onChange={(e) => setDriverForm({ ...driverForm, full_name: e.target.value })} placeholder="Full name" className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Email *</label>
+                  <input type="email" required value={driverForm.email} onChange={(e) => setDriverForm({ ...driverForm, email: e.target.value })} placeholder="Email address" className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Phone *</label>
+                  <input type="text" required value={driverForm.phone} onChange={(e) => setDriverForm({ ...driverForm, phone: e.target.value })} placeholder="Phone number" className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Role</label>
+                  <select value={driverForm.role_title} onChange={(e) => setDriverForm({ ...driverForm, role_title: e.target.value })} className="w-full h-9 px-2.5 border border-slate-200 rounded-lg">
+                    <option value="Driver / Conductor">Driver / Conductor</option>
+                    <option value="Bus Driver">Bus Driver</option>
+                    <option value="Bus Conductor">Bus Conductor</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-medium text-slate-700 mb-1">Driving License #</label>
+                  <input type="text" value={driverForm.license_number} onChange={(e) => setDriverForm({ ...driverForm, license_number: e.target.value })} placeholder="Optional" className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
+                </div>
+              </div>
+              <div>
+                <label className="block font-medium text-slate-700 mb-1">Monthly Salary (₹)</label>
+                <input type="number" min="0" value={driverForm.monthly_salary} onChange={(e) => setDriverForm({ ...driverForm, monthly_salary: e.target.value })} className="w-full h-9 px-3 border border-slate-200 rounded-lg" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button type="button" onClick={() => setIsDriverModalOpen(false)} className="h-8 px-3 rounded-lg border border-slate-200 cursor-pointer">Cancel</button>
+                <button type="submit" disabled={busy === 'driver'} className="h-8 px-4 rounded-lg bg-[#185adb] text-white font-semibold cursor-pointer">{busy === 'driver' ? 'Onboarding...' : 'Onboard Driver'}</button>
               </div>
             </form>
           </div>

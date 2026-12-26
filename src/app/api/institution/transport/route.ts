@@ -1,7 +1,16 @@
 import { NextResponse } from 'next/server';
+import bcrypt from 'bcryptjs';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { invalidateCache } from '@/lib/cache';
+import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
+import {
+  formatTeacherUsername,
+  generateRandomPassword,
+  sendFacultyOnboardingEmail,
+} from '@/lib/emailjs';
+import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,7 +24,7 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 
-    const [buses, routes, assignments, activeTrips, activityLogs, students, staff] = await Promise.all([
+    const [buses, routes, assignments, activeTrips, activityLogs, students, staff, drivers] = await Promise.all([
       query(
         `SELECT * FROM institutional_buses
          WHERE institution_id = $1 AND is_active = true
@@ -62,10 +71,24 @@ export async function GET(request: Request) {
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT id, full_name, staff_code, designation
+        `SELECT id, full_name, staff_code, designation, phone
          FROM institutional_staff
          WHERE institution_id = $1 AND COALESCE(status, 'active') = 'active'
          ORDER BY full_name ASC LIMIT 200;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, full_name, staff_code, email, phone, designation, staff_type,
+                monthly_salary, employment_details, account_access, date_joined
+         FROM institutional_staff
+         WHERE institution_id = $1
+           AND COALESCE(status, 'active') = 'active'
+           AND (
+             UPPER(COALESCE(portal_role, '')) = 'DRIVER'
+             OR LOWER(COALESCE(staff_type, '')) LIKE '%driver%'
+             OR LOWER(COALESCE(staff_type, '')) LIKE '%conductor%'
+           )
+         ORDER BY full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
     ]);
@@ -79,6 +102,7 @@ export async function GET(request: Request) {
       activityLogs,
       students,
       staff,
+      drivers: drivers.map((d: any) => sanitizeRecordAccountAccess(d)),
     });
   } catch (error: any) {
     return NextResponse.json(
@@ -197,6 +221,131 @@ export async function POST(request: Request) {
         ]
       );
       return NextResponse.json({ success: true, assignment: rows[0] });
+    }
+
+    if (action === 'onboard_driver') {
+      const fullName = String(body?.full_name || '').trim();
+      const email = String(body?.email || '').trim().toLowerCase();
+      const phone = String(body?.phone || '').trim();
+      const designation = String(body?.role_title || body?.designation || 'Driver / Conductor').trim();
+      const licenseNumber = String(body?.license_number || '').trim();
+      const monthlySalary = Math.max(0, Number(body?.monthly_salary) || 18000);
+
+      if (!fullName || !email || !phone) {
+        return NextResponse.json(
+          { success: false, error: 'Driver name, email, and phone are required.' },
+          { status: 400 }
+        );
+      }
+
+      let seq = await getNextGlobalStaffSequence();
+      let staffCode = formatStaffCode(seq);
+      let loginUsername = formatTeacherUsername(staffCode, auth.tenant);
+      const rawPassword = generateRandomPassword(10);
+      const passwordHash = await bcrypt.hash(rawPassword, 12);
+
+      const accountAccess: Record<string, any> = {
+        login_username: loginUsername,
+        password_hash: passwordHash,
+        must_change_password: true,
+        credentials_dispatched: false,
+        email_dispatched: false,
+        email_dispatched_at: null,
+        email_status: 'pending',
+        created_at: new Date().toISOString(),
+      };
+
+      const employmentDetails: Record<string, any> = {
+        ...(licenseNumber ? { license_number: licenseNumber } : {}),
+      };
+
+      let insertedDriver: any = null;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const rows = await query(
+            `INSERT INTO institutional_staff (
+              institution_id, staff_code, full_name, email, phone, designation,
+              staff_type, portal_role, department, employment_type, reporting_to, monthly_salary,
+              date_joined, employment_details, account_access, status
+            ) VALUES (
+              $1, $2, $3, $4, $5, $6,
+              'Driver / Conductor', 'DRIVER', 'Transport', 'Full-time', 'Operations Officer', $7,
+              CURRENT_DATE, $8::jsonb, $9::jsonb, 'active'
+            )
+            RETURNING *;`,
+            [
+              instId,
+              staffCode,
+              fullName,
+              email,
+              phone,
+              designation,
+              monthlySalary,
+              JSON.stringify(employmentDetails),
+              JSON.stringify(accountAccess),
+            ]
+          );
+          insertedDriver = rows[0];
+          break;
+        } catch (err: any) {
+          if (err?.code === '23505' && attempt < 4) {
+            seq = Math.max(seq + 1, await getNextGlobalStaffSequence());
+            staffCode = formatStaffCode(seq);
+            loginUsername = formatTeacherUsername(staffCode, auth.tenant);
+            accountAccess.login_username = loginUsername;
+            continue;
+          }
+          throw err;
+        }
+      }
+
+      await query(
+        `UPDATE institutions
+         SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1)
+         WHERE id = $1;`,
+        [instId]
+      ).catch(() => {});
+
+      const emailResult = await sendFacultyOnboardingEmail({
+        toName: fullName,
+        toEmail: email,
+        username: loginUsername,
+        password: rawPassword,
+        registrationNumber: staffCode,
+        institutionName: auth.tenant.name,
+        designation,
+        department: 'Transport',
+        portalRole: 'DRIVER',
+      });
+
+      if (emailResult.success) {
+        accountAccess.credentials_dispatched = true;
+        accountAccess.email_dispatched = true;
+        accountAccess.email_dispatched_at = new Date().toISOString();
+        accountAccess.email_status = 'delivered';
+      } else {
+        accountAccess.email_status = emailResult.message;
+      }
+
+      await query(
+        `UPDATE institutional_staff SET account_access = $1::jsonb WHERE id = $2;`,
+        [JSON.stringify(accountAccess), insertedDriver.id]
+      ).catch(() => {});
+
+      invalidateCache('api_institution_staff_');
+      invalidateCache('api_institution_data_');
+
+      return NextResponse.json({
+        success: true,
+        driver: sanitizeRecordAccountAccess({ ...insertedDriver, account_access: accountAccess }),
+        credentials: {
+          username: loginUsername,
+          temporary_password: rawPassword,
+          registration_number: staffCode,
+          email_dispatched: emailResult.success,
+          email_status: emailResult.message,
+        },
+      });
     }
 
     return NextResponse.json({ success: false, error: 'Unknown transport action.' }, { status: 400 });
