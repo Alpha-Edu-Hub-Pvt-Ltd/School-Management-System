@@ -3,6 +3,8 @@ import { randomUUID } from 'node:crypto';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { resolveAuthorizedTeacher, requireTeacherAccess } from '@/lib/auth/guards';
+import { requireInstitutionFeature } from '@/lib/auth/features';
+import { isValidUUID } from '@/lib/tenant';
 import { getTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 
 export const dynamic = 'force-dynamic';
@@ -598,43 +600,45 @@ export async function POST(request: Request) {
     if (!auth.ok) return auth.response;
 
     if (action === 'save_attendance') {
-      const { class_name, date, period, roster } = payload || {};
-      const rosterEntries = Object.entries(roster || {});
-      const presentCount = rosterEntries.filter(([_, v]) => v === 'present').length;
-      const absentCount = rosterEntries.filter(([_, v]) => v === 'absent').length;
-      const lateExcusedCount = rosterEntries.filter(([_, v]) => v === 'late' || v === 'excused').length;
-      const totalCount = rosterEntries.length;
-
-      await query(
-        `INSERT INTO platform_activities (type, title, description, color, institution_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, NOW())`,
-        [
-          'teacher_attendance_saved',
-          'Faculty Attendance Recorded',
-          `Attendance recorded for ${class_name || 'Class'} (${period || 'Morning Session'}) on ${date || 'Today'}: ${presentCount} Present, ${absentCount} Absent, ${lateExcusedCount} Late/Excused out of ${totalCount} students`,
-          'emerald',
-          auth.actor.tenantId || null,
-        ]
-      ).catch(() => {});
-
-      return NextResponse.json({
-        success: true,
-        message: 'Attendance recorded in database',
-        stats: {
-          present: presentCount,
-          absent: absentCount,
-          lateExcused: lateExcusedCount,
-          total: totalCount,
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'USE_ATTENDANCE_API',
+          error: 'Attendance recording via dashboard action is disabled. Use /api/institution/attendance.',
         },
-      });
+        { status: 501 }
+      );
     }
 
     if (action === 'apply_leave') {
       const { leave_type, days_count, start_date, reason } = payload || {};
-      const staffRes = await query(
-        `SELECT leave_details FROM institutional_staff WHERE id = $1 LIMIT 1;`,
-        [staff_id]
-      );
+      const targetStaffId =
+        auth.actor.role === 'faculty'
+          ? auth.actor.userId
+          : String(staff_id || '').trim();
+
+      if (!targetStaffId || !isValidUUID(targetStaffId)) {
+        return NextResponse.json({ success: false, error: 'A valid staff ID is required.' }, { status: 400 });
+      }
+
+      const scopedTenantId = auth.actor.isSuperAdmin
+        ? (typeof payload?.institution_id === 'string' && isValidUUID(payload.institution_id)
+            ? payload.institution_id.trim()
+            : null)
+        : auth.actor.tenantId;
+
+      if (!auth.actor.isSuperAdmin && (!scopedTenantId || !isValidUUID(scopedTenantId))) {
+        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+      }
+
+      if (scopedTenantId) {
+        const leaveGate = await requireInstitutionFeature(
+          scopedTenantId,
+          'leave_management',
+          'Leave Applications'
+        );
+        if (leaveGate) return leaveGate;
+      }
 
       if (!['Casual Leave', 'Earned Leave', 'Medical Leave'].includes(leave_type)) {
         return NextResponse.json({ success: false, error: 'A valid leave type is required.' }, { status: 400 });
@@ -643,8 +647,28 @@ export async function POST(request: Request) {
       if (!Number.isFinite(days) || days <= 0 || !start_date || !reason?.trim()) {
         return NextResponse.json({ success: false, error: 'Leave days, start date and reason are required.' }, { status: 400 });
       }
+
+      const staffRes = await query<{ leave_details: Record<string, any> | null; institution_id: string }>(
+        `SELECT leave_details, institution_id::text AS institution_id
+         FROM institutional_staff
+         WHERE id = $1::uuid
+           AND ($2::uuid IS NULL OR institution_id = $2::uuid)
+         LIMIT 1;`,
+        [targetStaffId, scopedTenantId]
+      );
+
       if (staffRes.length === 0) {
         return NextResponse.json({ success: false, error: 'Staff record not found.' }, { status: 404 });
+      }
+
+      const recordInstitutionId = staffRes[0].institution_id;
+      if (auth.actor.isSuperAdmin && !scopedTenantId) {
+        const leaveGate = await requireInstitutionFeature(
+          recordInstitutionId,
+          'leave_management',
+          'Leave Applications'
+        );
+        if (leaveGate) return leaveGate;
       }
 
       const details = staffRes[0].leave_details || {};
@@ -676,8 +700,10 @@ export async function POST(request: Request) {
       details.recent_applications = [newApp, ...(details.recent_applications || [])];
 
       await query(
-        `UPDATE institutional_staff SET leave_details = $1 WHERE id = $2;`,
-        [JSON.stringify(details), staff_id]
+        `UPDATE institutional_staff
+         SET leave_details = $1::jsonb, updated_at = NOW()
+         WHERE id = $2::uuid AND institution_id = $3::uuid;`,
+        [JSON.stringify(details), targetStaffId, recordInstitutionId]
       );
 
       return NextResponse.json({ success: true, leave_details: details });
@@ -685,42 +711,61 @@ export async function POST(request: Request) {
 
     if (action === 'broadcast_announcement') {
       const { title, content, target_class, institution_id } = payload || {};
-      if (institution_id) {
-        await query(
-          `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority, created_at)
-           VALUES ($1, $2, $3, $4, $5, NOW());`,
-          [
-            institution_id,
-            title || `Class Announcement: ${target_class}`,
-            content || 'Notice from class teacher',
-            'parents',
-            'normal',
-          ]
-        );
-        invalidateCache('api_institution_notices_');
-        invalidateCache('api_institution_data_');
-        invalidateCache('api_teacher_');
+      const requestedInstId = typeof institution_id === 'string' ? institution_id.trim() : '';
+
+      let targetTenantId: string | null = null;
+      if (auth.actor.isSuperAdmin) {
+        if (!requestedInstId || !isValidUUID(requestedInstId)) {
+          return NextResponse.json({ success: false, error: 'Valid institution_id is required.' }, { status: 400 });
+        }
+        targetTenantId = requestedInstId;
+      } else {
+        if (!auth.actor.tenantId || !isValidUUID(auth.actor.tenantId)) {
+          return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+        }
+        if (requestedInstId && requestedInstId !== auth.actor.tenantId) {
+          return NextResponse.json(
+            { success: false, error: 'Forbidden: Cross-tenant announcement denied.' },
+            { status: 403 }
+          );
+        }
+        targetTenantId = auth.actor.tenantId;
       }
+
+      const noticeTitle = String(title || (target_class ? `Class Announcement: ${target_class}` : '')).trim();
+      const noticeContent = String(content || '').trim();
+      if (!noticeTitle || !noticeContent) {
+        return NextResponse.json(
+          { success: false, error: 'Announcement title and content are required.' },
+          { status: 400 }
+        );
+      }
+
+      await query(
+        `INSERT INTO institutional_notices (institution_id, title, content, target_audience, priority, created_at)
+         VALUES ($1::uuid, $2, $3, $4, $5, NOW());`,
+        [targetTenantId, noticeTitle, noticeContent, 'parents', 'normal']
+      );
+      invalidateCache(`api_institution_notices_${targetTenantId}`);
+      invalidateCache(`api_institution_data_${targetTenantId}`);
+      invalidateCache('api_institution_notices_');
+      invalidateCache('api_teacher_');
+
       return NextResponse.json({ success: true, message: 'Broadcast published to database' });
     }
 
     if (action === 'save_marks') {
-      await query(
-        `INSERT INTO platform_activities (type, title, description, color, institution_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, NOW())`,
-        [
-          'teacher_marks_recorded',
-          'Exam Marks Submitted',
-          `Assessment scores submitted for evaluation by staff ${staff_id || 'faculty'}`,
-          'blue',
-          auth.actor.tenantId || null,
-        ]
-      ).catch(() => {});
-
-      return NextResponse.json({ success: true, message: 'Marks saved successfully' });
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'USE_RESULTS_API',
+          error: 'Marks submission via dashboard action is disabled. Use /api/institution/results/marks.',
+        },
+        { status: 501 }
+      );
     }
 
-    return NextResponse.json({ success: true });
+    return NextResponse.json({ success: false, error: 'Unsupported action.' }, { status: 400 });
   } catch (error: any) {
     console.error('Error handling teacher dashboard POST action:', error);
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });

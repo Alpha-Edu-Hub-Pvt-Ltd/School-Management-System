@@ -1,5 +1,6 @@
 import { isAccountDisabled } from '@/lib/auth/account-status';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
+import { generateRandomPassword } from '@/lib/auth/temporary-password';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { query as queryPg, getDbPool, fallbackOnOptionalError } from '@/lib/db';
@@ -356,7 +357,19 @@ export class AuthService {
   }
 
   static generateSecureTemporaryPassword(): string {
-    return 'alphaeduhub@12';
+    return generateRandomPassword(12);
+  }
+
+  static safeCompareSecret(input: string, expected: string): boolean {
+    if (!input || !expected) return false;
+    const digest = (val: string) => crypto.createHash('sha256').update(val, 'utf8').digest();
+    if (crypto.timingSafeEqual(digest(input), digest(expected))) return true;
+    const trimmedInput = input.trim();
+    const trimmedExpected = expected.trim();
+    if (trimmedInput !== input || trimmedExpected !== expected) {
+      return crypto.timingSafeEqual(digest(trimmedInput), digest(trimmedExpected));
+    }
+    return false;
   }
 
   static async login(
@@ -401,8 +414,7 @@ export class AuthService {
       let matches = false;
       if (
         candidate.temporaryPassword &&
-        (rawPassword === candidate.temporaryPassword ||
-          rawPassword.trim() === candidate.temporaryPassword.trim())
+        this.safeCompareSecret(rawPassword, candidate.temporaryPassword)
       ) {
         matches = true;
       }
@@ -929,7 +941,7 @@ export class AuthService {
       let matches = false;
       if (
         account.temporaryPassword &&
-        (currentPassword === account.temporaryPassword || currentPassword.trim() === account.temporaryPassword.trim())
+        this.safeCompareSecret(currentPassword, account.temporaryPassword)
       ) {
         matches = true;
       } else if (account.passwordHash) {
