@@ -421,7 +421,7 @@ export default function RoleSection() {
               {/* CTA Button */}
               <div className="mt-6 pt-1">
                 <Link
-                  href="/login?role=teacher"
+                  href="/demo/teacher"
                   className="inline-flex items-center gap-2 px-6 py-3 text-xs sm:text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 rounded-xl shadow-[0_4px_16px_rgba(16,185,129,0.3)] hover:shadow-[0_6px_22px_rgba(16,185,129,0.4)] transition-all duration-200 transform hover:-translate-y-0.5"
                 >
                   <span>Launch Teacher Demo</span>
@@ -501,7 +501,7 @@ export default function RoleSection() {
               {/* CTA Button */}
               <div className="mt-6 pt-1">
                 <Link
-                  href="/login?role=admin"
+                  href="/demo/institution-admin"
                   className="inline-flex items-center gap-2 px-6 py-3 text-xs sm:text-sm font-bold text-white bg-[#0B72E7] hover:bg-blue-600 active:bg-blue-700 rounded-xl shadow-[0_4px_16px_rgba(11,114,231,0.3)] hover:shadow-[0_6px_22px_rgba(11,114,231,0.4)] transition-all duration-200 transform hover:-translate-y-0.5"
                 >
                   <span>Launch Administrator Demo</span>
@@ -658,7 +658,7 @@ export default function RoleSection() {
               {/* CTA Button */}
               <div className="mt-6 pt-1">
                 <Link
-                  href="/login?role=student"
+                  href="/demo/student"
                   className="inline-flex items-center gap-2 px-6 py-3 text-xs sm:text-sm font-bold text-white bg-purple-600 hover:bg-purple-700 active:bg-purple-800 rounded-xl shadow-[0_4px_16px_rgba(147,51,234,0.3)] hover:shadow-[0_6px_22px_rgba(147,51,234,0.4)] transition-all duration-200 transform hover:-translate-y-0.5"
                 >
                   <span>Launch Student &amp; Parent Demo</span>

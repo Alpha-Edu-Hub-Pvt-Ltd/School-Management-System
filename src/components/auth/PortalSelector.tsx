@@ -23,6 +23,7 @@ import {
   CheckCircle2,
   Search,
   Home,
+  Sparkles,
 } from 'lucide-react';
 import { PORTAL_REGISTRY, type PortalCategory, type PortalDefinition } from '@/lib/auth/portals';
 import { performSecureLogout } from '@/lib/logout';
@@ -227,9 +228,26 @@ export const PortalSelector: React.FC = () => {
           </p>
         </div>
 
+        {/* Demo Mode Callout Banner */}
+        <div className="mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 shadow-2xs">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              <strong>Previewing without credentials?</strong> Explore all 12 ERP dashboards in our safe Interactive Demo using simulated sample data.
+            </span>
+          </div>
+          <Link
+            href="/demo"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-amber-500 px-3.5 py-1.5 text-xs font-bold text-slate-950 shadow-xs hover:bg-amber-400"
+          >
+            <span>Open Demo Hub</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
         {/* Authenticated User Banner */}
         {isAuthenticated && session?.user && (
-          <div className="mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950 shadow-2xs">
+          <div className="mx-auto mt-4 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200/90 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950 shadow-2xs">
             <div className="flex items-center gap-2.5">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
               <span>
@@ -314,12 +332,9 @@ export const PortalSelector: React.FC = () => {
               const isActiveWorkspace = isAuthenticated && session?.activeWorkspace === portal.workspaceKey;
 
               return (
-                <button
+                <div
                   key={portal.key}
-                  type="button"
-                  disabled={Boolean(launchingKey)}
-                  onClick={() => handlePortalClick(portal)}
-                  className={`group flex flex-col justify-between rounded-2xl border bg-white p-5 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md disabled:opacity-60 ${
+                  className={`group flex flex-col justify-between rounded-2xl border bg-white p-5 text-left shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md ${
                     isActiveWorkspace ? 'border-[#185adb] ring-2 ring-blue-100' : 'border-slate-200/90'
                   } ${accent.ring}`}
                 >
@@ -351,21 +366,36 @@ export const PortalSelector: React.FC = () => {
                     </p>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-3 text-xs font-semibold text-[#185adb]">
-                    <span>
-                      {isLaunching
-                        ? 'Opening dashboard...'
-                        : isAuthenticated
-                          ? 'Open Dashboard'
-                          : 'Continue to Login'}
-                    </span>
-                    {isLaunching ? (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
-                    )}
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <Link
+                      href={`/demo/${portal.key}`}
+                      className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-900 hover:bg-amber-200"
+                    >
+                      <Sparkles className="h-3 w-3" />
+                      <span>Demo</span>
+                    </Link>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(launchingKey)}
+                      onClick={() => handlePortalClick(portal)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#185adb] hover:text-[#144bb8] disabled:opacity-60"
+                    >
+                      <span>
+                        {isLaunching
+                          ? 'Opening...'
+                          : isAuthenticated
+                            ? 'Open Dashboard'
+                            : 'Sign In'}
+                      </span>
+                      {isLaunching ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                      )}
+                    </button>
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

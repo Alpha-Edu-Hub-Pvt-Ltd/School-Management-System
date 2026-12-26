@@ -318,13 +318,21 @@ export default function LoginPage() {
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
                     <span>{selectedPortal ? `${selectedPortal.label} Portal` : 'Institutional Portal'}</span>
                   </div>
-                  <Link
-                    href="/portals"
-                    className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-blue-700 transition-colors"
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>All Portals</span>
-                  </Link>
+                  <div className="inline-flex items-center gap-3">
+                    <Link
+                      href={selectedPortal ? `/demo/${selectedPortal.key}` : '/demo'}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-bold text-amber-700 hover:text-amber-800 transition-colors"
+                    >
+                      <span>Try Demo</span>
+                    </Link>
+                    <Link
+                      href="/portals"
+                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-blue-700 transition-colors"
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>All Portals</span>
+                    </Link>
+                  </div>
                 </div>
                 <h1 className="text-3xl sm:text-[35px] font-extrabold text-slate-900 tracking-tight leading-tight">
                   {selectedPortal ? (

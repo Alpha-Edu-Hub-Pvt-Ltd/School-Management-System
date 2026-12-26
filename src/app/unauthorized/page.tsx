@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ShieldAlert, ArrowLeft, LogIn } from 'lucide-react';
+import { ShieldAlert, ArrowLeft, LogIn, Sparkles } from 'lucide-react';
 
 export default function UnauthorizedPage() {
   return (
@@ -16,11 +16,19 @@ export default function UnauthorizedPage() {
 
         <div className="space-y-3">
           <Link
-            href="/"
-            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#FA896B] hover:bg-[#e07559] text-white font-medium shadow-sm transition-all text-sm"
+            href="/demo"
+            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#185adb] hover:bg-[#144bb8] text-white font-semibold shadow-sm transition-all text-sm"
+          >
+            <Sparkles className="w-4 h-4" />
+            Explore All 12 Demo Portals
+          </Link>
+
+          <Link
+            href="/portals"
+            className="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl border border-gray-200 hover:bg-gray-50 text-[#111C2D] font-medium transition-all text-sm"
           >
             <ArrowLeft className="w-4 h-4" />
-            Return to Dashboard
+            Go to Portal Selector
           </Link>
 
           <Link
