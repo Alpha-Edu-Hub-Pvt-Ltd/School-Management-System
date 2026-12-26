@@ -349,7 +349,7 @@ export const PortalSelector: React.FC = () => {
                         </span>
                       ) : portal.authMethod === 'google_oauth' ? (
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
-                          Google SSO
+                          SSO Paused
                         </span>
                       ) : (
                         <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${accent.badge}`}>
