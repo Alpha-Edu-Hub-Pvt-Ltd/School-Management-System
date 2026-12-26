@@ -18,7 +18,13 @@ import {
   ArrowRight,
   Smartphone,
   X,
+  LayoutGrid,
 } from 'lucide-react';
+import {
+  getPortalByKey,
+  sanitizeInternalRedirect,
+  type PortalDefinition,
+} from '@/lib/auth/portals';
 
 const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
   ssr: false,
@@ -38,19 +44,64 @@ export default function LoginPage() {
 
   // Search Param Handlers (Read client-side without Next.js Suspense de-optimization)
   const [redirectParam, setRedirectParam] = useState<string | null>(null);
+  const [selectedPortal, setSelectedPortal] = useState<PortalDefinition | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isStudentAppOnly, setIsStudentAppOnly] = useState(false);
+  const [existingSessionName, setExistingSessionName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const redirect = params.get('redirect');
-      const error = params.get('error');
-      const studentApp = params.get('studentApp');
-      if (redirect) setRedirectParam(redirect);
-      if (error) setErrorMessage(decodeURIComponent(error));
-      if (studentApp === '1') setIsStudentAppOnly(true);
-    }
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const safeRedirect = sanitizeInternalRedirect(params.get('redirect'));
+    const error = params.get('error');
+    const studentApp = params.get('studentApp');
+    const portal = getPortalByKey(params.get('portal'));
+
+    if (safeRedirect) setRedirectParam(safeRedirect);
+    if (portal) setSelectedPortal(portal);
+    if (error) setErrorMessage(decodeURIComponent(error));
+    if (studentApp === '1') setIsStudentAppOnly(true);
+
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/session', { cache: 'no-store' });
+        const data = await res.json();
+        if (!active || !res.ok || !data?.success || !data.authenticated) return;
+
+        const authorized: string[] = Array.isArray(data.authorizedPortals)
+          ? data.authorizedPortals
+          : [];
+        if (portal) {
+          if (authorized.includes(portal.key)) {
+            const wsRes = await fetch('/api/auth/workspace', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ portal: portal.key }),
+            });
+            const wsData = await wsRes.json().catch(() => ({}));
+            if (wsRes.ok && wsData?.destinationUrl) {
+              window.location.replace(wsData.destinationUrl);
+              return;
+            }
+          } else {
+            setErrorMessage(
+              `Your active account does not have access to the ${portal.label} portal, or that module is disabled for your institution.`
+            );
+          }
+        } else if (safeRedirect) {
+          setExistingSessionName(data.user?.name || data.user?.email || 'your account');
+        } else {
+          setExistingSessionName(data.user?.name || data.user?.email || 'your account');
+        }
+      } catch {
+        // Non-blocking session probe
+      }
+    })();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Step 1: Credentials
@@ -126,6 +177,7 @@ export default function LoginPage() {
           body: JSON.stringify({
             email: emailToUse.trim(),
             password: passwordToUse.trim(),
+            portal: selectedPortal?.key || undefined,
             turnstileToken: turnstileToken || undefined,
           }),
         });
@@ -133,7 +185,7 @@ export default function LoginPage() {
         const result = await response.json();
 
         if (response.ok && result.success && result.redirectUrl) {
-          navigateTo(redirectParam || result.redirectUrl);
+          navigateTo(selectedPortal ? result.redirectUrl : (redirectParam || result.redirectUrl));
         } else if (result.requiresOtp && result.challengeId) {
           setChallengeId(result.challengeId);
           setEmailHint(result.emailHint || null);
@@ -259,22 +311,65 @@ export default function LoginPage() {
              STEP 1: CREDENTIALS (STUDENT, TEACHER, ADMIN)
           ──────────────────────────────────────────────────────── */}
           <div key="credentials-step" className="w-full">
-              {/* Header Title with High-Contrast Institutional Badge */}
+              {/* Header Title with High-Contrast Portal Badge */}
               <div className="mb-8">
-                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold mb-3.5 shadow-2xs">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                  <span>Institutional Portal</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold shadow-2xs">
+                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                    <span>{selectedPortal ? `${selectedPortal.label} Portal` : 'Institutional Portal'}</span>
+                  </div>
+                  <Link
+                    href="/portals"
+                    className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-blue-700 transition-colors"
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>All Portals</span>
+                  </Link>
                 </div>
                 <h1 className="text-3xl sm:text-[35px] font-extrabold text-slate-900 tracking-tight leading-tight">
-                  Login to{' '}
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
-                    Alpha Edu Hub.
-                  </span>
+                  {selectedPortal ? (
+                    <>
+                      Sign in to{' '}
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
+                        {selectedPortal.shortLabel}.
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      Login to{' '}
+                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
+                        Alpha Edu Hub.
+                      </span>
+                    </>
+                  )}
                 </h1>
                 <p className="text-sm text-slate-600 mt-2 font-medium leading-relaxed">
-                  Welcome back! Please enter your institutional credentials to access your dashboard.
+                  {selectedPortal
+                    ? selectedPortal.authMethod === 'google_oauth'
+                      ? 'Super Admin access uses authorized Google SSO only. Password login is disabled for security.'
+                      : selectedPortal.description
+                    : 'Welcome back! Please enter your institutional credentials to access your dashboard.'}
                 </p>
               </div>
+
+              {/* Active session shortcut (never bypasses RBAC — /portals validates server-side) */}
+              {existingSessionName && (
+                <div
+                  role="status"
+                  className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-950"
+                >
+                  <span className="leading-snug">
+                    Already signed in as <strong>{existingSessionName}</strong>.
+                  </span>
+                  <Link
+                    href="/portals"
+                    className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 transition-colors"
+                  >
+                    Open Portals
+                    <ArrowRight className="w-3 h-3" />
+                  </Link>
+                </div>
+              )}
 
               {/* Student App-Only Prompt */}
               {isStudentAppOnly && (

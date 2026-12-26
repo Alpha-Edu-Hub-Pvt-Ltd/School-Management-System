@@ -82,8 +82,15 @@ export default function Navbar() {
             ))}
           </nav>
 
-          {/* Action CTA Buttons: Sleek Login + Pill Get Started */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* Action CTA Buttons: Portals + Login + Pill Get Started */}
+          <div className="hidden md:flex items-center gap-2.5">
+            <Link
+              href="/portals"
+              prefetch={true}
+              className="inline-flex items-center justify-center px-3 py-1.5 text-[13px] font-semibold text-slate-600 hover:text-[#0B72E7] transition-colors"
+            >
+              Portals
+            </Link>
             <Link
               href="/login"
               prefetch={true}
@@ -99,11 +106,11 @@ export default function Navbar() {
           {/* Mobile: Login link + Menu Button */}
           <div className="flex md:hidden items-center gap-1.5">
             <Link
-              href="/login"
+              href="/portals"
               prefetch={true}
               className="inline-flex items-center justify-center px-3 py-1 text-xs font-semibold text-[#0B72E7] hover:bg-blue-50/80 rounded-lg transition-colors"
             >
-              Login
+              Portals
             </Link>
             <button
               type="button"
@@ -131,6 +138,14 @@ export default function Navbar() {
             </Link>
           ))}
           <div className="pt-2 space-y-1.5 border-t border-slate-100">
+            <Link
+              href="/portals"
+              prefetch={true}
+              onClick={() => setMobileMenuOpen(false)}
+              className="block w-full text-center px-4 py-2 text-xs font-semibold text-[#0B72E7] bg-blue-50 hover:bg-blue-100 rounded-xl transition-colors"
+            >
+              All Portals
+            </Link>
             <Link
               href="/login"
               prefetch={true}
