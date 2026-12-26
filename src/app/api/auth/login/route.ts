@@ -8,6 +8,10 @@ import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
+import { isInstitutionFeatureEnabled } from '@/lib/auth/features';
+import { resolveEffectivePermissions } from '@/lib/auth/permissions';
+import { resolvePostLoginRedirect } from '@/lib/auth/portals';
+import type { UserRole } from '@/lib/auth/rbac';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -32,7 +36,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, password, tenantId } = validation.data;
+    const { email, password, tenantId, portal } = validation.data;
     const cleanEmail = email.toLowerCase().trim();
 
     const turnstile = await verifyTurnstileForRequest(
@@ -122,8 +126,6 @@ export async function POST(request: Request) {
 
     // Determine redirect based on role (all institutional flows)
     const isInstitutionalAdmin = result.user.role === 'ADMIN';
-    const isInstitutionalStudent =
-      result.user.role === 'STUDENT' || result.user.role === 'PARENT';
     const clientPlatform = (request.headers.get('x-client-platform') || '').toLowerCase();
     const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase();
     const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
@@ -142,29 +144,91 @@ export async function POST(request: Request) {
       hasWebOrigin ||
       hasBrowserUserAgent;
 
-    if (isInstitutionalStudent && isExplicitWebLogin) {
+    const isParentRole = result.user.role === 'PARENT';
+    const isStudentRole = result.user.role === 'STUDENT';
+
+    if (isExplicitWebLogin && isParentRole) {
       return NextResponse.json(
         {
           success: false,
           code: 'STUDENT_APP_ONLY',
           error:
-            'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
+            'The web parent dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in.',
         },
         { status: 403 }
       );
     }
 
-    // Teacher: role is TEACHER OR email ends with @alphaeduhub.in
-    const isInstitutionalTeacher =
-      result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
+    if (isExplicitWebLogin && isStudentRole) {
+      const studentWebEnabled = await isInstitutionFeatureEnabled(
+        result.user.tenantId,
+        'student_web_portal',
+        false
+      );
+      if (!studentWebEnabled) {
+        return NextResponse.json(
+          {
+            success: false,
+            code: 'STUDENT_APP_ONLY',
+            error:
+              'The web student portal is not enabled for your institution. Please use the Alpha Edu Hub mobile app to sign in.',
+          },
+          { status: 403 }
+        );
+      }
+    }
 
-    let redirectUrl = '/login';
+    // Map JWT role to canonical UserRole for RBAC/portal resolution
+    const jwtRoleToUserRole: Record<string, UserRole> = {
+      SUPER_ADMIN: 'super_admin',
+      ADMIN: 'institution_admin',
+      ACCOUNTANT: 'accountant',
+      TEACHER: 'faculty',
+      STUDENT: 'student',
+      PARENT: 'parent',
+    };
+    const mappedRole: UserRole =
+      jwtRoleToUserRole[String(result.user.role).toUpperCase()] ||
+      (cleanEmail.endsWith('@alphaeduhub.in') ? 'faculty' : 'student');
+
+    let fallbackRedirectUrl = '/login';
     if (result.mustChangePassword) {
-      redirectUrl = '/change-password';
+      fallbackRedirectUrl = '/change-password';
     } else if (isInstitutionalAdmin) {
-      redirectUrl = '/institution';
-    } else if (isInstitutionalTeacher) {
-      redirectUrl = '/new-teacher';
+      fallbackRedirectUrl = '/institution';
+    } else if (result.user.role === 'ACCOUNTANT') {
+      fallbackRedirectUrl = '/institution/fees';
+    } else if (isStudentRole) {
+      fallbackRedirectUrl = '/student';
+    } else if (result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in')) {
+      fallbackRedirectUrl = '/new-teacher';
+    }
+
+    let redirectUrl = fallbackRedirectUrl;
+    let selectedWorkspaceKey: string | null = null;
+
+    if (!result.mustChangePassword && isExplicitWebLogin) {
+      const resolvedCtx = await resolveEffectivePermissions({
+        userId: result.user.userId,
+        name: [result.user.firstName, result.user.lastName].filter(Boolean).join(' '),
+        email: result.user.email || cleanEmail,
+        role: mappedRole,
+        isSuperAdmin: mappedRole === 'super_admin',
+        isInstitutionAdmin: mappedRole === 'institution_admin',
+        tenantId: result.user.tenantId || null,
+      });
+      const portalResolution = resolvePostLoginRedirect(
+        portal,
+        {
+          role: mappedRole,
+          roleSlugs: resolvedCtx.roleSlugs,
+          erpPermissions: resolvedCtx.permissions,
+          enabledModules: resolvedCtx.enabledModules,
+        },
+        fallbackRedirectUrl
+      );
+      redirectUrl = portalResolution.redirectUrl;
+      selectedWorkspaceKey = portalResolution.workspaceKey;
     }
 
     // Browser sessions are authenticated by HttpOnly cookies. Do not expose
@@ -187,6 +251,11 @@ export async function POST(request: Request) {
     });
 
     response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
+    if (isExplicitWebLogin && selectedWorkspaceKey) {
+      response.cookies.set('alpha_workspace', selectedWorkspaceKey, {
+        ...getSessionCookieOptions(result.maxAgeSeconds),
+      });
+    }
     // Remove the legacy HMAC cookie on new sign-ins; legacy sessions remain
     // verifiable only for users who have not signed in again yet.
     response.cookies.set('alpha_session', '', {

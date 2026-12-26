@@ -114,3 +114,10 @@ All automated checks below were executed on branch `security/production-readines
 - **Mobile Repo Isolation (`stu-Teach`)**: Verified `git status -s` completely clean (0 edits).
 - **Pending CI Live Verification**: 7 `RUN_LIVE_STAGING_TESTS` tests + live PostgreSQL 16 execution of migrations `014`–`018` and `seed-erp-rbac.ts` (tracked in `BLOCKERS.md` B-001).
 
+## 17. Centralized 12-Portal Selection & One-Click Launch (`6bd3f4d`)
+- **TypeScript (`npm run type-check`)**: **Passed — 0 errors**.
+- **ESLint (`npm run lint`)**: **Passed — 0 errors, 0 warnings**.
+- **Unit & Integration Suite (`npm test`, offline CI env)**: **Passed — 141 total: 134 pass, 0 fail, 7 skipped**.
+  - Verified `tests/unit/portal-selection-and-auth.test.ts` (5/5 pass): all 12 portals registered, open-redirect sanitization, fail-closed `MODULE_REGISTRY` + RBAC checks, multi-role workspace switching, payroll-only redirect, `student_web_portal` gate, and preserved mobile Bearer login contract.
+- **Production Build (`npm run build`)**: **Passed — `Next.js 16.5.1 (Turbopack)`, 74/74 routes compiled cleanly** (including `/portals`).
+
