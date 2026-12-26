@@ -1,4 +1,5 @@
 import { query, getDbPool, fallbackOnOptionalError } from '@/lib/db';
+import { nextInstitutionCounter } from '@/lib/db/counters';
 import {
   CreateAdmissionApplicationSchema,
   CreateAdmissionApplicationInput,
@@ -25,53 +26,23 @@ export interface EnrollmentResult {
   studentId: string;
   admissionNumber: string;
   fullName: string;
-}
-
-let admissionTableReady = false;
-async function ensureAdmissionTable() {
-  if (admissionTableReady) return;
-  await query(`
-    CREATE TABLE IF NOT EXISTS institutional_admissions (
-      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-      institution_id UUID NOT NULL,
-      application_number VARCHAR(60) NOT NULL,
-      class_grade VARCHAR(80),
-      student_first_name VARCHAR(100) NOT NULL,
-      student_last_name VARCHAR(100),
-      date_of_birth DATE,
-      gender VARCHAR(20),
-      blood_group VARCHAR(20),
-      parent_name VARCHAR(255) NOT NULL,
-      parent_phone VARCHAR(50) NOT NULL,
-      parent_email VARCHAR(255),
-      address TEXT,
-      status VARCHAR(40) DEFAULT 'SUBMITTED',
-      admin_remarks TEXT,
-      created_at TIMESTAMPTZ DEFAULT NOW(),
-      updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
-  `).catch(fallbackOnOptionalError([]));
-  admissionTableReady = true;
+  financeFeeDue?: number;
 }
 
 /**
- * Ingests an online admission application scoped to the resolved institution.
+ * Ingests an online admission application scoped to the resolved institution
+ * using atomic per-institution sequence counters (no runtime DDL).
  */
 export async function submitAdmissionApplication(
   tenantId: string,
   rawInput: CreateAdmissionApplicationInput
 ) {
   const input = CreateAdmissionApplicationSchema.parse(rawInput);
-  await ensureAdmissionTable();
-
-  const currentYear = new Date().getFullYear();
-  const countRows = await query<{ cnt: number }>(
-    `SELECT COUNT(*)::int AS cnt FROM institutional_admissions WHERE institution_id::text = $1;`,
-    [tenantId]
-  ).catch(fallbackOnOptionalError([{ cnt: 0 }]));
-
-  const nextSeq = Number(countRows[0]?.cnt || 0) + 1;
-  const applicationNumber = `ADM-${currentYear}-${String(nextSeq).padStart(4, '0')}-${Math.random().toString(36).slice(2, 5).toUpperCase()}`;
+  const currentYear = String(new Date().getFullYear());
+  const { formatted: applicationNumber } = await nextInstitutionCounter(tenantId, 'admission_app', {
+    academicYear: currentYear,
+    prefix: `APP-${currentYear}-`,
+  });
 
   const classRows = await query<{ class_grade: string }>(
     `SELECT class_grade FROM institutional_classes WHERE id::text = $1 AND institution_id::text = $2 LIMIT 1;`,
@@ -105,7 +76,7 @@ export async function submitAdmissionApplication(
 }
 
 /**
- * Updates the status of an admission application.
+ * Updates the status of an admission application (tenant-scoped).
  */
 export async function updateAdmissionStatus(
   tenantId: string,
@@ -113,7 +84,6 @@ export async function updateAdmissionStatus(
   rawInput: UpdateAdmissionStatusInput
 ) {
   const input = UpdateAdmissionStatusSchema.parse(rawInput);
-  await ensureAdmissionTable();
 
   const updated = await query(
     `UPDATE institutional_admissions
@@ -132,7 +102,8 @@ export async function updateAdmissionStatus(
 }
 
 /**
- * Enrolls an approved admission application into institutional_students inside a transaction.
+ * Enrolls an approved admission application into institutional_students inside a transaction,
+ * checking max_student_capacity before insert and generating an atomic admission number if omitted.
  */
 export async function enrollStudentFromApplication(
   tenantId: string,
@@ -140,13 +111,27 @@ export async function enrollStudentFromApplication(
   rawInput: EnrollStudentFromApplicationInput
 ): Promise<EnrollmentResult> {
   const input = EnrollStudentFromApplicationSchema.parse(rawInput);
-  await ensureAdmissionTable();
-
   const pool = getDbPool();
   const client = await pool.connect();
 
   try {
     await client.query('BEGIN');
+
+    // Enforce institution capacity limit before admitting a new student
+    const capRes = await client.query(
+      `SELECT i.max_student_capacity,
+              (SELECT COUNT(*)::int FROM institutional_students s
+                WHERE s.institution_id = i.id AND s.deleted_at IS NULL) AS active_count
+         FROM institutions i
+        WHERE i.id = $1::uuid
+        LIMIT 1 FOR UPDATE;`,
+      [tenantId]
+    );
+    const maxCap = Number(capRes.rows[0]?.max_student_capacity || 0);
+    const activeCount = Number(capRes.rows[0]?.active_count || 0);
+    if (maxCap > 0 && activeCount >= maxCap) {
+      throw new Error(`Institution student capacity limit (${maxCap}) reached.`);
+    }
 
     const appRows = await client.query(
       `SELECT id::text, student_first_name, student_last_name, date_of_birth, gender, blood_group,
@@ -156,21 +141,7 @@ export async function enrollStudentFromApplication(
        LIMIT 1;`,
       [applicationId, tenantId]
     );
-
-    const app = appRows.rows[0] as
-      | {
-          id: string;
-          student_first_name: string;
-          student_last_name: string | null;
-          date_of_birth: Date | string | null;
-          gender: string | null;
-          blood_group: string | null;
-          parent_name: string;
-          parent_phone: string;
-          parent_email: string | null;
-          class_grade: string | null;
-        }
-      | undefined;
+    const app = appRows.rows[0];
     if (!app) {
       throw new Error('Admission application not found.');
     }
@@ -180,10 +151,18 @@ export async function enrollStudentFromApplication(
       [input.sectionId, tenantId]
     );
     const secRow = secRows.rows[0] as { class_grade?: string; section?: string } | undefined;
-
     const grade = secRow?.class_grade || app.class_grade || 'Grade 1';
     const section = secRow?.section || 'A';
     const fullName = [app.student_first_name, app.student_last_name].filter(Boolean).join(' ').trim();
+
+    const admissionNumber =
+      input.admissionNumber?.trim() ||
+      (
+        await nextInstitutionCounter(tenantId, 'admission_number', {
+          prefix: `ADM-${new Date().getFullYear()}-`,
+          client,
+        })
+      ).formatted;
 
     const studentRes = await client.query(
       `INSERT INTO institutional_students (
@@ -195,7 +174,7 @@ export async function enrollStudentFromApplication(
        RETURNING id::text;`,
       [
         tenantId,
-        input.admissionNumber,
+        admissionNumber,
         fullName,
         app.student_first_name,
         app.student_last_name || '',
@@ -218,11 +197,10 @@ export async function enrollStudentFromApplication(
     );
 
     await client.query('COMMIT');
-
     return {
       applicationId,
       studentId: studentRes.rows[0]?.id || '',
-      admissionNumber: input.admissionNumber,
+      admissionNumber,
       fullName,
     };
   } catch (err) {
