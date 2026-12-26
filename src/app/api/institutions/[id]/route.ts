@@ -18,6 +18,9 @@ export async function GET(
 
   try {
     const { id } = await params;
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid institution UUID is required' }, { status: 400 });
+    }
     const res = await query('SELECT * FROM institutions WHERE id = $1', [id]);
     if (!res.length) {
       return NextResponse.json(
@@ -43,9 +46,13 @@ export async function PUT(
     const auth = await requireSuperAdminOrInstitutionAdmin(request, id);
     if (!auth.ok) return auth.response;
 
+    if (!id || !isValidUUID(id)) {
+      return NextResponse.json({ success: false, error: 'Valid institution UUID is required' }, { status: 400 });
+    }
+
     const body = await request.json();
 
-    // Prevent non-Super Admins from altering plan, billing, capacity, or lifecycle status
+    // Prevent non-Super Admins from altering plan, billing, capacity, lifecycle status, branding, or features
     if (!auth.actor.isSuperAdmin) {
       const restrictedFields = [
         'plan_id',
@@ -58,10 +65,20 @@ export async function PUT(
         'next_due_date',
         'billing_cycle',
         'status',
+        'features',
+        'app_display_name',
+        'primary_color',
+        'teacher_primary_color',
+        'logo_url',
+        'tagline',
       ];
       if (restrictedFields.some((f) => body[f] !== undefined)) {
         return NextResponse.json(
-          { success: false, error: 'Forbidden: Only Super Admin may modify billing, plan, capacity, or status.' },
+          {
+            success: false,
+            error:
+              'Forbidden: Only Super Admin may modify billing, plan, capacity, status, branding, or feature flags.',
+          },
           { status: 403 }
         );
       }
@@ -181,7 +198,7 @@ export async function PUT(
         teacher_primary_color = CASE WHEN $23::boolean THEN $24 ELSE teacher_primary_color END,
         logo_url = CASE WHEN $25::boolean THEN $26 ELSE logo_url END,
         tagline = CASE WHEN $27::boolean THEN $28 ELSE tagline END,
-        features = CASE WHEN $29::boolean THEN $30::jsonb ELSE features END,
+        features = CASE WHEN $29::boolean THEN COALESCE(features, '{}'::jsonb) || $30::jsonb ELSE features END,
         location = COALESCE($2, location),
         city = COALESCE($3, city),
         state = COALESCE($4, state),
@@ -256,6 +273,8 @@ export async function PUT(
     invalidateCache('api_institutions');
     invalidateCache('api_dashboard');
     invalidateCache(`api_institution_data_${id}`);
+    invalidateCache(`api_inst_profile_public_${id}`);
+    invalidateCache(`api_inst_profile_root_${id}`);
     invalidateCache('tenant_ctx_');
 
     return NextResponse.json({

@@ -3,6 +3,8 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
+import { requireInstitutionFeature } from '@/lib/auth/features';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,7 +18,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
-    if (process.env.ENABLE_RAZORPAY_CHECKOUT === 'false') {
+    if (!isRazorpayCheckoutEnabled()) {
       return NextResponse.json(
         {
           success: false,
@@ -26,6 +28,9 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+
+    const featureBlocked = await requireInstitutionFeature(instId, 'online_fees', 'Online fee payments');
+    if (featureBlocked) return featureBlocked;
 
     const body = await request.json().catch(() => null);
     const studentId = String(body?.student_id || '').trim();

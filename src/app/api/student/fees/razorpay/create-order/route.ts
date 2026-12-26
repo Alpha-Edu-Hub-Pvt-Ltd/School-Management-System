@@ -3,6 +3,7 @@ import { fallbackOnOptionalError, getHttpErrorStatus, query } from '@/lib/db';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { requireInstitutionFeature } from '@/lib/auth/features';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
         { status: 403 }
       );
     }
-    if (process.env.ENABLE_RAZORPAY_CHECKOUT === 'false') {
+    if (!isRazorpayCheckoutEnabled()) {
       return NextResponse.json(
         {
           success: false,
