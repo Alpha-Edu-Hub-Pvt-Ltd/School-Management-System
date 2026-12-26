@@ -56,11 +56,7 @@ export async function GET(request: Request) {
       authenticated: Boolean(user),
       user,
       permissions: user ? ROLE_PERMISSIONS[user.role as UserRole] ?? [] : [],
-      erpPermissions: erpContext?.erpPermissions ?? [],
-      enabledModules: erpContext?.enabledModules ?? {},
-      roleSlugs: erpContext?.roleSlugs ?? [],
-      workspaces: erpContext?.workspaces ?? [],
-      activeWorkspace: erpContext?.activeWorkspace ?? null,
+      ...(erpContext ?? {}),
       refreshAvailable,
     },
     {
