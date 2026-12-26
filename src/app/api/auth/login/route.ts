@@ -128,12 +128,19 @@ export async function POST(request: Request) {
     const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase();
     const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
     const originHeader = (request.headers.get('origin') || '').toLowerCase();
+    const loginUserAgent = (request.headers.get('user-agent') || '').toLowerCase();
+    const hasBrowserFetchMetadata = Boolean(secFetchSite) || Boolean(secFetchMode);
+    const hasWebOrigin = Boolean(originHeader) && !originHeader.startsWith('exp://');
+    const hasBrowserUserAgent =
+      /mozilla\/|chrome\/|safari\/|firefox\/|edg\//.test(loginUserAgent) &&
+      !/reactnative|expo/.test(loginUserAgent);
+    // A client-supplied `x-client-platform: mobile` header must never override
+    // browser Fetch Metadata, web Origin, or browser User-Agent signals.
     const isExplicitWebLogin =
       clientPlatform === 'web' ||
-      (clientPlatform !== 'mobile' &&
-        (secFetchSite === 'same-origin' ||
-          secFetchMode === 'cors' ||
-          originHeader.includes('alphaeduhub.in')));
+      hasBrowserFetchMetadata ||
+      hasWebOrigin ||
+      hasBrowserUserAgent;
 
     if (isInstitutionalStudent && isExplicitWebLogin) {
       return NextResponse.json(
