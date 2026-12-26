@@ -264,32 +264,17 @@ export async function POST(request: Request) {
       }
       const institution = instRows[0];
 
-      const [
-        classes,
-        students,
-        teachers,
-        notices,
-        feeStructures,
-        feeRecords,
-        attendanceRecords,
-        examinations,
-        examMarks,
-        assignments,
-      ] = await Promise.all([
-        safeTenantTableQuery(`SELECT * FROM institutional_classes WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_students WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_staff WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_notices WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_fee_structures WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_fee_receipts WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_attendance_records WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_examinations WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_exam_marks WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM institutional_assignments WHERE institution_id = $1;`, [institutionId]),
+      const [classes, students, teachers, notices, feeStructures, feeRecords] = await Promise.all([
+        safeTenantTableQuery(`SELECT * FROM classes WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM students WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM teachers WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM notices WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM fee_structures WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM fee_records WHERE institution_id = $1;`, [institutionId]),
       ]);
 
       const snapshot = {
-        schemaVersion: 2,
+        schemaVersion: 1,
         exportedAt: new Date().toISOString(),
         exportedBy: auth.actor.email,
         institution,
@@ -300,22 +285,14 @@ export async function POST(request: Request) {
           notices: notices.length,
           feeStructures: feeStructures.length,
           feeRecords: feeRecords.length,
-          attendanceRecords: attendanceRecords.length,
-          examinations: examinations.length,
-          examMarks: examMarks.length,
-          assignments: assignments.length,
         },
         tables: {
-          institutional_classes: classes,
-          institutional_students: students,
-          institutional_staff: teachers,
-          institutional_notices: notices,
-          institutional_fee_structures: feeStructures,
-          institutional_fee_receipts: feeRecords,
-          institutional_attendance_records: attendanceRecords,
-          institutional_examinations: examinations,
-          institutional_exam_marks: examMarks,
-          institutional_assignments: assignments,
+          classes,
+          students,
+          teachers,
+          notices,
+          fee_structures: feeStructures,
+          fee_records: feeRecords,
         },
       };
 

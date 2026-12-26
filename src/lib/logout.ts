@@ -40,7 +40,6 @@ export async function performSecureLogout(redirectTo: string = '/login'): Promis
         'session_token',
         'alpha_session',
         'alpha_active_institution_id',
-        'alpha_workspace',
         'aeh_session',
         'auth_token',
         'sb-access-token',
@@ -53,11 +52,6 @@ export async function performSecureLogout(redirectTo: string = '/login'): Promis
         }
       });
     }
-  } catch {}
-
-  try {
-    const instCtx = await import('@/context/InstitutionContext');
-    instCtx.clearInstitutionClientCache?.();
   } catch {}
 
   // 4. Purge client storage caches

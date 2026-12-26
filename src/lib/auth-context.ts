@@ -173,28 +173,20 @@ export async function getCachedUserProfile(userId: string) {
       full_name: string | null;
       email: string | null;
       institution_id: string | null;
-      designation: string | null;
-      department: string | null;
-      staff_type: string | null;
     }>(
-      `SELECT id, full_name, email, institution_id, designation, department, staff_type
-       FROM institutional_staff WHERE id::text = $1 LIMIT 1`,
+      `SELECT id, full_name, email, institution_id FROM institutional_staff WHERE id::text = $1 LIMIT 1`,
       [userId]
     );
 
     if (staffRows[0]) {
       const s = staffRows[0];
       const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
-      const hint = `${s.designation || ''} ${s.department || ''} ${s.staff_type || ''}`.toLowerCase();
-      const resolvedRole: RoleType = /\b(accountant|accounts\s+officer|bursar|cashier|finance\s+officer)\b/.test(hint)
-        ? 'ACCOUNTANT'
-        : 'TEACHER';
       const user = {
         id: s.id,
-        firstName: parts[0] || (resolvedRole === 'ACCOUNTANT' ? 'Accountant' : 'Faculty'),
+        firstName: parts[0] || 'Faculty',
         lastName: parts.slice(1).join(' '),
         email: s.email || '',
-        role: resolvedRole,
+        role: 'TEACHER' as RoleType,
         avatarUrl: null,
         tenantId: s.institution_id,
       };

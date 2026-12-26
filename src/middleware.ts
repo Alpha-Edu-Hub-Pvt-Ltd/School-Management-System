@@ -27,8 +27,6 @@ function createRouteMatcher(patterns: string[]) {
 // Protected Route Matchers
 const isPublicRoute = createRouteMatcher([
   '/',
-  '/demo(.*)',
-  '/portals(.*)',
   '/login(.*)',
   '/sign-in(.*)',
   '/sign-up(.*)',
@@ -40,7 +38,6 @@ const isPublicRoute = createRouteMatcher([
 const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)', '/super-admin(.*)']);
 const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
-const isStudentWebRoute = createRouteMatcher(['/student(.*)']);
 const isRetiredStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
 function isAccountantInstitutionSubpath(pathname: string): boolean {
@@ -49,34 +46,8 @@ function isAccountantInstitutionSubpath(pathname: string): boolean {
     pathname.startsWith('/institution/fees') ||
     pathname.startsWith('/institution/payroll') ||
     pathname.startsWith('/institution/billing') ||
-    pathname.startsWith('/institution/reports') ||
-    pathname.startsWith('/institution/admissions') ||
-    pathname.startsWith('/institution/smart-id') ||
-    pathname.startsWith('/institution/approvals')
+    pathname.startsWith('/institution/reports')
   );
-}
-
-const DEPARTMENT_WORKSPACE_PREFIXES: Record<string, string[]> = {
-  principal: ['/institution/principal'],
-  admissions: ['/institution/admissions'],
-  finance: ['/institution/fees', '/institution/billing', '/institution/reports'],
-  academics: ['/institution/classes', '/institution/timetable'],
-  examinations: ['/institution/examinations', '/institution/results'],
-  hr: ['/institution/staff', '/institution/leaves', '/institution/duties'],
-  payroll: ['/institution/payroll'],
-  attendance: ['/institution/attendance'],
-  library: ['/institution/library'],
-  smart_id: ['/institution/smart-id'],
-  approvals: ['/institution/approvals'],
-};
-
-function isAuthorizedDepartmentSubpath(pathname: string, erpWorkspaces?: string[]): boolean {
-  if (!erpWorkspaces || erpWorkspaces.length === 0) return false;
-  return erpWorkspaces.some((ws) => {
-    const prefixes = DEPARTMENT_WORKSPACE_PREFIXES[ws];
-    if (!prefixes) return false;
-    return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-  });
 }
 
 function isPublicInstitutionSubpath(pathname: string): boolean {
@@ -222,8 +193,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isProtected =
       isSuperAdminRoute(request) ||
       (isInstitutionRoute(request) && !isPublicInstitutionSubpath(pathname)) ||
-      isNewTeacherRoute(request) ||
-      isStudentWebRoute(request);
+      isNewTeacherRoute(request);
 
     if (session?.mustChangePassword && (isProtected || (isApiRoute && !pathname.startsWith('/api/auth/')))) {
       if (isApiRoute) {
@@ -249,9 +219,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         return NextResponse.json({ success: false, error: 'Unauthorized: Authentication required.' }, { status: 401 });
       }
       const loginUrl = new URL('/login', request.url);
-      if (isStudentWebRoute(request)) {
-        loginUrl.searchParams.set('portal', 'student');
-      }
       loginUrl.searchParams.set('redirect', pathname);
       return NextResponse.redirect(loginUrl);
     }
@@ -267,11 +234,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         isInstitutionRoute(request) &&
         !isPublicInstitutionSubpath(pathname) &&
         !['ADMIN', 'SUPER_ADMIN'].includes(session.role) &&
-        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname)) &&
-        !(
-          ['TEACHER', 'ACCOUNTANT'].includes(session.role) &&
-          isAuthorizedDepartmentSubpath(pathname, session.erpWorkspaces)
-        )
+        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname))
       ) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
@@ -279,11 +242,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
 
       if (isNewTeacherRoute(request) && !['TEACHER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Teacher privileges required.' }, { status: 403 });
-        return NextResponse.redirect(new URL('/unauthorized', request.url));
-      }
-
-      if (isStudentWebRoute(request) && session.role !== 'STUDENT') {
-        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Student privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
     }

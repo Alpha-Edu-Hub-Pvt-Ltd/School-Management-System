@@ -90,11 +90,8 @@ async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null>
     id: string;
     full_name: string | null;
     institution_id: string | null;
-    designation: string | null;
-    department: string | null;
-    staff_type: string | null;
   }>(
-    `SELECT id, full_name, institution_id, designation, department, staff_type
+    `SELECT id, full_name, institution_id
      FROM institutional_staff
      WHERE LOWER(email) = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
      LIMIT 1`,
@@ -102,15 +99,12 @@ async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null>
   );
 
   if (staffRows[0]) {
-    const s = staffRows[0];
-    const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
-    const hint = `${s.designation || ''} ${s.department || ''} ${s.staff_type || ''}`.toLowerCase();
-    const isAccountant = /\b(accountant|accounts\s+officer|bursar|cashier|finance\s+officer)\b/.test(hint);
+    const parts = String(staffRows[0].full_name || 'Faculty').trim().split(/\s+/);
     return {
-      id: s.id,
-      role: isAccountant ? Role.ACCOUNTANT : Role.TEACHER,
-      tenantId: s.institution_id,
-      firstName: parts[0] || (isAccountant ? 'Accountant' : 'Faculty'),
+      id: staffRows[0].id,
+      role: Role.TEACHER,
+      tenantId: staffRows[0].institution_id,
+      firstName: parts[0] || 'Faculty',
       lastName: parts.slice(1).join(' '),
     };
   }

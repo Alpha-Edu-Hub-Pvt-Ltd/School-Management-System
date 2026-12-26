@@ -88,17 +88,6 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
     if (payload.firstName !== undefined && typeof payload.firstName !== 'string') return null;
     if (payload.lastName !== undefined && typeof payload.lastName !== 'string') return null;
     if (payload.mustChangePassword !== undefined && typeof payload.mustChangePassword !== 'boolean') return null;
-    let erpWorkspaces: string[] | undefined;
-    if (payload.erpWorkspaces !== undefined) {
-      if (
-        !Array.isArray(payload.erpWorkspaces) ||
-        payload.erpWorkspaces.length > 20 ||
-        payload.erpWorkspaces.some((w) => typeof w !== 'string' || !/^[a-z0-9_]{1,32}$/.test(w))
-      ) {
-        return null;
-      }
-      erpWorkspaces = payload.erpWorkspaces as string[];
-    }
     if (payload.issuedAtMs !== undefined && (
       typeof payload.issuedAtMs !== 'number' ||
       !Number.isFinite(payload.issuedAtMs) ||
@@ -113,7 +102,6 @@ export async function verifySessionToken(token: string): Promise<JWTPayload | nu
       firstName: payload.firstName as string | undefined,
       lastName: payload.lastName as string | undefined,
       mustChangePassword: payload.mustChangePassword === true,
-      ...(erpWorkspaces ? { erpWorkspaces } : {}),
       issuedAtMs: typeof payload.issuedAtMs === 'number' ? payload.issuedAtMs : undefined,
       iat: payload.iat,
       exp: payload.exp,

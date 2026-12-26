@@ -7,11 +7,7 @@ import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
-import { isInstitutionFeatureEnabled } from '@/lib/auth/features';
-import { resolveEffectivePermissions } from '@/lib/auth/permissions';
-import { resolvePostLoginRedirect } from '@/lib/auth/portals';
-import { createSessionToken } from '@/lib/jwt';
-import type { UserRole } from '@/lib/auth/rbac';
+import { verifyTurnstileForRequest } from '@/lib/security/turnstile';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -36,15 +32,26 @@ export async function POST(request: Request) {
       );
     }
 
-    const { email, password, tenantId, portal } = validation.data;
+    const { email, password, tenantId } = validation.data;
     const cleanEmail = email.toLowerCase().trim();
+
+    const turnstile = await verifyTurnstileForRequest(
+      request,
+      body?.turnstileToken || body?.['cf-turnstile-response']
+    );
+    if (!turnstile.ok) {
+      return NextResponse.json(
+        { success: false, error: turnstile.error || 'Security verification failed.' },
+        { status: 403 }
+      );
+    }
 
     // Enforce Google OAuth only for Super Admin — no password login allowed
     if (isAuthorizedSuperAdminEmail(cleanEmail) || cleanEmail.includes('superadmin')) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Super Admin password login is disabled. Google login is temporarily paused pending redesign.',
+          error: 'Super Admin password login is disabled. Please sign in using your authorized Google account via "Super admin?".',
         },
         { status: 403 }
       );
@@ -115,6 +122,8 @@ export async function POST(request: Request) {
 
     // Determine redirect based on role (all institutional flows)
     const isInstitutionalAdmin = result.user.role === 'ADMIN';
+    const isInstitutionalStudent =
+      result.user.role === 'STUDENT' || result.user.role === 'PARENT';
     const clientPlatform = (request.headers.get('x-client-platform') || '').toLowerCase();
     const secFetchMode = (request.headers.get('sec-fetch-mode') || '').toLowerCase();
     const secFetchSite = (request.headers.get('sec-fetch-site') || '').toLowerCase();
@@ -133,118 +142,29 @@ export async function POST(request: Request) {
       hasWebOrigin ||
       hasBrowserUserAgent;
 
-    const isParentRole = result.user.role === 'PARENT';
-    const isStudentRole = result.user.role === 'STUDENT';
-
-    if (isExplicitWebLogin && isParentRole) {
+    if (isInstitutionalStudent && isExplicitWebLogin) {
       return NextResponse.json(
         {
           success: false,
           code: 'STUDENT_APP_ONLY',
           error:
-            'The web parent dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in.',
+            'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
         },
         { status: 403 }
       );
     }
 
-    if (isExplicitWebLogin && isStudentRole) {
-      const studentWebEnabled = await isInstitutionFeatureEnabled(
-        result.user.tenantId,
-        'student_web_portal',
-        false
-      );
-      if (!studentWebEnabled) {
-        return NextResponse.json(
-          {
-            success: false,
-            code: 'STUDENT_APP_ONLY',
-            error:
-              'The web student portal is not enabled for your institution. Please use the Alpha Edu Hub mobile app to sign in.',
-          },
-          { status: 403 }
-        );
-      }
-    }
+    // Teacher: role is TEACHER OR email ends with @alphaeduhub.in
+    const isInstitutionalTeacher =
+      result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
 
-    // Map JWT role to canonical UserRole for RBAC/portal resolution
-    const jwtRoleToUserRole: Record<string, UserRole> = {
-      SUPER_ADMIN: 'super_admin',
-      ADMIN: 'institution_admin',
-      ACCOUNTANT: 'accountant',
-      TEACHER: 'faculty',
-      STUDENT: 'student',
-      PARENT: 'parent',
-    };
-    const mappedRole: UserRole =
-      jwtRoleToUserRole[String(result.user.role).toUpperCase()] ||
-      (cleanEmail.endsWith('@alphaeduhub.in') ? 'faculty' : 'student');
-
-    let fallbackRedirectUrl = '/login';
+    let redirectUrl = '/login';
     if (result.mustChangePassword) {
-      fallbackRedirectUrl = '/change-password';
+      redirectUrl = '/change-password';
     } else if (isInstitutionalAdmin) {
-      fallbackRedirectUrl = '/institution';
-    } else if (result.user.role === 'ACCOUNTANT') {
-      fallbackRedirectUrl = '/institution/fees';
-    } else if (isStudentRole) {
-      fallbackRedirectUrl = '/student';
-    } else if (result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in')) {
-      fallbackRedirectUrl = '/new-teacher';
-    }
-
-    let redirectUrl = fallbackRedirectUrl;
-    let selectedWorkspaceKey: string | null = null;
-    let portalDenied = false;
-    let cookieSessionToken = result.token;
-
-    if (!result.mustChangePassword && isExplicitWebLogin) {
-      const resolvedCtx = await resolveEffectivePermissions({
-        userId: result.user.userId,
-        name: [result.user.firstName, result.user.lastName].filter(Boolean).join(' '),
-        email: result.user.email || cleanEmail,
-        role: mappedRole,
-        isSuperAdmin: mappedRole === 'super_admin',
-        isInstitutionAdmin: mappedRole === 'institution_admin',
-        tenantId: result.user.tenantId || null,
-      });
-      const portalResolution = resolvePostLoginRedirect(
-        portal,
-        {
-          role: mappedRole,
-          roleSlugs: resolvedCtx.roleSlugs,
-          erpPermissions: resolvedCtx.permissions,
-          enabledModules: resolvedCtx.enabledModules,
-        },
-        fallbackRedirectUrl
-      );
-      redirectUrl = portalResolution.redirectUrl;
-      selectedWorkspaceKey = portalResolution.workspaceKey;
-      portalDenied = portalResolution.portalDenied;
-
-      const wsKeys = resolvedCtx.workspaces
-        .map((w) => w.key)
-        .filter((k) => /^[a-z0-9_]{1,32}$/.test(k))
-        .slice(0, 20);
-      if (
-        wsKeys.length > 0 &&
-        (mappedRole === 'faculty' || mappedRole === 'accountant')
-      ) {
-        const expStr = result.maxAgeSeconds ? `${result.maxAgeSeconds}s` : '7d';
-        cookieSessionToken = await createSessionToken(
-          {
-            sub: result.user.userId,
-            tenantId: result.user.tenantId,
-            role: result.user.role,
-            email: result.user.email,
-            firstName: result.user.firstName,
-            lastName: result.user.lastName,
-            mustChangePassword: false,
-            erpWorkspaces: wsKeys,
-          },
-          expStr
-        );
-      }
+      redirectUrl = '/institution';
+    } else if (isInstitutionalTeacher) {
+      redirectUrl = '/new-teacher';
     }
 
     // Browser sessions are authenticated by HttpOnly cookies. Do not expose
@@ -262,17 +182,11 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       ...(isExplicitWebLogin ? {} : { token: result.token, supabaseClaimToken }),
-      ...(isExplicitWebLogin && portalDenied ? { portalDenied: true } : {}),
       user: result.user,
       redirectUrl,
     });
 
-    response.cookies.set(SESSION_COOKIE_NAME, cookieSessionToken, cookieOptions);
-    if (isExplicitWebLogin && selectedWorkspaceKey) {
-      response.cookies.set('alpha_workspace', selectedWorkspaceKey, {
-        ...getSessionCookieOptions(result.maxAgeSeconds),
-      });
-    }
+    response.cookies.set(SESSION_COOKIE_NAME, result.token, cookieOptions);
     // Remove the legacy HMAC cookie on new sign-ins; legacy sessions remain
     // verifiable only for users who have not signed in again yet.
     response.cookies.set('alpha_session', '', {

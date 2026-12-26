@@ -11,7 +11,6 @@ const COOKIES_TO_CLEAR = [
   'aeh_session',
   'alpha_session',
   'alpha_active_institution_id',
-  'alpha_workspace',
   'auth_token',
   'sb-access-token',
   'sb-refresh-token',

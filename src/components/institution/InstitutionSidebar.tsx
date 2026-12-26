@@ -24,16 +24,9 @@ import {
   Loader2,
   LifeBuoy,
   Receipt,
-  UserPlus,
-  Library,
-  QrCode,
-  ClipboardCheck,
-  FileClock,
-  Crown,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
-import { useRoleAuth } from '@/context/RoleAuthContext';
 import { performSecureLogout } from '@/lib/logout';
 
 interface NavItem {
@@ -51,7 +44,6 @@ interface NavSection {
 export const InstitutionSidebar: React.FC = () => {
   const pathname = usePathname();
   const { institution, stats } = useInstitution();
-  const { isModuleEnabled, role, hasErpPerm } = useRoleAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -61,20 +53,11 @@ export const InstitutionSidebar: React.FC = () => {
   };
 
   const leaveEnabled = institution?.features?.leave_management !== false;
-  const isAdmin = role === 'super_admin' || role === 'institution_admin';
-  const showPrincipal = isModuleEnabled('principal_dashboard') && (isAdmin || hasErpPerm('principal_dashboard:view'));
-  const showAdmissions = isModuleEnabled('admissions') && (isAdmin || hasErpPerm('admissions:view'));
-  const showLibrary = isModuleEnabled('library') && (isAdmin || hasErpPerm('library:view'));
-  const showSmartId = isModuleEnabled('smart_id') && (isAdmin || hasErpPerm('smart_id:view'));
-  const showApprovals = isModuleEnabled('approval_workflows') && (isAdmin || hasErpPerm('approval_workflows:view'));
-
   const navSections: NavSection[] = [
     {
       title: 'CORE',
       items: [
         { label: 'Dashboard', href: '/institution', icon: LayoutDashboard },
-        ...(showPrincipal ? [{ label: 'Principal Desk', href: '/institution/principal', icon: Crown }] : []),
-        ...(showAdmissions ? [{ label: 'Admissions', href: '/institution/admissions', icon: UserPlus }] : []),
         { label: 'Classes', href: '/institution/classes', icon: BookOpen },
         { label: 'Students', href: '/institution/students', icon: GraduationCap, badge: stats?.studentCount },
         { label: 'Faculty', href: '/institution/staff', icon: Users2, badge: stats?.staffCount },
@@ -83,12 +66,10 @@ export const InstitutionSidebar: React.FC = () => {
       ],
     },
     {
-      title: 'EXAMS & CAMPUS',
+      title: 'EXAMS & GRADING',
       items: [
         { label: 'Examinations', href: '/institution/examinations', icon: Award },
         { label: 'Results', href: '/institution/results', icon: FileSpreadsheet },
-        ...(showLibrary ? [{ label: 'Library', href: '/institution/library', icon: Library }] : []),
-        ...(showSmartId ? [{ label: 'Smart ID', href: '/institution/smart-id', icon: QrCode }] : []),
       ],
     },
     {
@@ -96,31 +77,15 @@ export const InstitutionSidebar: React.FC = () => {
       items: [
         { label: 'Fees', href: '/institution/fees', icon: CreditCard },
         { label: 'Billing', href: '/institution/billing', icon: Receipt },
+        { label: 'Support', href: '/institution/support', icon: LifeBuoy },
         { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
         ...(leaveEnabled ? [{ label: 'Leaves', href: '/institution/leaves', icon: CalendarDays }] : []),
         { label: 'Duties', href: '/institution/duties', icon: Briefcase },
         { label: 'Notices', href: '/institution/notices', icon: Megaphone },
         { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
-        { label: 'Support', href: '/institution/support', icon: LifeBuoy },
+        { label: 'Settings', href: '/institution/settings', icon: Settings },
       ],
     },
-    ...(isAdmin || showApprovals
-      ? [
-          {
-            title: 'GOVERNANCE',
-            items: [
-              ...(showApprovals ? [{ label: 'Approvals', href: '/institution/approvals', icon: ClipboardCheck }] : []),
-              ...(isAdmin
-                ? [
-                    { label: 'Access Control', href: '/institution/access', icon: ShieldCheck },
-                    { label: 'Audit Logs', href: '/institution/audit-logs', icon: FileClock },
-                    { label: 'Settings', href: '/institution/settings', icon: Settings },
-                  ]
-                : []),
-            ],
-          },
-        ]
-      : []),
   ];
 
   const currentSchoolName = institution?.name || 'Loading Campus...';

@@ -14,9 +14,6 @@ export async function GET(request: Request) {
 
     const auth = await requireStudentAccess(request, requestedStudentId);
     if (!auth.ok) return auth.response;
-    if (auth.actor.role === 'accountant') {
-      return NextResponse.json({ success: false, error: 'Forbidden: Exam records are restricted.' }, { status: 403 });
-    }
 
     const instId = auth.tenant.id;
     const studentId = auth.effectiveStudentId;
@@ -104,10 +101,9 @@ export async function GET(request: Request) {
            FROM institutional_exam_marks m
            JOIN institutional_examinations e ON e.id = m.exam_id
            WHERE m.exam_id = ANY($1::uuid[])
-             AND m.student_id = $2
-             AND m.institution_id = $3
+             AND (m.student_id = $2 OR (m.class_grade = $3 AND m.section = $4 AND m.student_name ILIKE $5))
              AND (e.status = 'Results Published' OR m.status = 'published');`,
-          [examIds, student.id || '00000000-0000-0000-0000-000000000000', instId]
+          [examIds, student.id || '00000000-0000-0000-0000-000000000000', currentGrade, currentSection, `%${student.full_name || ''}%`]
         ),
       ]);
 
