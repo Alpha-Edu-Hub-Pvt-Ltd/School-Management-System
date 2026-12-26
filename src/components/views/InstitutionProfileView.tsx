@@ -625,7 +625,19 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 
           {/* 6. TAB CONTENT */}
           {activeTab === 'modules' && (
-            <div className="animate-in fade-in duration-200">
+            <div className="space-y-3 animate-in fade-in duration-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-2.5 text-xs text-slate-700">
+                <span>
+                  Super Admin controls which modules are available for this school. Institution Admins assign staff roles &amp; granular permissions for enabled modules inside{' '}
+                  <span className="font-semibold text-[#185adb]">Access Control</span>.
+                </span>
+                <a
+                  href={`/institution/access?institutionId=${encodeURIComponent(institutionId)}`}
+                  className="font-semibold text-[#185adb] underline-offset-2 hover:underline"
+                >
+                  Open Access Control →
+                </a>
+              </div>
               <InstitutionModulesPanel
                 institutionId={institutionId}
                 institutionName={profileData?.institution?.name || initialData?.name}
