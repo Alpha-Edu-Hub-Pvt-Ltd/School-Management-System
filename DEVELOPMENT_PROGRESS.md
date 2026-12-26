@@ -13,10 +13,10 @@ Workflow: Sequential commits labeled `[Owner: <Name> | Day <N>]`, single consoli
 | 6 | 2 | 2 | Bilal | Update `src/lib/security/audit.ts` & `src/lib/audit.ts` for structured tenant/actor/module columns | DONE | `c71cdac` | typecheck PASS |
 | 7 | 2 | 3 | Sachin | Shared gates: `ModuleGate`, `PermissionGate`, `ModuleDisabledState`, `WorkspaceSwitcher` | DONE | `dbf6d22` | typecheck PASS |
 | 8 | 2 | 4 | Sandeep | Day 2 unit/SQL static validation tests for migrations & audit | DONE | Committed on branch | typecheck, lint, 106/106 tests |
-| 9 | 3 | 1 | Bilal | 7-step `permissions.ts`, `workspace.ts`, staff role fix, `rbac.ts`, `features.ts`, `guards.ts`, 9 RBAC/approval APIs | PENDING | - | - |
-| 10 | 3 | 2 | Anupam | Migrations `016`, `017`, `018` + rollbacks (admissions/finance, library/smart-id, attendance corrections) | PENDING | - | - |
-| 11 | 3 | 3 | Sachin | Update `RoleAuthContext.tsx`, `InstitutionContext.tsx`, `logout.ts` (cache clear) | PENDING | - | - |
-| 12 | 3 | 4 | Sandeep | Tests for 7-step RBAC precedence, revocation, accountant login, fail-closed modules | PENDING | - | - |
+| 9 | 3 | 1 | Bilal | 7-step `permissions.ts`, `workspace.ts`, staff role fix, `rbac.ts`, `features.ts`, `guards.ts`, 9 RBAC/approval APIs | DONE | `d7420d1` + session compat fix | typecheck PASS |
+| 10 | 3 | 2 | Anupam | Migrations `016`, `017`, `018` + rollbacks (admissions/finance, library/smart-id, attendance corrections) | DONE | `998e9a3` | static SQL verified |
+| 11 | 3 | 3 | Sachin | Update `RoleAuthContext.tsx`, `InstitutionContext.tsx`, `logout.ts` (cache clear) | DONE | `874b416` | typecheck PASS |
+| 12 | 3 | 4 | Sandeep | Tests for 7-step RBAC precedence, revocation, accountant login, fail-closed modules | DONE | Committed on branch | typecheck, lint, 112/112 tests |
 | 13 | 4 | 1 | Bilal | Enforce `requireRootOwner` on AI assistant mutating superadmin actions, verify `perm_version` | PENDING | - | - |
 | 14 | 4 | 2 | Anupam | Super Admin modules API, analytics API, `InstitutionModulesPanel`, profile/capacity/status/provision-fresh fixes, backfill SQL | PENDING | - | - |
 | 15 | 4 | 3 | Sachin | `/super-admin` redirect to `/new-superadmin`, wire `InstitutionModulesPanel` in `SuperAdminConsole` | PENDING | - | - |

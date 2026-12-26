@@ -76,3 +76,9 @@ All automated checks below were executed on branch `security/production-readines
 - **Sachin (`dbf6d22`)**: Shared `ModuleGate`, `PermissionGate`, `ModuleDisabledState`, `WorkspaceSwitcher`. `type-check` PASS.
 - **Sandeep (Day 2 tests)**: `type-check` PASS, `lint` PASS, `npm test` **113 total — 106 pass, 0 fail, 7 skipped** (`8685 ms`). Verified `tests/unit/day2-audit-and-migrations.test.ts` (5/5 pass). Live PG execution deferred to CI (B-001).
 
+## 11. 15-Day ERP Transformation — Day 3 Verification
+- **Bilal (`d7420d1`)**: 7-step `permissions.ts`, `workspace.ts`, staff role resolution (`ACCOUNTANT` vs `TEACHER`), `rbac.ts`, fail-closed `features.ts`, hardened `requireStudentAccess`, 9 RBAC/approval/workspace APIs, plus unauthenticated `/api/auth/session` strict backward-compat fix.
+- **Anupam (`998e9a3`)**: Migrations `016`, `017`, `018` + rollbacks.
+- **Sachin (`874b416`)**: `RoleAuthContext`, `InstitutionContext` cache clearing, `logout.ts` workspace cleanup.
+- **Sandeep (Day 3 tests)**: `type-check` PASS, `lint` PASS, `npm test` **119 total — 112 pass, 0 fail, 7 skipped** (`9353 ms`). Verified `tests/unit/day3-rbac-engine.test.ts` (6/6 pass) & `session-response.test.ts`.
+
