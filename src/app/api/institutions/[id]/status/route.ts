@@ -20,7 +20,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { status } = body; // 'active', 'pending', 'inactive', 'suspended', 'maintenance'
+    const { status, reason } = body; // 'active', 'pending', 'inactive', 'suspended', 'maintenance'
 
     if (!['active', 'pending', 'inactive', 'suspended', 'maintenance'].includes(status)) {
       return NextResponse.json(
@@ -41,15 +41,35 @@ export async function POST(
     }
 
     const currentInst = currentRes[0];
+    const cleanReason = typeof reason === 'string' && reason.trim() ? reason.trim() : null;
     const updated = await query(
       `
       UPDATE institutions 
-      SET status = $1, updated_at = NOW()
+      SET status = $1,
+          suspended_reason = CASE WHEN $1 = 'suspended' THEN $3 ELSE NULL END,
+          suspended_at = CASE WHEN $1 = 'suspended' THEN NOW() ELSE NULL END,
+          updated_at = NOW()
       WHERE id = $2
       RETURNING *;
     `,
-      [status, id]
-    );
+      [status, id, cleanReason]
+    ).catch(async (err: any) => {
+      if (err?.code === '42703') {
+        return query(
+          `UPDATE institutions SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING *;`,
+          [status, id]
+        );
+      }
+      throw err;
+    });
+
+    if (status === 'suspended' || status === 'inactive') {
+      await query(
+        `UPDATE auth_refresh_tokens SET revoked_at = NOW()
+         WHERE tenant_id = $1 AND revoked_at IS NULL;`,
+        [id]
+      ).catch(() => {});
+    }
 
     // If transitioned to active, dispatch Institutional Admin Dashboard credentials
     let emailStatus = null;

@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { TENANT_COOKIE_NAME } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
-import { requireSuperAdmin } from '@/lib/auth/guards';
+import { requireRootOwner } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {
