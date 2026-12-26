@@ -82,36 +82,59 @@ export async function deleteInstitutionCascade(institutionId: string): Promise<D
     }
     const targetInst = instRes.rows[0];
 
+    // Helper for optional/extended tenant tables inside the same transaction
+    // Always uses SAVEPOINT so a missing table never aborts the PG transaction (25P02).
+    const safeSavepointDelete = async (sql: string, params: unknown[]) => {
+      await client.query('SAVEPOINT sp_opt_del');
+      try {
+        const res = await client.query(sql, params);
+        await client.query('RELEASE SAVEPOINT sp_opt_del');
+        return res.rowCount || 0;
+      } catch {
+        await client.query('ROLLBACK TO SAVEPOINT sp_opt_del');
+        return 0;
+      }
+    };
+
     // 2. Cascade delete all dependent relational tables in strict foreign key order
-    // Leaf marks and result audits first
+    // Leaf exam marks, seating, duties, papers, rooms, audits first
+    await safeSavepointDelete('DELETE FROM institutional_exam_seating WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_exam_duties WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_exam_papers WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_exam_rooms WHERE institution_id = $1', [institutionId]);
     const auditRes = await client.query('DELETE FROM institutional_result_audits WHERE institution_id = $1', [institutionId]);
     const marksRes = await client.query('DELETE FROM institutional_exam_marks WHERE institution_id = $1', [institutionId]);
     const examsRes = await client.query('DELETE FROM institutional_examinations WHERE institution_id = $1', [institutionId]);
     const scalesRes = await client.query('DELETE FROM institutional_grading_scales WHERE institution_id = $1', [institutionId]);
-    
-    // Timetable and periods
+
+    // Timetable, calendar, and periods
+    await safeSavepointDelete('DELETE FROM institutional_timetable_drafts WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_timetable_configs WHERE institution_id = $1', [institutionId]);
     const timetableRes = await client.query('DELETE FROM institutional_timetable_master WHERE institution_id = $1', [institutionId]);
     const slotsRes = await client.query('DELETE FROM institutional_period_slots WHERE institution_id = $1', [institutionId]);
     const schedRes = await client.query('DELETE FROM institutional_schedules WHERE institution_id = $1', [institutionId]);
-    await client.query('DELETE FROM institutional_calendar_events WHERE institution_id = $1', [institutionId]).catch(() => {});
-    
-    // Assignments, notices, facilities
+    await safeSavepointDelete('DELETE FROM institutional_calendar_events WHERE institution_id = $1', [institutionId]);
+
+    // Assignments, submissions, study materials, AI conversations, notices, facilities
+    await safeSavepointDelete('DELETE FROM institutional_assignment_submissions WHERE institution_id = $1', [institutionId]);
     const assignRes = await client.query('DELETE FROM institutional_assignments WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_study_materials WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete(
+      'DELETE FROM institutional_ai_messages WHERE conversation_id IN (SELECT id FROM institutional_ai_conversations WHERE institution_id = $1)',
+      [institutionId]
+    );
+    await safeSavepointDelete('DELETE FROM institutional_ai_conversations WHERE institution_id = $1', [institutionId]);
     const noticesRes = await client.query('DELETE FROM institutional_notices WHERE institution_id = $1', [institutionId]);
     const infraRes = await client.query('DELETE FROM institutional_infrastructure WHERE institution_id = $1', [institutionId]);
-    
-    // Helper for optional/extended tenant tables inside the same transaction
-    const safeSavepointDelete = async (sql: string, params: unknown[]) => {
-      await client.query('SAVEPOINT sp_opt_del');
-      try {
-        await client.query(sql, params);
-        await client.query('RELEASE SAVEPOINT sp_opt_del');
-      } catch {
-        await client.query('ROLLBACK TO SAVEPOINT sp_opt_del');
-      }
-    };
 
-    // Purge active tokens, push tokens, attendance, fees, classes & credentials
+    // Purge active tokens, push tokens, attendance, fees, leaves, payroll, admissions, ERP RBAC/library/Smart ID
+    await safeSavepointDelete(
+      `DELETE FROM auth_refresh_tokens WHERE tenant_id::text = $1
+       OR subject_id IN (SELECT id::text FROM institutional_students WHERE institution_id = $1)
+       OR subject_id IN (SELECT id::text FROM institutional_staff WHERE institution_id = $1)
+       OR subject_id = $1`,
+      [institutionId]
+    );
     await safeSavepointDelete(
       `DELETE FROM refresh_tokens WHERE tenant_id::text = $1
        OR user_id::text IN (SELECT id::text FROM institutional_students WHERE institution_id = $1)
@@ -126,23 +149,48 @@ export async function deleteInstitutionCascade(institutionId: string): Promise<D
        OR user_id::text = $1`,
       [institutionId]
     );
-    await safeSavepointDelete('DELETE FROM institutional_attendance WHERE institution_id = $1', [institutionId]);
-    await safeSavepointDelete('DELETE FROM institutional_fees WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM id_card_scan_logs WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM student_id_cards WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM library_loans WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM library_copies WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM library_books WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM attendance_correction_requests WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM admission_followups WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM admission_applications WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM fee_refund_requests WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM fee_discounts WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_admissions WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_attendance_records WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_staff_attendance WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_fee_receipts WHERE institution_id = $1', [institutionId]);
     await safeSavepointDelete('DELETE FROM institutional_fee_structures WHERE institution_id = $1', [institutionId]);
-    await safeSavepointDelete('DELETE FROM institutional_leave_requests WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_leave_applications WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_salary_slips WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_staff_duties WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_class_enrollments WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_class_subjects WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_staff_subjects WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_class_invitations WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institutional_designations WHERE institution_id = $1', [institutionId]);
     await safeSavepointDelete('DELETE FROM institutional_subjects WHERE institution_id = $1', [institutionId]);
     await safeSavepointDelete('DELETE FROM institutional_classes WHERE institution_id = $1', [institutionId]);
-    await safeSavepointDelete('DELETE FROM institutional_academic_settings WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM staff_permission_overrides WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM staff_role_assignments WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM approval_requests WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM institution_counters WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM roles WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM departments WHERE institution_id = $1', [institutionId]);
+    await safeSavepointDelete('DELETE FROM private.institutional_payment_secrets WHERE institution_id = $1', [institutionId]);
 
     // Students and Staff (permanently purge all credentials & profile rows)
     const stuRes = await client.query('DELETE FROM institutional_students WHERE institution_id = $1', [institutionId]);
     const staffRes = await client.query('DELETE FROM institutional_staff WHERE institution_id = $1', [institutionId]);
-    
+
     // Support queries and billing
     const supportRes = await client.query('DELETE FROM institution_support_queries WHERE institution_id = $1', [institutionId]);
     const billRes = await client.query('DELETE FROM subscriptions_billing WHERE institution_id = $1', [institutionId]);
     const actRes = await client.query('DELETE FROM platform_activities WHERE institution_id = $1', [institutionId]);
-    
+
     // Cleanup onboarding meetings by institution name if any
     const meetingsRes = await client.query('DELETE FROM onboarding_meetings WHERE institution_name ILIKE $1', [targetInst.name]);
 
