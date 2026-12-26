@@ -237,7 +237,8 @@ test.describe('Alpha Edu Hub Critical E2E User Journeys', () => {
 
     await page.goto('/institution/classes');
     await expect(page.getByText('Class 10').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Add Grades / Sections' }).click();
+    await page.getByRole('button', { name: 'Expand directory tools' }).click();
+    await page.getByRole('button', { name: 'Add Sections' }).click();
     await expect(page.getByRole('heading', { name: /^Add Grades/ })).toBeVisible();
     await page.getByRole('button', { name: 'Class 9', exact: true }).click();
     const write = page.waitForRequest((request) =>
