@@ -20,7 +20,6 @@ import {
   User,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TeacherSubjectMatrix } from '@/components/institution/staff/TeacherSubjectMatrix';
 
 export type FacultyProfileTab = 'personal' | 'academic' | 'security' | 'employment';
 
@@ -64,10 +63,6 @@ interface TeacherProfileTabProps {
   setFacultyGender: (v: string) => void;
   facultyLanguages: string;
   setFacultyLanguages: (v: string) => void;
-  facultyPrimarySubjects: string[];
-  setFacultyPrimarySubjects: (v: string[]) => void;
-  facultySecondarySubjects: string[];
-  setFacultySecondarySubjects: (v: string[]) => void;
   facultyMaxPeriods: number;
   setFacultyMaxPeriods: (v: number) => void;
   facultyNotes: string;
@@ -134,10 +129,6 @@ export function TeacherProfileTab({
   setFacultyGender,
   facultyLanguages,
   setFacultyLanguages,
-  facultyPrimarySubjects,
-  setFacultyPrimarySubjects,
-  facultySecondarySubjects,
-  setFacultySecondarySubjects,
   facultyMaxPeriods,
   setFacultyMaxPeriods,
   facultyNotes,
@@ -233,8 +224,8 @@ export function TeacherProfileTab({
                 {isSavingFacultyProfile
                   ? 'Saving...'
                   : facultyProfileSaved
-                  ? 'Saved Successfully'
-                  : 'Save Changes'}
+                    ? 'Saved Successfully'
+                    : 'Save Changes'}
               </span>
             </button>
           </div>
@@ -462,8 +453,8 @@ export function TeacherProfileTab({
                     required
                     value={facultyFullName}
                     onChange={(e) => setFacultyFullName(e.target.value)}
-                    placeholder="e.g. Dr. Sunita Sharma"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    placeholder="Dr. Sunita Sharma"
+                    className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                   />
                 </div>
 
@@ -476,7 +467,7 @@ export function TeacherProfileTab({
                       type="text"
                       disabled
                       value={teacher?.designation || 'Not specified'}
-                      className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200/90 rounded-xl text-slate-500 font-medium cursor-not-allowed"
+                      className="w-full h-10 px-3 text-xs bg-slate-100 border border-slate-200/90 rounded-xl text-slate-500 font-medium cursor-not-allowed"
                     />
                   </div>
 
@@ -488,8 +479,8 @@ export function TeacherProfileTab({
                       type="text"
                       value={facultyQualifications}
                       onChange={(e) => setFacultyQualifications(e.target.value)}
-                      placeholder="e.g. M.Sc. Mathematics, B.Ed."
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      placeholder="M.Sc. Mathematics, B.Ed."
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -501,7 +492,7 @@ export function TeacherProfileTab({
                       type="date"
                       value={facultyDob}
                       onChange={(e) => setFacultyDob(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                   <div>
@@ -509,7 +500,7 @@ export function TeacherProfileTab({
                     <select
                       value={facultyGender}
                       onChange={(e) => setFacultyGender(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     >
                       <option value="">Not specified</option>
                       <option value="Female">Female</option>
@@ -524,7 +515,7 @@ export function TeacherProfileTab({
                       value={facultyLanguages}
                       onChange={(e) => setFacultyLanguages(e.target.value)}
                       placeholder="English, Hindi"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -537,8 +528,8 @@ export function TeacherProfileTab({
                     rows={3}
                     value={facultyBio}
                     onChange={(e) => setFacultyBio(e.target.value)}
-                    placeholder="Share your academic specialization, teaching background, and pedagogical approach..."
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all resize-none"
+                    placeholder="Academic specialization and teaching background..."
+                    className="w-full px-3 py-2.5 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all resize-none"
                   />
                 </div>
               </div>
@@ -562,7 +553,7 @@ export function TeacherProfileTab({
                       value={facultyPhone}
                       onChange={(e) => setFacultyPhone(e.target.value)}
                       placeholder="+91 98765 43210"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -575,7 +566,7 @@ export function TeacherProfileTab({
                       value={facultyAltPhone}
                       onChange={(e) => setFacultyAltPhone(e.target.value)}
                       placeholder="+91 91234 56789"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -589,7 +580,7 @@ export function TeacherProfileTab({
                     value={facultyEmail}
                     onChange={(e) => setFacultyEmail(e.target.value)}
                     placeholder="faculty@school.in"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                   />
                 </div>
 
@@ -602,7 +593,7 @@ export function TeacherProfileTab({
                     value={facultyAddress}
                     onChange={(e) => setFacultyAddress(e.target.value)}
                     placeholder="Faculty Quarters, Block B, Main Campus"
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                    className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                   />
                 </div>
               </div>
@@ -626,8 +617,8 @@ export function TeacherProfileTab({
                       type="text"
                       value={facultyEmergencyName}
                       onChange={(e) => setFacultyEmergencyName(e.target.value)}
-                      placeholder="e.g. Dr. Alok Sharma"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      placeholder="Dr. Alok Sharma"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -639,8 +630,8 @@ export function TeacherProfileTab({
                       type="text"
                       value={facultyEmergencyRelation}
                       onChange={(e) => setFacultyEmergencyRelation(e.target.value)}
-                      placeholder="e.g. Spouse / Parent / Sibling"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      placeholder="Spouse / Parent / Sibling"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
@@ -655,7 +646,7 @@ export function TeacherProfileTab({
                       value={facultyEmergencyPhone}
                       onChange={(e) => setFacultyEmergencyPhone(e.target.value)}
                       placeholder="+91 98765 00000"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
 
@@ -664,7 +655,7 @@ export function TeacherProfileTab({
                     <select
                       value={facultyBloodGroup}
                       onChange={(e) => setFacultyBloodGroup(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     >
                       <option value="">Not specified</option>
                       {['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-'].map((bg) => (
@@ -696,7 +687,7 @@ export function TeacherProfileTab({
                       max="60"
                       value={facultyMaxPeriods}
                       onChange={(e) => setFacultyMaxPeriods(Number(e.target.value) || 30)}
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                   <div>
@@ -707,18 +698,14 @@ export function TeacherProfileTab({
                       type="text"
                       value={facultyNotes}
                       onChange={(e) => setFacultyNotes(e.target.value)}
-                      placeholder="e.g. Junior Science practicals"
-                      className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 transition-all"
+                      placeholder="Junior Science practicals"
+                      className="w-full h-10 px-3 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb] transition-all"
                     />
                   </div>
                 </div>
-
-                <p className="text-xs text-slate-500 leading-relaxed">
-                  Changes to your personal details, emergency contacts, and subject qualifications sync immediately to institutional records and AI timetable scheduling.
-                </p>
               </div>
 
-              <div className="pt-6 border-t border-slate-100 flex items-center justify-end">
+              <div className="pt-5 border-t border-slate-100 flex items-center justify-end">
                 <button
                   type="submit"
                   disabled={isSavingFacultyProfile}
@@ -735,38 +722,72 @@ export function TeacherProfileTab({
                     {isSavingFacultyProfile
                       ? 'Saving...'
                       : facultyProfileSaved
-                      ? 'Saved Successfully'
-                      : 'Save Faculty Profile'}
+                        ? 'Saved Successfully'
+                        : 'Save Faculty Profile'}
                   </span>
                 </button>
               </div>
             </div>
           </div>
 
-          {/* Primary & Secondary Grade-Level Subjects Matrix */}
+          {/* Read-only Assigned Classes & Subjects (managed by Institution) */}
           <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="font-bold text-sm text-slate-900">
-                  Primary &amp; Secondary Subject Expertise (Class Level Roman Matrix)
+                  Assigned Classes &amp; Subjects
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Check Primary (P) and Secondary (S) subjects by class level (e.g. Science VI vs Physics XII) so only level-appropriate subjects are scheduled.
+                  Managed by your institution administrator.
                 </p>
               </div>
+              <span className="text-[11px] font-mono font-bold text-purple-700 bg-purple-50 px-2.5 py-1 rounded-lg border border-purple-200/60">
+                {classes.length} Sections
+              </span>
             </div>
 
-            <TeacherSubjectMatrix
-              primarySubjects={facultyPrimarySubjects}
-              secondarySubjects={facultySecondarySubjects}
-              onChange={(nextP, nextS) => {
-                setFacultyPrimarySubjects(nextP);
-                setFacultySecondarySubjects(nextS);
-              }}
-              classesCatalog={data?.allClassrooms || classes}
-              subjectsCatalog={data?.subjectsCatalog || []}
-              accent="purple"
-            />
+            {classes.length === 0 ? (
+              <p className="text-xs text-slate-500">No class or subject assignments yet.</p>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {classes.map((cls) => {
+                  const assignedSubjects: string[] = Array.isArray(cls.subjects) && cls.subjects.length > 0
+                    ? cls.subjects
+                    : cls.subject
+                      ? String(cls.subject).split(',').map((s) => s.trim()).filter(Boolean)
+                      : [];
+                  return (
+                    <div
+                      key={cls.id}
+                      className="p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-xl space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-xs text-slate-900">{cls.name}</span>
+                        {cls.isHomeroom && (
+                          <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-purple-50 text-purple-700 border border-purple-200">
+                            Homeroom
+                          </span>
+                        )}
+                      </div>
+                      {assignedSubjects.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5">
+                          {assignedSubjects.map((sub) => (
+                            <span
+                              key={`${cls.id}-${sub}`}
+                              className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white text-slate-700 border border-slate-200"
+                            >
+                              {sub}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400">No subject assigned</p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </form>
       )}
@@ -856,8 +877,8 @@ export function TeacherProfileTab({
                   required
                   value={currentFacultyPassword}
                   onChange={(e) => setCurrentFacultyPassword(e.target.value)}
-                  placeholder="Enter current password or temporary onboarding key"
-                  className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                  placeholder="Enter current password"
+                  className="w-full h-10 px-3 pr-10 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb]"
                 />
                 <button
                   type="button"
@@ -886,7 +907,7 @@ export function TeacherProfileTab({
                     value={newFacultyPassword}
                     onChange={(e) => setNewFacultyPassword(e.target.value)}
                     placeholder="Min 6 characters"
-                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    className="w-full h-10 px-3 pr-10 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb]"
                   />
                   <button
                     type="button"
@@ -914,7 +935,7 @@ export function TeacherProfileTab({
                     value={confirmFacultyPassword}
                     onChange={(e) => setConfirmFacultyPassword(e.target.value)}
                     placeholder="Re-enter new password"
-                    className="w-full px-3.5 py-2.5 pr-10 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500"
+                    className="w-full h-10 px-3 pr-10 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb]"
                   />
                   <button
                     type="button"
@@ -991,6 +1012,13 @@ export function TeacherProfileTab({
               <span className="text-slate-400 font-medium">Employment Status</span>
               <span className="font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md">
                 Active &bull; Verified
+              </span>
+            </div>
+
+            <div className="flex justify-between py-2 border-b border-slate-100">
+              <span className="text-slate-400 font-medium">Date Joined</span>
+              <span className="font-semibold text-slate-800">
+                {teacher?.date_joined_formatted || teacher?.date_joined || 'Not specified'}
               </span>
             </div>
 

@@ -703,7 +703,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                   type="text"
                   value={assignmentForm.title}
                   onChange={(e) => setAssignmentForm({ ...assignmentForm, title: e.target.value })}
-                  placeholder="e.g. Chapter 4: Quadratic Equations - Exercise 4.2"
+                  placeholder="Chapter 4: Quadratic Equations - Exercise 4.2"
                   className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 text-slate-800 font-medium"
                 />
               </div>
@@ -734,7 +734,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                     type="text"
                     value={assignmentForm.subject}
                     onChange={(e) => setAssignmentForm({ ...assignmentForm, subject: e.target.value })}
-                    placeholder="e.g. Mathematics"
+                    placeholder="Mathematics"
                     className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium"
                   />
                 </div>
@@ -807,7 +807,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                   type="text"
                   value={assignmentForm.instructions}
                   onChange={(e) => setAssignmentForm({ ...assignmentForm, instructions: e.target.value })}
-                  placeholder="e.g. Submit handwritten notebook solutions before morning roll call."
+                  placeholder="Submit handwritten notebook solutions before morning roll call."
                   className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-normal"
                 />
               </div>

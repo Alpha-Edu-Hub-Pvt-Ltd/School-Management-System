@@ -12,7 +12,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const staffId = searchParams.get('staff_id') || searchParams.get('teacher_id') || searchParams.get('id');
 
-    const selectCols = `id, staff_code, full_name, email, phone, designation, department, staff_type, monthly_salary, personal_details, academic_duties, attendance_stats, leave_details, institution_id`;
+    const selectCols = `id, staff_code, full_name, email, phone, designation, department, staff_type, monthly_salary, personal_details, academic_duties, attendance_stats, leave_details, institution_id, to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') AS date_joined_iso, to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') AS date_joined_formatted`;
     const auth = await resolveAuthorizedTeacher<any>(request, staffId, selectCols);
     if (!auth.ok) return auth.response;
 
@@ -474,6 +474,8 @@ export async function GET(request: Request) {
 
     const enrichedTeacher = {
       ...teacher,
+      date_joined: teacher.date_joined_iso || teacher.date_joined || null,
+      date_joined_formatted: teacher.date_joined_formatted || null,
       personal_details: pd,
       leave_details: ld,
       address: pd.address || pd.residential_address || null,
