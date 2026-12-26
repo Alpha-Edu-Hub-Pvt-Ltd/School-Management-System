@@ -99,3 +99,18 @@ All automated checks below were executed on branch `security/production-readines
 - **Bilal (middleware)**: Expanded verified ERP subpaths for departmental staff while keeping APIs fail-closed.
 - **Sandeep (Day 6 tests)**: `type-check` PASS, `lint` PASS, `npm test` **129 total — 122 pass, 0 fail, 7 skipped** (`9368 ms`). Verified `tests/unit/day6-shell-and-routing.test.ts` (3/3 pass).
 
+## 15. 15-Day ERP Transformation — Day 7 Verification
+- **Anupam**: `src/lib/db/counters.ts`, refactored `admission.service.ts` (zero runtime DDL, `FOR UPDATE` capacity check), 5 admissions APIs, `total_annual_fee` finance handoff, `/institution/admissions/page.tsx`.
+- **Sandeep**: `tests/unit/admissions-finance-handoff.test.ts` (3/3 pass). `type-check` PASS, `lint` PASS, `npm test` **132 total — 125 pass, 0 fail, 7 skipped** (`9829 ms`).
+
+## 16. 15-Day ERP Transformation — Days 8–15 Final Audit (`feat/erp-15-day-consolidated`)
+- **TypeScript (`npm run type-check`)**: **Passed — 0 errors**.
+- **ESLint (`npm run lint`)**: **Passed — 0 errors, 0 warnings**.
+- **Unit & Integration Suite (`npm test`, offline CI env)**: **Passed — 136 total: 129 pass, 0 fail, 7 skipped** (`9424 ms`).
+  - Caught & fixed `src/app/api/institution/examinations/[id]/hall-tickets/route.ts` to use `fallbackOnOptionalError([])` (static DB outage propagation check).
+  - Caught & fixed `src/app/api/auth/session/route.ts` to preserve exact unauthenticated JSON payload shape.
+- **Dependency Audit (`npm audit --audit-level=high`)**: **Passed — 0 vulnerabilities**.
+- **Production Build (`npm run build`)**: **Passed — `Next.js 16.5.1 (Turbopack)`, 73/73 static & dynamic pages compiled cleanly** (after adding `ToastProvider`/`RoleAuthProvider`/`InstitutionProvider` to `src/app/student/layout.tsx`).
+- **Mobile Repo Isolation (`stu-Teach`)**: Verified `git status -s` completely clean (0 edits).
+- **Pending CI Live Verification**: 7 `RUN_LIVE_STAGING_TESTS` tests + live PostgreSQL 16 execution of migrations `014`–`018` and `seed-erp-rbac.ts` (tracked in `BLOCKERS.md` B-001).
+
