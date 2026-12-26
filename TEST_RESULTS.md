@@ -59,3 +59,14 @@ All automated checks below were executed on branch `security/production-readines
 
 ## 8. Deferred External Flows (Gated Disabled for Customers Until Verified)
 - Interactive staging Google OAuth consent (`1` pt) & live external `api.razorpay.com` `rzp_test_*` sandbox API calls (`3` pts) are deferred by release policy and verified disabled by default (`503` / disabled UI states) in `tests/integration/deferred-gates.test.ts`.
+
+---
+
+## 9. 15-Day ERP Transformation — Day 1 Verification (`feat/erp-15-day-consolidated`)
+- **Bilal (PR #57, merged `783efb6`)**: CI + Vercel green.
+- **Anupam (PR #58, merged `c154237`)**: CI + Vercel green.
+- **Sachin (`451d23c`, from `9e0ca41`)**: `type-check` PASS, `lint` PASS, `npm test` **105 total — 98 pass, 0 fail, 7 skipped**.
+- **Sandeep (Day 1 security hardening)**: `type-check` PASS (0 errors), `lint` PASS (0 errors/warnings), `npm test` **108 total — 101 pass, 0 fail, 7 skipped** (`9254 ms`).
+  - Verified `tests/unit/sandeep-day1-security.test.ts` (3/3 pass): teacher profile PUT allowlist + `institution_id` scoping, storage presign traversal + `isTenantKey` + folder blocking, student `[id]` cookie self-read + `account_access` allowlist + password strength + soft-delete with token revocation.
+  - Note: 7 skipped tests are `RUN_LIVE_STAGING_TESTS`-gated tests requiring live PostgreSQL & Redis (no local `psql`/`redis-server` binary in VM; see `BLOCKERS.md` B-001).
+
