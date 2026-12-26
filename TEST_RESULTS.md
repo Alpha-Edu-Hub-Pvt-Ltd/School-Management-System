@@ -94,3 +94,8 @@ All automated checks below were executed on branch `security/production-readines
 - **Anupam (`40b8c1e`)**: Linked campus Access Control from `InstitutionProfileView` ERP Modules tab.
 - **Sandeep (Day 5 tests)**: `type-check` PASS, `lint` PASS, `npm test` **126 total — 119 pass, 0 fail, 7 skipped** (`9102 ms`). Verified `tests/unit/day5-access-and-audit.test.ts` (3/3 pass).
 
+## 14. 15-Day ERP Transformation — Day 6 Verification
+- **Sachin (`f8eae01`)**: Dynamic module-gated `InstitutionSidebar` + `WorkspaceSwitcher` in `InstitutionTopNav`.
+- **Bilal (middleware)**: Expanded verified ERP subpaths for departmental staff while keeping APIs fail-closed.
+- **Sandeep (Day 6 tests)**: `type-check` PASS, `lint` PASS, `npm test` **129 total — 122 pass, 0 fail, 7 skipped** (`9368 ms`). Verified `tests/unit/day6-shell-and-routing.test.ts` (3/3 pass).
+

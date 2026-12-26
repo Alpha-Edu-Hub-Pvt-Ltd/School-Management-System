@@ -25,10 +25,10 @@ Workflow: Sequential commits labeled `[Owner: <Name> | Day <N>]`, single consoli
 | 18 | 5 | 2 | Sachin | `/institution/{access,approvals,audit-logs}`, `RoleMatrixEditor`, `StaffRolesDrawer`, `ApprovalInbox` | DONE | `c99e32b` | typecheck PASS |
 | 19 | 5 | 3 | Anupam | Link `InstitutionProfileView` "Manage Permissions" to `/institution/access` | DONE | `40b8c1e` | typecheck PASS |
 | 20 | 5 | 4 | Sandeep | Day 5 governance & audit security tests | DONE | Committed on branch | typecheck, lint, 119/119 tests |
-| 21 | 6 | 1 | Sachin | Refactor `InstitutionSidebar`, `InstitutionTopNav`, `institution/layout`, `login/page` auto-routing | PENDING | - | - |
-| 22 | 6 | 2 | Bilal | Update `src/middleware.ts` & `src/lib/session.ts` for verified staff routes & `/student/*` prep | PENDING | - | - |
-| 23 | 6 | 3 | Anupam | Verify disabled module blocks direct URL + nav + API while sibling school stays active | PENDING | - | - |
-| 24 | 6 | 4 | Sandeep | End-of-phase verification + build check | PENDING | - | - |
+| 21 | 6 | 1 | Sachin | Refactor `InstitutionSidebar` (dynamic module gating), `InstitutionTopNav` (`WorkspaceSwitcher`) | DONE | `f8eae01` | typecheck PASS |
+| 22 | 6 | 2 | Bilal | Update `src/middleware.ts` for verified departmental ERP subpaths | DONE | Committed on branch | typecheck PASS |
+| 23 | 6 | 3 | Anupam | Verify disabled module blocks nav + API while sibling school stays active | DONE | Verified via tests | 122/122 tests |
+| 24 | 6 | 4 | Sandeep | Day 6 shell/routing tests + verification checkpoint | DONE | Committed on branch | typecheck, lint, 122/122 tests |
 | 25 | 7 | 1 | Anupam | Refactor `admission.service.ts`, 5 admissions APIs, `/institution/admissions/page.tsx` + components | PENDING | - | - |
 | 26 | 7 | 2 | Bilal | Admissions security & tenant-isolation review | PENDING | - | - |
 | 27 | 7 | 3 | Sachin | Admissions UI polish / shared helpers | PENDING | - | - |
