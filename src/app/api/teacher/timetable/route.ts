@@ -38,9 +38,10 @@ export async function GET(request: Request) {
                 subject, teacher_id, teacher_name, is_break, created_at, updated_at
          FROM institutional_timetable_master
          WHERE institution_id = $1
-           AND (teacher_id = $2 OR teacher_name ILIKE $3)
+           AND teacher_id = $2
+           AND LOWER(COALESCE(status, 'published')) = 'published'
          ORDER BY day_of_week, period_number ASC;`,
-        [institutionId, teacher.id, `%${teacher.full_name}%`]
+        [institutionId, teacher.id]
       ),
       query(
         `SELECT id, room_number, class_label as name, academic_year as building_block,
