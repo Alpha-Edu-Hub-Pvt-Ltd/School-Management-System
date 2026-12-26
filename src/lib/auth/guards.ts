@@ -4,7 +4,7 @@ import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
 import { isValidUUID, resolveTenant } from '@/lib/tenant';
-import { isRootOwnerEmail } from '@/lib/auth/superadmin';
+import { isRootOwnerEmail, isModuleOwnerEmail } from '@/lib/auth/superadmin';
 import { query } from '@/lib/db';
 
 type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
@@ -140,6 +140,32 @@ export async function requireRootOwner(
     return {
       ok: false,
       response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+  return auth;
+}
+
+/**
+ * Restricts institution module activation/deactivation strictly to the
+ * authorized module-owner Super Admin account (default: alphaeduhub360@gmail.com).
+ */
+export async function requireModuleOwner(
+  request: Request
+): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
+  const auth = await requireSuperAdmin(request);
+  if (!auth.ok) return auth;
+
+  if (!isModuleOwnerEmail(auth.actor.email)) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          success: false,
+          code: 'MODULE_OWNER_REQUIRED',
+          error: 'Forbidden: Only the authorized module-owner Super Admin can manage school modules.',
+        },
+        { status: 403 }
+      ),
     };
   }
   return auth;

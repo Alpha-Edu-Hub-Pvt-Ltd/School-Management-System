@@ -56,6 +56,29 @@ function isAccountantInstitutionSubpath(pathname: string): boolean {
   );
 }
 
+const DEPARTMENT_WORKSPACE_PREFIXES: Record<string, string[]> = {
+  principal: ['/institution/principal'],
+  admissions: ['/institution/admissions'],
+  finance: ['/institution/fees', '/institution/billing', '/institution/reports'],
+  academics: ['/institution/classes', '/institution/timetable'],
+  examinations: ['/institution/examinations', '/institution/results'],
+  hr: ['/institution/staff', '/institution/leaves', '/institution/duties'],
+  payroll: ['/institution/payroll'],
+  attendance: ['/institution/attendance'],
+  library: ['/institution/library'],
+  smart_id: ['/institution/smart-id'],
+  approvals: ['/institution/approvals'],
+};
+
+function isAuthorizedDepartmentSubpath(pathname: string, erpWorkspaces?: string[]): boolean {
+  if (!erpWorkspaces || erpWorkspaces.length === 0) return false;
+  return erpWorkspaces.some((ws) => {
+    const prefixes = DEPARTMENT_WORKSPACE_PREFIXES[ws];
+    if (!prefixes) return false;
+    return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+  });
+}
+
 function isPublicInstitutionSubpath(pathname: string): boolean {
   // Payment link redirector used in institution onboarding emails redirects cleanly to /pay
   return pathname === '/institution/payment';
@@ -244,7 +267,11 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         isInstitutionRoute(request) &&
         !isPublicInstitutionSubpath(pathname) &&
         !['ADMIN', 'SUPER_ADMIN'].includes(session.role) &&
-        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname))
+        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname)) &&
+        !(
+          ['TEACHER', 'ACCOUNTANT'].includes(session.role) &&
+          isAuthorizedDepartmentSubpath(pathname, session.erpWorkspaces)
+        )
       ) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));

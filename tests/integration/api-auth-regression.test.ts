@@ -210,6 +210,7 @@ test('Browser authentication responses never expose access JWTs in JSON', () => 
 test('Static audit: every sensitive API route under src/app/api enforces auth', () => {
   const apiRoot = path.resolve(process.cwd(), 'src/app/api');
   const publicAllowlist = new Set([
+    'auth/accept-invite/route.ts',
     'auth/callback/supabase/route.ts',
     'auth/forgot-password/route.ts',
     'auth/reset-password/route.ts',

@@ -154,6 +154,8 @@ export interface JWTPayload {
   firstName?: string;
   lastName?: string;
   mustChangePassword?: boolean;
+  /** Signed read-only workspace keys for department page routing; APIs always re-verify live DB permissions. */
+  erpWorkspaces?: string[];
   iat?: number;
   issuedAtMs?: number;
   exp?: number;

@@ -1,10 +1,12 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { ShieldCheck, Users, Loader2 } from 'lucide-react';
+import { ShieldCheck, Users, Loader2, UserPlus } from 'lucide-react';
 import { RoleMatrixEditor, type RoleRecord, type PermissionCatalogItem } from '@/components/erp/access/RoleMatrixEditor';
 import { StaffRolesDrawer } from '@/components/erp/access/StaffRolesDrawer';
+import { CreateDepartmentStaffModal } from '@/components/erp/access/CreateDepartmentStaffModal';
 import { PermissionGate } from '@/components/shared/PermissionGate';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 
 interface StaffRow {
   id: string;
@@ -16,11 +18,13 @@ interface StaffRow {
 }
 
 export default function InstitutionAccessPage() {
+  const { enabledModules } = useRoleAuth();
   const [tab, setTab] = useState<'roles' | 'staff'>('roles');
   const [roles, setRoles] = useState<RoleRecord[]>([]);
   const [catalog, setCatalog] = useState<PermissionCatalogItem[]>([]);
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [activeStaff, setActiveStaff] = useState<StaffRow | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const loadAll = useCallback(async () => {
@@ -61,26 +65,36 @@ export default function InstitutionAccessPage() {
               Manage custom roles, granular permissions, multi-department staff assignments, and instant revocation.
             </p>
           </div>
-          <div className="flex gap-2 rounded-xl border border-slate-200 bg-white p-1">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setTab('roles')}
-              className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                tab === 'roles' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
-              }`}
+              onClick={() => setShowCreateModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#185adb] px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-[#144bb8]"
             >
-              Role Matrix
+              <UserPlus className="h-3.5 w-3.5" />
+              Create Staff Account
             </button>
-            <button
-              type="button"
-              onClick={() => setTab('staff')}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
-                tab === 'staff' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              <Users className="h-3.5 w-3.5" />
-              Staff Assignments
-            </button>
+            <div className="flex gap-2 rounded-xl border border-slate-200 bg-white p-1">
+              <button
+                type="button"
+                onClick={() => setTab('roles')}
+                className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  tab === 'roles' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                Role Matrix
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('staff')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                  tab === 'staff' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <Users className="h-3.5 w-3.5" />
+                Staff Assignments
+              </button>
+            </div>
           </div>
         </div>
 
@@ -147,6 +161,15 @@ export default function InstitutionAccessPage() {
             roles={roles}
             onClose={() => setActiveStaff(null)}
             onSaved={loadAll}
+          />
+        )}
+
+        {showCreateModal && (
+          <CreateDepartmentStaffModal
+            roles={roles}
+            enabledModules={enabledModules}
+            onClose={() => setShowCreateModal(false)}
+            onCreated={loadAll}
           />
         )}
       </div>
