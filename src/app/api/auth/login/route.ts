@@ -206,6 +206,7 @@ export async function POST(request: Request) {
 
     let redirectUrl = fallbackRedirectUrl;
     let selectedWorkspaceKey: string | null = null;
+    let portalDenied = false;
 
     if (!result.mustChangePassword && isExplicitWebLogin) {
       const resolvedCtx = await resolveEffectivePermissions({
@@ -229,6 +230,7 @@ export async function POST(request: Request) {
       );
       redirectUrl = portalResolution.redirectUrl;
       selectedWorkspaceKey = portalResolution.workspaceKey;
+      portalDenied = portalResolution.portalDenied;
     }
 
     // Browser sessions are authenticated by HttpOnly cookies. Do not expose
@@ -246,6 +248,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       ...(isExplicitWebLogin ? {} : { token: result.token, supabaseClaimToken }),
+      ...(isExplicitWebLogin && portalDenied ? { portalDenied: true } : {}),
       user: result.user,
       redirectUrl,
     });

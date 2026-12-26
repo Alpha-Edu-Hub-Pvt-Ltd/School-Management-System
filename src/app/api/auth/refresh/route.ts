@@ -22,7 +22,7 @@ function readCookie(request: Request, name: string): string | null {
 }
 
 function clearSessionCookies(response: NextResponse): NextResponse {
-  for (const name of [SESSION_COOKIE_NAME, 'refresh_token', 'alpha_session']) {
+  for (const name of [SESSION_COOKIE_NAME, 'refresh_token', 'alpha_session', 'alpha_workspace']) {
     response.cookies.set(name, '', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',

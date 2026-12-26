@@ -3,6 +3,7 @@
 import React from 'react';
 import { getDefaultModuleState, type ModuleKey } from '@/lib/auth/module-registry';
 import { useInstitution } from '@/context/InstitutionContext';
+import { useRoleAuth } from '@/context/RoleAuthContext';
 import { ModuleDisabledState } from './ModuleDisabledState';
 
 export interface ModuleGateProps {
@@ -26,7 +27,9 @@ export function isModuleEnabledFromMap(
 
 /**
  * UI guard that hides/blocks content when an ERP module is disabled for the institution.
- * UX safeguard only — backend APIs enforce module gates independently.
+ * Reads explicit props, RoleAuthContext.enabledModules (available to students/faculty),
+ * or InstitutionContext.institution.features. UX safeguard only — backend APIs enforce
+ * module gates independently.
  */
 export const ModuleGate: React.FC<ModuleGateProps> = ({
   moduleKey,
@@ -35,11 +38,24 @@ export const ModuleGate: React.FC<ModuleGateProps> = ({
   backHref,
   children,
 }) => {
-  const { institution } = useInstitution();
-  const features =
-    enabledModules ??
-    ((institution as unknown as { features?: Record<string, unknown> | null } | null)?.features ??
-      null);
+  const { institution, loading: institutionLoading } = useInstitution();
+  const { enabledModules: sessionModules, isLoading: sessionLoading } = useRoleAuth();
+
+  const hasExplicit = enabledModules != null;
+  const instFeatures =
+    (institution as unknown as { features?: Record<string, unknown> | null } | null)?.features ??
+    null;
+  const hasSessionFlag =
+    sessionModules && Object.prototype.hasOwnProperty.call(sessionModules, moduleKey);
+  const features = hasExplicit
+    ? enabledModules
+    : hasSessionFlag
+      ? sessionModules
+      : instFeatures ?? sessionModules ?? null;
+
+  if (!hasExplicit && !hasSessionFlag && !instFeatures && (sessionLoading || institutionLoading)) {
+    return null;
+  }
 
   const enabled = isModuleEnabledFromMap(moduleKey, features);
   if (!enabled) {
