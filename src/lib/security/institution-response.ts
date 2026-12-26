@@ -1,5 +1,5 @@
 const institutionFields = [
-  'id', 'name', 'slug', 'domain', 'location', 'city', 'state', 'contact_email',
+  'id', 'name', 'slug', 'nickname', 'domain', 'location', 'city', 'state', 'contact_email',
   'contact_phone', 'status', 'plan_id', 'plan_name', 'student_count', 'staff_count',
   'max_student_capacity', 'max_staff_capacity', 'logo_icon', 'monthly_fee',
   'per_student_fee', 'base_fee', 'payment_status', 'next_due_date', 'last_paid_at',

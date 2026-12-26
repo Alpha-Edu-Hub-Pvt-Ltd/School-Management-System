@@ -10,6 +10,7 @@ import {
   formatTeacherUsername,
   sendFacultyOnboardingEmail,
 } from '@/lib/emailjs';
+import { normalizeStaffPortalRole } from '@/lib/auth/portal-roles';
 import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
 
 export const dynamic = 'force-dynamic';
@@ -90,7 +91,7 @@ export async function POST(request: Request) {
 
       const isManualCode = Boolean(providedRegNo);
       let staffCode = providedRegNo || formatStaffCode(nextSeq++);
-      let loginUsername = formatTeacherUsername(staffCode);
+      let loginUsername = formatTeacherUsername(staffCode, tenant);
       const rawPassword = row.password || generateRandomPassword(10);
       const passwordHash = await bcrypt.hash(rawPassword, 12);
 
@@ -103,6 +104,11 @@ export async function POST(request: Request) {
         String(row.designation || row['Designation'] || '').trim() || 'Teacher';
       const staffType =
         String(row.staff_type || row['Staff Type'] || '').trim() || 'Teacher';
+      const resolvedPortalRole = normalizeStaffPortalRole(
+        row.portal_role || row['Portal Role'],
+        staffType,
+        designation
+      );
       const department =
         String(row.department || row['Department'] || '').trim() || 'General';
       const employmentType =
@@ -162,9 +168,9 @@ export async function POST(request: Request) {
               `
               INSERT INTO institutional_staff (
                 institution_id, staff_code, full_name, email, phone, designation,
-                staff_type, department, employment_type, reporting_to, monthly_salary,
+                staff_type, portal_role, department, employment_type, reporting_to, monthly_salary,
                 personal_details, academic_duties, account_access, status
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, $13::jsonb, $14, 'active')
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, 'active')
               RETURNING id;
               `,
               [
@@ -175,6 +181,7 @@ export async function POST(request: Request) {
                 phone,
                 designation,
                 staffType,
+                resolvedPortalRole,
                 department,
                 employmentType,
                 reportingTo,
@@ -189,7 +196,7 @@ export async function POST(request: Request) {
             if (insErr?.code === '23505' && !isManualCode && attempt < 4) {
               nextSeq = Math.max(nextSeq, await getNextGlobalStaffSequence());
               staffCode = formatStaffCode(nextSeq++);
-              loginUsername = formatTeacherUsername(staffCode);
+              loginUsername = formatTeacherUsername(staffCode, tenant);
               accountAccess.login_username = loginUsername;
               continue;
             }
@@ -220,6 +227,7 @@ export async function POST(request: Request) {
           institutionName: tenant.name,
           designation,
           department,
+          portalRole: resolvedPortalRole,
         });
 
         if (emailRes.success) {

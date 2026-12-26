@@ -11,13 +11,15 @@ import {
   Tag, ArrowRightLeft, ExternalLink, Save, Filter, SlidersHorizontal,
   Layers, ChevronDown, Clock, ShieldAlert
 } from 'lucide-react';
-import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
+import { parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { useToast } from '@/context/ToastContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { BulkStudentUploadModal } from '@/components/institution/students/BulkStudentUploadModal';
+import { StudentExportModal } from '@/components/institution/students/StudentExportModal';
 
 interface CanonicalClassOption {
   id: string;
@@ -237,95 +239,8 @@ export default function StudentsModule() {
     }
   };
 
-  // Export Roster as Excel file (Full or Selected)
-  const handleExportExcel = (onlySelected = false) => {
-    const targetStudents = onlySelected
-      ? students.filter((s) => selectedIds.has(s.id))
-      : students;
-
-    if (targetStudents.length === 0) {
-      showToast('No students to export', 'error');
-      return;
-    }
-
-    const exportData = targetStudents.map((s) => ({
-      'Registration ID': s.student_code,
-      'Full Name': s.full_name,
-      'Student Email': s.student_email || 'N/A',
-      'Class': s.class_grade,
-      'Section': s.section,
-      'Roll Number': s.roll_number || 'N/A',
-      'Gender': s.gender,
-      'Date of Birth': s.dob,
-      'Blood Group': s.blood_group || 'N/A',
-      'Parent Name': s.parent_name,
-      'Parent Phone': s.parent_phone,
-      'Parent Email': s.parent_email,
-      'Emergency Contact': s.emergency_contact || 'N/A',
-      'Address': s.address,
-      'Fee Status': s.fee_status,
-      'Fee Due (INR)': s.fee_amount_due || 0,
-      'Fee Paid (INR)': s.fee_amount_paid || 0,
-      'Attendance Rate': `${s.attendance_percentage}%`,
-      'Enrollment Status': s.status,
-    }));
-
-    downloadXlsxFromObjects({
-      sheetName: 'Students',
-      rows: exportData,
-      fileName: `Students_${onlySelected ? 'Selected_' : ''}${institution?.name?.replace(/\s+/g, '_') || 'Campus'}_${new Date().toISOString().slice(0, 10)}.xlsx`,
-    });
-  };
-
-  // Download Sample Excel Template
-  const handleDownloadTemplate = () => {
-    const sampleData = [
-      {
-        'Registration ID': '26201',
-        'Full Name': 'Kabir Anand',
-        'Student Email': 'kabir.anand@student.alphaeduhub.com',
-        'Class': 'Class 10',
-        'Section': 'A',
-        'Roll Number': '1',
-        'Gender': 'Male',
-        'Date of Birth': '2011-04-12',
-        'Blood Group': 'B+',
-        'Parent Name': 'Rajesh Anand',
-        'Parent Phone': '+91 98111 22334',
-        'Parent Email': 'rajesh.anand@gmail.com',
-        'Emergency Contact': '+91 98111 99887',
-        'Address': '45 Model Town, Ludhiana, Punjab',
-        'Fee Status': 'Paid',
-        'Fee Due Amount': 0,
-        'Fee Paid Amount': 45000,
-      },
-      {
-        'Registration ID': '26202',
-        'Full Name': 'Sanya Malhotra',
-        'Student Email': 'sanya.malhotra@student.alphaeduhub.com',
-        'Class': 'Class 10',
-        'Section': 'B',
-        'Roll Number': '2',
-        'Gender': 'Female',
-        'Date of Birth': '2011-08-24',
-        'Blood Group': 'O+',
-        'Parent Name': 'Sunita Malhotra',
-        'Parent Phone': '+91 98222 33445',
-        'Parent Email': 'sunita.malhotra@gmail.com',
-        'Emergency Contact': '+91 98222 11223',
-        'Address': '12 Civil Lines, Ludhiana, Punjab',
-        'Fee Status': 'Due',
-        'Fee Due Amount': 12500,
-        'Fee Paid Amount': 32500,
-      },
-    ];
-
-    downloadXlsxFromObjects({
-      sheetName: 'Students_Template',
-      rows: sampleData,
-      fileName: 'Alpha_Students_Bulk_Import_Template.xlsx',
-    });
-  };
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false);
+  const [exportInitialSelected, setExportInitialSelected] = useState(false);
 
   // Handle file selection and parsing
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -449,61 +364,49 @@ export default function StudentsModule() {
 
   return (
     <div className="space-y-4 pb-24">
-      {/* 1. Toolbar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/70">
-        <div>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-50 text-[#185adb] border border-sky-200/80">
-            {students.length} Total Enrolled
-          </span>
-        </div>
+      {/* 1. Floating Action Dock (bottom-right next to Alpha AI Copilot) */}
+      <FloatingActionDock>
+        <button
+          onClick={() => fetchStudents(true)}
+          title="Refresh Database Records"
+          className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+        </button>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => fetchStudents(true)}
-            title="Refresh Database Records"
-            className="p-2 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
-          >
-            <RefreshCw className={cn('w-4 h-4 text-slate-500', loading && 'animate-spin')} />
-          </button>
-
-          {/* Download Sample Excel Template */}
-          <button
-            onClick={handleDownloadTemplate}
-            title="Download formatted sample template for bulk import"
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span className="hidden sm:inline">Excel Template</span>
-          </button>
-
-          {/* Import Excel / CSV Button */}
+        {(!role || ['institution_admin', 'super_admin', 'admissions'].includes(role)) && (
           <button
             onClick={() => setIsBulkUploadOpen(true)}
-            className="px-3 py-2 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100/80 border border-emerald-200/80 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5"
+            className="px-3 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
           >
-            <Upload className="w-4 h-4 text-emerald-600" />
+            <Upload className="w-3.5 h-3.5 text-emerald-600" />
             <span>Bulk Upload</span>
           </button>
+        )}
 
-          {/* Export Full Directory */}
-          <button
-            onClick={() => handleExportExcel(false)}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export (.xlsx)</span>
-          </button>
+        <button
+          type="button"
+          onClick={() => {
+            setExportInitialSelected(false);
+            setIsExportModalOpen(true);
+          }}
+          title="Export Students & School Paperwork"
+          aria-label="Export Students & School Paperwork"
+          className="p-2 text-slate-600 hover:text-emerald-700 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+        </button>
 
-          {/* Admit Student Studio Link */}
+        {(!role || ['institution_admin', 'super_admin', 'admissions'].includes(role)) && (
           <Link
             href="/institution/students/onboard"
-            className="px-3.5 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-full shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>Admit Student Studio</span>
+            <Plus className="w-3.5 h-3.5" />
+            <span>Admit Student</span>
           </Link>
-        </div>
-      </div>
+        )}
+      </FloatingActionDock>
 
       {/* 2. Key Administrative Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -689,13 +592,15 @@ export default function StudentsModule() {
                       <p className="text-[11px] text-slate-400 leading-relaxed">
                         No student matches the search query or active filter criteria.
                       </p>
-                      <button
-                        onClick={() => setIsBulkUploadOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs shadow-xs transition-colors"
-                      >
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Bulk Upload (.xlsx)</span>
-                      </button>
+                      {(!role || ['institution_admin', 'super_admin', 'admissions'].includes(role)) && (
+                        <button
+                          onClick={() => setIsBulkUploadOpen(true)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-medium text-xs shadow-xs transition-colors"
+                        >
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>Bulk Upload (.xlsx)</span>
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -834,7 +739,7 @@ export default function StudentsModule() {
         <div className="px-4 py-2.5 bg-slate-50/70 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <span>Showing {filteredStudents.length} of {students.length} students</span>
-            {selectedIds.size > 0 && (
+            {selectedIds.size > 0 && (!role || ['institution_admin', 'super_admin', 'admissions'].includes(role)) && (
               <span className="font-medium text-blue-700 bg-blue-100/70 px-2 py-0.5 rounded-md">
                 • {selectedIds.size} selected
               </span>
@@ -849,7 +754,7 @@ export default function StudentsModule() {
       {/* ========================================================= */}
       {/* 5. FLOATING / STICKY BULK ACTIONS BAR (When rows selected) */}
       {/* ========================================================= */}
-      {selectedIds.size > 0 && (
+      {selectedIds.size > 0 && (!role || ['institution_admin', 'super_admin', 'admissions'].includes(role)) && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 bg-slate-900 text-white rounded-2xl px-5 py-3 shadow-2xl border border-slate-800 flex items-center gap-3 flex-wrap animate-in fade-in slide-in-from-bottom-3 duration-200">
           <div className="flex items-center gap-2 border-r border-slate-700 pr-3">
             <span className="w-2 h-2 rounded-full bg-blue-400 animate-pulse" />
@@ -899,7 +804,10 @@ export default function StudentsModule() {
 
             {/* Bulk Action 5: Export Selected */}
             <button
-              onClick={() => handleExportExcel(true)}
+              onClick={() => {
+                setExportInitialSelected(true);
+                setIsExportModalOpen(true);
+              }}
               className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 hover:text-white transition-colors flex items-center gap-1.5"
             >
               <Download className="w-3.5 h-3.5 text-slate-300" />
@@ -1051,7 +959,7 @@ export default function StudentsModule() {
                     value={bulkFeeDue}
                     onChange={(e) => setBulkFeeDue(e.target.value)}
                     className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg text-slate-800 font-semibold"
-                    placeholder="e.g. 15000"
+                    placeholder="Amount"
                   />
                 </div>
               )}
@@ -1089,12 +997,23 @@ export default function StudentsModule() {
         fileInputRef={fileInputRef}
         handleFileChange={handleFileChange}
         bulkFileName={bulkFileName}
-        handleDownloadTemplate={handleDownloadTemplate}
         bulkError={bulkError}
         bulkSuccessMsg={bulkSuccessMsg}
         parsedRows={parsedRows}
         isUploadingBulk={isUploadingBulk}
         handleBulkSubmit={handleBulkSubmit}
+      />
+
+      {/* 8. EXPORT & SCHOOL PAPERWORK MODAL */}
+      <StudentExportModal
+        isOpen={isExportModalOpen}
+        onClose={() => setIsExportModalOpen(false)}
+        students={students}
+        selectedIds={selectedIds}
+        classOptions={classOptions}
+        institutionName={institution?.name}
+        initialOnlySelected={exportInitialSelected}
+        notify={showToast}
       />
     </div>
   );

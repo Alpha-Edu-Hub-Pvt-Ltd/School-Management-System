@@ -13,7 +13,7 @@ export function isAccountDisabled(status: string): boolean {
 export async function canUseAccount(userId: string, role: string, tenantId: string | null) {
   const normalizedRole = role.toUpperCase();
   const student = ['STUDENT', 'PARENT'].includes(normalizedRole);
-  const staff = ['TEACHER', 'FACULTY', 'ACCOUNTANT'].includes(normalizedRole);
+  const staff = ['TEACHER', 'FACULTY', 'ACCOUNTANT', 'FINANCE', 'ADMISSIONS', 'EXAM_CONTROLLER'].includes(normalizedRole);
   const institutionAdmin = ['ADMIN', 'INSTITUTION_ADMIN'].includes(normalizedRole);
 
   if (!student && !staff && !institutionAdmin) return true;

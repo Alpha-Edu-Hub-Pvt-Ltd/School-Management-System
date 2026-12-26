@@ -83,7 +83,12 @@ export function getPermissionsForRole(role: RoleType | string): string[] {
     case 'PARENT':
       return ['parent:read', 'children:view', 'fee:view', 'attendance:read_children'];
     case 'ACCOUNTANT':
+    case 'FINANCE':
       return ['fee:manage', 'invoice:read', 'reports:read'];
+    case 'ADMISSIONS':
+      return ['admissions:manage', 'student:read', 'student:write'];
+    case 'EXAM_CONTROLLER':
+      return ['exams:manage', 'results:manage', 'duties:manage'];
     case 'ADMIN':
       return ['admin:read', 'school:manage', 'users:view', 'reports:full'];
     case 'SUPER_ADMIN':

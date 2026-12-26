@@ -1,4 +1,6 @@
 import { isAccountDisabled } from '@/lib/auth/account-status';
+import { normalizeStaffPortalRole, portalRoleToJwtRole } from '@/lib/auth/portal-roles';
+import { parseCampusLoginIdentifier } from '@/lib/campus-login-id';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 import { generateRandomPassword } from '@/lib/auth/temporary-password';
 import crypto from 'crypto';
@@ -69,7 +71,8 @@ function parseJsonMeta(raw: any): Record<string, any> {
 
 function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
   const acc = parseJsonMeta(s.account_access);
-  const parts = String(s.full_name || 'Faculty Member').trim().split(/\s+/);
+  const parts = String(s.full_name || 'Staff Member').trim().split(/\s+/);
+  const resolvedPortalRole = normalizeStaffPortalRole(s.portal_role, s.staff_type, s.designation);
   return {
     kind: 'staff',
     id: s.id,
@@ -78,9 +81,9 @@ function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
     email: acc.login_username || s.email || cleanFallback,
     deliveryEmail: s.email || null,
     phone: s.phone || null,
-    firstName: parts[0] || 'Faculty',
+    firstName: parts[0] || 'Staff',
     lastName: parts.slice(1).join(' ') || 'Member',
-    role: 'TEACHER' as RoleType,
+    role: portalRoleToJwtRole(resolvedPortalRole),
     status: String(s.status || 'active'),
     instStatus: s.inst_status ?? null,
     passwordHash: acc.password_hash || null,
@@ -119,40 +122,118 @@ async function resolvePgAuthAccounts(
 ): Promise<ResolvedAuthAccount[]> {
   const clean = identifier.toLowerCase().trim();
   const raw = identifier.trim();
+  const parsed = parseCampusLoginIdentifier(clean);
   const candidates: ResolvedAuthAccount[] = [];
 
-  // 1. Institutional Staff (Faculty) — match all candidate rows across tenants when tenantId is omitted
-  const staffRows = await queryPg<any>(
-    `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
-            s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name,
-            i.status AS inst_status
-     FROM institutional_staff s
-     LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE ($3::text IS NULL OR s.institution_id::text = $3)
-       AND (
-         LOWER(TRIM(COALESCE(s.email, ''))) = LOWER($1)
-         OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
-         OR LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER($2)
-         OR LOWER(CONCAT(TRIM(COALESCE(s.staff_code, '')), '@alphaeduhub.in')) = LOWER($1)
-         OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
-       )
-     ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
-    [clean, raw, tenantId || null]
-  );
+  // Fast Path: <regNo>@<school_nickname> (no '.' in tag) -> resolve institution first, then O(1) tenant-scoped lookup
+  if (parsed.isCampusId && parsed.campusTag) {
+    const instMatches = await queryPg<{ id: string }>(
+      `SELECT id
+       FROM institutions
+       WHERE ($2::text IS NULL OR id::text = $2)
+         AND (
+           LOWER(REGEXP_REPLACE(COALESCE(nickname, ''), '[^a-zA-Z0-9-]', '', 'g')) = $1
+           OR (
+             COALESCE(TRIM(nickname), '') = ''
+             AND LOWER(SUBSTRING(REGEXP_REPLACE(COALESCE(name, ''), '[^a-zA-Z0-9]', '', 'g') FROM 1 FOR 3)) = $1
+           )
+         );`,
+      [parsed.campusTag, tenantId || null]
+    );
+
+    if (instMatches.length === 0) {
+      return [];
+    }
+
+    const instIds = instMatches.map((r) => r.id);
+    const [staffRows, stuRows] = await Promise.all([
+      queryPg<any>(
+        `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
+                s.designation, s.staff_type, s.portal_role,
+                s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name,
+                i.status AS inst_status
+         FROM institutional_staff s
+         LEFT JOIN institutions i ON i.id = s.institution_id
+         WHERE s.institution_id = ANY($1::uuid[])
+           AND (
+             LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER($2)
+             OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($3)
+           )
+         ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
+        [instIds, parsed.regCode, clean]
+      ),
+      queryPg<any>(
+        `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
+                s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name,
+                i.status AS inst_status
+         FROM institutional_students s
+         LEFT JOIN institutions i ON i.id = s.institution_id
+         WHERE s.deleted_at IS NULL
+           AND s.institution_id = ANY($1::uuid[])
+           AND (
+             LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER($2)
+             OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($3)
+           )
+         ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
+        [instIds, parsed.regCode, clean]
+      ),
+    ]);
+
+    for (const s of staffRows) candidates.push(mapStaffAuthRow(s, clean));
+    for (const stu of stuRows) candidates.push(mapStudentAuthRow(stu, clean));
+    return candidates;
+  }
+
+  // Standard Path: Real Google/Email login OR bare registration code — execute all 3 lookups in parallel
+  const [staffRows, instRows, stuRows] = await Promise.all([
+    queryPg<any>(
+      `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
+              s.designation, s.staff_type, s.portal_role,
+              s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name,
+              i.status AS inst_status
+       FROM institutional_staff s
+       LEFT JOIN institutions i ON i.id = s.institution_id
+       WHERE ($3::text IS NULL OR s.institution_id::text = $3)
+         AND (
+           LOWER(TRIM(COALESCE(s.email, ''))) = LOWER($1)
+           OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
+           OR LOWER(TRIM(COALESCE(s.staff_code, ''))) = LOWER($2)
+           OR LOWER(CONCAT(TRIM(COALESCE(s.staff_code, '')), '@alphaeduhub.in')) = LOWER($1)
+           OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
+         )
+       ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
+      [clean, raw, tenantId || null]
+    ),
+    queryPg<any>(
+      `SELECT id, name, domain, contact_email, contact_phone, notes, status, must_reset_password
+       FROM institutions
+       WHERE ($2::text IS NULL OR id::text = $2)
+         AND LOWER(COALESCE(contact_email, '')) = LOWER($1)
+       ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST;`,
+      [clean, tenantId || null]
+    ),
+    queryPg<any>(
+      `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
+              s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name,
+              i.status AS inst_status
+       FROM institutional_students s
+       LEFT JOIN institutions i ON i.id = s.institution_id
+       WHERE s.deleted_at IS NULL AND ($2::text IS NULL OR s.institution_id::text = $2)
+         AND (
+           LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER($1)
+           OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
+           OR LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER($1)
+           OR LOWER(CONCAT(TRIM(COALESCE(s.student_code, '')), '@alphaeduhub.in')) = LOWER($1)
+           OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
+         )
+       ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
+      [clean, tenantId || null]
+    ),
+  ]);
 
   for (const s of staffRows) {
     candidates.push(mapStaffAuthRow(s, clean));
   }
-
-  // 2. Institution Admin
-  const instRows = await queryPg<any>(
-    `SELECT id, name, domain, contact_email, contact_phone, notes, status, must_reset_password
-     FROM institutions
-     WHERE ($2::text IS NULL OR id::text = $2)
-       AND LOWER(COALESCE(contact_email, '')) = LOWER($1)
-     ORDER BY updated_at DESC NULLS LAST, created_at DESC NULLS LAST;`,
-    [clean, tenantId || null]
-  );
 
   for (const inst of instRows) {
     const notesObj = parseJsonMeta(inst.notes);
@@ -176,25 +257,6 @@ async function resolvePgAuthAccounts(
     });
   }
 
-  // 3. Institutional Student — match all candidate rows across tenants (e.g. multiple campuses using 26101)
-  const stuRows = await queryPg<any>(
-    `SELECT s.id, s.student_code, s.full_name, s.student_email, s.parent_email, s.parent_phone,
-            s.institution_id, s.account_access, s.status, COALESCE(i.name, 'Institution') AS inst_name,
-            i.status AS inst_status
-     FROM institutional_students s
-     LEFT JOIN institutions i ON i.id = s.institution_id
-     WHERE s.deleted_at IS NULL AND ($2::text IS NULL OR s.institution_id::text = $2)
-       AND (
-         LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER($1)
-         OR LOWER(TRIM(COALESCE(s.account_access->>'login_username', ''))) = LOWER($1)
-         OR LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER($1)
-         OR LOWER(CONCAT(TRIM(COALESCE(s.student_code, '')), '@alphaeduhub.in')) = LOWER($1)
-         OR LOWER(REPLACE(TRIM(COALESCE(s.account_access->>'login_username', '')), '@alphaeduhub.in', '')) = LOWER($1)
-       )
-     ORDER BY s.updated_at DESC NULLS LAST, s.created_at DESC NULLS LAST;`,
-    [clean, tenantId || null]
-  );
-
   for (const stu of stuRows) {
     candidates.push(mapStudentAuthRow(stu, clean));
   }
@@ -214,7 +276,7 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
   if (!userId) return null;
 
   const staffRows = await queryPg<any>(
-    `SELECT s.id, s.full_name, s.email, s.phone, s.status, s.institution_id, s.account_access,
+    `SELECT s.id, s.full_name, s.email, s.phone, s.status, s.designation, s.staff_type, s.portal_role, s.institution_id, s.account_access,
             COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
      FROM institutional_staff s
      LEFT JOIN institutions i ON i.id = s.institution_id
@@ -226,7 +288,8 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
   if (staffRows[0]) {
     const s = staffRows[0];
     const acc = parseJsonMeta(s.account_access);
-    const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
+    const parts = String(s.full_name || 'Staff Member').trim().split(/\s+/);
+    const resolvedPortalRole = normalizeStaffPortalRole(s.portal_role, s.staff_type, s.designation);
     return {
       kind: 'staff',
       id: s.id,
@@ -234,9 +297,9 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       tenantName: s.inst_name,
       email: acc.login_username || s.email || '',
       phone: s.phone || null,
-      firstName: parts[0] || 'Faculty',
+      firstName: parts[0] || 'Staff',
       lastName: parts.slice(1).join(' '),
-      role: 'TEACHER' as RoleType,
+      role: portalRoleToJwtRole(resolvedPortalRole),
       status: String(s.status || 'active'),
       passwordHash: acc.password_hash || null,
       temporaryPassword: acc.temporary_password || null,
@@ -405,8 +468,19 @@ export class AuthService {
       await bcrypt.compare(rawPassword, '$2a$10$e80y6jF3Q8ZpXqFmNfAweOXV4O1t9/4B4/K3/l4l6Wn/z1z1z1z1z');
       return {
         success: false,
-        error: 'Invalid credentials. Please verify your Mobile Number / Email / Roll Number and password.',
+        error: 'Invalid credentials. Please verify your Email, Campus Login ID, or Registration Number and password.',
       };
+    }
+
+    // Reject ambiguous bare-code logins across multiple campuses so we never probe passwords cross-tenant
+    if (!input.email.includes('@') && !tenantId) {
+      const distinctTenants = new Set(candidates.map((c) => c.tenantId).filter(Boolean));
+      if (distinctTenants.size > 1) {
+        return {
+          success: false,
+          error: 'Multiple campuses share this registration number. Please sign in with <regNo>@<school-nickname> or your registered Gmail.',
+        };
+      }
     }
 
     let account: ResolvedAuthAccount | null = null;

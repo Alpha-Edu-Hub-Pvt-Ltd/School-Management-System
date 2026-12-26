@@ -13,7 +13,16 @@ export interface VerifiedActor {
   userId: string;
   name: string;
   email: string;
-  role: 'super_admin' | 'institution_admin' | 'accountant' | 'faculty' | 'student' | 'parent';
+  role:
+    | 'super_admin'
+    | 'institution_admin'
+    | 'accountant'
+    | 'finance'
+    | 'admissions'
+    | 'exam_controller'
+    | 'faculty'
+    | 'student'
+    | 'parent';
   isSuperAdmin: boolean;
   isInstitutionAdmin: boolean;
   tenantId: string | null;
@@ -61,14 +70,20 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
     if (!payload) return null;
 
     const issuedAt = payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat;
-    if (await isSessionRevoked(payload.sub, issuedAt)) return null;
-    if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
+    const [revoked, accountUsable] = await Promise.all([
+      isSessionRevoked(payload.sub, issuedAt),
+      canUseAccount(payload.sub, payload.role, payload.tenantId),
+    ]);
+    if (revoked || !accountUsable) return null;
 
     const normalized = payload.role.toUpperCase();
     const roleMap: Record<string, VerifiedActor['role']> = {
       SUPER_ADMIN: 'super_admin',
       ADMIN: 'institution_admin',
       ACCOUNTANT: 'accountant',
+      FINANCE: 'finance',
+      ADMISSIONS: 'admissions',
+      EXAM_CONTROLLER: 'exam_controller',
       TEACHER: 'faculty',
       PARENT: 'parent',
       STUDENT: 'student',
@@ -90,17 +105,22 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   const alphaSessionCookie = getCookieFromRequest(request, 'alpha_session');
   if (alphaSessionCookie) {
     const instSession = await verifyInstitutionalToken(alphaSessionCookie);
-    if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
-      if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null))) return null;
-      return {
-        userId: instSession.userId,
-        name: instSession.name,
-        email: instSession.email || '',
-        role: instSession.role,
-        isSuperAdmin: instSession.role === 'super_admin',
-        isInstitutionAdmin: instSession.role === 'institution_admin',
-        tenantId: instSession.institutionId || null,
-      };
+    if (instSession) {
+      const [revoked, accountUsable] = await Promise.all([
+        isSessionRevoked(instSession.userId, instSession.issuedAt / 1000),
+        canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null),
+      ]);
+      if (!revoked && accountUsable) {
+        return {
+          userId: instSession.userId,
+          name: instSession.name,
+          email: instSession.email || '',
+          role: instSession.role,
+          isSuperAdmin: instSession.role === 'super_admin',
+          isInstitutionAdmin: instSession.role === 'institution_admin',
+          tenantId: instSession.institutionId || null,
+        };
+      }
     }
   }
 
@@ -147,7 +167,13 @@ export async function requireRootOwner(
 
 export async function requireSuperAdminOrInstitutionAdmin(
   request: Request,
-  targetInstitutionId?: string
+  targetInstitutionId?: string,
+  options?: {
+    allowAccountant?: boolean;
+    allowFinance?: boolean;
+    allowAdmissions?: boolean;
+    allowExamController?: boolean;
+  }
 ): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
   const actor = await authenticateRequest(request);
   if (!actor) {
@@ -159,7 +185,14 @@ export async function requireSuperAdminOrInstitutionAdmin(
   if (actor.isSuperAdmin) {
     return { ok: true, actor };
   }
-  if (actor.isInstitutionAdmin && actor.tenantId) {
+  const hasDepartmentRole =
+    actor.isInstitutionAdmin ||
+    (options?.allowAccountant === true && (actor.role === 'accountant' || actor.role === 'finance')) ||
+    (options?.allowFinance === true && actor.role === 'finance') ||
+    (options?.allowAdmissions === true && actor.role === 'admissions') ||
+    (options?.allowExamController === true && actor.role === 'exam_controller');
+
+  if (hasDepartmentRole && actor.tenantId) {
     if (!targetInstitutionId || actor.tenantId === targetInstitutionId) {
       return { ok: true, actor };
     }
@@ -191,7 +224,12 @@ export async function requireAuthenticatedActor(
 export async function requireInstitutionTenant(
   request: Request,
   explicitTargetId?: string | null,
-  options?: { allowAccountant?: boolean }
+  options?: {
+    allowAccountant?: boolean;
+    allowFinance?: boolean;
+    allowAdmissions?: boolean;
+    allowExamController?: boolean;
+  }
 ): Promise<
   | { ok: true; actor: VerifiedActor; instId: string; tenant: ResolvedTenantContext }
   | { ok: false; response: NextResponse }
@@ -216,7 +254,11 @@ export async function requireInstitutionTenant(
   }
 
   const isAllowedTenantRole =
-    actor.isInstitutionAdmin || (options?.allowAccountant === true && actor.role === 'accountant');
+    actor.isInstitutionAdmin ||
+    (options?.allowAccountant === true && (actor.role === 'accountant' || actor.role === 'finance')) ||
+    (options?.allowFinance === true && actor.role === 'finance') ||
+    (options?.allowAdmissions === true && actor.role === 'admissions') ||
+    (options?.allowExamController === true && actor.role === 'exam_controller');
 
   if (isAllowedTenantRole && actor.tenantId && isValidUUID(actor.tenantId)) {
     const headerInst = request.headers.get('x-institution-id')?.trim();

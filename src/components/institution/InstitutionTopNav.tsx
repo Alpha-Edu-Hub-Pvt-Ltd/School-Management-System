@@ -30,7 +30,16 @@ import ModalPortal from '@/components/ui/ModalPortal';
 
 const getDirectoryName = (pathname: string): string => {
   if (pathname === '/institution') return 'Dashboard';
-  if (pathname === '/institution/students/onboard') return 'Add Students';
+  if (pathname === '/finance') return 'Finance Overview';
+  if (pathname.startsWith('/finance/expenses')) return 'Expenses & Vouchers';
+  if (pathname.startsWith('/finance/waivers')) return 'Fee Waivers';
+  if (pathname === '/admissions') return 'Admissions Overview';
+  if (pathname.startsWith('/admissions/pipeline')) return 'Enquiry Pipeline';
+  if (pathname.startsWith('/admissions/seats')) return 'Seat Matrix & Docs';
+  if (pathname === '/exam-controller') return 'Examination Control';
+  if (pathname.startsWith('/exam-controller/hall-tickets')) return 'Hall Tickets & Seating';
+  if (pathname.startsWith('/exam-controller/moderation')) return 'Marks Moderation';
+  if (pathname === '/institution/students/onboard') return 'Enroll Student';
   if (pathname.startsWith('/institution/students/')) return 'Student Profile';
   if (pathname.startsWith('/institution/students')) return 'Students';
   if (pathname.startsWith('/institution/staff/onboard')) return 'Add Faculty';
@@ -59,7 +68,7 @@ export const InstitutionTopNav: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const { institution } = useInstitution();
-  const { user } = useRoleAuth();
+  const { user, isLoading: roleLoading } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
@@ -83,14 +92,70 @@ export const InstitutionTopNav: React.FC = () => {
   const instName = institution?.name || 'Alpha Edu Hub';
   const instEmail = institution?.contact_email || 'admin@alphaeduhub.in';
 
-  // Institutional Admin Context (Tenant persona for this campus workspace)
+  const portalRoleContext =
+    user?.role === 'finance' || user?.role === 'accountant'
+      ? {
+          portalTitle: 'Finance Department',
+          roleLabel: 'Finance Officer',
+          pillClass: 'text-[#0f766e] bg-teal-50 border-teal-200/80',
+          iconBoxClass: 'bg-teal-50 border-teal-200/80 text-[#0f766e]',
+          avatarBgClass: 'bg-teal-100 text-[#0f766e]',
+          ayPillClass: 'bg-teal-50/80 border-teal-100 text-teal-800',
+          iconColor: 'text-[#0f766e]',
+          isDepartmentUser: true,
+        }
+      : user?.role === 'admissions'
+      ? {
+          portalTitle: 'Admissions Department',
+          roleLabel: 'Admissions Officer',
+          pillClass: 'text-[#4f46e5] bg-indigo-50 border-indigo-200/80',
+          iconBoxClass: 'bg-indigo-50 border-indigo-200/80 text-[#4f46e5]',
+          avatarBgClass: 'bg-indigo-100 text-[#4f46e5]',
+          ayPillClass: 'bg-indigo-50/80 border-indigo-100 text-indigo-800',
+          iconColor: 'text-[#4f46e5]',
+          isDepartmentUser: true,
+        }
+      : user?.role === 'exam_controller'
+      ? {
+          portalTitle: 'Examination Cell',
+          roleLabel: 'Exam Controller',
+          pillClass: 'text-[#b45309] bg-amber-50 border-amber-200/80',
+          iconBoxClass: 'bg-amber-50 border-amber-200/80 text-[#b45309]',
+          avatarBgClass: 'bg-amber-100 text-[#b45309]',
+          ayPillClass: 'bg-amber-50/80 border-amber-100 text-amber-800',
+          iconColor: 'text-[#b45309]',
+          isDepartmentUser: true,
+        }
+      : user?.role === 'institution_admin' || user?.role === 'super_admin'
+      ? {
+          portalTitle: 'Campus Administration',
+          roleLabel: 'Institutional Admin',
+          pillClass: 'text-[#185adb] bg-sky-50 border-sky-100',
+          iconBoxClass: 'bg-sky-50 border-sky-200/80 text-[#185adb]',
+          avatarBgClass: 'bg-sky-100 text-sky-700',
+          ayPillClass: 'bg-sky-50/80 border-sky-100 text-sky-800',
+          iconColor: 'text-sky-500',
+          isDepartmentUser: false,
+        }
+      : {
+          portalTitle: roleLoading ? 'Loading Portal' : 'Campus Portal',
+          roleLabel: roleLoading ? 'Verifying...' : 'Staff',
+          pillClass: 'text-slate-600 bg-slate-100 border-slate-200',
+          iconBoxClass: 'bg-slate-100 border-slate-200 text-slate-600',
+          avatarBgClass: 'bg-slate-200 text-slate-700',
+          ayPillClass: 'bg-slate-100 border-slate-200 text-slate-700',
+          iconColor: 'text-slate-500',
+          isDepartmentUser: true,
+        };
+
+  // Persona Name for top-right pill
   const adminName =
-    user?.role === 'institution_admin' && user.name && user.name !== 'Super Admin'
+    user?.name && user.name !== 'Super Admin'
       ? user.name
       : institution?.name
       ? `${institution.name} Admin`
       : 'Campus Admin';
-  const adminRole = 'Institutional Admin';
+  const adminRole = portalRoleContext.roleLabel;
   const adminInitials =
     adminName
       .split(' ')
@@ -98,7 +163,7 @@ export const InstitutionTopNav: React.FC = () => {
       .slice(0, 2)
       .map((w: string) => w[0]?.toUpperCase())
       .join('') || 'AA';
-  const adminEmail = user?.role === 'institution_admin' && user.email ? user.email : instEmail;
+  const adminEmail = user?.email || instEmail;
 
   const formattedDate = new Date().toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -433,34 +498,9 @@ export const InstitutionTopNav: React.FC = () => {
                   </div>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#185adb] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#185adb] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
             </Link>
           </div>
-        </div>
-
-        {/* Directory Category Navigation Pills */}
-        <div className="flex items-center gap-2.5 sm:gap-3.5 mt-3 px-3 sm:px-5">
-          <Link
-            href="/institution/students"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
-          >
-            <Users className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
-            <span>Students</span>
-          </Link>
-          <Link
-            href="/institution/staff"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
-          >
-            <GraduationCap className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
-            <span>Faculty</span>
-          </Link>
-          <Link
-            href="/institution/classes"
-            className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white border border-slate-200/90 hover:border-sky-300 hover:bg-sky-50/40 text-xs font-bold text-slate-700 transition-all shadow-2xs group cursor-pointer"
-          >
-            <LayoutGrid className="w-4 h-4 text-[#185adb] group-hover:scale-110 transition-transform shrink-0" />
-            <span>Academics</span>
-          </Link>
         </div>
       </div>
     );
@@ -470,18 +510,18 @@ export const InstitutionTopNav: React.FC = () => {
   // 2. SLIM 70PX HEADER (FOR ALL OTHER DIRECTORIES ACROSS THE CAMPUS APP)
   // =========================================================================
   return (
-    <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/85 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-20 select-none flex-wrap gap-2.5">
+    <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_2px_rgba(15,23,42,0.03)] z-20 select-none flex-wrap gap-2.5">
       {/* 1. Platform Breadcrumb Navigation */}
       <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
-        <div className="w-7 h-7 rounded-xl bg-sky-50 border border-sky-200/80 text-[#185adb] flex items-center justify-center font-bold shadow-2xs">
-          <ShieldCheck className="w-4 h-4 text-[#185adb]" />
+        <div className={cn('w-7 h-7 rounded-xl border flex items-center justify-center font-bold shadow-2xs', portalRoleContext.iconBoxClass)}>
+          <ShieldCheck className="w-4 h-4" />
         </div>
         <span className="font-semibold text-slate-900 tracking-tight text-sm">
           {directoryTitle}
         </span>
         <span className="text-slate-300 font-mono">/</span>
-        <span className="text-[#185adb] font-semibold bg-sky-50 px-2.5 py-0.5 rounded-full border border-sky-100">
-          Campus Administration
+        <span className={cn('font-semibold px-2.5 py-0.5 rounded-full border', portalRoleContext.pillClass)}>
+          {portalRoleContext.portalTitle}
         </span>
       </div>
 
@@ -489,75 +529,8 @@ export const InstitutionTopNav: React.FC = () => {
       <div className="flex items-center flex-wrap gap-2 sm:gap-2.5">
         {/* Daily Date */}
         <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
-          <Calendar className="w-3.5 h-3.5 text-sky-500" />
+          <Calendar className={cn('w-3.5 h-3.5', portalRoleContext.iconColor)} />
           <span>{formattedDate}</span>
-        </div>
-
-        {/* Academic Session Pill */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 bg-sky-50/80 border border-sky-100 rounded-xl text-xs font-mono font-semibold text-sky-800">
-          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-          <span>AY 2026 – 27</span>
-        </div>
-
-        {/* School Name Status Badge */}
-        <div className="hidden lg:flex items-center gap-2 h-10 px-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700 text-xs font-mono font-medium">
-          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-          <span className="truncate max-w-[150px] font-bold">{instName}</span>
-        </div>
-
-        {/* Global Campus Refresh Button (Next to Bell Icon) */}
-        <button
-          type="button"
-          onClick={handleRefresh}
-          title="Refresh campus records"
-          className="w-10 h-10 rounded-xl bg-white border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-[#185adb] hover:border-sky-300 hover:bg-sky-50/50 transition-all shadow-2xs cursor-pointer group"
-          aria-label="Refresh campus records"
-        >
-          <RefreshCw
-            className={cn(
-              'w-4 h-4 text-slate-500 group-hover:text-[#185adb] transition-all',
-              isRefreshing && 'animate-spin'
-            )}
-          />
-        </button>
-
-        {/* Notifications Bell */}
-        <div className="relative" ref={notificationsRef}>
-          <button
-            type="button"
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="w-10 h-10 rounded-xl border border-slate-200/80 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors relative cursor-pointer"
-            aria-label="Campus Notifications"
-          >
-            <Bell className="w-4 h-4" />
-            {unreadCount > 0 && (
-              <span className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-emerald-500 ring-2 ring-white" />
-            )}
-          </button>
-
-          {showNotifications && (
-            <div className="absolute right-0 mt-2 w-80 bg-white border border-slate-200 rounded-2xl shadow-xl p-4 z-50 animate-in fade-in zoom-in-95 duration-150">
-              <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                <h4 className="text-xs font-semibold text-slate-900">Campus Alerts &amp; Sync</h4>
-                <button
-                  type="button"
-                  onClick={() => setUnreadCount(0)}
-                  className="text-[10px] font-medium text-blue-600 hover:underline"
-                >
-                  Mark read
-                </button>
-              </div>
-              <div className="divide-y divide-slate-100 text-xs py-1">
-                <div className="py-2.5">
-                  <p className="font-semibold text-slate-800">Database Synced</p>
-                  <p className="text-slate-500 text-[11px] mt-0.5">
-                    Multi-tenant workspace connected live.
-                  </p>
-                  <span className="text-[10px] font-mono text-emerald-600 font-bold">● Live</span>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Admin Profile Pill */}
@@ -567,11 +540,11 @@ export const InstitutionTopNav: React.FC = () => {
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs group cursor-pointer"
           >
-            <div className="w-7 h-7 rounded-xl bg-sky-100 flex items-center justify-center text-sky-700 font-bold text-xs shadow-3xs">
+            <div className={cn('w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs shadow-3xs', portalRoleContext.avatarBgClass)}>
               {adminInitials}
             </div>
             <div className="text-left">
-              <span className="text-xs font-semibold text-slate-800 group-hover:text-sky-700 transition-colors max-w-[150px] truncate block">
+              <span className="text-xs font-semibold text-slate-800 transition-colors max-w-[150px] truncate block">
                 {adminName}
               </span>
             </div>
@@ -583,29 +556,30 @@ export const InstitutionTopNav: React.FC = () => {
                 <p className="font-semibold text-slate-800 truncate">{adminName}</p>
                 <p className="text-slate-400 text-[11px] truncate">{adminEmail}</p>
                 <div className="flex items-center gap-1.5 mt-1.5">
-                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">
-                    <ShieldCheck className="w-2.5 h-2.5" /> Campus Admin
+                  <span className={cn('inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border', portalRoleContext.pillClass)}>
+                    <ShieldCheck className="w-2.5 h-2.5" /> {portalRoleContext.roleLabel}
                   </span>
-                  <span className="text-[10px] text-slate-400 font-mono">Tenant Scoped</span>
                 </div>
               </div>
 
-              <div className="py-1">
-                <Link
-                  href="/institution/settings"
-                  onClick={() => setShowProfileMenu(false)}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium transition-colors"
-                >
-                  <Settings className="w-3.5 h-3.5 text-slate-400" /> School Settings
-                </Link>
-                <Link
-                  href="/institution/support"
-                  onClick={() => setShowProfileMenu(false)}
-                  className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium transition-colors"
-                >
-                  <LifeBuoy className="w-3.5 h-3.5 text-slate-400" /> Support Desk
-                </Link>
-              </div>
+              {!portalRoleContext.isDepartmentUser && (
+                <div className="py-1">
+                  <Link
+                    href="/institution/settings"
+                    onClick={() => setShowProfileMenu(false)}
+                    className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium transition-colors"
+                  >
+                    <Settings className="w-3.5 h-3.5 text-slate-400" /> School Settings
+                  </Link>
+                  <Link
+                    href="/institution/support"
+                    onClick={() => setShowProfileMenu(false)}
+                    className="w-full px-4 py-2 text-left text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium transition-colors"
+                  >
+                    <LifeBuoy className="w-3.5 h-3.5 text-slate-400" /> Support Desk
+                  </Link>
+                </div>
+              )}
 
               <div className="p-2 border-t border-slate-100">
                 <button

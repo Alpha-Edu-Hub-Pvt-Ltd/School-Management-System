@@ -3,7 +3,14 @@
  * Defines isolated user roles, granular permissions, and route boundary matrices under CIA Triad.
  */
 
-export type UserRole = 'super_admin' | 'institution_admin' | 'faculty';
+export type UserRole =
+  | 'super_admin'
+  | 'institution_admin'
+  | 'accountant'
+  | 'finance'
+  | 'admissions'
+  | 'exam_controller'
+  | 'faculty';
 
 export type Permission =
   // Super Admin Platform Permissions (Confidentiality & Integrity of Platform Root)
@@ -26,6 +33,11 @@ export type Permission =
   | 'infrastructure:manage'
   | 'notices:write'
   | 'fees:manage'
+  | 'finance:manage'
+  | 'admissions:manage'
+  | 'exams:manage'
+  | 'results:manage'
+  | 'duties:manage'
   | 'attendance:read_all'
   // Faculty Permissions (Principle of Least Privilege for Educators)
   | 'classes:view_assigned'
@@ -84,12 +96,46 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'infrastructure:manage',
     'notices:write',
     'fees:manage',
+    'finance:manage',
+    'admissions:manage',
+    'exams:manage',
+    'results:manage',
+    'duties:manage',
     'attendance:read_all',
     'classes:view_assigned',
     'attendance:mark',
     'marks:enter',
     'notices:view',
     'timetable:view_assigned',
+  ],
+  accountant: [
+    'institution:read',
+    'fees:manage',
+    'finance:manage',
+    'notices:view',
+  ],
+  finance: [
+    'institution:read',
+    'students:read',
+    'fees:manage',
+    'finance:manage',
+    'notices:view',
+  ],
+  admissions: [
+    'institution:read',
+    'students:read',
+    'students:write',
+    'admissions:manage',
+    'notices:view',
+  ],
+  exam_controller: [
+    'institution:read',
+    'students:read',
+    'exams:manage',
+    'results:manage',
+    'duties:manage',
+    'marks:enter',
+    'notices:view',
   ],
   faculty: [
     'classes:view_assigned',
@@ -125,8 +171,23 @@ export const ROUTE_ACCESS_RULES: Array<{
   },
   {
     pattern: /^\/institution(\/.*)?$/,
-    allowedRoles: ['super_admin', 'institution_admin'],
-    description: 'Institutional Admin Dashboard & Submodules',
+    allowedRoles: ['super_admin', 'institution_admin', 'accountant', 'finance', 'admissions', 'exam_controller'],
+    description: 'Institutional Admin Dashboard & Shared Role Submodules',
+  },
+  {
+    pattern: /^\/finance(\/.*)?$/,
+    allowedRoles: ['super_admin', 'institution_admin', 'accountant', 'finance'],
+    description: 'Finance Department Portal',
+  },
+  {
+    pattern: /^\/admissions(\/.*)?$/,
+    allowedRoles: ['super_admin', 'institution_admin', 'admissions'],
+    description: 'Admissions Department Portal',
+  },
+  {
+    pattern: /^\/exam-controller(\/.*)?$/,
+    allowedRoles: ['super_admin', 'institution_admin', 'exam_controller'],
+    description: 'Examination Controller Portal',
   },
   {
     pattern: /^\/teacher(\/.*)?$/,

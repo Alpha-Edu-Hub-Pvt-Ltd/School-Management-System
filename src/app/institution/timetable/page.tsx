@@ -7,6 +7,7 @@ import {
   Users, Building, Layers, RefreshCw, X, Loader2, Trash2, Plus, Edit3, Check, Info
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { useInstitution } from '@/context/InstitutionContext';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import { TimetablePreflightModal } from '@/components/institution/timetable/TimetablePreflightModal';
@@ -514,110 +515,109 @@ export default function MasterTimetableModule() {
         </div>
       )}
 
-      {/* Action Toolbar */}
-      <div className="flex items-center justify-between gap-3 flex-wrap pb-2 border-b border-slate-200/70">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={cn(
-            'px-2.5 py-1 rounded-full text-[11px] font-medium border',
-            showingDraft
-              ? 'bg-amber-50 text-amber-800 border-amber-200'
-              : isPublished
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-slate-100 text-slate-600 border-slate-200'
-          )}>
-            {showingDraft
-              ? `Draft Staged (${slots.length} periods)`
-              : isPublished
-              ? `Live Published (${liveSlotsCount})`
-              : 'Unscheduled'}
-          </span>
+      {/* Timetable Status Pills */}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className={cn(
+          'px-2.5 py-1 rounded-full text-[11px] font-medium border',
+          showingDraft
+            ? 'bg-amber-50 text-amber-800 border-amber-200'
+            : isPublished
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : 'bg-slate-100 text-slate-600 border-slate-200'
+        )}>
+          {showingDraft
+            ? `Draft Staged (${slots.length} periods)`
+            : isPublished
+            ? `Live Published (${liveSlotsCount})`
+            : 'Unscheduled'}
+        </span>
 
-          {hasStagedDraft && (
-            <div className="flex items-center gap-1 bg-white p-0.5 rounded-xl border border-slate-200 text-[11px]">
-              <button
-                type="button"
-                onClick={() => { setViewMode('draft'); fetchData(true, 'draft'); }}
-                className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', showingDraft ? 'bg-amber-100 text-amber-900' : 'text-slate-600')}
-              >
-                Preview Draft
-              </button>
-              <button
-                type="button"
-                onClick={() => { setViewMode('live'); fetchData(true, 'live'); }}
-                className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', !showingDraft ? 'bg-emerald-100 text-emerald-900' : 'text-slate-600')}
-              >
-                View Live ({liveSlotsCount})
-              </button>
-            </div>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => fetchData(true)}
-            className="p-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700"
-            title="Refresh"
-          >
-            <RefreshCw className="w-4 h-4" />
-          </button>
-          {hasStagedDraft && (
+        {hasStagedDraft && (
+          <div className="flex items-center gap-1 bg-white p-0.5 rounded-xl border border-slate-200 text-[11px]">
             <button
               type="button"
-              onClick={handleDiscardDraft}
-              disabled={busy === 'discard'}
-              className="px-3 py-2 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-medium cursor-pointer"
+              onClick={() => { setViewMode('draft'); fetchData(true, 'draft'); }}
+              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', showingDraft ? 'bg-amber-100 text-amber-900' : 'text-slate-600')}
             >
-              Discard Draft
+              Preview Draft
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => { setViewMode('live'); fetchData(true, 'live'); }}
+              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', !showingDraft ? 'bg-emerald-100 text-emerald-900' : 'text-slate-600')}
+            >
+              View Live ({liveSlotsCount})
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Floating Action Dock */}
+      <FloatingActionDock>
+        <button
+          onClick={() => fetchData(true)}
+          className="p-2 rounded-full hover:bg-slate-100 text-slate-700 cursor-pointer"
+          title="Refresh"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+        </button>
+        {hasStagedDraft && (
           <button
             type="button"
-            onClick={() => refreshPreflight(true)}
-            title="AI Draft Preflight Checklist (classes, ghost sections, teacher subjects & capacity)"
-            aria-label="Check AI timetable preflight parameters"
-            className={cn(
-              'relative w-9 h-9 rounded-xl border flex items-center justify-center transition-colors cursor-pointer',
-              preflight?.status === 'blocked'
-                ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
-                : preflight?.status === 'warning'
-                ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
-                : preflight?.status === 'ready'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
-                : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-            )}
+            onClick={handleDiscardDraft}
+            disabled={busy === 'discard'}
+            className="px-3 py-1.5 rounded-full text-rose-700 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
           >
-            <Info className="w-4 h-4" />
-            {preflight && (
-              <span
-                className={cn(
-                  'absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full ring-2 ring-white',
-                  preflight.status === 'blocked'
-                    ? 'bg-rose-500'
-                    : preflight.status === 'warning'
-                    ? 'bg-amber-500'
-                    : 'bg-emerald-500'
-                )}
-              />
-            )}
+            Discard
           </button>
-          <button
-            onClick={handleGenerateDraft}
-            disabled={busy === 'generate'}
-            className="px-3.5 py-2 rounded-xl border border-sky-200 bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-          >
-            {busy === 'generate' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>Generate Draft ({timetableConfig.working_days.length}d)</span>
-          </button>
-          <button
-            onClick={handlePublish}
-            disabled={busy === 'publish' || slots.length === 0}
-            className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50"
-          >
-            {busy === 'publish' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            <span>Publish Schedule</span>
-          </button>
-        </div>
-      </div>
+        )}
+        <button
+          type="button"
+          onClick={() => refreshPreflight(true)}
+          title="AI Draft Preflight Checklist"
+          aria-label="Check AI timetable preflight parameters"
+          className={cn(
+            'relative w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer',
+            preflight?.status === 'blocked'
+              ? 'bg-rose-50 text-rose-700 hover:bg-rose-100'
+              : preflight?.status === 'warning'
+              ? 'bg-amber-50 text-amber-700 hover:bg-amber-100'
+              : preflight?.status === 'ready'
+              ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+              : 'text-slate-700 hover:bg-slate-100'
+          )}
+        >
+          <Info className="w-3.5 h-3.5" />
+          {preflight && (
+            <span
+              className={cn(
+                'absolute top-0.5 right-0.5 w-2 h-2 rounded-full ring-2 ring-white',
+                preflight.status === 'blocked'
+                  ? 'bg-rose-500'
+                  : preflight.status === 'warning'
+                  ? 'bg-amber-500'
+                  : 'bg-emerald-500'
+              )}
+            />
+          )}
+        </button>
+        <button
+          onClick={handleGenerateDraft}
+          disabled={busy === 'generate'}
+          className="px-3 py-1.5 rounded-full bg-sky-50 hover:bg-sky-100 text-[#185adb] text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+        >
+          {busy === 'generate' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+          <span>Generate ({timetableConfig.working_days.length}d)</span>
+        </button>
+        <button
+          onClick={handlePublish}
+          disabled={busy === 'publish' || slots.length === 0}
+          className="px-3.5 py-1.5 rounded-full bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+        >
+          {busy === 'publish' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+          <span>Publish</span>
+        </button>
+      </FloatingActionDock>
 
       {/* Draft Shortfall & Substitution Alerts */}
       {showingDraft && draftMeta && ((draftMeta.shortfalls?.length || 0) > 0 || (draftMeta.conflictDetails?.length || 0) > 0) && (
@@ -737,15 +737,17 @@ export default function MasterTimetableModule() {
               </button>
             </div>
           ) : (
-            <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
+            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <table className="w-full table-fixed text-left text-xs border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
-                    <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day</th>
+                  <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-medium text-slate-600">
+                    <th className="py-2 px-2.5 w-[68px] border-r border-slate-200">Day</th>
                     {periodSlots.map((p) => (
-                      <th key={p.slot_order} className={cn('py-2.5 px-2.5 border-r border-slate-200 last:border-r-0', p.is_break ? 'bg-amber-50/70 text-amber-800 text-center w-20' : 'min-w-[140px]')}>
-                        <div>{p.label}</div>
-                        <div className="text-[10px] font-normal text-slate-400">{p.start_time}–{p.end_time}</div>
+                      <th key={p.slot_order} className={cn('py-2 px-1.5 border-r border-slate-200 last:border-r-0', p.is_break ? 'bg-amber-50/70 text-amber-800 text-center w-[54px]' : '')}>
+                        <div className="truncate font-medium">{p.label}</div>
+                        <div className="text-[10px] font-normal text-slate-400 truncate">
+                          {String(p.start_time || '').replace(/\s*(AM|PM)/gi, '')}–{String(p.end_time || '').replace(/\s*(AM|PM)/gi, '')}
+                        </div>
                       </th>
                     ))}
                   </tr>
@@ -755,11 +757,13 @@ export default function MasterTimetableModule() {
                     const nonBreakSlots = periodSlots.filter((ps) => !ps.is_break);
                     return (
                       <tr key={day}>
-                        <td className="py-2.5 px-3 font-bold text-slate-800 bg-slate-50/50 border-r border-slate-200">{day}</td>
+                        <td className="py-2 px-2.5 font-medium text-slate-700 bg-slate-50/40 border-r border-slate-200 whitespace-nowrap" title={day}>
+                          {day.slice(0, 3)}
+                        </td>
                         {periodSlots.map((p) => {
                           if (p.is_break) {
                             return (
-                              <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-semibold text-amber-700 border-r border-slate-100">
+                              <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-medium text-amber-700 border-r border-slate-100 truncate">
                                 {p.break_name || 'Break'}
                               </td>
                             );
@@ -772,8 +776,8 @@ export default function MasterTimetableModule() {
                           const slot = classSlotMap.get(`${day}-${p.slot_order}`);
                           if (isSatHalfDayOff && !slot) {
                             return (
-                              <td key={p.slot_order} className="py-2 px-2 border-r border-slate-100 last:border-r-0 bg-slate-50/60 text-center text-[10px] text-slate-400">
-                                Half-Day Off
+                              <td key={p.slot_order} className="py-1.5 px-1.5 border-r border-slate-100 last:border-r-0 bg-slate-50/60 text-center text-[10px] text-slate-400">
+                                Off
                               </td>
                             );
                           }
@@ -781,17 +785,17 @@ export default function MasterTimetableModule() {
                             <td
                               key={p.slot_order}
                               onClick={() => openCellEditor(day, p, slot)}
-                              className="py-2 px-2 border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-sky-50/40 transition-colors"
+                              className="p-1.5 border-r border-slate-100 last:border-r-0 cursor-pointer hover:bg-sky-50/40 transition-colors"
                             >
                               {slot ? (
-                                <div className={cn('p-2 rounded-xl border', slot.status === 'published' ? 'bg-sky-50/70 border-sky-200' : 'bg-amber-50/50 border-amber-200')}>
-                                  <div className="font-bold text-slate-900 truncate">{slot.subject}</div>
-                                  <div className="text-[10px] text-slate-600 truncate mt-0.5">
+                                <div className={cn('px-2 py-1.5 rounded-lg border', slot.status === 'published' ? 'bg-sky-50/70 border-sky-200' : 'bg-amber-50/50 border-amber-200')}>
+                                  <div className="text-[11px] font-medium text-slate-900 truncate">{slot.subject}</div>
+                                  <div className="text-[10px] font-normal text-slate-500 truncate mt-0.5">
                                     {slot.teacher_name}
                                   </div>
                                 </div>
                               ) : (
-                                <div className="p-2 rounded-xl border border-dashed border-slate-200 text-center text-[10px] text-slate-400 hover:border-sky-300 hover:text-[#185adb]">
+                                <div className="px-2 py-1.5 rounded-lg border border-dashed border-slate-200 text-center text-[10px] font-normal text-slate-400 hover:border-sky-300 hover:text-[#185adb]">
                                   + Assign
                                 </div>
                               )}
@@ -836,15 +840,17 @@ export default function MasterTimetableModule() {
             )}
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto">
-            <table className="w-full text-left text-xs border-collapse">
+          <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <table className="w-full table-fixed text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600">
-                  <th className="py-2.5 px-3 w-28 border-r border-slate-200">Day</th>
+                <tr className="bg-slate-50/80 border-b border-slate-200 text-[11px] font-medium text-slate-600">
+                  <th className="py-2 px-2.5 w-[68px] border-r border-slate-200">Day</th>
                   {periodSlots.map((p) => (
-                    <th key={p.slot_order} className={cn('py-2.5 px-2.5 border-r border-slate-200 last:border-r-0', p.is_break ? 'bg-amber-50/70 text-amber-800 text-center w-20' : 'min-w-[140px]')}>
-                      <div>{p.label}</div>
-                      <div className="text-[10px] font-normal text-slate-400">{p.start_time}–{p.end_time}</div>
+                    <th key={p.slot_order} className={cn('py-2 px-1.5 border-r border-slate-200 last:border-r-0', p.is_break ? 'bg-amber-50/70 text-amber-800 text-center w-[54px]' : '')}>
+                      <div className="truncate font-medium">{p.label}</div>
+                      <div className="text-[10px] font-normal text-slate-400 truncate">
+                        {String(p.start_time || '').replace(/\s*(AM|PM)/gi, '')}–{String(p.end_time || '').replace(/\s*(AM|PM)/gi, '')}
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -852,29 +858,31 @@ export default function MasterTimetableModule() {
               <tbody className="divide-y divide-slate-100">
                 {DAYS.filter((d) => timetableConfig.working_days.includes(d)).map((day) => (
                   <tr key={day}>
-                    <td className="py-2.5 px-3 font-bold text-slate-800 bg-slate-50/50 border-r border-slate-200">{day}</td>
+                    <td className="py-2 px-2.5 font-medium text-slate-700 bg-slate-50/40 border-r border-slate-200 whitespace-nowrap" title={day}>
+                      {day.slice(0, 3)}
+                    </td>
                     {periodSlots.map((p) => {
                       if (p.is_break) {
                         return (
-                          <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-semibold text-amber-700 border-r border-slate-100">
+                          <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] font-medium text-amber-700 border-r border-slate-100 truncate">
                             {p.break_name || 'Break'}
                           </td>
                         );
                       }
                       const slot = teacherSlotMap.get(`${day}-${p.slot_order}`);
                       return (
-                        <td key={p.slot_order} className="py-2 px-2 border-r border-slate-100 last:border-r-0">
+                        <td key={p.slot_order} className="p-1.5 border-r border-slate-100 last:border-r-0">
                           {slot ? (
-                            <div className="p-2 rounded-xl border bg-sky-50/70 border-sky-200">
-                              <div className="font-bold text-slate-900 truncate">{slot.subject}</div>
-                              <div className="text-[10px] text-slate-600 flex items-center justify-between mt-0.5">
-                                <span className="font-semibold">{slot.class_name}</span>
-                                <span className="font-mono">R-{slot.room_number}</span>
+                            <div className="px-2 py-1.5 rounded-lg border bg-sky-50/70 border-sky-200">
+                              <div className="text-[11px] font-medium text-slate-900 truncate">{slot.subject}</div>
+                              <div className="text-[10px] font-normal text-slate-500 flex items-center justify-between gap-1 mt-0.5">
+                                <span className="truncate">{slot.class_name}</span>
+                                <span className="font-mono shrink-0">R-{slot.room_number}</span>
                               </div>
                             </div>
                           ) : (
-                            <div className="p-2 rounded-xl border border-emerald-200 bg-emerald-50/60 text-center text-[10px] font-semibold text-emerald-700">
-                              Free Period
+                            <div className="px-2 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/50 text-center text-[10px] font-medium text-emerald-700">
+                              Free
                             </div>
                           )}
                         </td>

@@ -12,6 +12,7 @@ import {
 import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 
 interface StaffRecord {
@@ -376,49 +377,47 @@ export default function StaffDirectoryPage() {
           </button>
         </div>
       )}
-      {/* 1. Action Controls */}
-      <div className="flex items-center justify-end gap-2 flex-wrap">
-          <button
-            onClick={() => fetchStaff(true)}
-            title="Refresh Directory"
-            className="p-2 text-xs font-medium text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors cursor-pointer"
-          >
-            <RefreshCw className={cn('w-3.5 h-3.5 text-slate-500', loading && 'animate-spin')} />
-          </button>
+      {/* 1. Floating Action Dock */}
+      <FloatingActionDock>
+        <button
+          onClick={() => fetchStaff(true)}
+          title="Refresh Directory"
+          className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+        >
+          <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+        </button>
 
-          <button
-            onClick={handleExport}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-slate-500" />
-            <span>Export</span>
-          </button>
+        <button
+          onClick={handleExport}
+          className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <Download className="w-3.5 h-3.5 text-slate-500" />
+          <span>Export</span>
+        </button>
 
-          {/* Import Excel / CSV Button */}
-          <button
-            onClick={() => {
-              setParsedRows([]);
-              setBulkFileName('');
-              setBulkError(null);
-              setBulkSuccessMsg(null);
-              setBulkResults(null);
-              setIsBulkModalOpen(true);
-            }}
-            className="px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl shadow-2xs transition-colors flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
-            <span>Bulk Upload</span>
-          </button>
+        <button
+          onClick={() => {
+            setParsedRows([]);
+            setBulkFileName('');
+            setBulkError(null);
+            setBulkSuccessMsg(null);
+            setBulkResults(null);
+            setIsBulkModalOpen(true);
+          }}
+          className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+          <span>Bulk Upload</span>
+        </button>
 
-          {/* Dedicated Onboarding Studio Navigation */}
-          <Link
-            href="/institution/staff/onboard"
-            className="px-3.5 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-xl shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Onboard Faculty Studio</span>
-          </Link>
-        </div>
+        <Link
+          href="/institution/staff/onboard"
+          className="px-3.5 py-1.5 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] rounded-full shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          <span>Onboard Faculty</span>
+        </Link>
+      </FloatingActionDock>
 
       {/* 2. Stats Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -779,6 +778,9 @@ export default function StaffDirectoryPage() {
                     className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 focus:border-[#185adb]"
                   >
                     <option value="Teacher">Teacher / Faculty</option>
+                    <option value="Finance Officer">Finance Officer</option>
+                    <option value="Admissions Officer">Admissions Officer</option>
+                    <option value="Exam Controller">Exam Controller</option>
                     <option value="HOD">Head of Department (HOD)</option>
                     <option value="Coordinator">Academic Coordinator</option>
                     <option value="Office Administrator">Office Administrator</option>

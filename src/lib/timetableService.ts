@@ -599,6 +599,11 @@ export async function publishStagedDraftTimetable(instId: string) {
       await client.query('BEGIN');
       await client.query(`DELETE FROM institutional_timetable_master WHERE institution_id = $1;`, [instId]);
       for (const slot of draftSlots) {
+        const rawRoom = String(slot.room_number || '').trim();
+        const safeRoom =
+          rawRoom && rawRoom.toUpperCase() !== 'TBD'
+            ? rawRoom.slice(0, 50)
+            : (slot.class_name ? `TBD (${slot.class_name})` : 'TBD').slice(0, 50);
         await client.query(
           `INSERT INTO institutional_timetable_master (
             institution_id, class_id, academic_year, status, class_name, grade, section,
@@ -612,7 +617,7 @@ export async function publishStagedDraftTimetable(instId: string) {
             slot.class_name,
             String(slot.grade || '').replace(/^Class\s*/i, '').trim(),
             slot.section,
-            slot.room_number || 'TBD',
+            safeRoom,
             slot.day_of_week,
             Number(slot.period_number),
             slot.time_slot,

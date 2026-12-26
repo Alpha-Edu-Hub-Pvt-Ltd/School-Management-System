@@ -37,16 +37,44 @@ const isPublicRoute = createRouteMatcher([
 // Protected route matchers covering legacy/new Super Admin, Institution Admin, Faculty, and Student portals
 const isSuperAdminRoute = createRouteMatcher(['/new-superadmin(.*)', '/super-admin(.*)']);
 const isInstitutionRoute = createRouteMatcher(['/institution(.*)']);
+const isFinanceRoute = createRouteMatcher(['/finance(.*)']);
+const isAdmissionsRoute = createRouteMatcher(['/admissions(.*)']);
+const isExamControllerRoute = createRouteMatcher(['/exam-controller(.*)']);
 const isNewTeacherRoute = createRouteMatcher(['/new-teacher(.*)', '/teacher(.*)']);
 const isRetiredStudentRoute = createRouteMatcher(['/new-student(.*)']);
 
 function isAccountantInstitutionSubpath(pathname: string): boolean {
   return (
-    pathname === '/institution' ||
     pathname.startsWith('/institution/fees') ||
     pathname.startsWith('/institution/payroll') ||
     pathname.startsWith('/institution/billing') ||
     pathname.startsWith('/institution/reports')
+  );
+}
+
+function isFinanceInstitutionSubpath(pathname: string): boolean {
+  return (
+    isAccountantInstitutionSubpath(pathname) ||
+    pathname === '/institution/students' ||
+    /^\/institution\/students\/[^/]+$/.test(pathname)
+  );
+}
+
+function isAdmissionsInstitutionSubpath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/institution/students') ||
+    pathname.startsWith('/institution/classes')
+  );
+}
+
+function isExamControllerInstitutionSubpath(pathname: string): boolean {
+  return (
+    pathname.startsWith('/institution/examinations') ||
+    pathname.startsWith('/institution/results') ||
+    pathname.startsWith('/institution/duties') ||
+    pathname === '/institution/students' ||
+    /^\/institution\/students\/[^/]+$/.test(pathname) ||
+    pathname.startsWith('/institution/classes')
   );
 }
 
@@ -193,6 +221,9 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isProtected =
       isSuperAdminRoute(request) ||
       (isInstitutionRoute(request) && !isPublicInstitutionSubpath(pathname)) ||
+      isFinanceRoute(request) ||
+      isAdmissionsRoute(request) ||
+      isExamControllerRoute(request) ||
       isNewTeacherRoute(request);
 
     if (session?.mustChangePassword && (isProtected || (isApiRoute && !pathname.startsWith('/api/auth/')))) {
@@ -234,9 +265,27 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
         isInstitutionRoute(request) &&
         !isPublicInstitutionSubpath(pathname) &&
         !['ADMIN', 'SUPER_ADMIN'].includes(session.role) &&
-        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname))
+        !(session.role === 'ACCOUNTANT' && isAccountantInstitutionSubpath(pathname)) &&
+        !(session.role === 'FINANCE' && isFinanceInstitutionSubpath(pathname)) &&
+        !(session.role === 'ADMISSIONS' && isAdmissionsInstitutionSubpath(pathname)) &&
+        !(session.role === 'EXAM_CONTROLLER' && isExamControllerInstitutionSubpath(pathname))
       ) {
         if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Institution Admin privileges required.' }, { status: 403 });
+        return NextResponse.redirect(new URL('/unauthorized', request.url));
+      }
+
+      if (isFinanceRoute(request) && !['FINANCE', 'ACCOUNTANT', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Finance role required.' }, { status: 403 });
+        return NextResponse.redirect(new URL('/unauthorized', request.url));
+      }
+
+      if (isAdmissionsRoute(request) && !['ADMISSIONS', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Admissions role required.' }, { status: 403 });
+        return NextResponse.redirect(new URL('/unauthorized', request.url));
+      }
+
+      if (isExamControllerRoute(request) && !['EXAM_CONTROLLER', 'ADMIN', 'SUPER_ADMIN'].includes(session.role)) {
+        if (isApiRoute) return NextResponse.json({ success: false, error: 'Forbidden: Exam Controller role required.' }, { status: 403 });
         return NextResponse.redirect(new URL('/unauthorized', request.url));
       }
 

@@ -13,12 +13,12 @@ import {
 import { downloadXlsxFromObjects } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
+import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
 import { getClientNavCache, setClientNavCache, hasClientNavCache, invalidateClientNavCache } from '@/lib/client-cache';
 import {
-  ReportCardsDirectoryTab,
   ResultModals,
 } from '@/components/institution/results/ResultModalsAndReports';
-import { ResultsRankingsTab, ResultsConfigurationTab, ResultsAnalyticsTab } from '@/components/institution/results/ResultsSecondaryTabs';
+import { ResultsConfigurationTab, ResultsAnalyticsTab } from '@/components/institution/results/ResultsSecondaryTabs';
 
 // Standard CBSE 9-Point Scale
 const DEFAULT_GRADING_SCALE = [
@@ -36,7 +36,7 @@ const DEFAULT_GRADING_SCALE = [
 export default function ResultsModule() {
   const { institution } = useInstitution();
   const [mounted, setMounted] = useState(false);
-  const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'examinations' | 'marks_entry' | 'report_cards' | 'rankings' | 'configuration'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'analytics' | 'examinations' | 'marks_entry' | 'configuration'>('overview');
   
   // Data State
   const [loading, setLoading] = useState(true);
@@ -123,7 +123,7 @@ export default function ResultsModule() {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Synchronize Tab with URL
-  const handleTabChange = (tab: 'overview' | 'analytics' | 'examinations' | 'marks_entry' | 'report_cards' | 'rankings' | 'configuration') => {
+  const handleTabChange = (tab: 'overview' | 'analytics' | 'examinations' | 'marks_entry' | 'configuration') => {
     setActiveTab(tab);
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -206,7 +206,7 @@ export default function ResultsModule() {
     fetchGradingScales();
     if (typeof window !== 'undefined') {
       const tabParam = new URLSearchParams(window.location.search).get('tab');
-      if (tabParam && ['overview', 'analytics', 'examinations', 'marks_entry', 'report_cards', 'rankings', 'configuration'].includes(tabParam)) {
+      if (tabParam && ['overview', 'analytics', 'examinations', 'marks_entry', 'configuration'].includes(tabParam)) {
         setActiveTab(tabParam as any);
         if (tabParam === 'analytics') {
           fetchAnalyticsRef.current?.();
@@ -610,190 +610,184 @@ export default function ResultsModule() {
         </div>
       )}
 
-      {/* 1. Action Toolbar */}
-      {activeTab === 'analytics' ? (
-        <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
-          <button
-            onClick={() => handleTabChange('overview')}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
-          >
-            <ArrowLeft className="w-4 h-4 text-slate-500" />
-            <span>Back to Results</span>
-          </button>
-
-          {/* Exam Filter Selector */}
-          <div className="flex items-center gap-1.5 bg-white border border-slate-200/90 rounded-xl px-3 py-1.5 text-xs shadow-2xs">
-            <Filter className="w-3.5 h-3.5 text-slate-400" />
-            <span className="text-slate-500 font-medium">Exam:</span>
-            <select
-              value={selectedExamId}
-              onChange={(e) => {
-                setSelectedExamId(e.target.value);
-                fetchAnalytics(e.target.value);
-              }}
-              className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer max-w-[150px] truncate"
+      {/* 1. Floating Action Toolbar (bottom-right dock next to Alpha AI Copilot) */}
+      <FloatingActionDock>
+        {activeTab === 'analytics' ? (
+          <>
+            <button
+              onClick={() => handleTabChange('overview')}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <option value="All">All Examinations</option>
-              {exams.map((ex) => (
-                <option key={ex.id} value={ex.id}>{ex.title}</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Refresh Database */}
-          <button
-            onClick={() => fetchAnalytics()}
-            disabled={analyticsLoading}
-            title="Refresh database records"
-            className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors disabled:opacity-50"
-          >
-            <RefreshCw className={cn('w-4 h-4 text-slate-500', analyticsLoading && 'animate-spin')} />
-          </button>
-
-          {/* Download Official Spreadsheet */}
-          <button
-            onClick={handleExportSpreadsheet}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
-          >
-            <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-            <span>Export (.xlsx)</span>
-          </button>
-        </div>
-      ) : (
-        <div className="flex items-center justify-end gap-2 flex-wrap pb-2 border-b border-slate-200/60">
-          {/* Refresh Database */}
-          <button
-            onClick={() => fetchResultsData(true)}
-            title="Refresh database records"
-            className="p-2.5 text-xs font-semibold text-slate-600 bg-white border border-slate-200/90 rounded-xl shadow-2xs hover:bg-slate-50 transition-colors"
-          >
-              <RefreshCw className={cn('w-4 h-4 text-slate-500', loading && 'animate-spin')} />
+              <ArrowLeft className="w-3.5 h-3.5 text-slate-500" />
+              <span>Back</span>
             </button>
 
-            {/* Download Official Spreadsheet */}
+            <div className="flex items-center gap-1 bg-slate-100/80 rounded-full px-2.5 py-1 text-xs">
+              <Filter className="w-3 h-3 text-slate-400" />
+              <select
+                value={selectedExamId}
+                onChange={(e) => {
+                  setSelectedExamId(e.target.value);
+                  fetchAnalytics(e.target.value);
+                }}
+                className="bg-transparent font-semibold text-slate-800 outline-none cursor-pointer max-w-[130px] truncate"
+              >
+                <option value="All">All Exams</option>
+                {exams.map((ex) => (
+                  <option key={ex.id} value={ex.id}>{ex.title}</option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              onClick={() => fetchAnalytics()}
+              disabled={analyticsLoading}
+              title="Refresh database records"
+              className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', analyticsLoading && 'animate-spin')} />
+            </button>
+
+            <button
+              onClick={handleExportSpreadsheet}
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Export</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              onClick={() => fetchResultsData(true)}
+              title="Refresh database records"
+              className="p-2 text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+            >
+              <RefreshCw className={cn('w-3.5 h-3.5', loading && 'animate-spin')} />
+            </button>
+
             <button
               onClick={handleExportSpreadsheet}
               disabled={students.length === 0}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5 disabled:opacity-50"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
               <span>Export (.xlsx)</span>
             </button>
 
-            {/* Schedule Exam Button */}
             <button
               onClick={() => setIsCreateExamOpen(true)}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-200/90 hover:bg-slate-50 rounded-xl transition-colors shadow-2xs flex items-center gap-1.5"
+              className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-4 h-4 text-blue-600" />
+              <Plus className="w-3.5 h-3.5 text-[#185adb]" />
               <span>Configure Exam</span>
             </button>
 
-            {/* PROMINENT ANALYSE RESULTS BUTTON */}
             <button
               onClick={handleOpenAnalytics}
-              className="px-4 py-2 text-xs font-bold text-white bg-gradient-to-r from-[#185adb] to-[#3e83f7] hover:from-[#1344a8] hover:to-[#185adb] rounded-xl shadow-md transition-all flex items-center gap-2"
+              className="px-3.5 py-1.5 text-xs font-bold text-white bg-gradient-to-r from-[#185adb] to-[#3e83f7] hover:from-[#1344a8] hover:to-[#185adb] rounded-full shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
             >
-              <BarChart3 className="w-4 h-4" />
+              <BarChart3 className="w-3.5 h-3.5" />
               <span>Analyse Results</span>
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              <Sparkles className="w-3 h-3 text-amber-300" />
             </button>
-          </div>
-      )}
+          </>
+        )}
+      </FloatingActionDock>
 
-      {/* 2. Key Administrative Stats Strip (Visible on Results Overview) */}
+      {/* 2. Compact Dashboard-Style KPI Strip */}
       {activeTab === 'overview' && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {/* Card 1: Evaluated Students */}
-          <div className="bg-gradient-to-br from-blue-50/60 via-white to-white rounded-2xl p-4 border border-blue-200/80 hover:border-blue-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          {/* Card 1: Evaluated */}
+          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 border-t-2 border-t-sky-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-blue-100/70 text-blue-700 border border-blue-200/70">
-                EVALUATED
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Evaluated
               </span>
-              <div className="w-7 h-7 rounded-lg bg-blue-50 border border-blue-100 text-blue-600 flex items-center justify-center">
+              <div className="w-6 h-6 rounded-md bg-sky-50 text-sky-600 flex items-center justify-center">
                 <UserCheck className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-slate-900 block leading-tight">{kpis.evaluatedCount}</span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
-                {kpis.pendingEvaluations > 0 ? `${kpis.pendingEvaluations} pending evaluations` : 'Database verified evaluations'}
+            <div className="mt-2">
+              <span className="text-xl font-bold text-slate-900 tabular-nums leading-tight block">
+                {kpis.evaluatedCount}
+              </span>
+              <span className="text-[10.5px] text-slate-500 block mt-0.5 truncate">
+                {kpis.pendingEvaluations > 0 ? `${kpis.pendingEvaluations} pending` : 'Verified records'}
               </span>
             </div>
           </div>
 
-          {/* Card 2: Class Average */}
-          <div className="bg-gradient-to-br from-sky-50/60 via-white to-white rounded-2xl p-4 border border-sky-200/80 hover:border-sky-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          {/* Card 2: Average */}
+          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 border-t-2 border-t-indigo-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-sky-100/70 text-[#185adb] border border-sky-200/70">
-                AVERAGE
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Average
               </span>
-              <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-100 text-[#185adb] flex items-center justify-center">
+              <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 flex items-center justify-center">
                 <TrendingUp className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-[#185adb] block leading-tight">
+            <div className="mt-2">
+              <span className="text-xl font-bold text-slate-900 tabular-nums leading-tight block">
                 {kpis.evaluatedCount > 0 ? `${kpis.classAverage}%` : '—'}
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
-                {kpis.evaluatedCount > 0 ? `High: ${kpis.highestMarks}% • Low: ${kpis.lowestMarks}%` : 'No evaluation records yet'}
+              <span className="text-[10.5px] text-slate-500 block mt-0.5 truncate tabular-nums">
+                {kpis.evaluatedCount > 0 ? `High ${kpis.highestMarks}% · Low ${kpis.lowestMarks}%` : 'No records yet'}
               </span>
             </div>
           </div>
 
-          {/* Card 3: Pass Percentage */}
-          <div className="bg-gradient-to-br from-emerald-50/60 via-white to-white rounded-2xl p-4 border border-emerald-200/80 hover:border-emerald-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          {/* Card 3: Pass Rate */}
+          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 border-t-2 border-t-emerald-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-emerald-100/70 text-emerald-700 border border-emerald-200/70">
-                PASS RATE
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Pass Rate
               </span>
-              <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
+              <div className="w-6 h-6 rounded-md bg-emerald-50 text-emerald-600 flex items-center justify-center">
                 <CheckCircle2 className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-emerald-600 block leading-tight">
+            <div className="mt-2">
+              <span className="text-xl font-bold text-emerald-700 tabular-nums leading-tight block">
                 {kpis.evaluatedCount > 0 ? `${kpis.passPercentage}%` : '—'}
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
-                {kpis.evaluatedCount > 0 ? `${Math.round(kpis.evaluatedCount * (kpis.passPercentage / 100))} qualified students` : 'Based on passing mark rules'}
+              <span className="text-[10.5px] text-slate-500 block mt-0.5 truncate">
+                {kpis.evaluatedCount > 0 ? `${Math.round(kpis.evaluatedCount * (kpis.passPercentage / 100))} qualified` : 'Pass criteria'}
               </span>
             </div>
           </div>
 
-          {/* Card 4: Publication Progress */}
-          <div className="bg-gradient-to-br from-amber-50/60 via-white to-white rounded-2xl p-4 border border-amber-200/80 hover:border-amber-300 transition-all shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-col justify-between">
+          {/* Card 4: Publication */}
+          <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 border-t-2 border-t-amber-500 shadow-[0_1px_2px_rgba(15,23,42,0.04)] flex flex-col justify-between">
             <div className="flex items-center justify-between">
-              <span className="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded-md bg-amber-100/70 text-amber-700 border border-amber-200/70">
-                PUBLICATION
+              <span className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">
+                Published
               </span>
-              <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center">
+              <div className="w-6 h-6 rounded-md bg-amber-50 text-amber-600 flex items-center justify-center">
                 <ShieldCheck className="w-3.5 h-3.5" />
               </div>
             </div>
-            <div className="mt-3">
-              <span className="text-2xl font-bold text-amber-600 block leading-tight">
+            <div className="mt-2">
+              <span className="text-xl font-bold text-amber-700 tabular-nums leading-tight block">
                 {kpis.publishedCount} / {kpis.evaluatedCount}
               </span>
-              <span className="text-[11px] text-slate-500 block mt-0.5">
-                {kpis.evaluatedCount > 0 ? `${Math.round((kpis.publishedCount / kpis.evaluatedCount) * 100)}% published live` : 'Ready for verification'}
+              <span className="text-[10.5px] text-slate-500 block mt-0.5 truncate tabular-nums">
+                {kpis.evaluatedCount > 0 ? `${Math.round((kpis.publishedCount / kpis.evaluatedCount) * 100)}% live` : 'Pending release'}
               </span>
             </div>
           </div>
         </div>
       )}
 
-      {/* 3. Section Navigation Tabs */}
-      <div className="flex items-center gap-1.5 border-b border-slate-200/80 overflow-x-auto pb-px">
+      {/* 3. Clean Single-Row Navigation Tabs (No Horizontal Scrollbar) */}
+      <div className="flex items-center flex-wrap gap-1 border-b border-slate-200/80">
         {[
-          { key: 'overview', label: 'Results Overview', icon: FileSpreadsheet },
-          { key: 'analytics', label: 'Academic Analytics', icon: BarChart3 },
-          { key: 'examinations', label: 'Examinations Lifecycle', icon: Calendar, badge: exams.length },
-          { key: 'marks_entry', label: 'Marks Entry & Evaluation', icon: FileText },
-          { key: 'report_cards', label: 'Report Cards Directory', icon: Award },
-          { key: 'rankings', label: 'Rankings & Merit Lists', icon: Trophy },
-          { key: 'configuration', label: 'Grading Scales & Pass Rules', icon: SlidersHorizontal },
+          { key: 'overview', label: 'Overview', icon: FileSpreadsheet },
+          { key: 'examinations', label: 'Examinations', icon: Calendar, badge: exams.length },
+          { key: 'marks_entry', label: 'Marks Entry', icon: FileText },
+          { key: 'analytics', label: 'Analytics', icon: BarChart3 },
+          { key: 'configuration', label: 'Grading Rules', icon: SlidersHorizontal },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -802,16 +796,16 @@ export default function ResultsModule() {
               key={tab.key}
               onClick={() => handleTabChange(tab.key as any)}
               className={cn(
-                'flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-xl transition-all whitespace-nowrap border-b-2',
+                'flex items-center gap-1.5 px-3.5 py-2 text-[11.5px] font-semibold rounded-t-xl transition-all whitespace-nowrap border-b-2 cursor-pointer',
                 isActive
-                  ? 'border-blue-600 text-blue-700 bg-white shadow-2xs'
+                  ? 'border-[#185adb] text-[#185adb] bg-white'
                   : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/80'
               )}
             >
-              <Icon className={cn('w-4 h-4', isActive ? 'text-blue-600' : 'text-slate-400')} />
+              <Icon className={cn('w-3.5 h-3.5', isActive ? 'text-[#185adb]' : 'text-slate-400')} />
               <span>{tab.label}</span>
               {tab.badge !== undefined && tab.badge > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-blue-100 text-blue-700">
+                <span className="px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-sky-100 text-[#185adb]">
                   {tab.badge}
                 </span>
               )}
@@ -824,43 +818,36 @@ export default function ResultsModule() {
       {/* TAB 1: RESULTS OVERVIEW                                  */}
       {/* ========================================================= */}
       {activeTab === 'overview' && (
-        <div className="space-y-4">
-          {/* Advanced Multi-Filter Toolbar */}
-          <div className="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] flex flex-wrap items-center justify-between gap-2.5">
-            {/* Search Input */}
-            <div className="relative flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+        <div className="space-y-3.5 pb-16">
+          {/* Compact Single-Row Filter Toolbar */}
+          <div className="bg-white rounded-xl p-2.5 border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex flex-wrap items-center justify-between gap-2">
+            <div className="relative flex-1 min-w-[180px]">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by student name, admission code, roll no..."
-                className="w-full pl-9 pr-3 py-2 text-xs bg-slate-50 border border-slate-200/90 rounded-xl placeholder:text-slate-400 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium"
+                placeholder="Search student or code..."
+                className="w-full pl-8 pr-2.5 py-1.5 text-[11.5px] bg-slate-50 border border-slate-200/90 rounded-lg placeholder:text-slate-400 text-slate-800 focus:outline-none focus:border-[#185adb]"
               />
             </div>
 
-            {/* Exam Cycle Selector */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-400 font-semibold text-[11px]">Exam:</span>
+            <div className="flex items-center gap-1.5 text-[11.5px]">
               <select
                 value={selectedExamId}
                 onChange={(e) => setSelectedExamId(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20 max-w-[160px] truncate"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium focus:outline-none max-w-[140px] truncate cursor-pointer"
               >
-                <option value="All">All Examinations</option>
+                <option value="All">All Exams</option>
                 {exams.map((ex) => (
                   <option key={ex.id} value={ex.id}>{ex.title}</option>
                 ))}
               </select>
-            </div>
 
-            {/* Class Filter */}
-            <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-400 font-semibold text-[11px]">Class:</span>
               <select
                 value={selectedGrade}
                 onChange={(e) => setSelectedGrade(e.target.value)}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 font-medium focus:outline-none cursor-pointer"
               >
                 <option value="All">All Classes</option>
                 {uniqueClasses.map((cls) => (
@@ -869,16 +856,15 @@ export default function ResultsModule() {
               </select>
             </div>
 
-            {/* Result Status Tabs */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-[11px] font-medium text-slate-600">
               {(['All', 'Passed', 'Compartment', 'Essential Repeat'] as const).map((opt) => (
                 <button
                   key={opt}
                   onClick={() => setResultFilter(opt)}
                   className={cn(
-                    'px-2.5 py-1 rounded-lg transition-colors text-xs',
+                    'px-2 py-1 rounded-md transition-colors cursor-pointer',
                     resultFilter === opt
-                      ? 'bg-white text-blue-600 font-bold shadow-xs'
+                      ? 'bg-white text-[#185adb] font-semibold shadow-2xs'
                       : 'hover:text-slate-900'
                   )}
                 >
@@ -887,255 +873,203 @@ export default function ResultsModule() {
               ))}
             </div>
 
-            {/* Density Toggle */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-medium text-slate-600">
+            <div className="flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-[11px] font-medium text-slate-600">
               <button
                 onClick={() => setDensity('compact')}
                 className={cn(
-                  'px-2 py-1 rounded-lg text-xs font-semibold transition-colors',
-                  density === 'compact' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  'px-2 py-1 rounded-md transition-colors cursor-pointer',
+                  density === 'compact' ? 'bg-white text-[#185adb] font-semibold shadow-2xs' : 'text-slate-500'
                 )}
-                title="Excel Sheet Density (~38px row height)"
               >
-                Excel Compact
+                Compact
               </button>
               <button
                 onClick={() => setDensity('comfortable')}
                 className={cn(
-                  'px-2 py-1 rounded-lg text-xs font-medium transition-colors',
-                  density === 'comfortable' ? 'bg-white text-blue-700 shadow-xs' : 'text-slate-500 hover:text-slate-800'
+                  'px-2 py-1 rounded-md transition-colors cursor-pointer',
+                  density === 'comfortable' ? 'bg-white text-[#185adb] font-semibold shadow-2xs' : 'text-slate-500'
                 )}
               >
-                Comfortable
+                Comfort
               </button>
             </div>
 
             {selectedOverviewExam && (
-              <div className="flex items-center gap-2">
+              <div>
                 {selectedOverviewExam.status !== 'Published' ? (
                   <button
                     type="button"
                     onClick={() => handlePublishAction(selectedOverviewExam.id, 'publish_and_lock')}
-                    className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                    className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Publish Results &amp; Lock</span>
+                    <Lock className="w-3 h-3" />
+                    <span>Publish</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => handlePublishAction(selectedOverviewExam.id, 'rollback')}
-                    className="px-3 py-1.5 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    className="px-2.5 py-1.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                   >
-                    <Unlock className="w-3.5 h-3.5" />
-                    <span>Unlock &amp; Rollback</span>
+                    <Unlock className="w-3 h-3" />
+                    <span>Unlock</span>
                   </button>
                 )}
               </div>
             )}
           </div>
 
-          {/* Excel-Dense Results Directory Table */}
-          <div className="bg-white rounded-2xl border border-slate-200/80 shadow-[0_1px_3px_rgba(0,0,0,0.03)] overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                    <th className="py-2 px-2.5 w-8 text-center">Rank</th>
-                    <th className="py-2 px-2.5 w-[105px]">Reg ID</th>
-                    <th className="py-2 px-2.5 min-w-[160px]">Student Name</th>
-                    <th className="py-2 px-2.5 w-[100px]">Class & Sec</th>
-                    <th className="py-2 px-2.5 min-w-[150px]">Exam Cycle</th>
-                    <th className="py-2 px-2.5 w-[110px] text-center">Subjects Tested</th>
-                    <th className="py-2 px-2.5 w-[110px]">Total Marks</th>
-                    <th className="py-2 px-2.5 w-[95px]">Percentage</th>
-                    <th className="py-2 px-2.5 w-[85px]">Grade</th>
-                    <th className="py-2 px-2.5 w-[90px]">Status</th>
-                    <th className="py-2 px-2.5 text-right w-[110px]">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {loading ? (
-                    Array.from({ length: 4 }).map((_, idx) => (
-                      <tr key={`res-skel-${idx}`}>
-                        <td className="py-3 px-2.5 text-center"><div className="h-3.5 w-4 skel-bar mx-auto" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-18 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-28 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-16 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-28 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-12 skel-bar mx-auto" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-16 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-14 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-10 skel-bar" /></td>
-                        <td className="py-3 px-2.5"><div className="h-3.5 w-14 skel-bar" /></td>
-                        <td className="py-3 px-2.5 text-right"><div className="h-4 w-16 skel-bar ml-auto" /></td>
-                      </tr>
-                    ))
-                  ) : filteredStudents.length === 0 ? (
-                    <tr>
-                      <td colSpan={11} className="py-16 text-center text-slate-400">
-                        <div className="max-w-sm mx-auto space-y-3">
-                          <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto">
-                            <Award className="w-6 h-6" />
-                          </div>
-                          <h4 className="text-sm font-semibold text-slate-800">No Academic Records Found</h4>
-                          <p className="text-xs text-slate-400 leading-relaxed">
-                            No evaluations have been entered for this selection yet. You can create an examination and enter student marks directly in the Marks Entry workspace.
-                          </p>
-                          <div className="flex items-center justify-center gap-2 pt-1">
-                            <button
-                              onClick={() => setIsCreateExamOpen(true)}
-                              className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-xs transition-colors flex items-center gap-1.5"
-                            >
-                              <Plus className="w-3.5 h-3.5" />
-                              <span>Configure Exam</span>
-                            </button>
-                            <button
-                              onClick={() => setActiveTab('marks_entry')}
-                              className="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs transition-colors flex items-center gap-1.5"
-                            >
-                              <FileText className="w-3.5 h-3.5 text-slate-500" />
-                              <span>Go to Marks Entry</span>
-                            </button>
-                          </div>
-                        </div>
+          {/* Fit-to-Width Results Table (Zero Side Scroll, Crisp Smaller Fonts) */}
+          <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.03)] overflow-hidden">
+            <table className="w-full text-left text-[11px] border-collapse">
+              <thead>
+                <tr className="bg-slate-50/90 border-b border-slate-200 text-slate-500 font-semibold uppercase tracking-wider text-[9.5px]">
+                  <th className="py-2 px-2 w-11 text-center">Rank</th>
+                  <th className="py-2 px-2">ID</th>
+                  <th className="py-2 px-2">Student</th>
+                  <th className="py-2 px-2">Class</th>
+                  <th className="py-2 px-2">Exam</th>
+                  <th className="py-2 px-2 text-center">Pass</th>
+                  <th className="py-2 px-2 text-right">Marks</th>
+                  <th className="py-2 px-2 text-right">%</th>
+                  <th className="py-2 px-2 text-center">Grade</th>
+                  <th className="py-2 px-2 text-center">Status</th>
+                  <th className="py-2 px-2 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  Array.from({ length: 4 }).map((_, idx) => (
+                    <tr key={`res-skel-${idx}`}>
+                      <td colSpan={11} className="py-3 px-3">
+                        <div className="h-3.5 w-full skel-bar" />
                       </td>
                     </tr>
-                  ) : (
-                    filteredStudents.map((stu, idx) => {
-                      const rowPadding = density === 'compact' ? 'py-1.5 px-2.5' : 'py-3 px-2.5';
+                  ))
+                ) : filteredStudents.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="py-14 text-center text-slate-400">
+                      <div className="max-w-sm mx-auto space-y-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-sky-50 text-[#185adb] flex items-center justify-center mx-auto">
+                          <Award className="w-5 h-5" />
+                        </div>
+                        <h4 className="text-xs font-semibold text-slate-800">No Academic Records Found</h4>
+                        <p className="text-[11px] text-slate-400">
+                          Configure an exam or enter marks in Marks Entry.
+                        </p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  filteredStudents.map((stu) => {
+                    const rowPadding = density === 'compact' ? 'py-1.5 px-2' : 'py-2.5 px-2';
 
-                      return (
-                        <tr key={`${stu.student_id}_${stu.exam_id}`} className="hover:bg-blue-50/50 transition-colors group text-xs items-center">
-                          {/* 1. Rank */}
-                          <td className={cn(rowPadding, "text-center font-mono font-bold")}>
-                            {stu.class_rank === 1 ? (
-                              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 text-amber-800 text-[10px]">
-                                🥇
-                              </span>
-                            ) : stu.class_rank === 2 ? (
-                              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px]">
-                                🥈
-                              </span>
-                            ) : stu.class_rank === 3 ? (
-                              <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-[10px]">
-                                🥉
-                              </span>
-                            ) : (
-                              <span className="text-slate-400 text-[11px] font-mono">#{stu.class_rank}</span>
-                            )}
-                          </td>
-
-                          {/* 2. Reg ID */}
-                          <td className={cn(rowPadding, "font-mono font-bold text-[#185adb] text-[11px] whitespace-nowrap")}>
-                            <span className="px-2 py-0.5 rounded bg-sky-50 border border-sky-200/70 inline-block">
-                              {stu.student_code}
+                    return (
+                      <tr key={`${stu.student_id}_${stu.exam_id}`} className="hover:bg-sky-50/40 transition-colors group">
+                        <td className={cn(rowPadding, 'text-center font-mono font-semibold')}>
+                          {stu.class_rank === 1 ? (
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-100 text-amber-800 text-[10px]">
+                              🥇
                             </span>
-                          </td>
+                          ) : stu.class_rank === 2 ? (
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[10px]">
+                              🥈
+                            </span>
+                          ) : stu.class_rank === 3 ? (
+                            <span className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-amber-50 text-amber-900 border border-amber-300 text-[10px]">
+                              🥉
+                            </span>
+                          ) : (
+                            <span className="text-slate-400 text-[10.5px] font-mono">#{stu.class_rank}</span>
+                          )}
+                        </td>
 
-                          {/* 3. Student Name */}
-                          <td className={cn(rowPadding, "whitespace-nowrap")}>
-                            <div className="flex items-center gap-2">
-                              <div className="w-5.5 h-5.5 rounded-md bg-blue-600 text-white font-bold text-[10px] flex items-center justify-center shrink-0 shadow-3xs">
-                                {stu.student_name?.charAt(0) || 'S'}
-                              </div>
-                              <span className="font-semibold text-slate-900 text-xs group-hover:text-blue-600 transition-colors truncate max-w-[140px]">
-                                {stu.student_name}
-                              </span>
-                              <span className="text-[10px] text-slate-400 font-mono">Roll: {stu.roll_number}</span>
+                        <td className={cn(rowPadding, 'font-mono font-semibold text-[#185adb] whitespace-nowrap')}>
+                          <span className="px-1.5 py-0.5 rounded bg-sky-50 border border-sky-200/70 text-[10.5px]">
+                            {stu.student_code}
+                          </span>
+                        </td>
+
+                        <td className={cn(rowPadding, 'max-w-[140px]')}>
+                          <div className="font-semibold text-slate-900 truncate leading-tight">
+                            {stu.student_name}
+                          </div>
+                          {stu.roll_number && (
+                            <div className="text-[10px] text-slate-400 font-mono">
+                              Roll {stu.roll_number}
                             </div>
-                          </td>
+                          )}
+                        </td>
 
-                          {/* 4. Class & Section */}
-                          <td className={cn(rowPadding, "whitespace-nowrap")}>
-                            <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px] border border-slate-200/70">
-                              {stu.class_grade} - {stu.section}
+                        <td className={cn(rowPadding, 'whitespace-nowrap')}>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-medium text-[10.5px]">
+                            {stu.class_grade}-{stu.section}
+                          </span>
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-slate-600 font-medium truncate max-w-[110px]')} title={stu.exam_title}>
+                          {stu.exam_title}
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-center font-mono text-slate-700 whitespace-nowrap')}>
+                          {stu.passed_subjects}/{stu.subjects_count}
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-right whitespace-nowrap font-mono font-semibold text-slate-800 tabular-nums')}>
+                          {stu.total_obtained}<span className="text-slate-400 font-normal">/{stu.total_max}</span>
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-right whitespace-nowrap font-mono font-bold tabular-nums')}>
+                          <span className={cn(
+                            stu.percentage >= 75 ? 'text-emerald-700' : stu.percentage >= 50 ? 'text-[#185adb]' : 'text-rose-700'
+                          )}>
+                            {stu.percentage}%
+                          </span>
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-center whitespace-nowrap')}>
+                          <span className="px-1.5 py-0.5 rounded font-mono font-semibold text-[10.5px] bg-slate-100 text-slate-800">
+                            {stu.grade}
+                          </span>
+                        </td>
+
+                        <td className={cn(rowPadding, 'text-center whitespace-nowrap')}>
+                          {stu.result_status === 'Passed' ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">
+                              Passed
                             </span>
-                          </td>
-
-                          {/* 5. Exam Cycle */}
-                          <td className={cn(rowPadding, "text-slate-700 font-medium truncate max-w-[160px]")} title={stu.exam_title}>
-                            {stu.exam_title}
-                          </td>
-
-                          {/* 6. Subjects Count */}
-                          <td className={cn(rowPadding, "text-center whitespace-nowrap")}>
-                            <span className="font-mono text-xs font-semibold text-slate-700">
-                              {stu.passed_subjects} / {stu.subjects_count} passed
+                          ) : stu.result_status === 'Compartment' ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded-full">
+                              Comp.
                             </span>
-                          </td>
-
-                          {/* 7. Total Marks */}
-                          <td className={cn(rowPadding, "whitespace-nowrap font-mono text-xs font-bold text-slate-800")}>
-                            {stu.total_obtained} <span className="text-slate-400 font-normal text-[11px]">/ {stu.total_max}</span>
-                          </td>
-
-                          {/* 8. Percentage */}
-                          <td className={cn(rowPadding, "whitespace-nowrap")}>
-                            <span className={cn(
-                              "font-mono font-bold text-xs",
-                              stu.percentage >= 75 ? "text-emerald-700" : stu.percentage >= 50 ? "text-blue-700" : "text-rose-700"
-                            )}>
-                              {stu.percentage}%
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded-full">
+                              Repeat
                             </span>
-                          </td>
+                          )}
+                        </td>
 
-                          {/* 9. Grade & GPA */}
-                          <td className={cn(rowPadding, "whitespace-nowrap")}>
-                            <span className="px-2 py-0.5 rounded-md font-mono font-bold text-[11px] bg-slate-100 text-slate-800 border border-slate-200/80">
-                              {stu.grade} ({stu.grade_point} GP)
-                            </span>
-                          </td>
-
-                          {/* 10. Result Status */}
-                          <td className={cn(rowPadding, "whitespace-nowrap")}>
-                            {stu.result_status === 'Passed' ? (
-                              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                Passed
-                              </span>
-                            ) : stu.result_status === 'Compartment' ? (
-                              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                Compartment
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-full border border-rose-200">
-                                <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                                Repeat
-                              </span>
-                            )}
-                          </td>
-
-                          {/* 11. Actions */}
-                          <td className={cn(rowPadding, "text-right whitespace-nowrap")}>
-                            <div className="flex items-center justify-end gap-1">
-                              <button
-                                onClick={() => handleViewReportCard(stu.student_id, stu.exam_id)}
-                                className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-600 hover:text-white hover:bg-blue-600 border border-blue-200 hover:border-blue-600 rounded-lg transition-all shadow-3xs"
-                                title="View Official Report Card"
-                              >
-                                <Eye className="w-3 h-3" />
-                                <span>Report Card</span>
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                        <td className={cn(rowPadding, 'text-right whitespace-nowrap')}>
+                          <button
+                            onClick={() => handleViewReportCard(stu.student_id, stu.exam_id)}
+                            className="inline-flex items-center gap-1 px-2 py-1 text-[10.5px] font-semibold text-[#185adb] hover:text-white hover:bg-[#185adb] border border-sky-200 hover:border-[#185adb] rounded-md transition-colors cursor-pointer"
+                            title="View Official Report Card"
+                          >
+                            <Eye className="w-3 h-3" />
+                            <span>Report</span>
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
 
             {/* Table Status Footer */}
-            <div className="px-4 py-2 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-xs text-slate-500 font-mono gap-2">
-              <span>Showing {filteredStudents.length} of {students.length} evaluated student results</span>
-              <div className="flex items-center gap-3 text-[11px] text-slate-400">
-                <span>Density: {density === 'compact' ? 'Excel Compact (~38px)' : 'Comfortable'}</span>
-                <span>•</span>
-                <span className="text-emerald-600 font-semibold">● Live PostgreSQL Synced</span>
-              </div>
+            <div className="px-3.5 py-2 bg-slate-50/90 border-t border-slate-200/80 flex flex-wrap items-center justify-between text-[11px] text-slate-500 font-mono gap-2">
+              <span>{filteredStudents.length} of {students.length} evaluated results</span>
+              <span className="text-emerald-600 font-semibold">● Live PostgreSQL Synced</span>
             </div>
           </div>
         </div>
@@ -1572,13 +1506,6 @@ export default function ResultsModule() {
         </div>
       )}
 
-      {activeTab === 'rankings' && (
-        <ResultsRankingsTab
-          students={students}
-          handleViewReportCard={handleViewReportCard}
-        />
-      )}
-
       {activeTab === 'configuration' && (
         <ResultsConfigurationTab
           scaleName={scaleName}
@@ -1597,13 +1524,6 @@ export default function ResultsModule() {
           analyticsLoading={analyticsLoading}
           analyticsData={analyticsData}
           handleExportSpreadsheet={handleExportSpreadsheet}
-        />
-      )}
-
-      {activeTab === 'report_cards' && (
-        <ReportCardsDirectoryTab
-          students={students}
-          handleViewReportCard={handleViewReportCard}
         />
       )}
 

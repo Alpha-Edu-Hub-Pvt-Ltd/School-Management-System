@@ -9,7 +9,12 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, {
+      allowAccountant: true,
+      allowFinance: true,
+      allowAdmissions: true,
+      allowExamController: true,
+    });
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 
@@ -128,7 +133,31 @@ export async function GET(request: Request) {
     if (!payload) {
       return NextResponse.json({ success: false, error: 'Institution record not found.' }, { status: 404 });
     }
-    const response = NextResponse.json(payload, {
+
+    const isRestrictedNonFinance =
+      auth.actor.role === 'admissions' || auth.actor.role === 'exam_controller';
+    const scopedPayload = isRestrictedNonFinance
+      ? {
+          ...payload,
+          institution: {
+            ...payload.institution,
+            monthly_fee: null,
+            per_student_fee: null,
+            base_fee: null,
+            payment_status: null,
+            next_due_date: null,
+            last_paid_at: null,
+            last_paid_amount: null,
+          },
+          stats: {
+            ...payload.stats,
+            feeCollected: null,
+            feeContext: null,
+          },
+        }
+      : payload;
+
+    const response = NextResponse.json(scopedPayload, {
       headers: {
         'X-Cache': hit ? 'HIT' : 'MISS',
         'Server-Timing': hit

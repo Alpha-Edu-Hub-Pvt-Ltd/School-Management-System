@@ -3,6 +3,7 @@ import { getHttpErrorStatus } from '@/lib/db';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { LoginSchema } from '@/lib/validations/auth';
 import { getSessionCookieOptions, SESSION_COOKIE_NAME } from '@/lib/session';
+import { getPortalHomePathForRole } from '@/lib/auth/portal-roles';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
 import { signSupabaseMobileClaim } from '@/lib/auth/mobileSupabaseClaim';
 import { AuthService } from '@/services/auth.service';
@@ -155,14 +156,20 @@ export async function POST(request: Request) {
     }
 
     // Teacher: role is TEACHER OR email ends with @alphaeduhub.in
+    const isDepartmentRole = ['FINANCE', 'ACCOUNTANT', 'ADMISSIONS', 'EXAM_CONTROLLER'].includes(
+      String(result.user.role || '').toUpperCase()
+    );
     const isInstitutionalTeacher =
-      result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
+      !isDepartmentRole &&
+      (result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in'));
 
     let redirectUrl = '/login';
     if (result.mustChangePassword) {
       redirectUrl = '/change-password';
     } else if (isInstitutionalAdmin) {
       redirectUrl = '/institution';
+    } else if (isDepartmentRole) {
+      redirectUrl = getPortalHomePathForRole(result.user.role);
     } else if (isInstitutionalTeacher) {
       redirectUrl = '/new-teacher';
     }

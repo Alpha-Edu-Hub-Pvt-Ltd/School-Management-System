@@ -3,6 +3,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, invalidateCacheAsync } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { normalizeStaffPortalRole } from '@/lib/auth/portal-roles';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { isTenantFolderKey } from '@/lib/storage/keys';
 import {
@@ -149,6 +150,7 @@ export async function PUT(
       designation,
       department,
       staff_type,
+      portal_role,
       employment_type,
       date_joined,
       reporting_to,
@@ -348,6 +350,11 @@ export async function PUT(
       mergedDuties.max_periods_per_week = synced.max_periods_per_week;
     }
 
+    const nextPortalRole =
+      portal_role !== undefined || staff_type !== undefined
+        ? normalizeStaffPortalRole(portal_role ?? current.portal_role, staff_type ?? current.staff_type, designation ?? current.designation)
+        : null;
+
     const updated = await query(
       `
       UPDATE institutional_staff
@@ -358,6 +365,7 @@ export async function PUT(
         designation = COALESCE($4, designation),
         department = COALESCE($5, department),
         staff_type = COALESCE($6, staff_type),
+        portal_role = COALESCE($19, portal_role),
         employment_type = COALESCE($7, employment_type),
         date_joined = COALESCE($8::date, date_joined),
         reporting_to = COALESCE($9, reporting_to),
@@ -393,6 +401,7 @@ export async function PUT(
         JSON.stringify(mergedAccess),
         current.id,
         current.institution_id,
+        nextPortalRole,
       ]
     );
 

@@ -279,16 +279,24 @@ export const FloatingAiAssistant: React.FC = () => {
   return (
     <div
       className={cn(
-        'fixed bottom-6 right-6 select-none',
-        isOpen ? 'z-50' : 'z-20'
+        'fixed bottom-6 right-6 select-none flex items-center gap-2.5',
+        isOpen ? 'z-50' : 'z-30'
       )}
     >
+      {/* Directory floating tools dock to the left of Alpha AI Copilot */}
+      {!isOpen && !isModalOverlayOpen && (
+        <div
+          id="campus-floating-actions"
+          className="flex items-center gap-2 flex-wrap justify-end max-w-[calc(100vw-240px)]"
+        />
+      )}
+
       {/* 1. COLLAPSED FLOATING TRIGGER PILL (hidden when any modal/drawer is open or manually dismissed) */}
       {!isOpen && !isModalOverlayOpen && !isDismissed && (
         <div className="group relative flex items-center">
           <button
             onClick={() => setIsOpen(true)}
-            className="flex items-center gap-2.5 px-4 py-2.5 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
+            className="h-12 flex items-center gap-2.5 px-4 alpha-ai-container bg-white/95 text-slate-800 rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 hover:border-sky-400 hover:shadow-sky-500/20 transition-all duration-300 backdrop-blur-md hover:scale-105 active:scale-95"
           >
             <div className="relative flex items-center justify-center">
               <div className="w-7 h-7 rounded-lg bg-gradient-to-b from-[#3e83f7] to-[#1d4ed8] flex items-center justify-center text-white shadow-xs">

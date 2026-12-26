@@ -6,6 +6,7 @@ import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
+import { buildCampusLoginId } from '@/lib/campus-login-id';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { isValidUUID } from '@/lib/tenant';
@@ -23,7 +24,11 @@ export async function GET(
       return NextResponse.json({ success: false, error: 'Valid student UUID is required' }, { status: 400 });
     }
 
-    const adminAuth = await requireSuperAdminOrInstitutionAdmin(request);
+    const adminAuth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      allowFinance: true,
+      allowAdmissions: true,
+      allowExamController: true,
+    });
     const mobileAuth = adminAuth.ok ? null : await authenticateRequest(request);
     const isSelfStudent =
       Boolean(mobileAuth) && mobileAuth?.role === 'STUDENT' && mobileAuth.userId === id;
@@ -166,7 +171,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, { allowAdmissions: true });
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
@@ -181,7 +186,7 @@ export async function PUT(
 
     const tenantScope = auth.actor.isSuperAdmin ? null : auth.actor.tenantId;
     const existing = await query(
-      `SELECT s.*, i.name as institution_name 
+      `SELECT s.*, i.name as institution_name, i.nickname as institution_nickname
        FROM institutional_students s
        LEFT JOIN institutions i ON s.institution_id = i.id
        WHERE s.id = $1 AND s.deleted_at IS NULL
@@ -276,7 +281,10 @@ export async function PUT(
     if (body.resend_email) {
       const destEmail = (studentEmail || parentEmail || '').trim().toLowerCase();
       const rawPass = body.new_password || generateRandomPassword(10);
-      const username = studentCode;
+      const username = buildCampusLoginId(studentCode, {
+        name: current.institution_name,
+        nickname: current.institution_nickname,
+      });
       const passwordHash = await bcrypt.hash(rawPass, 12);
 
       accountAccess.login_username = username;

@@ -117,6 +117,7 @@ export interface InstitutionalTenantContext {
   name: string;
   slug: string;
   domain?: string;
+  nickname?: string | null;
   status?: string;
 }
 
@@ -219,7 +220,7 @@ export async function resolveTenant(
 
     try {
       const rows = await query<InstitutionalTenantContext>(
-        `SELECT id, name, slug, domain, status FROM institutions WHERE id = $1 LIMIT 1;`,
+        `SELECT id, name, slug, nickname, domain, status FROM institutions WHERE id = $1 LIMIT 1;`,
         [targetId]
       );
       if (rows && rows.length > 0) {

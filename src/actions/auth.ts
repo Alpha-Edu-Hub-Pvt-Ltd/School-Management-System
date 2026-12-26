@@ -399,7 +399,7 @@ export async function verifyOtpAndResetAction(
  */
 export async function changePasswordAction(
   input: ChangePasswordInput
-): Promise<{ success: boolean; message?: string; error?: string }> {
+): Promise<{ success: boolean; message?: string; error?: string; redirectUrl?: string }> {
   const session = await getSessionFromCookies();
   if (!session) {
     return {
@@ -449,6 +449,10 @@ export async function changePasswordAction(
         sameSite: 'lax',
       });
     }
+    return {
+      ...result,
+      redirectUrl: getRoleDefaultPath(session.role),
+    };
   }
 
   return result;

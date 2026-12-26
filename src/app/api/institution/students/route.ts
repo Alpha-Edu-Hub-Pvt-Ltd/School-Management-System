@@ -12,12 +12,17 @@ import {
   generateRandomPassword,
   sendStudentOnboardingEmail,
 } from '@/lib/emailjs';
+import { buildCampusLoginId } from '@/lib/campus-login-id';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, {
+      allowFinance: true,
+      allowAdmissions: true,
+      allowExamController: true,
+    });
     if (!auth.ok) return auth.response;
     const { tenant, instId } = auth;
 
@@ -125,7 +130,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowAdmissions: true });
     if (!auth.ok) return auth.response;
     const { tenant, instId } = auth;
 
@@ -198,7 +203,7 @@ export async function POST(request: Request) {
     // Generate secure random temporary credentials for student
     const rawPassword = body.password || generateRandomPassword(10);
     const passwordHash = await bcrypt.hash(rawPassword, 12);
-    const login_username = student_code;
+    const login_username = buildCampusLoginId(student_code, tenant);
 
     const account_access: Record<string, any> = {
       login_username,
@@ -386,7 +391,7 @@ export async function POST(request: Request) {
 
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, null, { allowAdmissions: true });
     if (!auth.ok) return auth.response;
     const { tenant, instId } = auth;
     if (!instId || !isValidUUID(instId)) {
@@ -566,7 +571,7 @@ export async function PATCH(request: Request) {
           const acc = { ...(stu.account_access || {}) };
           const rawPass = generateRandomPassword(10);
           const passwordHash = await bcrypt.hash(rawPass, 12);
-          const username = stu.student_code;
+          const username = buildCampusLoginId(stu.student_code, tenant);
           
           try {
             const emailResult = await sendStudentOnboardingEmail({
