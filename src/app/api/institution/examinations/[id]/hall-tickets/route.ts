@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { authorizeRequest } from '@/lib/auth/permissions';
 import { isValidUUID } from '@/lib/tenant';
@@ -42,7 +42,7 @@ export async function GET(
          WHERE es.exam_id = $1::uuid AND es.institution_id = $2::uuid
          ORDER BY s.class_grade ASC, s.section ASC, es.seat_number ASC;`,
         [id, auth.tenantId]
-      ).catch(() => []),
+      ).catch(fallbackOnOptionalError([])),
     ]);
 
     if (!examRows.length) {
