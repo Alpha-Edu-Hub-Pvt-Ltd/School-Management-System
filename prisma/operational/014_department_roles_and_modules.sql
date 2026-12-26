@@ -88,6 +88,28 @@ CREATE TABLE IF NOT EXISTS public.institutional_admissions (
   CONSTRAINT institutional_admissions_inst_enq_key UNIQUE (institution_id, enquiry_number)
 );
 
+ALTER TABLE public.institutional_admissions
+  ADD COLUMN IF NOT EXISTS enquiry_number VARCHAR(48),
+  ADD COLUMN IF NOT EXISTS applicant_name VARCHAR(140),
+  ADD COLUMN IF NOT EXISTS parent_name VARCHAR(140),
+  ADD COLUMN IF NOT EXISTS parent_phone VARCHAR(32),
+  ADD COLUMN IF NOT EXISTS parent_email VARCHAR(180),
+  ADD COLUMN IF NOT EXISTS target_grade VARCHAR(48),
+  ADD COLUMN IF NOT EXISTS preferred_section VARCHAR(24),
+  ADD COLUMN IF NOT EXISTS academic_year VARCHAR(24) DEFAULT '2026-27',
+  ADD COLUMN IF NOT EXISTS source VARCHAR(48) DEFAULT 'Walk-In',
+  ADD COLUMN IF NOT EXISTS stage VARCHAR(40) DEFAULT 'ENQUIRY',
+  ADD COLUMN IF NOT EXISTS priority VARCHAR(20) DEFAULT 'NORMAL',
+  ADD COLUMN IF NOT EXISTS previous_school VARCHAR(200),
+  ADD COLUMN IF NOT EXISTS documents JSONB DEFAULT '{"birth_certificate":false,"transfer_certificate":false,"previous_marksheet":false,"passport_photo":false,"id_proof":false}'::jsonb,
+  ADD COLUMN IF NOT EXISTS counselor_id UUID,
+  ADD COLUMN IF NOT EXISTS counselor_name VARCHAR(140),
+  ADD COLUMN IF NOT EXISTS follow_up_date DATE,
+  ADD COLUMN IF NOT EXISTS notes TEXT,
+  ADD COLUMN IF NOT EXISTS converted_student_id UUID,
+  ADD COLUMN IF NOT EXISTS converted_at TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS created_by UUID;
+
 CREATE INDEX IF NOT EXISTS idx_inst_admissions_inst_stage_grade
   ON public.institutional_admissions (institution_id, stage, target_grade, created_at DESC);
 

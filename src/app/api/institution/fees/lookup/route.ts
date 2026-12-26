@@ -17,58 +17,94 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json().catch(() => null);
+    const rawCardUid = String(body?.card_uid || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9:-]/g, '');
     const identifier = String(body?.identifier || '').trim();
     const dob = String(body?.dob || '').trim();
 
-    if (!identifier) {
-      return NextResponse.json(
-        { success: false, error: 'Registration number or email is required.' },
-        { status: 400 }
-      );
-    }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
-      return NextResponse.json(
-        { success: false, error: 'Valid Date of Birth (YYYY-MM-DD) is required.' },
-        { status: 400 }
-      );
-    }
+    let matches: any[] = [];
 
-    const matches = await query(
-      `SELECT s.id,
-              s.student_code,
-              s.full_name,
-              s.class_grade,
-              s.section,
-              TO_CHAR(s.dob, 'YYYY-MM-DD') AS dob,
-              s.parent_name,
-              s.parent_phone,
-              s.emergency_contact,
-              s.student_email,
-              s.parent_email,
-              COALESCE(s.fee_status, 'due') AS fee_status,
-              COALESCE(s.fee_amount_due, 0)::numeric AS fee_amount_due,
-              COALESCE(s.fee_amount_paid, 0)::numeric AS fee_amount_paid,
-              COALESCE(NULLIF(TRIM(i.app_display_name), ''), i.name) AS institution_name
-       FROM institutional_students s
-       JOIN institutions i ON i.id = s.institution_id
-       WHERE s.institution_id = $1
-         AND COALESCE(s.status, 'active') = 'active'
-         AND (
-           LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER(TRIM($2))
-           OR LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER(TRIM($2))
-           OR LOWER(TRIM(COALESCE(s.parent_email, ''))) = LOWER(TRIM($2))
-         )
-         AND s.dob IS NOT NULL
-         AND s.dob::date = $3::date
-       LIMIT 2;`,
-      [instId, identifier, dob]
-    );
+    if (rawCardUid) {
+      matches = await query(
+        `SELECT s.id,
+                s.student_code,
+                s.full_name,
+                s.class_grade,
+                s.section,
+                TO_CHAR(s.dob, 'YYYY-MM-DD') AS dob,
+                s.parent_name,
+                s.parent_phone,
+                s.emergency_contact,
+                s.student_email,
+                s.parent_email,
+                COALESCE(s.fee_status, 'due') AS fee_status,
+                COALESCE(s.fee_amount_due, 0)::numeric AS fee_amount_due,
+                COALESCE(s.fee_amount_paid, 0)::numeric AS fee_amount_paid,
+                COALESCE(NULLIF(TRIM(i.app_display_name), ''), i.name) AS institution_name
+         FROM institutional_rfid_cards c
+         JOIN institutional_students s
+           ON c.holder_type = 'STUDENT' AND c.holder_id = s.id AND s.institution_id = c.institution_id
+         JOIN institutions i ON i.id = s.institution_id
+         WHERE c.institution_id = $1
+           AND c.card_uid = $2
+           AND c.status = 'ACTIVE'
+           AND s.deleted_at IS NULL
+           AND COALESCE(s.status, 'active') = 'active'
+         LIMIT 2;`,
+        [instId, rawCardUid]
+      );
 
-    if (matches.length === 0) {
-      // Distinguish missing DOB on record vs wrong credentials without exposing any PII
-      const missingDob = await query(
-        `SELECT 1
+      if (matches.length === 0) {
+        return NextResponse.json(
+          { success: false, error: `No active student found for NFC/RFID card (${rawCardUid}).` },
+          { status: 404 }
+        );
+      }
+
+      await query(
+        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+         VALUES (gen_random_uuid(), $1, $2, 'RFID_FEE_LOOKUP', 'rfid', $3, $4, 'info', NOW());`,
+        [
+          auth.actor.name || auth.actor.email || 'Finance Counter',
+          auth.actor.email || 'finance@alphaeduhub.in',
+          instId,
+          `Scanned NFC/RFID card ${rawCardUid} at Fee Counter for ${matches[0].full_name} (${matches[0].student_code}).`,
+        ]
+      ).catch(() => {});
+    } else {
+      if (!identifier) {
+        return NextResponse.json(
+          { success: false, error: 'Registration number or email is required.' },
+          { status: 400 }
+        );
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob)) {
+        return NextResponse.json(
+          { success: false, error: 'Valid Date of Birth (YYYY-MM-DD) is required.' },
+          { status: 400 }
+        );
+      }
+
+      matches = await query(
+        `SELECT s.id,
+                s.student_code,
+                s.full_name,
+                s.class_grade,
+                s.section,
+                TO_CHAR(s.dob, 'YYYY-MM-DD') AS dob,
+                s.parent_name,
+                s.parent_phone,
+                s.emergency_contact,
+                s.student_email,
+                s.parent_email,
+                COALESCE(s.fee_status, 'due') AS fee_status,
+                COALESCE(s.fee_amount_due, 0)::numeric AS fee_amount_due,
+                COALESCE(s.fee_amount_paid, 0)::numeric AS fee_amount_paid,
+                COALESCE(NULLIF(TRIM(i.app_display_name), ''), i.name) AS institution_name
          FROM institutional_students s
+         JOIN institutions i ON i.id = s.institution_id
          WHERE s.institution_id = $1
            AND COALESCE(s.status, 'active') = 'active'
            AND (
@@ -76,31 +112,50 @@ export async function POST(request: Request) {
              OR LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER(TRIM($2))
              OR LOWER(TRIM(COALESCE(s.parent_email, ''))) = LOWER(TRIM($2))
            )
-           AND s.dob IS NULL
-         LIMIT 1;`,
-        [instId, identifier]
-      ).catch(fallbackOnOptionalError([]));
-
-      return NextResponse.json(
-        {
-          success: false,
-          error:
-            missingDob.length > 0
-              ? 'This student record does not have a Date of Birth saved yet. Please set DOB in Student Profile first.'
-              : 'No active student matched that Registration ID / Email and Date of Birth.',
-        },
-        { status: 404 }
+           AND s.dob IS NOT NULL
+           AND s.dob::date = $3::date
+         LIMIT 2;`,
+        [instId, identifier, dob]
       );
-    }
 
-    if (matches.length > 1) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: 'Multiple student records matched that email and Date of Birth. Please enter the unique Registration Number.',
-        },
-        { status: 409 }
-      );
+      if (matches.length === 0) {
+        // Distinguish missing DOB on record vs wrong credentials without exposing any PII
+        const missingDob = await query(
+          `SELECT 1
+           FROM institutional_students s
+           WHERE s.institution_id = $1
+             AND COALESCE(s.status, 'active') = 'active'
+             AND (
+               LOWER(TRIM(COALESCE(s.student_code, ''))) = LOWER(TRIM($2))
+               OR LOWER(TRIM(COALESCE(s.student_email, ''))) = LOWER(TRIM($2))
+               OR LOWER(TRIM(COALESCE(s.parent_email, ''))) = LOWER(TRIM($2))
+             )
+             AND s.dob IS NULL
+           LIMIT 1;`,
+          [instId, identifier]
+        ).catch(fallbackOnOptionalError([]));
+
+        return NextResponse.json(
+          {
+            success: false,
+            error:
+              missingDob.length > 0
+                ? 'This student record does not have a Date of Birth saved yet. Please set DOB in Student Profile first.'
+                : 'No active student matched that Registration ID / Email and Date of Birth.',
+          },
+          { status: 404 }
+        );
+      }
+
+      if (matches.length > 1) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: 'Multiple student records matched that email and Date of Birth. Please enter the unique Registration Number.',
+          },
+          { status: 409 }
+        );
+      }
     }
 
     const s = matches[0];

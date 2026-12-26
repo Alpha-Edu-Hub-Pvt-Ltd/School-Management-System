@@ -1,10 +1,10 @@
 import type { RoleType } from '@/types';
 
-export type StaffPortalRole = 'TEACHER' | 'FINANCE' | 'ADMISSIONS' | 'EXAM_CONTROLLER';
+export type StaffPortalRole = 'TEACHER' | 'FINANCE' | 'ADMISSIONS' | 'EXAM_CONTROLLER' | 'OPERATIONS' | 'DRIVER';
 
 export interface PortalRoleTheme {
   id: StaffPortalRole;
-  actorRole: 'faculty' | 'finance' | 'admissions' | 'exam_controller';
+  actorRole: 'faculty' | 'finance' | 'admissions' | 'exam_controller' | 'operations' | 'driver';
   staffTypeLabel: string;
   portalLabel: string;
   badgeText: string;
@@ -129,6 +129,56 @@ export const STAFF_PORTAL_ROLE_CONFIG: Record<StaffPortalRole, PortalRoleTheme> 
     emailDefaultDepartment: 'Examination Cell',
     responsibilitiesSummary: 'Exam schedules, hall tickets & seating plans, invigilation duties, marks moderation, and result publication.',
   },
+  OPERATIONS: {
+    id: 'OPERATIONS',
+    actorRole: 'operations',
+    staffTypeLabel: 'Operations Officer',
+    portalLabel: 'Operations & Campus Desk',
+    badgeText: 'Operations Desk',
+    defaultPath: '/operations',
+    accentHex: '#0284c7',
+    accentHoverHex: '#0369a1',
+    sidebarBgClass: 'bg-[#F0F9FF]',
+    sidebarBorderClass: 'border-cyan-100/90',
+    sectionTitleClass: 'text-cyan-900',
+    activeNavClass: 'bg-[#0284c7] text-white shadow-xs shadow-cyan-500/20 font-bold',
+    iconClass: 'text-cyan-700',
+    iconHoverClass: 'group-hover:text-cyan-800',
+    badgeClass: 'bg-cyan-100 text-[#0284c7] border border-cyan-200/70',
+    pillBgClass: 'bg-cyan-50',
+    pillTextClass: 'text-cyan-800',
+    pillBorderClass: 'border-cyan-200/80',
+    emailBadgeBg: '#ecfeff',
+    emailBadgeBorder: '#a5f3fc',
+    emailDefaultDesignation: 'Operations Officer',
+    emailDefaultDepartment: 'Transport, Library & Campus Ops',
+    responsibilitiesSummary: 'Campus transportation & fleet checkpoints, library & facility operations, notices, and facility grievances.',
+  },
+  DRIVER: {
+    id: 'DRIVER',
+    actorRole: 'driver',
+    staffTypeLabel: 'Driver / Conductor',
+    portalLabel: 'Transport Driver Portal',
+    badgeText: 'Transport Staff',
+    defaultPath: '/login',
+    accentHex: '#CA8A04',
+    accentHoverHex: '#A16207',
+    sidebarBgClass: 'bg-[#FEFCE8]',
+    sidebarBorderClass: 'border-yellow-200/90',
+    sectionTitleClass: 'text-yellow-900',
+    activeNavClass: 'bg-[#CA8A04] text-white shadow-xs shadow-yellow-500/20 font-bold',
+    iconClass: 'text-yellow-700',
+    iconHoverClass: 'group-hover:text-yellow-800',
+    badgeClass: 'bg-yellow-100 text-[#CA8A04] border border-yellow-300/70',
+    pillBgClass: 'bg-yellow-50',
+    pillTextClass: 'text-yellow-800',
+    pillBorderClass: 'border-yellow-200/80',
+    emailBadgeBg: '#fefce8',
+    emailBadgeBorder: '#fde047',
+    emailDefaultDesignation: 'Bus Driver / Conductor',
+    emailDefaultDepartment: 'Transport',
+    responsibilitiesSummary: 'Live bus selection, trip start/end, checkpoint updates, and emergency SOS reporting.',
+  },
 };
 
 export function normalizeStaffPortalRole(raw?: unknown, staffType?: unknown, designation?: unknown): StaffPortalRole {
@@ -136,6 +186,8 @@ export function normalizeStaffPortalRole(raw?: unknown, staffType?: unknown, des
   if (val === 'FINANCE' || val === 'ACCOUNTANT' || val === 'ACCOUNTS') return 'FINANCE';
   if (val === 'ADMISSIONS' || val === 'ADMISSION') return 'ADMISSIONS';
   if (val === 'EXAM_CONTROLLER' || val === 'EXAM' || val === 'EXAMINATION') return 'EXAM_CONTROLLER';
+  if (val === 'OPERATIONS' || val === 'CAMPUS_OPS' || val === 'LIBRARIAN') return 'OPERATIONS';
+  if (val === 'DRIVER' || val === 'CONDUCTOR' || val === 'TRANSPORT') return 'DRIVER';
   if (val === 'TEACHER' || val === 'FACULTY') return 'TEACHER';
 
   const typeHint = String(staffType || '').trim().toLowerCase();
@@ -149,6 +201,12 @@ export function normalizeStaffPortalRole(raw?: unknown, staffType?: unknown, des
   if (typeHint.includes('exam') || desigHint.includes('exam controller') || desigHint.includes('controller of exam')) {
     return 'EXAM_CONTROLLER';
   }
+  if (typeHint.includes('operation') || typeHint.includes('librar') || desigHint.includes('operation') || desigHint.includes('librar')) {
+    return 'OPERATIONS';
+  }
+  if (typeHint.includes('driver') || typeHint.includes('conductor') || typeHint.includes('transport') || desigHint.includes('driver') || desigHint.includes('conductor')) {
+    return 'DRIVER';
+  }
   return 'TEACHER';
 }
 
@@ -160,6 +218,10 @@ export function portalRoleToJwtRole(portalRole: StaffPortalRole): RoleType {
       return 'ADMISSIONS';
     case 'EXAM_CONTROLLER':
       return 'EXAM_CONTROLLER';
+    case 'OPERATIONS':
+      return 'OPERATIONS';
+    case 'DRIVER':
+      return 'DRIVER';
     case 'TEACHER':
     default:
       return 'TEACHER';
@@ -180,6 +242,8 @@ export function getPortalHomePathForRole(role?: string | null): string {
       return '/admissions';
     case 'EXAM_CONTROLLER':
       return '/exam-controller';
+    case 'OPERATIONS':
+      return '/operations';
     case 'TEACHER':
     case 'FACULTY':
       return '/new-teacher';

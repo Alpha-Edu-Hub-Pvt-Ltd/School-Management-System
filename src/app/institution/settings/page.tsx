@@ -84,6 +84,28 @@ export default function InstitutionSettingsModule() {
   const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
+  const [auditFilter, setAuditFilter] = useState<'all' | 'rfid'>('all');
+  const [rfidLogs, setRfidLogs] = useState<{ punches: any[]; auditEvents: any[] }>({ punches: [], auditEvents: [] });
+  const [rfidLogsLoading, setRfidLogsLoading] = useState(false);
+
+  const loadRfidLogs = async () => {
+    try {
+      setRfidLogsLoading(true);
+      const res = await fetch('/api/institution/rfid/logs');
+      const json = await res.json();
+      if (json.success) {
+        setRfidLogs({
+          punches: json.punches || [],
+          auditEvents: json.auditEvents || [],
+        });
+      }
+    } catch {
+      // keep existing
+    } finally {
+      setRfidLogsLoading(false);
+    }
+  };
+
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
 
@@ -1039,13 +1061,121 @@ export default function InstitutionSettingsModule() {
       {/* TAB 4: Audit Trail */}
       {activeTab === 'audit' && (
         <div className="bg-white rounded-xl border border-slate-200/80 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] space-y-4 animate-in fade-in duration-150">
-          <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-            <h3 className="font-semibold text-sm text-slate-900">Campus Activity Log</h3>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-2.5 border-b border-slate-100">
+            <div className="flex items-center gap-3">
+              <h3 className="font-semibold text-sm text-slate-900">Campus Activity Log</h3>
+              <div className="inline-flex items-center gap-0.5 bg-slate-100 p-0.5 rounded-lg text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAuditFilter('all')}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors',
+                    auditFilter === 'all' ? 'bg-white text-slate-900 shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  )}
+                >
+                  All Logs
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuditFilter('rfid');
+                    loadRfidLogs();
+                  }}
+                  className={cn(
+                    'px-2.5 py-1 rounded-md font-medium cursor-pointer transition-colors',
+                    auditFilter === 'rfid' ? 'bg-white text-[#185adb] shadow-2xs font-semibold' : 'text-slate-600 hover:text-slate-900'
+                  )}
+                >
+                  RFID / NFC Logs
+                </button>
+              </div>
+            </div>
             <span className="text-[11px] font-mono font-semibold text-slate-600 bg-slate-100 px-2 py-0.5 rounded-md">
-              {auditLogs.length} Events
+              {auditFilter === 'rfid'
+                ? `${rfidLogs.punches.length + rfidLogs.auditEvents.length} RFID Events`
+                : `${auditLogs.length} Events`}
             </span>
           </div>
 
+          {auditFilter === 'rfid' ? (
+            rfidLogsLoading ? (
+              <div className="py-10 text-center text-slate-400 text-xs">Loading RFID / NFC logs...</div>
+            ) : (
+              <div className="space-y-4">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+                        <th className="pb-2.5">Timestamp</th>
+                        <th className="pb-2.5">Card UID</th>
+                        <th className="pb-2.5">Holder</th>
+                        <th className="pb-2.5">Source</th>
+                        <th className="pb-2.5">Location</th>
+                        <th className="pb-2.5">Direction</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {rfidLogs.punches.length === 0 && rfidLogs.auditEvents.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="py-10 text-center text-slate-400 text-xs">
+                            No RFID / NFC logs recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {rfidLogs.punches.map((p: any) => (
+                            <tr key={p.id} className="hover:bg-slate-50/60">
+                              <td className="py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                {new Date(p.punched_at).toLocaleDateString('en-GB', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td className="py-2 font-mono font-semibold text-slate-800">{p.card_uid}</td>
+                              <td className="py-2 text-slate-900 font-medium">
+                                {p.holder_name || '—'}{' '}
+                                <span className="text-[11px] font-mono text-slate-400">({p.holder_code || p.holder_type})</span>
+                              </td>
+                              <td className="py-2">
+                                <span className="px-2 py-0.5 rounded bg-sky-50 text-[#185adb] text-[10px] font-semibold">
+                                  {p.source}
+                                </span>
+                              </td>
+                              <td className="py-2 text-slate-600">{p.location || '—'}</td>
+                              <td className="py-2">
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-semibold">
+                                  {p.direction}
+                                </span>
+                              </td>
+                            </tr>
+                          ))}
+                          {rfidLogs.auditEvents.map((ev: any) => (
+                            <tr key={ev.id} className="hover:bg-slate-50/60">
+                              <td className="py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap">
+                                {new Date(ev.created_at).toLocaleDateString('en-GB', {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
+                              </td>
+                              <td className="py-2 font-mono text-[11px] text-slate-500">AUDIT</td>
+                              <td className="py-2 font-medium text-slate-900">{(ev.action || '').replace(/_/g, ' ')}</td>
+                              <td className="py-2 text-slate-600" colSpan={3}>{ev.details}</td>
+                            </tr>
+                          ))}
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )
+          ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
@@ -1097,6 +1227,7 @@ export default function InstitutionSettingsModule() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
       )}
     </div>

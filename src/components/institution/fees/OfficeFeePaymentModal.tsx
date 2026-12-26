@@ -14,6 +14,8 @@ import {
   ArrowLeft,
   Calendar,
   Hash,
+  Radio,
+  ScanLine,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import ModalPortal from '@/components/ui/ModalPortal';
@@ -65,9 +67,12 @@ export default function OfficeFeePaymentModal({
   onError,
   onSuccess,
 }: OfficeFeePaymentModalProps) {
-  // Step 1: Identify student via Registration No / Gmail + DOB
+  // Step 1: Identify student via Manual (Reg # + DOB) OR NFC/RFID Card
+  const [lookupMode, setLookupMode] = useState<'manual' | 'nfc'>('manual');
   const [identifier, setIdentifier] = useState('');
   const [dob, setDob] = useState('');
+  const [cardUid, setCardUid] = useState('');
+  const [nfcListening, setNfcListening] = useState(false);
   const [lookupLoading, setLookupLoading] = useState(false);
   const [lookupError, setLookupError] = useState('');
 
@@ -89,8 +94,11 @@ export default function OfficeFeePaymentModal({
 
   useEffect(() => {
     if (!open) return;
+    setLookupMode('manual');
     setIdentifier(initialIdentifier);
     setDob('');
+    setCardUid('');
+    setNfcListening(false);
     setLookupError('');
     setVerifiedStudent(null);
     setInstitutionName('');
@@ -138,23 +146,13 @@ export default function OfficeFeePaymentModal({
 
   if (!open) return null;
 
-  const handleLookup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLookupError('');
-    if (!identifier.trim() || !dob) {
-      setLookupError('Enter Registration Number or Email along with Date of Birth.');
-      return;
-    }
-
+  const runLookupRequest = async (payload: Record<string, string>) => {
     try {
       setLookupLoading(true);
       const res = await fetch('/api/institution/fees/lookup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier: identifier.trim(),
-          dob,
-        }),
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
       if (!res.ok || !data.success || !data.student) {
@@ -179,6 +177,52 @@ export default function OfficeFeePaymentModal({
       setLookupError(err?.message || 'Student verification failed.');
     } finally {
       setLookupLoading(false);
+    }
+  };
+
+  const handleLookup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLookupError('');
+    if (lookupMode === 'nfc') {
+      if (!cardUid.trim()) {
+        setLookupError('Tap an NFC/RFID card or enter its Card UID.');
+        return;
+      }
+      await runLookupRequest({ card_uid: cardUid.trim() });
+      return;
+    }
+
+    if (!identifier.trim() || !dob) {
+      setLookupError('Enter Registration Number or Email along with Date of Birth.');
+      return;
+    }
+    await runLookupRequest({ identifier: identifier.trim(), dob });
+  };
+
+  const handleWebNfcScan = async () => {
+    setLookupError('');
+    const NDEFReaderCtor = typeof window !== 'undefined' ? (window as any).NDEFReader : undefined;
+    if (!NDEFReaderCtor) {
+      setLookupError('Web NFC is not supported on this browser. Use a USB/Bluetooth NFC reader in the Card UID box.');
+      return;
+    }
+    try {
+      setNfcListening(true);
+      const reader = new NDEFReaderCtor();
+      await reader.scan();
+      reader.onreading = (event: any) => {
+        const serial = String(event?.serialNumber || '').trim().toUpperCase();
+        setNfcListening(false);
+        if (serial) {
+          setCardUid(serial);
+          runLookupRequest({ card_uid: serial });
+        } else {
+          setLookupError('Card tapped, but no UID serial number was readable.');
+        }
+      };
+    } catch (err: any) {
+      setNfcListening(false);
+      setLookupError(err?.message || 'Unable to start Web NFC reader.');
     }
   };
 
@@ -398,12 +442,39 @@ export default function OfficeFeePaymentModal({
           </button>
         </div>
 
-        {/* Step 1: Enter Registration Number or Gmail + Date of Birth */}
+        {/* Step 1: Manual (Reg # + DOB) OR NFC/RFID Card */}
         {!verifiedStudent ? (
           <form onSubmit={handleLookup} className="p-5 space-y-4 text-xs">
-            <p className="text-slate-500 leading-relaxed">
-              Enter the student&apos;s <strong>Registration Number</strong> or <strong>Gmail / Email</strong> and <strong>Date of Birth</strong> to unlock their fee checkout card.
-            </p>
+            <div className="grid grid-cols-2 gap-1 bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setLookupMode('manual');
+                  setLookupError('');
+                }}
+                className={cn(
+                  'py-1.5 px-3 rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors',
+                  lookupMode === 'manual' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                <Hash className="w-3.5 h-3.5" />
+                <span>Manual (Reg # + DOB)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLookupMode('nfc');
+                  setLookupError('');
+                }}
+                className={cn(
+                  'py-1.5 px-3 rounded-lg font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors',
+                  lookupMode === 'nfc' ? 'bg-white text-[#185adb] shadow-2xs' : 'text-slate-600 hover:text-slate-900'
+                )}
+              >
+                <ScanLine className="w-3.5 h-3.5" />
+                <span>NFC / RFID Card</span>
+              </button>
+            </div>
 
             {lookupError && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium">
@@ -411,39 +482,73 @@ export default function OfficeFeePaymentModal({
               </div>
             )}
 
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                Registration Number or Gmail <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Hash className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="Enter registration ID or student email"
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:border-[#185adb]"
-                />
-              </div>
-            </div>
+            {lookupMode === 'manual' ? (
+              <>
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Registration Number or Gmail <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Hash className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={identifier}
+                      onChange={(e) => setIdentifier(e.target.value)}
+                      placeholder="Enter registration ID or student email"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:border-[#185adb]"
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <label className="block font-bold text-slate-700 mb-1">
-                Date of Birth <span className="text-rose-500">*</span>
-              </label>
-              <div className="relative">
-                <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="date"
-                  required
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:border-[#185adb]"
-                />
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Date of Birth <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="date"
+                      required
+                      value={dob}
+                      onChange={(e) => setDob(e.target.value)}
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-medium text-slate-900 focus:outline-none focus:border-[#185adb]"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div className="space-y-3">
+                <div>
+                  <label className="block font-bold text-slate-700 mb-1">
+                    Scan NFC / RFID Card UID <span className="text-rose-500">*</span>
+                  </label>
+                  <div className="relative">
+                    <ScanLine className="w-3.5 h-3.5 text-[#185adb] absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      required
+                      autoFocus
+                      value={cardUid}
+                      onChange={(e) => setCardUid(e.target.value.toUpperCase())}
+                      placeholder="Tap card on USB reader or enter UID"
+                      className="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono font-semibold text-slate-900 focus:outline-none focus:border-[#185adb]"
+                    />
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleWebNfcScan}
+                  disabled={nfcListening || lookupLoading}
+                  className="w-full py-2.5 px-3 rounded-xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100/70 text-[#185adb] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Radio className={cn('w-4 h-4', nfcListening && 'animate-pulse')} />
+                  <span>{nfcListening ? 'Waiting for NFC card tap...' : 'Tap Card via Web NFC (Android)'}</span>
+                </button>
               </div>
-            </div>
+            )}
 
             <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
               <button
@@ -459,7 +564,7 @@ export default function OfficeFeePaymentModal({
                 className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
                 {lookupLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <UserCheck className="w-3.5 h-3.5" />}
-                <span>{lookupLoading ? 'Verifying...' : 'Verify & Open Payment'}</span>
+                <span>{lookupLoading ? 'Verifying...' : lookupMode === 'nfc' ? 'Scan & Open Payment' : 'Verify & Open Payment'}</span>
               </button>
             </div>
           </form>
