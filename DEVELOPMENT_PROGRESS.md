@@ -17,10 +17,10 @@ Workflow: Sequential commits labeled `[Owner: <Name> | Day <N>]`, single consoli
 | 10 | 3 | 2 | Anupam | Migrations `016`, `017`, `018` + rollbacks (admissions/finance, library/smart-id, attendance corrections) | DONE | `998e9a3` | static SQL verified |
 | 11 | 3 | 3 | Sachin | Update `RoleAuthContext.tsx`, `InstitutionContext.tsx`, `logout.ts` (cache clear) | DONE | `874b416` | typecheck PASS |
 | 12 | 3 | 4 | Sandeep | Tests for 7-step RBAC precedence, revocation, accountant login, fail-closed modules | DONE | Committed on branch | typecheck, lint, 112/112 tests |
-| 13 | 4 | 1 | Bilal | Enforce `requireRootOwner` on AI assistant mutating superadmin actions, verify `perm_version` | PENDING | - | - |
-| 14 | 4 | 2 | Anupam | Super Admin modules API, analytics API, `InstitutionModulesPanel`, profile/capacity/status/provision-fresh fixes, backfill SQL | PENDING | - | - |
-| 15 | 4 | 3 | Sachin | `/super-admin` redirect to `/new-superadmin`, wire `InstitutionModulesPanel` in `SuperAdminConsole` | PENDING | - | - |
-| 16 | 4 | 4 | Sandeep | `tests/unit/erp-module-toggles.test.ts` (School A vs B isolation, non-destructive merge) | PENDING | - | - |
+| 13 | 4 | 1 | Bilal | Enforce `requireRootOwner` on AI assistant mutating superadmin actions, verify `perm_version` | DONE | `c5e4cce` | typecheck PASS |
+| 14 | 4 | 2 | Anupam | Super Admin modules API, analytics API, `InstitutionModulesPanel`, profile/status/provision-fresh fixes, backfill SQL | DONE | `7362879` | typecheck PASS |
+| 15 | 4 | 3 | Sachin | `/super-admin` redirect to `/new-superadmin`, wire `InstitutionModulesPanel` in `InstitutionProfileView` | DONE | `5ac4e1d` | typecheck PASS |
+| 16 | 4 | 4 | Sandeep | `tests/unit/erp-module-toggles.test.ts` (School A vs B isolation, non-destructive merge) | DONE | Committed on branch | typecheck, lint, 116/116 tests |
 | 17 | 5 | 1 | Bilal | Harden `audit-logs` (strict `institution_id`), block raw `account_access.permissions` in `staff/[id]` | PENDING | - | - |
 | 18 | 5 | 2 | Sachin | `/institution/{access,approvals,audit-logs}`, `RoleMatrixEditor`, `StaffRolesDrawer`, `ApprovalInbox`, `/institution/page.tsx` | PENDING | - | - |
 | 19 | 5 | 3 | Anupam | Link `InstitutionProfileView` "Manage Permissions" to `/institution/access` | PENDING | - | - |

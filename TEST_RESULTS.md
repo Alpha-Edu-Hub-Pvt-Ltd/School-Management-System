@@ -82,3 +82,9 @@ All automated checks below were executed on branch `security/production-readines
 - **Sachin (`874b416`)**: `RoleAuthContext`, `InstitutionContext` cache clearing, `logout.ts` workspace cleanup.
 - **Sandeep (Day 3 tests)**: `type-check` PASS, `lint` PASS, `npm test` **119 total — 112 pass, 0 fail, 7 skipped** (`9353 ms`). Verified `tests/unit/day3-rbac-engine.test.ts` (6/6 pass) & `session-response.test.ts`.
 
+## 12. 15-Day ERP Transformation — Day 4 Verification
+- **Bilal (`c5e4cce`)**: Root owner enforcement on platform-mutating AI actions.
+- **Anupam (`7362879`)**: `/api/institutions/[id]/modules`, `/api/superadmin/module-analytics`, `InstitutionModulesPanel`, `backfill-pilot-module-flags.sql`, `institutions`, `profile`, `status`, `provision-fresh` hardening.
+- **Sachin (`5ac4e1d`)**: `/super-admin` redirect + `ERP Modules` tab in `InstitutionProfileView`.
+- **Sandeep (Day 4 tests)**: `type-check` PASS, `lint` PASS, `npm test` **123 total — 116 pass, 0 fail, 7 skipped** (`8627 ms`). Verified `tests/unit/erp-module-toggles.test.ts` (4/4 pass).
+
