@@ -4,6 +4,7 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
+import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 import {
   type AiUserRole,
   checkAiActionAuthorizationDistributed,
@@ -182,9 +183,27 @@ async function executeAction(
   userRole: UserRole,
   callerInstId: string | null,
   userId?: string,
-  confirmationToken?: unknown
+  confirmationToken?: unknown,
+  actorEmail?: string | null
 ) {
   try {
+    const ROOT_ONLY_AI_ACTIONS = new Set([
+      'add_plan',
+      'update_plan',
+      'delete_plan',
+      'create_institution',
+      'delete_institution',
+      'hard_delete_institution',
+      'update_institution',
+    ]);
+    if (ROOT_ONLY_AI_ACTIONS.has(actionName) && !isRootOwnerEmail(actorEmail)) {
+      return {
+        success: false,
+        action: 'ROOT_OWNER_REQUIRED',
+        error: 'Platform-wide mutating actions require verified Root Owner authorization.',
+      };
+    }
+
     const targetInstName = params.institution_name || params.name || params.institutionName || undefined;
     const targetInstId = params.institution_id || params.id || params.institutionId || undefined;
 
@@ -1836,19 +1855,19 @@ ${plans.length > 0 ? `\nPlatform Subscription Tiers:\n${JSON.stringify(plans, nu
             if (Array.isArray(parsed)) {
               for (const act of parsed) {
                 if (act.action) {
-                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
+                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken, actor.email);
                   executedList.push(res);
                 }
               }
             } else if (parsed.actions && Array.isArray(parsed.actions)) {
               for (const act of parsed.actions) {
                 if (act.action) {
-                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
+                  const res = await executeAction(act.action, act.params || {}, userRole, callerInstId, actor.userId, confirmationToken, actor.email);
                   executedList.push(res);
                 }
               }
             } else if (parsed.action) {
-              const res = await executeAction(parsed.action, parsed.params || {}, userRole, callerInstId, actor.userId, confirmationToken);
+              const res = await executeAction(parsed.action, parsed.params || {}, userRole, callerInstId, actor.userId, confirmationToken, actor.email);
               executedList.push(res);
             }
           } catch (jsonErr) {

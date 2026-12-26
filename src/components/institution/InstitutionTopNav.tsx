@@ -27,9 +27,17 @@ import { useRoleAuth } from '@/context/RoleAuthContext';
 import { performSecureLogout } from '@/lib/logout';
 import { cn } from '@/lib/utils';
 import ModalPortal from '@/components/ui/ModalPortal';
+import { WorkspaceSwitcher } from '@/components/shared/WorkspaceSwitcher';
 
 const getDirectoryName = (pathname: string): string => {
   if (pathname === '/institution') return 'Dashboard';
+  if (pathname.startsWith('/institution/principal')) return 'Principal Desk';
+  if (pathname.startsWith('/institution/admissions')) return 'Admissions';
+  if (pathname.startsWith('/institution/library')) return 'Library';
+  if (pathname.startsWith('/institution/smart-id')) return 'Smart ID';
+  if (pathname.startsWith('/institution/access')) return 'Access Control';
+  if (pathname.startsWith('/institution/approvals')) return 'Approvals';
+  if (pathname.startsWith('/institution/audit-logs')) return 'Audit Logs';
   if (pathname === '/institution/students/onboard') return 'Add Students';
   if (pathname.startsWith('/institution/students/')) return 'Student Profile';
   if (pathname.startsWith('/institution/students')) return 'Students';
@@ -59,7 +67,7 @@ export const InstitutionTopNav: React.FC = () => {
   const pathname = usePathname();
   const router = useRouter();
   const { institution } = useInstitution();
-  const { user } = useRoleAuth();
+  const { user, workspaces, activeWorkspace, switchWorkspace } = useRoleAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [unreadCount, setUnreadCount] = useState(2);
@@ -227,6 +235,12 @@ export const InstitutionTopNav: React.FC = () => {
 
             {/* Right Controls Inside Hero */}
             <div className="relative z-20 flex items-center gap-2.5 shrink-0">
+              <WorkspaceSwitcher
+                workspaces={workspaces}
+                activeWorkspace={activeWorkspace}
+                onSwitch={switchWorkspace}
+                className="hidden sm:block"
+              />
               <button
                 type="button"
                 onClick={handleRefresh}

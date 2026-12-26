@@ -112,6 +112,15 @@ jobs:
         run: |
           docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < prisma/migrations/20261213000100_auth_refresh_token_rotation/migration.sql
 
+      - name: Verify ERP migrations 014-018 idempotency & seed RBAC
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          for m in 014_schema_reconciliation_and_hardening.sql 015_dynamic_rbac_and_approvals.sql 016_admissions_and_finance_erp.sql 017_library_and_smart_id.sql 018_attendance_corrections.sql; do
+            docker exec -i "$POSTGRES_CONTAINER" psql -X -U ci_user -d ci_db -v ON_ERROR_STOP=1 -1 -f - < "prisma/operational/$m"
+          done
+          npx tsx scripts/seed-erp-rbac.ts --seed-departments
+
       - name: TypeScript type-checking
         run: npx tsc --noEmit
 

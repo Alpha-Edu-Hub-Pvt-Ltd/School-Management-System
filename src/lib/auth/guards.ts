@@ -345,6 +345,18 @@ export async function requireStudentAccess(
     return { ok: true, actor, effectiveStudentId: actor.userId, tenant };
   }
 
+  const allowedStaffRoles = new Set<VerifiedActor['role']>([
+    'institution_admin',
+    'accountant',
+    'faculty',
+  ]);
+  if (!allowedStaffRoles.has(actor.role)) {
+    return {
+      ok: false,
+      response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+    };
+  }
+
   const tenant = await resolveTenant(request, actor.tenantId);
   return { ok: true, actor, effectiveStudentId: requestedStudentId?.trim() || null, tenant };
 }

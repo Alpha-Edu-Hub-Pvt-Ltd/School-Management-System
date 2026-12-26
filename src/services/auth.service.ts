@@ -70,6 +70,10 @@ function parseJsonMeta(raw: any): Record<string, any> {
 function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
   const acc = parseJsonMeta(s.account_access);
   const parts = String(s.full_name || 'Faculty Member').trim().split(/\s+/);
+  const roleHint = `${s.designation || ''} ${s.department || ''} ${s.staff_type || ''}`.toLowerCase();
+  const resolvedRole: RoleType = /\b(accountant|accounts\s+officer|bursar|cashier|finance\s+officer)\b/.test(roleHint)
+    ? 'ACCOUNTANT'
+    : 'TEACHER';
   return {
     kind: 'staff',
     id: s.id,
@@ -78,9 +82,9 @@ function mapStaffAuthRow(s: any, cleanFallback: string): ResolvedAuthAccount {
     email: acc.login_username || s.email || cleanFallback,
     deliveryEmail: s.email || null,
     phone: s.phone || null,
-    firstName: parts[0] || 'Faculty',
+    firstName: parts[0] || (resolvedRole === 'ACCOUNTANT' ? 'Accountant' : 'Faculty'),
     lastName: parts.slice(1).join(' ') || 'Member',
-    role: 'TEACHER' as RoleType,
+    role: resolvedRole,
     status: String(s.status || 'active'),
     instStatus: s.inst_status ?? null,
     passwordHash: acc.password_hash || null,
@@ -124,6 +128,7 @@ async function resolvePgAuthAccounts(
   // 1. Institutional Staff (Faculty) — match all candidate rows across tenants when tenantId is omitted
   const staffRows = await queryPg<any>(
     `SELECT s.id, s.staff_code, s.full_name, s.email, s.phone, s.status,
+            s.designation, s.department, s.staff_type,
             s.institution_id, s.account_access, COALESCE(i.name, 'Institution') AS inst_name,
             i.status AS inst_status
      FROM institutional_staff s
@@ -214,8 +219,8 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
   if (!userId) return null;
 
   const staffRows = await queryPg<any>(
-    `SELECT s.id, s.full_name, s.email, s.phone, s.status, s.institution_id, s.account_access,
-            COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
+    `SELECT s.id, s.institution_id, s.full_name, s.email, s.phone, s.status, s.account_access,
+            s.designation, s.department, s.staff_type, COALESCE(i.name, 'Alpha Edu Hub') AS inst_name
      FROM institutional_staff s
      LEFT JOIN institutions i ON i.id = s.institution_id
      WHERE s.id::text = $1 OR LOWER(COALESCE(s.email, '')) = LOWER($1)
@@ -227,6 +232,10 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
     const s = staffRows[0];
     const acc = parseJsonMeta(s.account_access);
     const parts = String(s.full_name || 'Faculty').trim().split(/\s+/);
+    const hint = `${s.designation || ''} ${s.department || ''} ${s.staff_type || ''}`.toLowerCase();
+    const resolvedRole: RoleType = /\b(accountant|accounts\s+officer|bursar|cashier|finance\s+officer)\b/.test(hint)
+      ? 'ACCOUNTANT'
+      : 'TEACHER';
     return {
       kind: 'staff',
       id: s.id,
@@ -234,9 +243,9 @@ async function resolvePgAuthAccountById(userId: string): Promise<ResolvedAuthAcc
       tenantName: s.inst_name,
       email: acc.login_username || s.email || '',
       phone: s.phone || null,
-      firstName: parts[0] || 'Faculty',
+      firstName: parts[0] || (resolvedRole === 'ACCOUNTANT' ? 'Accountant' : 'Faculty'),
       lastName: parts.slice(1).join(' '),
-      role: 'TEACHER' as RoleType,
+      role: resolvedRole,
       status: String(s.status || 'active'),
       passwordHash: acc.password_hash || null,
       temporaryPassword: acc.temporary_password || null,
