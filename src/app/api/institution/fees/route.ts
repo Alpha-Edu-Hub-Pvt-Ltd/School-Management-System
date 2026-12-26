@@ -2,8 +2,7 @@ import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engi
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { authenticateRequest } from '@/lib/auth/guards';
-import { authorizeRequest } from '@/lib/auth/permissions';
+import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { syncClassFeeStructureToStudents, computeFeeStatus } from '@/lib/feeSync';
 import { dispatchFeeConfirmationPush } from '@/lib/pushNotifications';
@@ -12,20 +11,9 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const actor = await authenticateRequest(request);
-    if (!actor) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-    if (actor.role === 'student' || actor.role === 'parent') {
-      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
-    }
-    const auth = await authorizeRequest(request, {
-      actor,
-      module: 'finance',
-      permission: 'finance:view',
-    });
+    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
     if (!auth.ok) return auth.response;
-    const instId = auth.tenantId;
+    const { instId } = auth;
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
@@ -160,21 +148,9 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const actor = await authenticateRequest(request);
-    if (!actor) {
-      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
-    }
-    if (actor.role === 'student' || actor.role === 'parent') {
-      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
-    }
-    const auth = await authorizeRequest(request, {
-      actor,
-      module: 'finance',
-      permission: ['finance:create', 'finance:edit'],
-      mode: 'any',
-    });
+    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
     if (!auth.ok) return auth.response;
-    const instId = auth.tenantId;
+    const { instId } = auth;
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }

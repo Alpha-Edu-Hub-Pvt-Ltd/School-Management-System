@@ -36,11 +36,6 @@ const InstitutionContext = createContext<InstitutionContextValue>({
 let cachedClientInstitution: Institution | null = null;
 let cachedClientStats: InstitutionStats | null = null;
 
-export function clearInstitutionClientCache(): void {
-  cachedClientInstitution = null;
-  cachedClientStats = null;
-}
-
 export const InstitutionProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [institution, setInstitution] = useState<Institution | null>(() => {
     if (typeof window !== 'undefined') {

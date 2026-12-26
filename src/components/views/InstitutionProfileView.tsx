@@ -41,7 +41,6 @@ import {
 import { Institution } from '@/types';
 import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
-import { InstitutionModulesPanel } from '@/components/superadmin/InstitutionModulesPanel';
 
 interface InstitutionProfileViewProps {
   institutionId: string;
@@ -58,7 +57,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 }) => {
   const { success, error: toastError, info } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'modules' | 'staff' | 'billing' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'staff' | 'billing' | 'audit'>('overview');
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isRotating, setIsRotating] = useState(false);
@@ -598,7 +597,6 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           <div className="flex items-center gap-2 border-b border-slate-200/80 pt-2 overflow-x-auto">
             {[
               { id: 'overview', label: 'Overview', icon: Layers },
-              { id: 'modules', label: 'ERP Modules', icon: Sliders },
               { id: 'staff', label: 'Admins & Staff', icon: Users },
               { id: 'billing', label: 'Billing & Invoices', icon: CreditCard },
               { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
@@ -624,27 +622,6 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           </div>
 
           {/* 6. TAB CONTENT */}
-          {activeTab === 'modules' && (
-            <div className="space-y-3 animate-in fade-in duration-200">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-2.5 text-xs text-slate-700">
-                <span>
-                  Super Admin controls which modules are available for this school. Institution Admins assign staff roles &amp; granular permissions for enabled modules inside{' '}
-                  <span className="font-semibold text-[#185adb]">Access Control</span>.
-                </span>
-                <a
-                  href={`/institution/access?institutionId=${encodeURIComponent(institutionId)}`}
-                  className="font-semibold text-[#185adb] underline-offset-2 hover:underline"
-                >
-                  Open Access Control →
-                </a>
-              </div>
-              <InstitutionModulesPanel
-                institutionId={institutionId}
-                institutionName={profileData?.institution?.name || initialData?.name}
-              />
-            </div>
-          )}
-
           {activeTab === 'overview' && (
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Row 1: Live Health & Capacity Ledger + Subscription & Plan */}

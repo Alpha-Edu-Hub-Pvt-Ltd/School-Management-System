@@ -12,15 +12,6 @@ import {
 } from '@/lib/emailjs';
 import { syncTeacherSubjectQualifications } from '@/lib/teacherSubjects';
 import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
-import { resolveEffectivePermissions } from '@/lib/auth/permissions';
-import {
-  buildInviteUrl,
-  createInvitationToken,
-  findDisallowedPermissionsForTenant,
-  generateDepartmentLoginId,
-  isWorkspaceEnabledForTenant,
-} from '@/lib/auth/staff-login';
-import { logInstitutionAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -195,72 +186,16 @@ export async function POST(request: Request) {
       primary_subjects = [],
       secondary_subjects = [],
       max_periods_per_week = 30,
-      department_slug = null,
-      role_id = null,
-      permission_codes = [],
-      invite_mode = null,
     } = body;
 
-    const isDepartmentInviteFlow = Boolean(department_slug || role_id || invite_mode === 'invite_link');
-    const normalizedEmail = typeof email === 'string' && email.trim() ? email.trim().toLowerCase() : '';
-
-    if (!full_name?.trim()) {
-      return NextResponse.json({ success: false, error: 'Full name is required.' }, { status: 400 });
-    }
-    if (!isDepartmentInviteFlow && (!normalizedEmail || !phone?.trim())) {
+    if (!full_name?.trim() || !email?.trim() || !phone?.trim()) {
       return NextResponse.json(
         { success: false, error: 'Full name, email, and phone are required.' },
         { status: 400 }
       );
     }
-    if (normalizedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      return NextResponse.json({ success: false, error: 'Please provide a valid email address.' }, { status: 400 });
-    }
 
-    // Enforce tenant module boundaries when assigning roles or granular permissions during creation
-    let selectedRoleRow: { id: string; slug: string; workspace_key: string | null; department_id: string | null } | null = null;
-    if (isDepartmentInviteFlow) {
-      const ctx = await resolveEffectivePermissions(auth.actor);
-      if (role_id && isValidUUID(String(role_id))) {
-        const rRows = await query<{ id: string; slug: string; workspace_key: string | null; department_id: string | null }>(
-          `SELECT id, slug, workspace_key, department_id FROM roles
-            WHERE id = $1::uuid AND is_active = TRUE AND (institution_id IS NULL OR institution_id = $2::uuid)
-            LIMIT 1;`,
-          [String(role_id), instId]
-        );
-        if (!rRows.length) {
-          return NextResponse.json({ success: false, error: 'Selected role not found for this institution.' }, { status: 400 });
-        }
-        selectedRoleRow = rRows[0];
-        if (['super_admin', 'institution_admin'].includes(selectedRoleRow.slug)) {
-          return NextResponse.json({ success: false, error: 'Cannot assign super_admin or institution_admin role.' }, { status: 403 });
-        }
-        if (!auth.actor.isSuperAdmin && !isWorkspaceEnabledForTenant(selectedRoleRow.workspace_key, ctx.enabledModules)) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: 'MODULE_DISABLED',
-              error: `Cannot assign "${selectedRoleRow.slug}" because its module is disabled by Super Admin.`,
-            },
-            { status: 403 }
-          );
-        }
-      }
-      if (Array.isArray(permission_codes) && permission_codes.length > 0 && !auth.actor.isSuperAdmin) {
-        const cleanCodes = permission_codes.filter((c: unknown): c is string => typeof c === 'string');
-        const violations = findDisallowedPermissionsForTenant(cleanCodes, ctx.enabledModules);
-        if (violations.length > 0) {
-          return NextResponse.json(
-            {
-              success: false,
-              code: violations[0].reason === 'reserved' ? 'FORBIDDEN_PERMISSION' : 'MODULE_DISABLED',
-              error: `Cannot grant permissions outside authority or for disabled modules: ${violations.map((v) => v.code).join(', ')}`,
-            },
-            { status: 403 }
-          );
-        }
-      }
-    }
+    const normalizedEmail = email.trim().toLowerCase();
 
     let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
     if (homeroom_class_id && isValidUUID(homeroom_class_id)) {
@@ -286,39 +221,24 @@ export async function POST(request: Request) {
       homeroomClass = clsRows[0];
     }
 
-    // Determine globally unique registration number (staff_code) and login ID
+    // Determine globally unique registration number (staff_code)
     const manualStaffCode = (registration_number || '').trim();
     let seq = manualStaffCode ? 0 : await getNextGlobalStaffSequence();
     let staff_code = manualStaffCode || formatStaffCode(seq);
-    let login_username = isDepartmentInviteFlow
-      ? generateDepartmentLoginId({
-          sequence: seq || Math.floor(100 + Math.random() * 900),
-          department: String(department_slug || selectedRoleRow?.workspace_key || department || 'staff'),
-          institutionName: tenant.name,
-          institutionSlug: tenant.slug,
-        })
-      : formatTeacherUsername(staff_code);
+    let login_username = formatTeacherUsername(staff_code);
 
-    // Generate secure random password (or placeholder + 48h hashed invite link)
-    const rawPassword = isDepartmentInviteFlow ? generateRandomPassword(24) : (body.password || generateRandomPassword(10));
+    // Generate secure random password
+    const rawPassword = body.password || generateRandomPassword(10);
     const passwordHash = await bcrypt.hash(rawPassword, 12);
-    const invite = isDepartmentInviteFlow ? createInvitationToken(48) : null;
 
     const account_access: Record<string, any> = {
       login_username,
       password_hash: passwordHash,
       must_change_password: true,
-      ...(invite
-        ? {
-            invite_token_hash: invite.tokenHash,
-            invite_expires_at: invite.expiresAt,
-            invite_mode: 'invite_link',
-          }
-        : {}),
       credentials_dispatched: false,
       email_dispatched: false,
       email_dispatched_at: null,
-      email_status: normalizedEmail ? 'pending' : 'login_id_only',
+      email_status: 'pending',
       created_at: new Date().toISOString(),
     };
 
@@ -439,84 +359,34 @@ export async function POST(request: Request) {
       [instId]
     );
 
-    // Persist initial department role assignment & explicit action permissions when created via Staff Access
-    if (selectedRoleRow) {
+    // Send credentials via SMTP directly to faculty's personal Gmail
+    const emailResult = await sendFacultyOnboardingEmail({
+      toName: full_name,
+      toEmail: normalizedEmail,
+      username: login_username,
+      password: rawPassword,
+      registrationNumber: staff_code,
+      institutionName: tenant.name,
+      designation,
+      department,
+    });
+
+    if (emailResult.success) {
+      account_access.credentials_dispatched = true;
+      account_access.email_dispatched = true;
+      account_access.email_dispatched_at = new Date().toISOString();
+      account_access.email_status = 'delivered';
       await query(
-        `INSERT INTO staff_role_assignments
-           (institution_id, staff_id, role_id, department_id, is_primary, is_active, assigned_by)
-         VALUES ($1::uuid, $2::uuid, $3::uuid, $4::uuid, TRUE, TRUE, $5)
-         ON CONFLICT (institution_id, staff_id, role_id) DO UPDATE
-           SET is_primary = TRUE, is_active = TRUE, updated_at = NOW();`,
-        [instId, insertedStaff.id, selectedRoleRow.id, selectedRoleRow.department_id, auth.actor.userId]
-      ).catch(() => {});
-    }
-
-    if (isDepartmentInviteFlow && Array.isArray(permission_codes) && permission_codes.length > 0) {
-      for (const rawCode of permission_codes) {
-        const code = typeof rawCode === 'string' ? rawCode.trim() : '';
-        if (!code) continue;
-        await query(
-          `INSERT INTO staff_permission_overrides
-             (institution_id, staff_id, permission_id, effect, reason, granted_by)
-           SELECT $1::uuid, $2::uuid, p.id, 'allow', 'Initial staff creation', $3
-             FROM permissions p WHERE p.code = $4
-           ON CONFLICT (institution_id, staff_id, permission_id) DO UPDATE
-             SET effect = 'allow', granted_by = EXCLUDED.granted_by;`,
-          [instId, insertedStaff.id, auth.actor.userId, code]
-        ).catch(() => {});
-      }
-    }
-
-    // Send credentials via SMTP only when a real personal email is provided and not invite-link-only
-    let emailResult: { success: boolean; message: string } = {
-      success: false,
-      message: isDepartmentInviteFlow ? 'invite_link_generated' : 'no_email_provided',
-    };
-    if (normalizedEmail && !isDepartmentInviteFlow) {
-      emailResult = await sendFacultyOnboardingEmail({
-        toName: full_name,
-        toEmail: normalizedEmail,
-        username: login_username,
-        password: rawPassword,
-        registrationNumber: staff_code,
-        institutionName: tenant.name,
-        designation,
-        department,
-      });
-
-      if (emailResult.success) {
-        account_access.credentials_dispatched = true;
-        account_access.email_dispatched = true;
-        account_access.email_dispatched_at = new Date().toISOString();
-        account_access.email_status = 'delivered';
-      } else {
-        account_access.email_status = emailResult.message;
-      }
+        `UPDATE institutional_staff SET account_access = $1 WHERE id = $2;`,
+        [JSON.stringify(account_access), insertedStaff.id]
+      );
+    } else {
+      account_access.email_status = emailResult.message;
       await query(
         `UPDATE institutional_staff SET account_access = $1 WHERE id = $2;`,
         [JSON.stringify(account_access), insertedStaff.id]
       );
     }
-
-    const reqOrigin =
-      request.headers.get('x-forwarded-host') || request.headers.get('host')
-        ? `${request.headers.get('x-forwarded-proto') || 'https'}://${request.headers.get('x-forwarded-host') || request.headers.get('host')}`
-        : process.env.NEXT_PUBLIC_APP_URL || 'https://alphaeduhub.in';
-    const inviteUrl = invite ? buildInviteUrl(reqOrigin, invite.rawToken, 'staff') : null;
-
-    await logInstitutionAudit({
-      institutionId: instId,
-      actorName: auth.actor.name,
-      actorEmail: auth.actor.email,
-      actorUserId: auth.actor.userId,
-      actorRole: auth.actor.role,
-      moduleKey: 'rbac',
-      action: 'STAFF_ACCOUNT_CREATED',
-      entity: 'institutional_staff',
-      entityId: insertedStaff.id,
-      details: `Created staff account "${full_name}" (loginId=${login_username}${selectedRoleRow ? `, role=${selectedRoleRow.slug}` : ''})`,
-      metadata: { loginId: login_username, role: selectedRoleRow?.slug || null, hasInviteLink: Boolean(invite) },
-    });
 
     // Invalidate staff, classes, institution, and dashboard caches
     invalidateCache('api_institution_staff_');
@@ -527,12 +397,10 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      loginId: login_username,
-      ...(inviteUrl ? { inviteUrl, inviteExpiresAt: invite?.expiresAt } : {}),
       staff: sanitizeRecordAccountAccess({ ...insertedStaff, account_access }),
       credentials: {
         username: login_username,
-        ...(isDepartmentInviteFlow ? {} : { temporary_password: rawPassword }),
+        temporary_password: rawPassword,
         registration_number: staff_code,
         email_dispatched: emailResult.success,
         email_status: emailResult.message,

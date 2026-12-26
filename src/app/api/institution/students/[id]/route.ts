@@ -6,34 +6,12 @@ import { logSecurityEvent } from '@/lib/security/audit';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import { computeFeeStatus, resolveClassFeeAmount } from '@/lib/feeSync';
 import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailjs';
-import {
-  authenticateRequest as authenticateGuardRequest,
-  requireSuperAdminOrInstitutionAdmin,
-} from '@/lib/auth/guards';
+import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { authenticateRequest } from '@/lib/mobile-api';
 import { isValidUUID } from '@/lib/tenant';
 import bcrypt from 'bcryptjs';
 
 export const dynamic = 'force-dynamic';
-
-const EDITABLE_STUDENT_ACCOUNT_ACCESS_KEYS = new Set([
-  'portal_enabled',
-  'app_enabled',
-  'notes',
-  'is_active',
-  'status',
-  'email_verified',
-  'last_contacted_at',
-]);
-
-function isValidStrongPassword(value: string): boolean {
-  return (
-    value.length >= 8 &&
-    value.length <= 128 &&
-    /[A-Za-z]/.test(value) &&
-    /[0-9]/.test(value)
-  );
-}
 
 export async function GET(
   request: Request,
@@ -46,18 +24,16 @@ export async function GET(
     }
 
     const adminAuth = await requireSuperAdminOrInstitutionAdmin(request);
-    const guardActor = adminAuth.ok ? null : await authenticateGuardRequest(request);
-    const mobileAuth = adminAuth.ok || guardActor ? null : await authenticateRequest(request);
+    const mobileAuth = adminAuth.ok ? null : await authenticateRequest(request);
     const isSelfStudent =
-      (Boolean(guardActor) && guardActor?.role === 'student' && guardActor.userId === id) ||
-      (Boolean(mobileAuth) && mobileAuth?.role === 'STUDENT' && mobileAuth.userId === id);
+      Boolean(mobileAuth) && mobileAuth?.role === 'STUDENT' && mobileAuth.userId === id;
 
     if (!adminAuth.ok && !isSelfStudent) {
       return adminAuth.response;
     }
     const tenantScope = adminAuth.ok
       ? (adminAuth.actor.isSuperAdmin ? null : adminAuth.actor.tenantId)
-      : (guardActor?.tenantId || mobileAuth?.tenantId || null);
+      : (mobileAuth?.tenantId || null);
 
     const students = await query(
       `
@@ -90,7 +66,7 @@ export async function GET(
       if (!adminAuth.actor.isSuperAdmin && student.institution_id !== adminAuth.actor.tenantId) {
         return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
       }
-    } else if ((guardActor?.tenantId || mobileAuth?.tenantId) && student.institution_id !== (guardActor?.tenantId || mobileAuth?.tenantId)) {
+    } else if (mobileAuth?.tenantId && student.institution_id !== mobileAuth.tenantId) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
@@ -291,30 +267,15 @@ export async function PUT(
     const remarks = body.remarks !== undefined ? JSON.stringify(body.remarks) : JSON.stringify(current.remarks || []);
 
     let accountAccess = { ...(current.account_access || {}) };
-    if (body.account_access && typeof body.account_access === 'object' && !Array.isArray(body.account_access)) {
-      for (const [key, value] of Object.entries(body.account_access)) {
-        if (EDITABLE_STUDENT_ACCOUNT_ACCESS_KEYS.has(key)) {
-          accountAccess[key] = value;
-        }
-      }
+    if (body.account_access) {
+      accountAccess = { ...accountAccess, ...body.account_access };
     }
     delete accountAccess.temporary_password;
 
     // Optional email credential resend trigger from drawer: always re-generate & re-hash
     if (body.resend_email) {
-      if (body.new_password !== undefined && body.new_password !== null && body.new_password !== '') {
-        if (typeof body.new_password !== 'string' || !isValidStrongPassword(body.new_password)) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: 'Password must be 8–128 characters and include at least one letter and one number.',
-            },
-            { status: 400 }
-          );
-        }
-      }
       const destEmail = (studentEmail || parentEmail || '').trim().toLowerCase();
-      const rawPass = body.new_password || generateRandomPassword(12);
+      const rawPass = body.new_password || generateRandomPassword(10);
       const username = studentCode;
       const passwordHash = await bcrypt.hash(rawPass, 12);
 
@@ -500,21 +461,7 @@ export async function DELETE(
 
     const tenantId = auth.actor.tenantId;
 
-    // Soft-delete student to preserve historical fee, attendance, and exam records
-    const archived = await query(
-      `UPDATE institutional_students
-       SET deleted_at = NOW(),
-           status = 'archived',
-           updated_at = NOW()
-       WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL
-       RETURNING id, full_name, student_code;`,
-      [id, tenantId]
-    );
-    if (archived.length === 0) {
-      return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
-    }
-
-    // Revoke active refresh and push tokens for the archived student account
+    // Clean up child records & tokens before permanently deleting the student row
     await query(
       `DELETE FROM refresh_tokens WHERE user_id::text = $1 AND tenant_id::text = $2;`,
       [id, tenantId]
@@ -523,24 +470,46 @@ export async function DELETE(
       `DELETE FROM user_push_tokens WHERE user_id::text = $1 AND institution_id::text = $2;`,
       [id, tenantId]
     ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM student_subject_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_class_enrollments WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_assignment_submissions WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_seating WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_exam_marks WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
+    await query(
+      `DELETE FROM institutional_attendance_records WHERE student_id = $1 AND institution_id = $2;`,
+      [id, tenantId]
+    ).catch(fallbackOnOptionalError(undefined));
 
-    await logSecurityEvent({
-      action: 'STUDENT_ARCHIVED',
-      actorName: auth.actor.name || 'Institution Admin',
-      actorEmail: auth.actor.email || 'unknown',
-      entity: 'institutional_students',
-      entityId: id,
-      institutionId: tenantId,
-      ciaPillar: 'INTEGRITY',
-      severity: 'info',
-      details: `Archived student ${archived[0].student_code || id} (soft delete; history preserved)`,
-    }).catch(() => {});
+    const deleted = await query(
+      `DELETE FROM institutional_students
+       WHERE id = $1 AND institution_id = $2
+       RETURNING id;`,
+      [id, tenantId]
+    );
+    if (deleted.length === 0) {
+      return NextResponse.json({ success: false, error: 'Student record not found' }, { status: 404 });
+    }
 
     for (const prefix of ['api_institution_', 'api_teacher_', 'api_dashboard', 'dashboard_', 'api_mobile_bundle_']) {
       invalidateCache(prefix);
     }
-    return NextResponse.json({ success: true, deleted: true, archived: true });
+    return NextResponse.json({ success: true, deleted: true });
   } catch (error) {
-    return NextResponse.json({ success: false, error: 'Could not archive student' }, { status: getHttpErrorStatus(error) });
+    return NextResponse.json({ success: false, error: 'Could not delete student' }, { status: getHttpErrorStatus(error) });
   }
 }

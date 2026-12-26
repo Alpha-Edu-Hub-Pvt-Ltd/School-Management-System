@@ -5,12 +5,6 @@ import { cookies, headers } from 'next/headers';
 import { AuthService } from '@/services/auth.service';
 import { rateLimit } from '@/lib/rate-limit';
 import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
-import { isInstitutionFeatureEnabled } from '@/lib/auth/features';
-import {
-  getGoogleOAuthConfiguration,
-  isTurnstileConfigured,
-  type GoogleOAuthConfigStatus,
-} from '@/lib/security/feature-gates';
 import {
   setSessionCookie,
   clearSessionCookie,
@@ -116,29 +110,15 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
     };
   }
 
-  if (result.user.role === 'PARENT') {
+  const isInstitutionalStudent =
+    result.user.role === 'STUDENT' || result.user.role === 'PARENT';
+  if (isInstitutionalStudent) {
     return {
       success: false,
       code: 'STUDENT_APP_ONLY',
       error:
-        'The web parent dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in.',
+        'The web student dashboard has been retired. Please use the Alpha Edu Hub mobile app to sign in and access your student dashboard.',
     };
-  }
-  const isInstitutionalStudent = result.user.role === 'STUDENT';
-  if (isInstitutionalStudent) {
-    const studentWebEnabled = await isInstitutionFeatureEnabled(
-      result.user.tenantId,
-      'student_web_portal',
-      false
-    );
-    if (!studentWebEnabled) {
-      return {
-        success: false,
-        code: 'STUDENT_APP_ONLY',
-        error:
-          'The web student portal is not enabled for your institution. Please use the Alpha Edu Hub mobile app to sign in.',
-      };
-    }
   }
 
   await setSessionCookie(result.token, result.maxAgeSeconds);
@@ -177,10 +157,6 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
   if (!result.mustChangePassword && isInstitutionalAdmin) {
     redirectUrl = '/institution';
-  } else if (!result.mustChangePassword && result.user.role === 'ACCOUNTANT') {
-    redirectUrl = '/institution/fees';
-  } else if (!result.mustChangePassword && isInstitutionalStudent) {
-    redirectUrl = '/student';
   } else if (!result.mustChangePassword && isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
   }
@@ -307,22 +283,7 @@ export async function logoutAction(): Promise<void> {
   await clearSessionCookie();
   cookieStore.delete('alpha_session');
   cookieStore.delete('refresh_token');
-  cookieStore.delete('alpha_workspace');
   redirect('/login');
-}
-
-/**
- * Returns non-secret client/server authentication configuration flags so the
- * login UI never displays mismatched or unsupported login methods.
- */
-export async function getPublicAuthCapabilitiesAction(): Promise<{
-  googleOAuth: GoogleOAuthConfigStatus;
-  turnstileConfigured: boolean;
-}> {
-  return {
-    googleOAuth: getGoogleOAuthConfiguration(),
-    turnstileConfigured: isTurnstileConfigured(),
-  };
 }
 
 /**

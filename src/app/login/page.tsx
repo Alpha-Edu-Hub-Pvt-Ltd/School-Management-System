@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useTransition, useCallback, useEffect } from 'react';
+import TurnstileWidget from '@/components/security/TurnstileWidget';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -17,13 +18,7 @@ import {
   ArrowRight,
   Smartphone,
   X,
-  LayoutGrid,
 } from 'lucide-react';
-import {
-  getPortalByKey,
-  sanitizeInternalRedirect,
-  type PortalDefinition,
-} from '@/lib/auth/portals';
 
 const Phone3D = dynamic(() => import('@/components/login/Phone3D'), {
   ssr: false,
@@ -43,71 +38,27 @@ export default function LoginPage() {
 
   // Search Param Handlers (Read client-side without Next.js Suspense de-optimization)
   const [redirectParam, setRedirectParam] = useState<string | null>(null);
-  const [selectedPortal, setSelectedPortal] = useState<PortalDefinition | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isStudentAppOnly, setIsStudentAppOnly] = useState(false);
-  const [existingSessionName, setExistingSessionName] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const params = new URLSearchParams(window.location.search);
-    const safeRedirect = sanitizeInternalRedirect(params.get('redirect'));
-    const error = params.get('error');
-    const studentApp = params.get('studentApp');
-    const portal = getPortalByKey(params.get('portal'));
-
-    if (safeRedirect) setRedirectParam(safeRedirect);
-    if (portal) setSelectedPortal(portal);
-    if (error) setErrorMessage(decodeURIComponent(error));
-    if (studentApp === '1') setIsStudentAppOnly(true);
-
-    let active = true;
-    (async () => {
-      try {
-        const res = await fetch('/api/auth/session', { cache: 'no-store' });
-        const data = await res.json();
-        if (!active || !res.ok || !data?.success || !data.authenticated) return;
-
-        const authorized: string[] = Array.isArray(data.authorizedPortals)
-          ? data.authorizedPortals
-          : [];
-        if (portal) {
-          if (authorized.includes(portal.key)) {
-            const wsRes = await fetch('/api/auth/workspace', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ portal: portal.key }),
-            });
-            const wsData = await wsRes.json().catch(() => ({}));
-            if (wsRes.ok && wsData?.destinationUrl) {
-              window.location.replace(wsData.destinationUrl);
-              return;
-            }
-          } else {
-            setErrorMessage(
-              `Your active account does not have access to the ${portal.label} portal, or that module is disabled for your institution.`
-            );
-          }
-        } else if (safeRedirect) {
-          setExistingSessionName(data.user?.name || data.user?.email || 'your account');
-        } else {
-          setExistingSessionName(data.user?.name || data.user?.email || 'your account');
-        }
-      } catch {
-        // Non-blocking session probe
-      }
-    })();
-
-    return () => {
-      active = false;
-    };
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get('redirect');
+      const error = params.get('error');
+      const studentApp = params.get('studentApp');
+      if (redirect) setRedirectParam(redirect);
+      if (error) setErrorMessage(decodeURIComponent(error));
+      if (studentApp === '1') setIsStudentAppOnly(true);
+    }
   }, []);
 
   // Step 1: Credentials
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [studentAppNotice, setStudentAppNotice] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
 
   // Step 2: 2FA State (For Admin / Teacher role sessions)
   const [is2FaStep, setIs2FaStep] = useState(false);
@@ -116,8 +67,27 @@ export default function LoginPage() {
   const [otpCode, setOtpCode] = useState('');
   const [userRole, setUserRole] = useState<string | null>(null);
 
-  const isSuperAdminOnlyPortal = selectedPortal?.authMethod === 'google_oauth';
+  // Google Login State for Super Admin (disabled for customers until staging OAuth verification completes)
+  const isGoogleLoginEnabled = process.env.NEXT_PUBLIC_ENABLE_GOOGLE_OAUTH === 'true';
+  const [isGoogleLoading, setIsGoogleLoading] = useState(false);
   const [isPending, startTransition] = useTransition();
+
+  const handleSuperAdminGoogleLogin = async () => {
+    if (!isGoogleLoginEnabled) {
+      setErrorMessage('Google OAuth sign-in is temporarily disabled pending verification.');
+      return;
+    }
+    try {
+      setIsGoogleLoading(true);
+      setErrorMessage(null);
+      const { signInWithGoogleSupabase } = await import('@/lib/supabase');
+      await signInWithGoogleSupabase('/new-superadmin');
+    } catch (err: any) {
+      console.error('Super Admin Google login error:', err);
+      setErrorMessage(err.message || 'Failed to initiate Google sign-in. Please try again.');
+      setIsGoogleLoading(false);
+    }
+  };
 
   // Navigation handler for Back button
   const handleGoBack = useCallback(
@@ -142,7 +112,6 @@ export default function LoginPage() {
   const executeLogin = (emailToUse: string, passwordToUse: string) => {
     setErrorMessage(null);
     setIsStudentAppOnly(false);
-    setStudentAppNotice(null);
     setUserId(emailToUse);
     setPassword(passwordToUse);
 
@@ -157,22 +126,14 @@ export default function LoginPage() {
           body: JSON.stringify({
             email: emailToUse.trim(),
             password: passwordToUse.trim(),
-            portal: selectedPortal?.key || undefined,
+            turnstileToken: turnstileToken || undefined,
           }),
         });
 
         const result = await response.json();
 
         if (response.ok && result.success && result.redirectUrl) {
-          const target = selectedPortal
-            ? result.redirectUrl
-            : redirectParam || result.redirectUrl;
-          if (result.portalDenied && selectedPortal) {
-            const sep = target.includes('?') ? '&' : '?';
-            navigateTo(`${target}${sep}unauthorized=1`);
-            return;
-          }
-          navigateTo(target);
+          navigateTo(redirectParam || result.redirectUrl);
         } else if (result.requiresOtp && result.challengeId) {
           setChallengeId(result.challengeId);
           setEmailHint(result.emailHint || null);
@@ -180,9 +141,10 @@ export default function LoginPage() {
           setIs2FaStep(true);
         } else if (result.code === 'STUDENT_APP_ONLY') {
           setIsStudentAppOnly(true);
-          setStudentAppNotice(typeof result.error === 'string' ? result.error : null);
           setErrorMessage(null);
         } else {
+          setTurnstileToken('');
+          setTurnstileResetKey((k) => k + 1);
           setErrorMessage(result.error || 'Authentication failed. Please check your credentials.');
         }
       } catch {
@@ -194,11 +156,6 @@ export default function LoginPage() {
   const handleCredentialsSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
-
-    if (isSuperAdminOnlyPortal) {
-      setErrorMessage('Google login is temporarily paused pending redesign.');
-      return;
-    }
 
     if (!userId.trim()) {
       setErrorMessage('Please enter your email address or admission ID.');
@@ -302,75 +259,24 @@ export default function LoginPage() {
              STEP 1: CREDENTIALS (STUDENT, TEACHER, ADMIN)
           ──────────────────────────────────────────────────────── */}
           <div key="credentials-step" className="w-full">
-              {/* Header Title with High-Contrast Portal Badge */}
+              {/* Header Title with High-Contrast Institutional Badge */}
               <div className="mb-8">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
-                  <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold shadow-2xs">
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
-                    <span>{selectedPortal ? `${selectedPortal.label} Portal` : 'Institutional Portal'}</span>
-                  </div>
-                  <div className="inline-flex items-center gap-3">
-                    <Link
-                      href={selectedPortal ? `/demo/${selectedPortal.key}` : '/demo'}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-bold text-amber-700 hover:text-amber-800 transition-colors"
-                    >
-                      <span>Try Demo</span>
-                    </Link>
-                    <Link
-                      href="/portals"
-                      className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-slate-600 hover:text-blue-700 transition-colors"
-                    >
-                      <LayoutGrid className="w-3.5 h-3.5" />
-                      <span>All Portals</span>
-                    </Link>
-                  </div>
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/90 text-blue-700 text-[11.5px] font-bold mb-3.5 shadow-2xs">
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+                  <span>Institutional Portal</span>
                 </div>
                 <h1 className="text-3xl sm:text-[35px] font-extrabold text-slate-900 tracking-tight leading-tight">
-                  {selectedPortal ? (
-                    <>
-                      Sign in to{' '}
-                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
-                        {selectedPortal.shortLabel}.
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      Login to{' '}
-                      <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
-                        Alpha Edu Hub.
-                      </span>
-                    </>
-                  )}
+                  Login to{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 via-sky-600 to-blue-700">
+                    Alpha Edu Hub.
+                  </span>
                 </h1>
                 <p className="text-sm text-slate-600 mt-2 font-medium leading-relaxed">
-                  {selectedPortal
-                    ? selectedPortal.authMethod === 'google_oauth'
-                      ? 'Super Admin access uses authorized Google SSO only. Password login is disabled for security.'
-                      : selectedPortal.description
-                    : 'Welcome back! Please enter your institutional credentials to access your dashboard.'}
+                  Welcome back! Please enter your institutional credentials to access your dashboard.
                 </p>
               </div>
 
-              {/* Active session shortcut (never bypasses RBAC — /portals validates server-side) */}
-              {existingSessionName && (
-                <div
-                  role="status"
-                  className="mb-5 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-950"
-                >
-                  <span className="leading-snug">
-                    Already signed in as <strong>{existingSessionName}</strong>.
-                  </span>
-                  <Link
-                    href="/portals"
-                    className="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700 transition-colors"
-                  >
-                    Open Portals
-                    <ArrowRight className="w-3 h-3" />
-                  </Link>
-                </div>
-              )}
-
-              {/* Student App-Only / Parent Web Retired Prompt */}
+              {/* Student App-Only Prompt */}
               {isStudentAppOnly && (
                 <div
                   role="status"
@@ -380,10 +286,9 @@ export default function LoginPage() {
                     <Smartphone className="w-4 h-4" />
                   </div>
                   <div className="space-y-1 text-xs sm:text-[13px]">
-                    <p className="font-bold text-slate-900">Use the Alpha Edu Hub Mobile App</p>
+                    <p className="font-bold text-slate-900">Use the Mobile App for Student Dashboard</p>
                     <p className="text-slate-700 leading-relaxed">
-                      {studentAppNotice ||
-                        'The web student portal is not enabled for your institution. Please open the Alpha Edu Hub (stu-Teach) mobile app and sign in with your credentials.'}
+                      Student login is exclusively available on the <strong>Alpha Edu Hub (stu-Teach)</strong> mobile app. Please open the mobile app and sign in with your student credentials to access your timetable, homework, attendance, and results.
                     </p>
                   </div>
                 </div>
@@ -400,32 +305,6 @@ export default function LoginPage() {
                 </div>
               )}
 
-              {isSuperAdminOnlyPortal ? (
-                <div className="space-y-4">
-                  <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-5 space-y-3">
-                    <div className="flex items-start gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-white">
-                        <ShieldCheck className="h-5 w-5" />
-                      </div>
-                      <div>
-                        <p className="text-sm font-bold text-slate-900">Super Admin Sign-In Paused</p>
-                        <p className="mt-0.5 text-xs leading-relaxed text-slate-600">
-                          Google login has been temporarily removed while we redesign the login experience. Super Admin password login remains disabled for security.
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-4 pt-2 text-xs font-semibold">
-                    <Link href="/demo/super-admin" className="text-amber-700 hover:text-amber-800 hover:underline">
-                      Explore Super Admin Demo
-                    </Link>
-                    <Link href="/portals" className="text-slate-600 hover:text-blue-700 hover:underline">
-                      Choose Another Portal
-                    </Link>
-                  </div>
-                </div>
-              ) : (
               <form onSubmit={handleCredentialsSubmit} className="space-y-4">
                 {/* Field 1: Email Address Input */}
                 <div>
@@ -450,7 +329,7 @@ export default function LoginPage() {
                         setUserId(e.target.value);
                         if (errorMessage) setErrorMessage(null);
                       }}
-                      placeholder="Email address, Login ID, or Admission ID"
+                      placeholder="Email address or Admission ID"
                       className="w-full h-[52px] pl-12 pr-4 rounded-full border border-slate-300/80 bg-slate-50/60 hover:bg-white focus:bg-white text-sm sm:text-[14.5px] text-slate-900 placeholder-slate-500 font-medium transition-all shadow-2xs hover:border-slate-400 focus:border-blue-600 focus:ring-4 focus:ring-blue-100/80 focus:outline-none"
                     />
                   </div>
@@ -505,6 +384,15 @@ export default function LoginPage() {
                   </div>
                 </div>
 
+                {/* Cloudflare Turnstile Bot Check */}
+                <TurnstileWidget
+                  onVerify={setTurnstileToken}
+                  onExpire={() => setTurnstileToken('')}
+                  resetKey={turnstileResetKey}
+                  theme="light"
+                  className="flex justify-center"
+                />
+
                 {/* Primary Log In Button (High-contrast, accessible) */}
                 <button
                   type="submit"
@@ -535,9 +423,50 @@ export default function LoginPage() {
                       Sign up
                     </Link>
                   </p>
+
+                  {isGoogleLoginEnabled ? (
+                    <div className="flex items-center justify-center gap-2 pt-0.5">
+                      <span className="text-xs text-slate-600 font-medium">Super admin?</span>
+                      <button
+                        type="button"
+                        onClick={handleSuperAdminGoogleLogin}
+                        disabled={isGoogleLoading || isPending}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300/80 text-xs font-semibold text-slate-800 hover:text-slate-950 transition-all cursor-pointer shadow-2xs hover:shadow-xs active:scale-98 disabled:opacity-50"
+                        title="Authorized Google Login for Super Admin"
+                        aria-label="Super admin Google sign-in"
+                      >
+                        {isGoogleLoading ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-slate-700" />
+                        ) : (
+                          <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
+                            <path
+                              fill="#4285F4"
+                              d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                            />
+                            <path
+                              fill="#34A853"
+                              d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                            />
+                            <path
+                              fill="#FBBC05"
+                              d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                            />
+                            <path
+                              fill="#EA4335"
+                              d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                            />
+                          </svg>
+                        )}
+                        <span>Sign in with Google</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 pt-0.5">
+                      Google OAuth sign-in is disabled pending staging verification.
+                    </p>
+                  )}
                 </div>
               </form>
-              )}
             </div>
         </div>
       </section>
@@ -560,6 +489,8 @@ export default function LoginPage() {
                 setChallengeId(null);
                 setOtpCode('');
                 setErrorMessage(null);
+                setTurnstileToken('');
+                setTurnstileResetKey((k) => k + 1);
               }}
               aria-label="Cancel login and close"
               title="Cancel login"

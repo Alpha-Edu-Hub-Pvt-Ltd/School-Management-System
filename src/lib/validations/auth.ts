@@ -5,7 +5,6 @@ export const LoginSchema = z
     email: z.string().min(1, 'Please enter your Roll Number, Admission ID, or Email'),
     password: z.string().min(1, 'Password is required'),
     tenantId: z.string().uuid().optional(),
-    portal: z.string().max(64).optional(),
     turnstileToken: z.string().optional(),
     'cf-turnstile-response': z.string().optional(),
   })

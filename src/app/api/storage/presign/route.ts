@@ -3,7 +3,6 @@ import { NextResponse } from 'next/server';
 import { requireAuthenticatedActor } from '@/lib/auth/guards';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getSignedR2Url, isR2Configured } from '@/lib/storage/r2';
-import { isTenantKey } from '@/lib/storage/keys';
 import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
@@ -150,22 +149,13 @@ export async function GET(request: Request) {
 
   const { searchParams } = new URL(request.url);
   const key = String(searchParams.get('key') || '').trim().replace(/^\/+/, '');
-  if (!key || key.includes('..') || key.includes('//') || key.includes('\\')) {
-    return NextResponse.json({ success: false, error: 'A valid object key is required.' }, { status: 400 });
+  if (!key) {
+    return NextResponse.json({ success: false, error: 'Object key is required.' }, { status: 400 });
   }
 
   if (!actor.isSuperAdmin) {
-    if (!actor.tenantId || !isTenantKey(key, actor.tenantId)) {
+    if (!actor.tenantId || !key.startsWith(`institutions/${actor.tenantId}/`)) {
       return NextResponse.json({ success: false, error: 'Forbidden: Cross-tenant file access denied.' }, { status: 403 });
-    }
-    const prefix = `institutions/${actor.tenantId}/`;
-    const folder = key.slice(prefix.length).split('/')[0]?.toLowerCase() || '';
-    const isStudentOrParent = actor.role === 'student' || actor.role === 'parent';
-    if (isStudentOrParent && ['receipts', 'reports', 'documents'].includes(folder)) {
-      return NextResponse.json(
-        { success: false, error: 'Forbidden: Insufficient privileges to download this folder.' },
-        { status: 403 }
-      );
     }
   }
 

@@ -59,25 +59,13 @@ export async function GET(
       paymentGatewayRes,
     ] = await Promise.all([
       query(
-        `SELECT id, actor_name, actor_email, action, entity, details, severity, module_key, created_at
+        `SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
          FROM audit_logs
-         WHERE institution_id = $1::uuid OR entity_id = $2
+         WHERE entity_id = $1 OR details ILIKE '%' || $2 || '%' OR entity ILIKE '%' || $3 || '%'
          ORDER BY created_at DESC
          LIMIT 20;`,
-        [id, id]
-      ).catch(async (err: any) => {
-        if (err?.code === '42703') {
-          return query(
-            `SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
-             FROM audit_logs
-             WHERE entity_id = $1
-             ORDER BY created_at DESC
-             LIMIT 20;`,
-            [id]
-          ).catch(fallbackOnOptionalError([]));
-        }
-        return fallbackOnOptionalError([])(err);
-      }),
+        [id, id, institution.name]
+      ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, invoice_number, plan_id, amount, status, billing_date, due_date, paid_at, razorpay_payment_id
          FROM subscriptions_billing

@@ -264,12 +264,12 @@ export async function PUT(
 
     let mergedAccess = existingAccess;
     if (account_access !== undefined && typeof account_access === 'object' && account_access !== null) {
-      // Role assignments & permissions are managed exclusively through normalized RBAC endpoints
-      // (/api/institution/staff/[id]/roles and /api/institution/staff/[id]/access).
       mergedAccess = {
         ...existingAccess,
+        ...(account_access.assigned_role !== undefined ? { assigned_role: String(account_access.assigned_role) } : {}),
         ...(account_access.portal_status !== undefined ? { portal_status: String(account_access.portal_status) } : {}),
         ...(account_access.two_factor_auth !== undefined ? { two_factor_auth: String(account_access.two_factor_auth) } : {}),
+        ...(Array.isArray(account_access.permissions) ? { permissions: account_access.permissions } : {}),
       };
     }
 

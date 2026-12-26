@@ -138,12 +138,8 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
         email: string;
         status: string;
         inst_status: string;
-        designation: string | null;
-        department: string | null;
-        staff_type: string | null;
       }>(
-        `SELECT s.id, s.institution_id, s.full_name, s.email, s.status, i.status AS inst_status,
-                s.designation, s.department, s.staff_type
+        `SELECT s.id, s.institution_id, s.full_name, s.email, s.status, i.status AS inst_status
          FROM institutional_staff s
          JOIN institutions i ON i.id = s.institution_id
          WHERE LOWER(s.email) = LOWER($1)
@@ -154,12 +150,10 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
       const staff = staffRows[0];
       if (staff && String(staff.status || 'active').toLowerCase() === 'active' && String(staff.inst_status || '').toLowerCase() === 'active') {
         const parts = String(staff.full_name || firstName).trim().split(/\s+/);
-        const hint = `${staff.designation || ''} ${staff.department || ''} ${staff.staff_type || ''}`.toLowerCase();
-        const isAccountant = /\b(accountant|accounts\s+officer|bursar|cashier|finance\s+officer)\b/.test(hint);
         resolvedUser = {
           id: staff.id,
           tenantId: staff.institution_id,
-          role: isAccountant ? Role.ACCOUNTANT : Role.TEACHER,
+          role: Role.TEACHER,
           email: staff.email,
           firstName: parts[0] || firstName,
           lastName: parts.slice(1).join(' ') || lastName,

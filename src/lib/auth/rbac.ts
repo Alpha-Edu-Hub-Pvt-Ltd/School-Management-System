@@ -3,13 +3,7 @@
  * Defines isolated user roles, granular permissions, and route boundary matrices under CIA Triad.
  */
 
-export type UserRole =
-  | 'super_admin'
-  | 'institution_admin'
-  | 'accountant'
-  | 'faculty'
-  | 'student'
-  | 'parent';
+export type UserRole = 'super_admin' | 'institution_admin' | 'faculty';
 
 export type Permission =
   // Super Admin Platform Permissions (Confidentiality & Integrity of Platform Root)
@@ -97,24 +91,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     'notices:view',
     'timetable:view_assigned',
   ],
-  accountant: [
-    'institution:read',
-    'students:read',
-    'fees:manage',
-    'notices:view',
-  ],
   faculty: [
     'classes:view_assigned',
     'attendance:mark',
     'marks:enter',
-    'notices:view',
-    'timetable:view_assigned',
-  ],
-  student: [
-    'notices:view',
-    'timetable:view_assigned',
-  ],
-  parent: [
     'notices:view',
     'timetable:view_assigned',
   ],

@@ -4,26 +4,15 @@ import React, { createContext, useContext, useState, useEffect, Suspense } from 
 import { useRouter, useSearchParams } from 'next/navigation';
 import { UserRole, Permission, ROLE_PERMISSIONS } from '@/lib/auth/rbac';
 import type { UserSession } from '@/lib/auth/rbac';
-import { getDefaultModuleState, type ModuleKey } from '@/lib/auth/module-registry';
-import type { WorkspaceOption } from '@/components/shared/WorkspaceSwitcher';
 import { useToast } from './ToastContext';
 
 interface RoleAuthContextType {
-  user: (Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> & { isRootOwner?: boolean; institutionId?: string | null }) | null;
+  user: (Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> & { isRootOwner?: boolean }) | null;
   role: UserRole | null;
   isRootOwner: boolean;
   permissions: readonly Permission[];
-  erpPermissions: readonly string[];
-  enabledModules: Record<string, boolean>;
-  roleSlugs: readonly string[];
-  workspaces: WorkspaceOption[];
-  activeWorkspace: string | null;
   hasPerm: (perm: Permission) => boolean;
-  hasErpPerm: (permCode: string | string[], mode?: 'any' | 'all') => boolean;
-  isModuleEnabled: (moduleKey: ModuleKey) => boolean;
   switchRole: (role: UserRole) => Promise<void>;
-  switchWorkspace: (workspaceKey: string) => Promise<void>;
-  refreshSession: () => Promise<void>;
   isLoading: boolean;
 }
 
@@ -44,38 +33,18 @@ const UnauthorizedAlertHandler: React.FC = () => {
 
 export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<RoleAuthContextType['user']>(null);
-  const [erpPermissions, setErpPermissions] = useState<string[]>([]);
-  const [enabledModules, setEnabledModules] = useState<Record<string, boolean>>({});
-  const [roleSlugs, setRoleSlugs] = useState<string[]>([]);
-  const [workspaces, setWorkspaces] = useState<WorkspaceOption[]>([]);
-  const [activeWorkspace, setActiveWorkspace] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const router = useRouter();
   const { success, error: toastError } = useToast();
-
-  const applySessionPayload = (data: any) => {
-    if (data?.success && data?.authenticated && data?.user) {
-      setUser(data.user);
-      setErpPermissions(Array.isArray(data.erpPermissions) ? data.erpPermissions : []);
-      setEnabledModules(data.enabledModules && typeof data.enabledModules === 'object' ? data.enabledModules : {});
-      setRoleSlugs(Array.isArray(data.roleSlugs) ? data.roleSlugs : []);
-      setWorkspaces(Array.isArray(data.workspaces) ? data.workspaces : []);
-      setActiveWorkspace(typeof data.activeWorkspace === 'string' ? data.activeWorkspace : null);
-    } else {
-      setUser(null);
-      setErpPermissions([]);
-      setEnabledModules({});
-      setRoleSlugs([]);
-      setWorkspaces([]);
-      setActiveWorkspace(null);
-    }
-  };
 
   const fetchSession = async () => {
     try {
       let res = await fetch('/api/auth/session', { cache: 'no-store' });
       let data = await res.json();
 
+      // If the access JWT has expired but the HttpOnly refresh cookie is still
+      // valid, rotate it once and retry session resolution without interrupting
+      // the current portal.
       if (data.success && !data.authenticated && data.refreshAvailable === true) {
         const refresh = await fetch('/api/auth/refresh', {
           method: 'POST',
@@ -87,7 +56,7 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         }
       }
 
-      applySessionPayload(data);
+      setUser(data.success && data.authenticated ? data.user : null);
     } catch (err) {
       console.error('Failed to load role auth session:', err);
     } finally {
@@ -103,27 +72,6 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const hasPerm = (perm: Permission): boolean => {
     return permissions.includes(perm);
-  };
-
-  const hasErpPerm = (permCode: string | string[], mode: 'any' | 'all' = 'any'): boolean => {
-    if (!user) return false;
-    if (user.role === 'super_admin' || user.role === 'institution_admin') return true;
-    const set = new Set(erpPermissions);
-    if (set.has('*')) return true;
-    const list = Array.isArray(permCode) ? permCode : [permCode];
-    const check = (code: string) => {
-      if (set.has(code)) return true;
-      const mod = code.split(':')[0];
-      return Boolean(mod && set.has(`${mod}:*`));
-    };
-    return mode === 'all' ? list.every(check) : list.some(check);
-  };
-
-  const isModuleEnabled = (moduleKey: ModuleKey): boolean => {
-    if (Object.prototype.hasOwnProperty.call(enabledModules, moduleKey)) {
-      return enabledModules[moduleKey] === true;
-    }
-    return getDefaultModuleState(moduleKey);
   };
 
   const switchRole = async (targetRole: UserRole) => {
@@ -145,30 +93,10 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       } else {
         toastError(data.error || 'Failed to switch role');
       }
-    } catch {
+    } catch (err: any) {
       toastError('Network error during role authentication transition');
     } finally {
       setIsLoading(false);
-    }
-  };
-
-  const switchWorkspace = async (workspaceKey: string) => {
-    try {
-      const res = await fetch('/api/auth/workspace', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workspace: workspaceKey }),
-      });
-      const data = await res.json();
-      if (data.success && data.destinationUrl) {
-        setActiveWorkspace(data.activeWorkspace || workspaceKey);
-        router.push(data.destinationUrl);
-        router.refresh();
-      } else {
-        toastError(data.error || 'Unable to switch workspace');
-      }
-    } catch {
-      toastError('Network error switching workspace');
     }
   };
 
@@ -179,17 +107,8 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         role: user?.role ?? null,
         isRootOwner: Boolean(user?.isRootOwner),
         permissions,
-        erpPermissions,
-        enabledModules,
-        roleSlugs,
-        workspaces,
-        activeWorkspace,
         hasPerm,
-        hasErpPerm,
-        isModuleEnabled,
         switchRole,
-        switchWorkspace,
-        refreshSession: fetchSession,
         isLoading,
       }}
     >
@@ -201,10 +120,10 @@ export const RoleAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 };
 
-export const useRoleAuth = () => {
-  const context = useContext(RoleAuthContext);
-  if (!context) {
+export const useRoleAuth = (): RoleAuthContextType => {
+  const ctx = useContext(RoleAuthContext);
+  if (!ctx) {
     throw new Error('useRoleAuth must be used within a RoleAuthProvider');
   }
-  return context;
+  return ctx;
 };

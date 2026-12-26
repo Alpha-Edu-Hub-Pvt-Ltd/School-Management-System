@@ -98,7 +98,7 @@ export default function FinalCtaSection() {
               </GetStartedButton>
 
               <Link
-                href="/demo"
+                href="/login"
                 className="inline-flex items-center justify-center gap-2 px-6 py-3.5 text-sm sm:text-base font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/30 rounded-xl transition-all"
               >
                 <span>Live Demo Portal</span>

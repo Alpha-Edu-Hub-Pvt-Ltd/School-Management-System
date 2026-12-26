@@ -171,35 +171,6 @@ export async function PUT(request: Request) {
         : (existing[0].academic_duties || {});
     } catch {}
 
-    const isPrivilegedEditor = Boolean(auth.actor.isInstitutionAdmin || auth.actor.isSuperAdmin);
-    const SAFE_PERSONAL_KEYS = new Set([
-      'address',
-      'residential_address',
-      'emergency_contact',
-      'dob',
-      'date_of_birth',
-      'gender',
-      'languages',
-      'qualifications',
-      'academic_qualifications',
-      'blood_group',
-      'alt_phone',
-      'bio',
-      'teaching_philosophy',
-      'city',
-      'state',
-      'pincode',
-    ]);
-
-    const filteredIncomingPersonal: Record<string, any> = {};
-    if (typeof personal_details === 'object' && personal_details !== null && !Array.isArray(personal_details)) {
-      for (const [k, v] of Object.entries(personal_details)) {
-        if (isPrivilegedEditor || SAFE_PERSONAL_KEYS.has(k)) {
-          filteredIncomingPersonal[k] = v;
-        }
-      }
-    }
-
     const directPersonalUpdates: any = {};
     if (address !== undefined) directPersonalUpdates.address = address;
     if (emergency_contact !== undefined) directPersonalUpdates.emergency_contact = emergency_contact;
@@ -214,26 +185,23 @@ export async function PUT(request: Request) {
 
     const mergedPersonal = {
       ...existingPersonal,
-      ...filteredIncomingPersonal,
+      ...(typeof personal_details === 'object' && personal_details !== null ? personal_details : {}),
       ...directPersonalUpdates,
     };
 
     let mergedDuties = {
       ...existingDuties,
-      ...(isPrivilegedEditor && typeof academic_duties === 'object' && academic_duties !== null && !Array.isArray(academic_duties)
-        ? academic_duties
-        : {}),
+      ...(typeof academic_duties === 'object' && academic_duties !== null ? academic_duties : {}),
       ...(notes !== undefined ? { notes } : {}),
     };
 
-    const canEditMaxPeriods = isPrivilegedEditor;
+    const canEditMaxPeriods = Boolean(auth.actor.isInstitutionAdmin || auth.actor.isSuperAdmin);
     if (
-      isPrivilegedEditor &&
-      (primary_subjects !== undefined ||
-        secondary_subjects !== undefined ||
-        max_periods_per_week !== undefined ||
-        academic_duties?.primary_subjects !== undefined ||
-        academic_duties?.secondary_subjects !== undefined)
+      primary_subjects !== undefined ||
+      secondary_subjects !== undefined ||
+      (canEditMaxPeriods && max_periods_per_week !== undefined) ||
+      academic_duties?.primary_subjects !== undefined ||
+      academic_duties?.secondary_subjects !== undefined
     ) {
       const resolvedMaxPeriods = canEditMaxPeriods
         ? (max_periods_per_week ?? academic_duties?.max_periods_per_week ?? mergedDuties.max_periods_per_week ?? 30)
@@ -266,21 +234,20 @@ export async function PUT(request: Request) {
         personal_details = $6::jsonb,
         academic_duties = $7::jsonb,
         updated_at = NOW()
-      WHERE id::text = $8 AND institution_id = $9::uuid
+      WHERE id::text = $8 OR staff_code = $8
       RETURNING *,
         to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'YYYY-MM-DD') AS date_joined_iso,
         to_char(COALESCE(NULLIF(date_joined, '2023-06-12'::date), created_at::date), 'FMDD Mon YYYY') AS date_joined_formatted;
       `,
       [
-        isPrivilegedEditor ? (full_name ?? null) : null,
+        full_name ?? null,
         phone ?? null,
-        isPrivilegedEditor ? (email ?? null) : null,
-        isPrivilegedEditor ? (designation ?? null) : null,
-        isPrivilegedEditor ? (department ?? null) : null,
+        email ?? null,
+        designation ?? null,
+        department ?? null,
         JSON.stringify(mergedPersonal),
         JSON.stringify(mergedDuties),
         existing[0].id,
-        existing[0].institution_id,
       ]
     );
 

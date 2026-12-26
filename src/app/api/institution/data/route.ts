@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireInstitutionTenant(request, null, { allowAccountant: true });
+    const auth = await requireInstitutionTenant(request);
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 

@@ -27,7 +27,7 @@ export async function GET(request: Request) {
           COALESCE((SELECT COUNT(*)::int FROM institutional_staff WHERE institution_id = institutions.id), staff_count) as staff_count,
           max_student_capacity, max_staff_capacity, logo_icon, monthly_fee,
           per_student_fee, base_fee, payment_status, next_due_date, last_paid_at, last_paid_amount, billing_cycle,
-          features, notes, created_at, updated_at
+          notes, created_at, updated_at
         FROM institutions
         WHERE 1=1
       `;
