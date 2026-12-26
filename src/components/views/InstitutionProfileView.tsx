@@ -41,6 +41,7 @@ import {
 import { Institution } from '@/types';
 import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
+import { InstitutionModulesPanel } from '@/components/superadmin/InstitutionModulesPanel';
 
 interface InstitutionProfileViewProps {
   institutionId: string;
@@ -57,7 +58,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
 }) => {
   const { success, error: toastError, info } = useToast();
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'staff' | 'billing' | 'audit'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'modules' | 'staff' | 'billing' | 'audit'>('overview');
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isRotating, setIsRotating] = useState(false);
@@ -597,6 +598,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           <div className="flex items-center gap-2 border-b border-slate-200/80 pt-2 overflow-x-auto">
             {[
               { id: 'overview', label: 'Overview', icon: Layers },
+              { id: 'modules', label: 'ERP Modules', icon: Sliders },
               { id: 'staff', label: 'Admins & Staff', icon: Users },
               { id: 'billing', label: 'Billing & Invoices', icon: CreditCard },
               { id: 'audit', label: 'Audit Logs', icon: ShieldCheck },
@@ -622,6 +624,15 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           </div>
 
           {/* 6. TAB CONTENT */}
+          {activeTab === 'modules' && (
+            <div className="animate-in fade-in duration-200">
+              <InstitutionModulesPanel
+                institutionId={institutionId}
+                institutionName={profileData?.institution?.name || initialData?.name}
+              />
+            </div>
+          )}
+
           {activeTab === 'overview' && (
             <div className="space-y-5 animate-in fade-in duration-200">
               {/* Row 1: Live Health & Capacity Ledger + Subscription & Plan */}
