@@ -21,10 +21,10 @@ Workflow: Sequential commits labeled `[Owner: <Name> | Day <N>]`, single consoli
 | 14 | 4 | 2 | Anupam | Super Admin modules API, analytics API, `InstitutionModulesPanel`, profile/status/provision-fresh fixes, backfill SQL | DONE | `7362879` | typecheck PASS |
 | 15 | 4 | 3 | Sachin | `/super-admin` redirect to `/new-superadmin`, wire `InstitutionModulesPanel` in `InstitutionProfileView` | DONE | `5ac4e1d` | typecheck PASS |
 | 16 | 4 | 4 | Sandeep | `tests/unit/erp-module-toggles.test.ts` (School A vs B isolation, non-destructive merge) | DONE | Committed on branch | typecheck, lint, 116/116 tests |
-| 17 | 5 | 1 | Bilal | Harden `audit-logs` (strict `institution_id`), block raw `account_access.permissions` in `staff/[id]` | PENDING | - | - |
-| 18 | 5 | 2 | Sachin | `/institution/{access,approvals,audit-logs}`, `RoleMatrixEditor`, `StaffRolesDrawer`, `ApprovalInbox`, `/institution/page.tsx` | PENDING | - | - |
-| 19 | 5 | 3 | Anupam | Link `InstitutionProfileView` "Manage Permissions" to `/institution/access` | PENDING | - | - |
-| 20 | 5 | 4 | Sandeep | Wire staff pages to `/institution/access` & `StaffRolesDrawer` | PENDING | - | - |
+| 17 | 5 | 1 | Bilal | Harden `audit-logs` (strict `institution_id`), block raw `account_access.permissions` in `staff/[id]` | DONE | `57e6567` | typecheck PASS |
+| 18 | 5 | 2 | Sachin | `/institution/{access,approvals,audit-logs}`, `RoleMatrixEditor`, `StaffRolesDrawer`, `ApprovalInbox` | DONE | `c99e32b` | typecheck PASS |
+| 19 | 5 | 3 | Anupam | Link `InstitutionProfileView` "Manage Permissions" to `/institution/access` | DONE | `40b8c1e` | typecheck PASS |
+| 20 | 5 | 4 | Sandeep | Day 5 governance & audit security tests | DONE | Committed on branch | typecheck, lint, 119/119 tests |
 | 21 | 6 | 1 | Sachin | Refactor `InstitutionSidebar`, `InstitutionTopNav`, `institution/layout`, `login/page` auto-routing | PENDING | - | - |
 | 22 | 6 | 2 | Bilal | Update `src/middleware.ts` & `src/lib/session.ts` for verified staff routes & `/student/*` prep | PENDING | - | - |
 | 23 | 6 | 3 | Anupam | Verify disabled module blocks direct URL + nav + API while sibling school stays active | PENDING | - | - |

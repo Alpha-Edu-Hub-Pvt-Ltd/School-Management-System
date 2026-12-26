@@ -88,3 +88,9 @@ All automated checks below were executed on branch `security/production-readines
 - **Sachin (`5ac4e1d`)**: `/super-admin` redirect + `ERP Modules` tab in `InstitutionProfileView`.
 - **Sandeep (Day 4 tests)**: `type-check` PASS, `lint` PASS, `npm test` **123 total — 116 pass, 0 fail, 7 skipped** (`8627 ms`). Verified `tests/unit/erp-module-toggles.test.ts` (4/4 pass).
 
+## 13. 15-Day ERP Transformation — Day 5 Verification
+- **Bilal (`57e6567`)**: Strict `institution_id` scoping in `/api/audit-logs`, removed raw `account_access.{assigned_role,permissions}` writes in `staff/[id]`.
+- **Sachin (`c99e32b`)**: `/institution/{access,approvals,audit-logs}`, `RoleMatrixEditor`, `StaffRolesDrawer`, `ApprovalInbox`.
+- **Anupam (`40b8c1e`)**: Linked campus Access Control from `InstitutionProfileView` ERP Modules tab.
+- **Sandeep (Day 5 tests)**: `type-check` PASS, `lint` PASS, `npm test` **126 total — 119 pass, 0 fail, 7 skipped** (`9102 ms`). Verified `tests/unit/day5-access-and-audit.test.ts` (3/3 pass).
+
