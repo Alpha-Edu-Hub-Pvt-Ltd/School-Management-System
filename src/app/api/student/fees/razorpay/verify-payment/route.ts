@@ -7,6 +7,7 @@ import { authenticateRequest } from '@/lib/mobile-api';
 import { getInstitutionRazorpayCredentials } from '@/lib/security/payment-secrets';
 import { FeePaymentError, recordInstitutionalPayment } from '@/services/fee-engine.service';
 import { requireInstitutionFeature } from '@/lib/auth/features';
+import { isRazorpayCheckoutEnabled } from '@/lib/security/feature-gates';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,9 +30,7 @@ export async function POST(request: Request) {
         (body.institutionId && body.institutionId !== auth.tenantId)) {
       return NextResponse.json({ success: false, error: 'Payment account is outside your session.' }, { status: 403 });
     }
-    const featureBlocked = await requireInstitutionFeature(auth.tenantId, 'online_fees', 'Online fee payments');
-    if (featureBlocked) return featureBlocked;
-    if (process.env.ENABLE_RAZORPAY_CHECKOUT === 'false') {
+    if (!isRazorpayCheckoutEnabled()) {
       return NextResponse.json(
         {
           success: false,
@@ -41,6 +40,8 @@ export async function POST(request: Request) {
         { status: 503 }
       );
     }
+    const featureBlocked = await requireInstitutionFeature(auth.tenantId, 'online_fees', 'Online fee payments');
+    if (featureBlocked) return featureBlocked;
     const paymentLinkId = String(body.paymentLinkId || '').trim();
     const razorpayOrderId = String(body.razorpayOrderId || '').trim();
     const razorpayPaymentId = String(body.razorpayPaymentId || '').trim();

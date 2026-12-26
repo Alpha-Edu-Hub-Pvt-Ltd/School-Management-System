@@ -22,6 +22,17 @@ export async function POST(request: Request) {
     if (!auth.ok) return auth.response;
     const resolvedInstId = institution_id || auth.instId;
 
+    if (!isRazorpayCheckoutEnabled()) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'RAZORPAY_CHECKOUT_DISABLED',
+          error: 'Online Razorpay billing verification is temporarily disabled pending sandbox verification.',
+        },
+        { status: 503 }
+      );
+    }
+
     if (!resolvedInstId) {
       return NextResponse.json(
         { success: false, error: 'Institution ID is required' },
@@ -29,9 +40,10 @@ export async function POST(request: Request) {
       );
     }
 
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim();
     const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
-    if (!keySecret) {
-      throw new Error('RAZORPAY_KEY_SECRET is not configured');
+    if (!keyId || !keySecret) {
+      throw new Error('RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET must be configured');
     }
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
@@ -102,17 +114,76 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
-    if (!isRazorpayCheckoutEnabled()) {
+
+    // Verify order ownership & captured amount directly with Razorpay
+    const authHeader = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const [orderRes, paymentRes] = await Promise.all([
+      fetch(`https://api.razorpay.com/v1/orders/${encodeURIComponent(razorpay_order_id)}`, {
+        headers: { Authorization: `Basic ${authHeader}` },
+      }),
+      fetch(`https://api.razorpay.com/v1/payments/${encodeURIComponent(razorpay_payment_id)}`, {
+        headers: { Authorization: `Basic ${authHeader}` },
+      }),
+    ]);
+
+    const orderData = (await orderRes.json().catch(() => ({}))) as {
+      amount?: number;
+      notes?: Record<string, string>;
+      error?: { description?: string };
+    };
+    const paymentData = (await paymentRes.json().catch(() => ({}))) as {
+      order_id?: string;
+      status?: string;
+      amount?: number;
+      error?: { description?: string };
+    };
+
+    if (!orderRes.ok || !paymentRes.ok) {
       return NextResponse.json(
         {
           success: false,
-          code: 'RAZORPAY_CHECKOUT_DISABLED',
-          error: 'Online Razorpay billing verification is temporarily disabled pending sandbox verification.',
+          error:
+            paymentData?.error?.description ||
+            orderData?.error?.description ||
+            'Failed to confirm billing payment with Razorpay.',
         },
-        { status: 503 }
+        { status: 502 }
       );
     }
-    const paidAmount = computedAmount;
+
+    if (String(orderData.notes?.institution_id || '') !== resolvedInstId) {
+      return NextResponse.json(
+        { success: false, error: 'Payment order does not belong to this institution.' },
+        { status: 403 }
+      );
+    }
+
+    if (
+      paymentData.order_id !== razorpay_order_id ||
+      !['captured', 'authorized'].includes(String(paymentData.status || '').toLowerCase())
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Razorpay billing payment has not been captured yet.' },
+        { status: 400 }
+      );
+    }
+
+    const expectedPaise = Math.round(computedAmount * 100);
+    const orderAmountPaise = Number(orderData.amount ?? 0);
+    const paymentAmountPaise = Number(paymentData.amount ?? 0);
+    if (
+      !Number.isFinite(paymentAmountPaise) ||
+      paymentAmountPaise <= 0 ||
+      orderAmountPaise !== expectedPaise ||
+      paymentAmountPaise !== orderAmountPaise
+    ) {
+      return NextResponse.json(
+        { success: false, error: 'Verified Razorpay payment amount does not match invoice total.' },
+        { status: 400 }
+      );
+    }
+
+    const paidAmount = paymentAmountPaise / 100;
     const invoiceNumber = `INV-${new Date().getFullYear()}-${Date.now().toString().slice(-6)}`;
 
     // Update institution payment status: 'paid', extend due date by 30 days
@@ -173,7 +244,8 @@ export async function POST(request: Request) {
     invalidateCache('api_dashboard');
     invalidateCache(`api_institution_data_${resolvedInstId}`);
     invalidateCache(`api_institution_billing_${resolvedInstId}`);
-    invalidateCache(`api_inst_profile_${resolvedInstId}`);
+    invalidateCache(`api_inst_profile_public_${resolvedInstId}`);
+    invalidateCache(`api_inst_profile_root_${resolvedInstId}`);
     invalidateCache('api_subscriptions_overview');
     invalidateCache('tenant_ctx_');
 
