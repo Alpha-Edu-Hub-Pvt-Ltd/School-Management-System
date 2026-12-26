@@ -145,7 +145,7 @@ test('Edge middleware restricts Accountant to finance subpaths within /instituti
     '1h'
   );
 
-  for (const allowedPath of ['/institution', '/institution/fees', '/institution/payroll', '/institution/billing', '/institution/reports']) {
+  for (const allowedPath of ['/finance', '/institution/fees', '/institution/payroll', '/institution/billing', '/institution/reports']) {
     const res = await middleware(
       new NextRequest(`http://localhost:3000${allowedPath}`, {
         headers: { cookie: `session_token=${token}` },
@@ -154,7 +154,7 @@ test('Edge middleware restricts Accountant to finance subpaths within /instituti
     assert.equal(res.status, 200, `Expected 200 for Accountant on ${allowedPath}`);
   }
 
-  for (const blockedPath of ['/institution/students', '/institution/staff', '/institution/classes', '/teacher', '/new-superadmin']) {
+  for (const blockedPath of ['/institution', '/institution/students', '/institution/staff', '/institution/classes', '/teacher', '/new-superadmin']) {
     const res = await middleware(
       new NextRequest(`http://localhost:3000${blockedPath}`, {
         headers: { cookie: `session_token=${token}` },

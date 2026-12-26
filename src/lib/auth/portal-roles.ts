@@ -181,6 +181,10 @@ export const STAFF_PORTAL_ROLE_CONFIG: Record<StaffPortalRole, PortalRoleTheme> 
   },
 };
 
+export const ADMIN_ONBOARDABLE_STAFF_ROLES: PortalRoleTheme[] = Object.values(
+  STAFF_PORTAL_ROLE_CONFIG
+).filter((cfg) => cfg.id !== 'DRIVER');
+
 export function normalizeStaffPortalRole(raw?: unknown, staffType?: unknown, designation?: unknown): StaffPortalRole {
   const val = String(raw || '').trim().toUpperCase().replace(/[\s-]+/g, '_');
   if (val === 'FINANCE' || val === 'ACCOUNTANT' || val === 'ACCOUNTS') return 'FINANCE';
