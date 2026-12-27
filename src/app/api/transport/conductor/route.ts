@@ -13,7 +13,7 @@ export async function GET(request: Request) {
     }
     const instId = actor.tenantId;
 
-    const [buses, routes, activeTrips] = await Promise.all([
+    const [buses, routes, activeTrips, myTrips, instRows] = await Promise.all([
       query(
         `SELECT id, bus_number, registration_plate, capacity, driver_name, driver_phone,
                 conductor_staff_id, conductor_name
@@ -36,6 +36,18 @@ export async function GET(request: Request) {
          ORDER BY started_at DESC;`,
         [instId]
       ),
+      query(
+        `SELECT id, bus_id, bus_number, trip_type, status, current_checkpoint, started_at, ended_at
+         FROM institutional_bus_trips
+         WHERE institution_id = $1 AND conductor_id = $2
+         ORDER BY started_at DESC
+         LIMIT 25;`,
+        [instId, actor.userId]
+      ),
+      query<{ name: string }>(
+        `SELECT name FROM institutions WHERE id = $1 LIMIT 1;`,
+        [instId]
+      ),
     ]);
 
     const busList = buses.map((b: any) => ({
@@ -45,7 +57,12 @@ export async function GET(request: Request) {
       isAssignedToMe: b.conductor_staff_id === actor.userId,
     }));
 
-    return NextResponse.json({ success: true, buses: busList });
+    return NextResponse.json({
+      success: true,
+      institutionName: instRows[0]?.name || null,
+      buses: busList,
+      myTrips,
+    });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load conductor buses.' },

@@ -53,31 +53,15 @@ export function TeacherDashboardTab({
 }: TeacherDashboardTabProps) {
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <div className="text-[10px] font-bold text-slate-400 tracking-wider uppercase mb-0.5">
-            Faculty Workspace
-          </div>
           <h2 className="text-lg font-bold text-slate-900 tracking-tight">
             {greetingTime}, {teacherFirstName}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            {teacher?.designation || '—'} • {stats.assignedClassesCount} Classes •{' '}
+            {teacher?.designation || 'Faculty'} • {stats.assignedClassesCount} Classes •{' '}
             {stats.totalStudentsCount} Students
           </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-[11px] text-slate-600 shadow-2xs font-medium">
-            <Calendar className="w-3 h-3 text-slate-400" />
-            <span>{todayFormatted}</span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-slate-200/90 text-[11px] text-slate-700 shadow-2xs font-medium">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-            <span>Academic Year 2026 - 27</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          </div>
         </div>
       </div>
 
@@ -159,9 +143,6 @@ export function TeacherDashboardTab({
             </div>
             <div>
               <h3 className="text-sm font-bold text-slate-900 leading-tight">Quick Actions</h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Direct shortcuts to daily classroom operations, student records &amp; faculty tools
-              </p>
             </div>
           </div>
 
@@ -361,7 +342,6 @@ export function TeacherDashboardTab({
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-slate-900 leading-tight">My Messages</h3>
-                  <p className="text-[10px] text-slate-400">Institutional directives &amp; circulars</p>
                 </div>
               </div>
               <button
@@ -442,7 +422,6 @@ export function TeacherDashboardTab({
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-slate-900 leading-tight">Pending Work</h3>
-                  <p className="text-[10px] text-slate-400">Tasks requiring evaluation &amp; review</p>
                 </div>
               </div>
               <button
@@ -500,9 +479,7 @@ export function TeacherDashboardTab({
             </div>
           </div>
 
-          <div className="pt-2.5 border-t border-slate-100 text-[10px] text-slate-400 text-center">
-            Evaluation backlog prioritized by due date
-          </div>
+          <div className="pt-2.5 border-t border-slate-100" />
         </div>
 
         <div className="bg-white rounded-2xl p-4 border border-slate-200/70 shadow-2xs flex flex-col justify-between">
@@ -514,7 +491,6 @@ export function TeacherDashboardTab({
                 </div>
                 <div>
                   <h3 className="text-xs font-bold text-slate-900 leading-tight">Upcoming</h3>
-                  <p className="text-[10px] text-slate-400">Institutional events &amp; deadlines</p>
                 </div>
               </div>
               <button
