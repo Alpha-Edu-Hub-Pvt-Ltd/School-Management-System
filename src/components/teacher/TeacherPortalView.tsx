@@ -161,7 +161,12 @@ export default function TeacherLandingPage() {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGridDay, setSelectedGridDay] = useState<string>('Tuesday');
+  const [selectedGridDay, setSelectedGridDay] = useState<string>(() => {
+    const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+      new Date().getDay()
+    ];
+    return day === 'Sunday' ? 'Monday' : day;
+  });
 
   // Faculty Profile 360 State & Handlers
   const [facultyActiveTab, setFacultyActiveTab] = useState<'personal' | 'academic' | 'security' | 'employment'>('personal');
@@ -864,10 +869,8 @@ export default function TeacherLandingPage() {
                 ? 'Examinations'
                 : activeNav === 'marks'
                   ? 'Marks & Grades'
-                  : activeNav === 'syllabus'
-                    ? 'Syllabus & Plans'
-                    : activeNav === 'students'
-                      ? 'Student Directory'
+                  : activeNav === 'students'
+                    ? 'Student Directory'
                       : activeNav === 'timetable'
                         ? 'Timetable'
                         : activeNav === 'leave'
@@ -904,7 +907,7 @@ export default function TeacherLandingPage() {
                   Alpha Edu Hub
                 </h1>
                 <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded text-emerald-800 bg-emerald-100/80">
-                  AY 26-27
+                  {institution?.current_academic_year || 'AY 26-27'}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 mt-1">
@@ -1000,12 +1003,6 @@ export default function TeacherLandingPage() {
                     </div>
                   </button>
                 )}
-                <button type="button" onClick={() => setActiveNav('syllabus')} className={navBtnClass('syllabus')}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <FileText className={navIconClass('syllabus')} />
-                    <span className="truncate">Syllabus &amp; Plans</span>
-                  </div>
-                </button>
               </div>
             </div>
 
@@ -1068,13 +1065,6 @@ export default function TeacherLandingPage() {
                   <div className="flex items-center gap-3 min-w-0">
                     <MessageSquare className={navIconClass('communication')} />
                     <span className="truncate">Class Broadcasts</span>
-                  </div>
-                </button>
-
-                <button type="button" onClick={() => setActiveNav('settings')} className={navBtnClass('settings')}>
-                  <div className="flex items-center gap-3 min-w-0">
-                    <Settings className={navIconClass('settings')} />
-                    <span className="truncate">Preferences</span>
                   </div>
                 </button>
               </div>
@@ -1165,26 +1155,28 @@ export default function TeacherLandingPage() {
 
               {showTeacherDropdown && (
                 <div className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 text-xs">
-                  <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    Switch Faculty Member
-                  </div>
-                  {allTeachers.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleSwitchTeacher(t.id)}
-                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between ${teacher?.id === t.id ? 'bg-indigo-50/70 font-semibold text-indigo-700' : 'text-slate-700'
-                        }`}
-                    >
-                      <div className="truncate">
-                        <div className="font-medium truncate">{t.full_name}</div>
-                        <div className="text-[10px] text-slate-400">{t.designation} • {t.staff_code}</div>
+                  {allTeachers.length > 1 && (
+                    <>
+                      <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                        Switch Faculty Member
                       </div>
-                      {teacher?.id === t.id && <Check className="w-3 h-3 text-indigo-600 flex-shrink-0" />}
-                    </button>
-                  ))}
-
-
-                  <div className="border-t border-slate-100 my-1" />
+                      {allTeachers.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => handleSwitchTeacher(t.id)}
+                          className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between ${teacher?.id === t.id ? 'bg-emerald-50/70 font-semibold text-emerald-700' : 'text-slate-700'
+                            }`}
+                        >
+                          <div className="truncate">
+                            <div className="font-medium truncate">{t.full_name}</div>
+                            <div className="text-[10px] text-slate-400">{t.designation} • {t.staff_code}</div>
+                          </div>
+                          {teacher?.id === t.id && <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />}
+                        </button>
+                      ))}
+                      <div className="border-t border-slate-100 my-1" />
+                    </>
+                  )}
                   <button
                     onClick={() => {
                       setActiveNav('profile');
@@ -1344,8 +1336,8 @@ export default function TeacherLandingPage() {
                   {/* Header matching Screenshot */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200">
-                        Academic Year 2026–2027
+                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
+                        {institution?.current_academic_year || 'Academic Year 2026–2027'}
                       </span>
                       <span className="text-xs text-slate-500 font-medium">Term 2 Schedule</span>
                     </div>
@@ -1478,11 +1470,10 @@ export default function TeacherLandingPage() {
               />
             )}
 
-            {/* VIEWS 6-10: EXAMINATIONS, MARKS, MATERIALS, SYLLABUS & STUDENTS */}
+            {/* VIEWS 6-9: EXAMINATIONS, MARKS, MATERIALS & STUDENTS */}
             {(activeNav === 'examinations' ||
               activeNav === 'marks' ||
               activeNav === 'materials' ||
-              activeNav === 'syllabus' ||
               activeNav === 'students') && (
               <TeacherAcademicAndStudentsTabs
                 activeNav={activeNav}
@@ -1585,8 +1576,7 @@ export default function TeacherLandingPage() {
 
             {(activeNav === 'events' ||
               activeNav === 'notices' ||
-              activeNav === 'communication' ||
-              activeNav === 'settings') && (
+              activeNav === 'communication') && (
               <TeacherCampusAndCommsTabs
                 activeNav={activeNav}
                 upcomingEvents={upcomingEvents}

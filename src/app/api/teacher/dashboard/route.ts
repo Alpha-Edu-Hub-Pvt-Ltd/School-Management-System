@@ -54,8 +54,23 @@ export async function GET(request: Request) {
           [institutionId]
         );
 
-    // 2. Fetch institution, infrastructure, students, schedules, notices concurrently
-    const [instRes, infraRes, studentsRes, schedulesRes, noticesRes, subjectsCatalog, qual, teacherClassSubjects] = await Promise.all([
+    // 2. Fetch institution, infrastructure, students, schedules, notices, calendar, leaves, payslips, and pending evaluations concurrently
+    const [
+      instRes,
+      infraRes,
+      studentsRes,
+      schedulesRes,
+      noticesRes,
+      subjectsCatalog,
+      qual,
+      teacherClassSubjects,
+      calendarEventsRes,
+      pendingSubmissionsRes,
+      teacherLeavesRes,
+      homeroomLeavesRes,
+      payslipsRes,
+      masterSlotsRes,
+    ] = await Promise.all([
       query(
         `SELECT id, name, slug, domain, contact_email, app_display_name,
                 primary_color, teacher_primary_color, logo_url, tagline, features, current_academic_year
@@ -111,6 +126,56 @@ export async function GET(request: Request) {
          WHERE cs.institution_id = $1 AND cs.teacher_id = $2;`,
         [institutionId, teacher.id]
       ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, TO_CHAR(event_date, 'YYYY-MM-DD') AS event_date, title, description, event_type, target_audience
+         FROM institutional_calendar_events
+         WHERE institution_id = $1
+           AND event_date >= CURRENT_DATE
+           AND COALESCE(NULLIF(LOWER(TRIM(target_audience)), ''), 'all') IN ('all', 'teachers')
+         ORDER BY event_date ASC
+         LIMIT 6;`,
+        [institutionId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT s.id, a.id AS assignment_id, a.title AS assignment_title, a.subject, a.class_target, s.submitted_at
+         FROM institutional_assignment_submissions s
+         JOIN institutional_assignments a ON a.id = s.assignment_id
+         WHERE a.institution_id = $1 AND a.teacher_id = $2 AND UPPER(COALESCE(s.status, '')) = 'SUBMITTED'
+         ORDER BY s.submitted_at DESC
+         LIMIT 50;`,
+        [institutionId, teacher.id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, leave_type, start_date, end_date, days_count, reason, status, applied_at, reviewed_by, remarks
+         FROM institutional_leave_applications
+         WHERE institution_id = $1 AND applicant_type = 'TEACHER' AND applicant_id = $2
+         ORDER BY applied_at DESC
+         LIMIT 30;`,
+        [institutionId, teacher.id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT l.id, l.applicant_code, l.applicant_name, l.leave_type, l.start_date, l.end_date, l.days_count, l.reason, l.status, l.applied_at
+         FROM institutional_leave_applications l
+         WHERE l.institution_id = $1 AND l.applicant_type = 'STUDENT' AND l.status = 'PENDING'
+         ORDER BY l.applied_at DESC
+         LIMIT 30;`,
+        [institutionId]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, billing_month, billing_year, basic_pay, hra, special_allowance, pf_deduction, tax_deduction, other_deductions, net_salary, payment_status, transaction_ref, disbursed_at
+         FROM institutional_salary_slips
+         WHERE institution_id = $1 AND staff_id = $2
+         ORDER BY billing_year DESC, created_at DESC
+         LIMIT 24;`,
+        [institutionId, teacher.id]
+      ).catch(fallbackOnOptionalError([])),
+      query(
+        `SELECT id, class_name, grade, section, room_number, day_of_week, period_number, time_slot, start_time, end_time, subject, is_break
+         FROM institutional_timetable_master
+         WHERE teacher_id = $1 AND status = 'published'
+         ORDER BY day_of_week, period_number ASC;`,
+        [teacher.id]
+      ),
     ]);
 
     const institution = instRes[0] ?? null;
@@ -148,7 +213,35 @@ export async function GET(request: Request) {
       }
     }
 
-    // 2) Explicit classes_taught in academic_duties (filtered to active sections)
+    // 2) Timetable-assigned active classes (published slots)
+    for (const slot of masterSlotsRes || []) {
+      const slotGrade = String(slot.grade || '').replace(/\D/g, '');
+      const slotSection = String(slot.section || '').trim().toUpperCase();
+      if (!slotGrade) continue;
+      const matchingRoom = infraRes.find(
+        (r) =>
+          String(r.assigned_grade).trim() === slotGrade &&
+          (!slotSection || String(r.assigned_section || '').trim().toUpperCase() === slotSection)
+      );
+      if (matchingRoom) {
+        const rid = String(matchingRoom.id);
+        if (!assignedRoomMap.has(rid)) {
+          assignedRoomMap.set(rid, {
+            room: matchingRoom,
+            label: matchingRoom.name || `Class ${slotGrade} - ${slotSection}`,
+          });
+        }
+        const sName = String(slot.subject || '').trim();
+        if (sName) {
+          if (!subjectsByClassId.has(rid)) subjectsByClassId.set(rid, []);
+          if (!subjectsByClassId.get(rid)!.includes(sName)) {
+            subjectsByClassId.get(rid)!.push(sName);
+          }
+        }
+      }
+    }
+
+    // 3) Explicit classes_taught in academic_duties (filtered to active sections)
     for (const clsStr of rawClassesTaught) {
       const match = clsStr.match(/(?:Class\s*)?(\d+)\s*[-\s]*([A-Za-z])?/i);
       const grade = match ? match[1] : '';
@@ -195,35 +288,7 @@ export async function GET(request: Request) {
       };
     });
 
-    // If teacher had no classes listed in academic_duties, derive only explicitly assigned infrastructure classes
-    if (classes.length === 0 && infraRes.length > 0) {
-      infraRes.forEach((room) => {
-        const grade = room.assigned_grade;
-        const section = room.assigned_section;
-        if (!grade || !section) return;
-        const name = `Class ${grade} - ${section}`;
-        const matchingStudents = studentsRes.filter((s) => {
-          const sGrade = String(s.class_grade || '').replace(/\D/g, '');
-          return sGrade === grade && s.section === section;
-        });
-
-        classes.push({
-          id: room.id,
-          name,
-          grade,
-          class_grade: grade,
-          section,
-          subject: Array.isArray(duties?.subjectsTaught) ? String(duties.subjectsTaught[0] || '') : '',
-          subjects: [],
-          isHomeroom: room.homeroom_teacher_id === teacher.id,
-          badge: `${grade}${section}`,
-          roomNumber: room.room_number,
-          buildingBlock: room.building_block || 'Not specified',
-          studentCount: matchingStudents.length,
-          students: matchingStudents,
-        });
-      });
-    }
+    // Never fall back to returning all institutional classes when the teacher has none assigned.
 
     // 4. Derive Weekly Schedule & Today's Schedule for this teacher from real database records
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -247,15 +312,6 @@ export async function GET(request: Request) {
       Friday: [],
       Saturday: [],
     };
-
-    // Fetch master timetable slots directly from institutional_timetable_master for this teacher
-    const masterSlotsRes = await query(
-      `SELECT id, class_name, grade, section, room_number, day_of_week, period_number, time_slot, start_time, end_time, subject, is_break
-       FROM institutional_timetable_master
-       WHERE teacher_id = $1 AND status = 'published'
-       ORDER BY day_of_week, period_number ASC;`,
-      [teacher.id]
-    );
 
     // Index existing timetable slots by `${day}-${period_number}`
     const existingSlotMap = new Map<string, any>();
@@ -400,24 +456,81 @@ export async function GET(request: Request) {
       ? `${teacher.attendance_stats.overall_percentage}%`
       : '—';
 
-    // 7. Homeroom Class
-    const homeroomClass = duties.homeroomClass || duties.class_teacher_of || classes[0]?.name || null;
+    // 7. Homeroom Class (only if teacher is actually homeroom_teacher_id or explicitly marked)
+    const homeroomRoom = infraRes.find((r: any) => r.homeroom_teacher_id === teacher.id) || null;
+    const homeroomClass = homeroomRoom
+      ? homeroomRoom.name || `Class ${homeroomRoom.assigned_grade} - ${homeroomRoom.assigned_section}`
+      : duties.homeroomClass || duties.class_teacher_of || null;
 
-    // 8. Pending work items (dynamic based on teacher duties & classes)
-    const pendingWork = classes.length > 0 ? [
-      {
-        id: 'pw-1',
+    // Filter homeroom student leaves to students belonging to this teacher's homeroom class
+    const homeroomStudentCodes = new Set(
+      homeroomRoom
+        ? studentsRes
+            .filter((s: any) => {
+              const sg = String(s.class_grade || '').replace(/\D/g, '');
+              const ss = String(s.section || '').trim().toUpperCase();
+              return (
+                sg === String(homeroomRoom.assigned_grade || '').trim() &&
+                (!homeroomRoom.assigned_section ||
+                  ss === String(homeroomRoom.assigned_section || '').trim().toUpperCase())
+              );
+            })
+            .map((s: any) => String(s.student_code || '').trim())
+        : []
+    );
+    const homeroomPendingLeaves = homeroomLeavesRes.filter((l: any) =>
+      homeroomStudentCodes.has(String(l.applicant_code || '').trim())
+    );
+
+    // 8. Pending work items (live assignment submissions + homeroom leave approvals + attendance)
+    const pendingEvaluationsCount = pendingSubmissionsRes.length;
+    const pendingWork: any[] = [];
+    if (pendingEvaluationsCount > 0) {
+      pendingWork.push({
+        id: 'pw-eval',
+        type: 'assignment',
+        title: `${pendingEvaluationsCount} Submission${pendingEvaluationsCount === 1 ? '' : 's'} to Grade`,
+        subtitle: pendingSubmissionsRes[0]?.assignment_title || 'Assignment Evaluation',
+        badge: `${pendingEvaluationsCount} Pending`,
+        badgeColor: 'amber',
+        action: 'assignments',
+      });
+    }
+    if (homeroomPendingLeaves.length > 0) {
+      pendingWork.push({
+        id: 'pw-leave',
         type: 'attendance',
-        title: 'Review Attendance',
-        subtitle: homeroomClass ? `${homeroomClass} • Attendance Audit` : 'Attendance Audit',
+        title: `${homeroomPendingLeaves.length} Student Leave Request${homeroomPendingLeaves.length === 1 ? '' : 's'}`,
+        subtitle: homeroomClass || 'Homeroom Approval',
         badge: 'Pending',
+        badgeColor: 'rose',
+        action: 'leave',
+      });
+    }
+    if (classes.length > 0 && pendingWork.length === 0) {
+      pendingWork.push({
+        id: 'pw-att',
+        type: 'attendance',
+        title: 'Daily Roll Call',
+        subtitle: homeroomClass || classes[0]?.name || 'Assigned Classes',
+        badge: 'Today',
         badgeColor: 'indigo',
         action: 'attendance',
-      },
-    ] : [];
+      });
+    }
 
-    // 9. Upcoming Calendar Events (derived from notices)
-    const upcomingEvents = noticesRes.map((n: any, idx: number) => ({
+    // 9. Upcoming Calendar Events (merged from institutional_calendar_events + relevant notices)
+    const calendarUpcoming = (calendarEventsRes || []).map((ev: any) => ({
+      id: `cal-${ev.id}`,
+      title: ev.title,
+      subtitle: ev.description || ev.event_type || 'Academic Event',
+      dateBadge: ev.event_date
+        ? new Date(ev.event_date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+        : 'Scheduled',
+      category: ev.event_type || 'Event',
+      color: ev.event_type === 'holiday' ? 'rose' : ev.event_type === 'exam' ? 'amber' : 'indigo',
+    }));
+    const noticeUpcoming = noticesRes.slice(0, 4).map((n: any, idx: number) => ({
       id: `up-${n.id || idx}`,
       title: n.title,
       subtitle: n.target_audience === 'staff' ? 'Faculty Briefing' : 'Campus Notice',
@@ -425,6 +538,7 @@ export async function GET(request: Request) {
       category: 'Notice',
       color: 'indigo',
     }));
+    const upcomingEvents = [...calendarUpcoming, ...noticeUpcoming].slice(0, 6);
 
     // 10. Official messages from Institutional Admin / Authorized Authority
     const adminMessages = noticesRes.map((n: any) => ({
@@ -528,14 +642,17 @@ export async function GET(request: Request) {
       pendingWork,
       upcomingEvents,
       homeroomClass,
-      assignedHomeroom: homeroomClass ? `${homeroomClass.class_grade}${homeroomClass.section ? `-${homeroomClass.section}` : ''}` : null,
+      assignedHomeroom: homeroomRoom ? `${homeroomRoom.assigned_grade}${homeroomRoom.assigned_section ? `-${homeroomRoom.assigned_section}` : ''}` : null,
       examinations: activeExamsRes,
       examDuties,
+      leaveHistory: teacherLeavesRes,
+      homeroomPendingLeaves,
+      payslips: payslipsRes,
       stats: {
         assignedClassesCount: classes.length,
         totalStudentsCount,
         attendanceRate,
-        pendingEvaluationsCount: pendingWork.length,
+        pendingEvaluationsCount,
       },
     };
     });
