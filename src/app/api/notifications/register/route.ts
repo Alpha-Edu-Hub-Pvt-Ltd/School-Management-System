@@ -14,6 +14,7 @@ function isValidExpoToken(token: string): boolean {
 function normalizePushRole(role?: string | null): string {
   const upper = String(role || 'STUDENT').trim().toUpperCase();
   if (upper === 'FACULTY' || upper === 'TEACHER') return 'TEACHER';
+  if (upper === 'DRIVER' || upper === 'CONDUCTOR') return 'DRIVER';
   if (upper === 'ADMIN' || upper === 'INSTITUTION_ADMIN') return 'ADMIN';
   if (upper === 'PARENT') return 'PARENT';
   return 'STUDENT';

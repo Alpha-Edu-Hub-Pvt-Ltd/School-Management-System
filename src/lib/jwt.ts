@@ -13,6 +13,8 @@ const VALID_ROLES = new Set<string>([
   'FINANCE',
   'ADMISSIONS',
   'EXAM_CONTROLLER',
+  'OPERATIONS',
+  'DRIVER',
   'PARENT',
   'STUDENT',
 ]);
