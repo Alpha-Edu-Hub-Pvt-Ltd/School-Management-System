@@ -156,7 +156,7 @@ export async function POST(request: Request) {
     }
 
     // Teacher: role is TEACHER OR email ends with @alphaeduhub.in
-    const isDepartmentRole = ['FINANCE', 'ACCOUNTANT', 'ADMISSIONS', 'EXAM_CONTROLLER'].includes(
+    const isDepartmentRole = ['FINANCE', 'ACCOUNTANT', 'ADMISSIONS', 'EXAM_CONTROLLER', 'OPERATIONS'].includes(
       String(result.user.role || '').toUpperCase()
     );
     const isInstitutionalTeacher =
@@ -164,9 +164,7 @@ export async function POST(request: Request) {
       (result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in'));
 
     let redirectUrl = '/login';
-    if (result.mustChangePassword) {
-      redirectUrl = '/change-password';
-    } else if (isInstitutionalAdmin) {
+    if (isInstitutionalAdmin) {
       redirectUrl = '/institution';
     } else if (isDepartmentRole) {
       redirectUrl = getPortalHomePathForRole(result.user.role);

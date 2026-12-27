@@ -146,6 +146,8 @@ export function getRoleDefaultPath(role: RoleType): string {
       return '/admissions';
     case Role.EXAM_CONTROLLER:
       return '/exam-controller';
+    case Role.OPERATIONS:
+      return '/operations';
     case Role.TEACHER:
       return '/new-teacher';
     case Role.STUDENT:
