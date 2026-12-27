@@ -7,7 +7,10 @@ import type { UserSession } from '@/lib/auth/rbac';
 import { useToast } from './ToastContext';
 
 interface RoleAuthContextType {
-  user: (Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> & { isRootOwner?: boolean }) | null;
+  user: (Pick<UserSession, 'userId' | 'name' | 'email' | 'role'> & {
+    isRootOwner?: boolean;
+    mustChangePassword?: boolean;
+  }) | null;
   role: UserRole | null;
   isRootOwner: boolean;
   permissions: readonly Permission[];

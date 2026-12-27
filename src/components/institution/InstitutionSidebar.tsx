@@ -29,6 +29,7 @@ import {
   UserPlus,
   MessageSquareWarning,
   Bus,
+  Activity,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -276,7 +277,7 @@ export const InstitutionSidebar: React.FC = () => {
         title: 'OPERATIONS DESK',
         items: [
           { label: 'Dashboard', href: '/operations', icon: LayoutDashboard, exact: true },
-          { label: 'Transport & Fleet', href: '/institution/transport', icon: Bus },
+          { label: 'Transport & Fleet', href: '/operations/transport', icon: Bus },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
         ],
@@ -309,7 +310,7 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
-          { label: 'Transport', href: '/institution/transport', icon: Bus },
+          { label: 'Activity & Logs', href: '/institution/activity-logs', icon: Activity },
           { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
           { label: 'Settings', href: '/institution/settings', icon: Settings },
         ],

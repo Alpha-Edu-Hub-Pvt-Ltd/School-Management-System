@@ -12,6 +12,85 @@ function normalizeCardUid(raw: unknown): string {
     .replace(/[^A-Z0-9:-]/g, '');
 }
 
+export async function GET(request: Request) {
+  try {
+    const actor = await authenticateRequest(request);
+    if (!actor || !actor.tenantId || !isValidUUID(actor.tenantId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!['super_admin', 'institution_admin', 'faculty', 'admissions'].includes(actor.role)) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    const url = new URL(request.url);
+    const dateYmd = String(url.searchParams.get('date') || new Date().toISOString().slice(0, 10)).slice(0, 10);
+
+    const punches = await query(
+      `SELECT id, card_uid, holder_type, holder_id, holder_name, holder_code,
+              source, location, direction, punched_at
+       FROM institutional_punch_logs
+       WHERE institution_id = $1
+         AND holder_type = 'STUDENT'
+         AND punched_at::date = $2::date
+       ORDER BY punched_at DESC
+       LIMIT 300;`,
+      [actor.tenantId, dateYmd]
+    );
+
+    return NextResponse.json({ success: true, punches });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Failed to load today punches.' },
+      { status: getHttpErrorStatus(error) }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const actor = await authenticateRequest(request);
+    if (!actor || !actor.tenantId || !isValidUUID(actor.tenantId)) {
+      return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
+    }
+    if (!['super_admin', 'institution_admin', 'faculty', 'admissions'].includes(actor.role)) {
+      return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+    }
+    const url = new URL(request.url);
+    const punchId = String(url.searchParams.get('id') || '').trim();
+    if (!isValidUUID(punchId)) {
+      return NextResponse.json({ success: false, error: 'Valid punch id is required.' }, { status: 400 });
+    }
+
+    const deleted = await query(
+      `DELETE FROM institutional_punch_logs
+       WHERE id = $1 AND institution_id = $2
+       RETURNING id, holder_type, holder_id, holder_name, holder_code, punched_at::date::text AS punch_date;`,
+      [punchId, actor.tenantId]
+    );
+    if (deleted.length === 0) {
+      return NextResponse.json({ success: false, error: 'Punch log not found.' }, { status: 404 });
+    }
+
+    const row = deleted[0];
+    if (row.holder_type === 'STUDENT' && row.holder_code && row.punch_date) {
+      await query(
+        `INSERT INTO institutional_attendance_records
+         (institution_id, student_id, student_code, date, status, session, remarks)
+         VALUES ($1, $2, $3, $4::date, 'ABSENT', 'FULL_DAY', 'RFID punch removed')
+         ON CONFLICT (institution_id, student_code, date)
+         DO UPDATE SET status = 'ABSENT', remarks = 'RFID punch removed';`,
+        [actor.tenantId, row.holder_id, row.holder_code, row.punch_date]
+      ).catch(() => {});
+    }
+
+    return NextResponse.json({ success: true, deleted: row });
+  } catch (error: any) {
+    return NextResponse.json(
+      { success: false, error: error?.message || 'Failed to delete punch log.' },
+      { status: getHttpErrorStatus(error) }
+    );
+  }
+}
+
 export async function POST(request: Request) {
   try {
     const actor = await authenticateRequest(request);

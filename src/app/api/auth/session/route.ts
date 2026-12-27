@@ -14,6 +14,7 @@ export async function GET(request: Request) {
     role: actor.role,
     institutionId: actor.tenantId,
     isRootOwner: actor.isSuperAdmin && isRootOwnerEmail(actor.email),
+    mustChangePassword: Boolean(actor.mustChangePassword),
   };
   const cookieHeader = request.headers.get('cookie') || '';
   const refreshAvailable = !user && /(?:^|;\s*)refresh_token=/.test(cookieHeader);

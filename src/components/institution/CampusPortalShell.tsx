@@ -9,6 +9,7 @@ import { ToastProvider } from '@/context/ToastContext';
 import { RoleAuthProvider, useRoleAuth } from '@/context/RoleAuthContext';
 import { FloatingAiAssistant } from '@/components/FloatingAiAssistant';
 import { PaymentDueReminderModal } from '@/components/institution/PaymentDueReminderModal';
+import { PasswordSecurityReminderModal } from '@/components/institution/PasswordSecurityReminderModal';
 import { cn } from '@/lib/utils';
 
 function CampusShellInner({ children }: { children: React.ReactNode }) {
@@ -93,6 +94,7 @@ function CampusShellInner({ children }: { children: React.ReactNode }) {
         {!user || user.role === 'institution_admin' || user.role === 'super_admin' ? (
           <PaymentDueReminderModal />
         ) : null}
+        <PasswordSecurityReminderModal />
       </div>
     </div>
   );

@@ -83,7 +83,6 @@ function isExamControllerInstitutionSubpath(pathname: string): boolean {
 
 function isOperationsInstitutionSubpath(pathname: string): boolean {
   return (
-    pathname.startsWith('/institution/transport') ||
     pathname.startsWith('/institution/grievances') ||
     pathname.startsWith('/institution/notices')
   );
@@ -236,13 +235,6 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       isAdmissionsRoute(request) ||
       isExamControllerRoute(request) ||
       isNewTeacherRoute(request);
-
-    if (session?.mustChangePassword && (isProtected || (isApiRoute && !pathname.startsWith('/api/auth/')))) {
-      if (isApiRoute) {
-        return NextResponse.json({ success: false, error: 'Change your password to continue.' }, { status: 403 });
-      }
-      return NextResponse.redirect(new URL('/change-password', request.url));
-    }
 
     if (
       isProtected &&
