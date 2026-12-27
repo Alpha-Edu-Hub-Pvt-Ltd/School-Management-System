@@ -113,16 +113,6 @@ export async function requireAuthGuard(
     };
   }
 
-  // mustChangePassword gate
-  if (session.mustChangePassword && !options?.allowMustChangePassword) {
-    return {
-      success: false,
-      error: 'Password change required: You must change your default password before performing operations.',
-      statusCode: 403,
-      mustChangePassword: true,
-    };
-  }
-
   // Tenant context enforcement (for non-SuperAdmin operations)
   const requireTenant = options?.requireTenant ?? (session.role !== Role.SUPER_ADMIN);
   if (requireTenant && !session.tenantId) {

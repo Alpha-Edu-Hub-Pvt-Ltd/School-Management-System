@@ -28,6 +28,7 @@ export interface VerifiedActor {
   isSuperAdmin: boolean;
   isInstitutionAdmin: boolean;
   tenantId: string | null;
+  mustChangePassword?: boolean;
 }
 
 function getCookieFromRequest(request: Request, name: string): string | undefined {
@@ -103,6 +104,7 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
       isSuperAdmin: normalized === 'SUPER_ADMIN',
       isInstitutionAdmin: normalized === 'ADMIN',
       tenantId: payload.tenantId || null,
+      mustChangePassword: payload.mustChangePassword === true,
     };
   }
 

@@ -154,10 +154,10 @@ export async function loginAction(input: LoginInput): Promise<AuthResult> {
   const isInstitutionalTeacher =
     result.user.role === 'TEACHER' || cleanEmail.endsWith('@alphaeduhub.in');
 
-  let redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
-  if (!result.mustChangePassword && isInstitutionalAdmin) {
+  let redirectUrl = getRoleDefaultPath(result.user.role);
+  if (isInstitutionalAdmin) {
     redirectUrl = '/institution';
-  } else if (!result.mustChangePassword && isInstitutionalTeacher) {
+  } else if (isInstitutionalTeacher) {
     redirectUrl = '/new-teacher';
   }
 
@@ -258,7 +258,7 @@ export async function verifyLoginOtpAction(input: VerifyLoginOtpInput): Promise<
     }
   }
 
-  const redirectUrl = result.mustChangePassword ? '/change-password' : getRoleDefaultPath(result.user.role);
+  const redirectUrl = getRoleDefaultPath(result.user.role);
 
   return {
     success: true,
