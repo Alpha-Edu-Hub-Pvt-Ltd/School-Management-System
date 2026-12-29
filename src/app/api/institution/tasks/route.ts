@@ -3,13 +3,16 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
 
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
+
 export const dynamic = 'force-dynamic';
 
-let schemaEnsured = false;
+let schemaPromise: Promise<void> | null = null;
 
 async function ensureTasksSchema() {
-  if (schemaEnsured) return;
-  await query(`
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      await query(`
     CREATE TABLE IF NOT EXISTS institutional_campus_tasks (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -34,7 +37,12 @@ async function ensureTasksSchema() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
-  schemaEnsured = true;
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
 }
 
 export async function GET(request: Request) {
@@ -45,6 +53,8 @@ export async function GET(request: Request) {
 
     await ensureTasksSchema();
 
+    const cacheKey = `api_institution_tasks_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 15, async () => {
     const [tasks, repairInventoryItems] = await Promise.all([
       query(
         `SELECT * FROM institutional_campus_tasks
@@ -75,12 +85,15 @@ export async function GET(request: Request) {
       completed: tasks.filter((t: any) => t.status === 'COMPLETED').length,
     };
 
-    return NextResponse.json({
+    return {
       success: true,
       tasks,
       repairInventoryItems,
       summary,
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load tasks.' },
@@ -103,6 +116,7 @@ export async function POST(request: Request) {
     const { instId, actor } = auth;
 
     await ensureTasksSchema();
+    invalidateCache(`api_institution_tasks_${instId}`);
 
     if (action === 'create_task') {
       const title = String(body.title || '').trim();

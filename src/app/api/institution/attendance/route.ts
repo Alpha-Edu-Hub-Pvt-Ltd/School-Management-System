@@ -65,7 +65,6 @@ export async function GET(request: Request) {
             AND UPPER(COALESCE(l.status, '')) = 'APPROVED'
             AND $2::date BETWEEN l.start_date::date AND l.end_date::date
            WHERE st.institution_id = $1
-             AND st.deleted_at IS NULL
              AND LOWER(COALESCE(st.status, 'active')) = 'active'
            ORDER BY st.full_name ASC;`,
           [instId, date]

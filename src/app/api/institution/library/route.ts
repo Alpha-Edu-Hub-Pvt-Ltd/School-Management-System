@@ -3,13 +3,16 @@ import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
 
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
+
 export const dynamic = 'force-dynamic';
 
-let schemaEnsured = false;
+let schemaPromise: Promise<void> | null = null;
 
 async function ensureLibrarySchema() {
-  if (schemaEnsured) return;
-  await query(`
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      await query(`
     CREATE TABLE IF NOT EXISTS institutional_library_books (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -71,7 +74,12 @@ async function ensureLibrarySchema() {
       audited_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
-  schemaEnsured = true;
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
 }
 
 export async function GET(request: Request) {
@@ -82,6 +90,8 @@ export async function GET(request: Request) {
 
     await ensureLibrarySchema();
 
+    const cacheKey = `api_institution_library_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
     const [books, circulation, audits, students, staff] = await Promise.all([
       query(
         `SELECT * FROM institutional_library_books
@@ -126,7 +136,7 @@ export async function GET(request: Request) {
       query(
         `SELECT id, staff_code, full_name, designation
          FROM institutional_staff
-         WHERE institution_id = $1 AND deleted_at IS NULL AND LOWER(COALESCE(status, 'active')) = 'active'
+         WHERE institution_id = $1 AND LOWER(COALESCE(status, 'active')) = 'active'
          ORDER BY full_name ASC;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
@@ -147,7 +157,7 @@ export async function GET(request: Request) {
       .filter((c: any) => Number(c.fine_amount || 0) > 0 && !c.fine_paid && !c.fine_waived)
       .reduce((s: number, c: any) => s + Number(c.fine_amount || 0), 0);
 
-    return NextResponse.json({
+    return {
       success: true,
       books,
       circulation,
@@ -163,7 +173,10 @@ export async function GET(request: Request) {
         unpaidFines,
         stockValue,
       },
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load library directory.' },
@@ -179,6 +192,7 @@ export async function POST(request: Request) {
     const { instId } = auth;
 
     await ensureLibrarySchema();
+    invalidateCache(`api_institution_library_${instId}`);
     const body = await request.json();
     const action = String(body?.action || '');
 
@@ -287,7 +301,7 @@ export async function POST(request: Request) {
       } else {
         const stRows = await query(
           `SELECT id, staff_code, full_name, designation FROM institutional_staff
-           WHERE id = $1 AND institution_id = $2 AND deleted_at IS NULL LIMIT 1;`,
+           WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
           [memberId, instId]
         );
         if (!stRows.length) return NextResponse.json({ success: false, error: 'Staff member not found.' }, { status: 404 });

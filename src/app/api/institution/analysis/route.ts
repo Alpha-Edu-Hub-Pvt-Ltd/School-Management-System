@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
@@ -13,6 +13,8 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 
+    const cacheKey = `api_institution_analysis_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 15, async () => {
     const [
       todayReceipts,
       allReceipts,
@@ -229,7 +231,7 @@ export async function GET(request: Request) {
       query<{ total_staff: string }>(
         `SELECT COUNT(*)::text AS total_staff
          FROM institutional_staff
-         WHERE institution_id = $1 AND deleted_at IS NULL AND COALESCE(status, 'active') = 'active';`,
+         WHERE institution_id = $1 AND COALESCE(status, 'active') = 'active';`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
 
@@ -415,7 +417,7 @@ export async function GET(request: Request) {
       })),
     ].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
-    return NextResponse.json({
+    return {
       success: true,
       summary: {
         todayTotal: todayCash + todayBank,
@@ -469,7 +471,10 @@ export async function GET(request: Request) {
       waivers: waivers.map((w) => ({ ...w, amount: Number(w.amount || 0) })),
       auditLogs,
       ledgerHistory,
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load financial analysis.' },
@@ -499,6 +504,7 @@ export async function POST(request: Request) {
         [status, id, instId]
       );
       invalidateCache(`api_institution_leaves_${instId}`);
+      invalidateCache(`api_institution_analysis_${instId}`);
       invalidateCache('api_teacher_');
       return NextResponse.json({ success: true, message: `Leave request ${status.toLowerCase()}.` });
     }
@@ -517,6 +523,7 @@ export async function POST(request: Request) {
          WHERE id = $2 AND institution_id = $3;`,
         [status, id, instId]
       );
+      invalidateCache(`api_institution_analysis_${instId}`);
       return NextResponse.json({ success: true, message: `Ticket marked ${status.toLowerCase().replace('_', ' ')}.` });
     }
 

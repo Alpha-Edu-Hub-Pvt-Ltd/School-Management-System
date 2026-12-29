@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { authenticateRequest } from '@/lib/auth/guards';
+import { authenticateRequest, requireInstitutionTenant } from '@/lib/auth/guards';
 import {
   computeSlaDueAt,
   departmentRoleLabel,
@@ -15,10 +15,19 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   try {
     const actor = await authenticateRequest(request);
-    if (!actor || !actor.tenantId || !isValidUUID(actor.tenantId)) {
+    if (!actor) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
-    const instId = actor.tenantId;
+    let instId = actor.tenantId && isValidUUID(actor.tenantId) ? actor.tenantId : '';
+    if (!instId) {
+      const tenantAuth = await requireInstitutionTenant(request, null, {
+        allowAccountant: true,
+        allowExamController: true,
+        allowOperations: true,
+      });
+      if (!tenantAuth.ok) return tenantAuth.response;
+      instId = tenantAuth.instId;
+    }
     const url = new URL(request.url);
     const statusFilter = String(url.searchParams.get('status') || '').trim().toUpperCase();
     const categoryFilter = String(url.searchParams.get('category') || '').trim().toUpperCase();
@@ -115,10 +124,19 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const actor = await authenticateRequest(request);
-    if (!actor || !actor.tenantId || !isValidUUID(actor.tenantId)) {
+    if (!actor) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
-    const instId = actor.tenantId;
+    let instId = actor.tenantId && isValidUUID(actor.tenantId) ? actor.tenantId : '';
+    if (!instId) {
+      const tenantAuth = await requireInstitutionTenant(request, null, {
+        allowAccountant: true,
+        allowExamController: true,
+        allowOperations: true,
+      });
+      if (!tenantAuth.ok) return tenantAuth.response;
+      instId = tenantAuth.instId;
+    }
 
     const body = await request.json().catch(() => null);
     const subject = String(body?.subject || '').trim().slice(0, 240);
