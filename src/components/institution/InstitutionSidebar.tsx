@@ -282,6 +282,14 @@ export const InstitutionSidebar: React.FC = () => {
         ],
       },
       {
+        title: 'LIBRARY & LMS',
+        items: [
+          { label: 'Catalog & OPAC', href: '/operations/library', icon: BookOpen, exact: true },
+          { label: 'Issue & Return', href: '/operations/library/circulation', icon: ClipboardCheck },
+          { label: 'Clearance & Audits', href: '/operations/library/audits', icon: ShieldCheck },
+        ],
+      },
+      {
         title: 'TRANSPORT & FLEET',
         items: [
           { label: 'Buses & Live Status', href: '/operations/transport', icon: Bus, exact: true },

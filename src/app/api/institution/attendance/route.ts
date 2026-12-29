@@ -28,7 +28,7 @@ export async function GET(request: Request) {
     const cacheKey = `api_institution_attendance_${instId}_${date}_${classIdFilter || 'all'}`;
 
     const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
-      const [classes, students, staff] = await Promise.all([
+      const [classes, students, staff, monthlyHistoryRows, dailyHistoryRows] = await Promise.all([
         query(
           `SELECT id, class_grade, section, class_label
            FROM institutional_classes
@@ -48,6 +48,7 @@ export async function GET(request: Request) {
             AND r.student_code = s.student_code
             AND r.date = $2::date
            WHERE s.institution_id = $1
+             AND s.deleted_at IS NULL
              AND LOWER(COALESCE(s.status, 'active')) = 'active'
              ${classIdFilter ? 'AND s.class_id = $3::uuid' : ''}
            ORDER BY s.class_grade ASC NULLS LAST, s.section ASC NULLS LAST, s.roll_number ASC NULLS LAST, s.full_name ASC;`,
@@ -64,10 +65,50 @@ export async function GET(request: Request) {
             AND UPPER(COALESCE(l.status, '')) = 'APPROVED'
             AND $2::date BETWEEN l.start_date::date AND l.end_date::date
            WHERE st.institution_id = $1
+             AND st.deleted_at IS NULL
              AND LOWER(COALESCE(st.status, 'active')) = 'active'
            ORDER BY st.full_name ASC;`,
           [instId, date]
         ),
+        query<{
+          month_key: string;
+          class_grade: string;
+          present_count: string;
+          total_count: string;
+        }>(
+          `SELECT TO_CHAR(r.date, 'YYYY-MM') AS month_key,
+                  COALESCE(NULLIF(TRIM(s.class_grade), ''), 'Unassigned') AS class_grade,
+                  COUNT(*) FILTER (WHERE UPPER(r.status) IN ('PRESENT', 'LATE', 'EXCUSED'))::text AS present_count,
+                  COUNT(*)::text AS total_count
+           FROM institutional_attendance_records r
+           LEFT JOIN institutional_students s
+             ON s.institution_id = r.institution_id AND s.student_code = r.student_code AND s.deleted_at IS NULL
+           WHERE r.institution_id = $1
+             AND r.date >= (DATE_TRUNC('month', CURRENT_DATE) - INTERVAL '11 months')
+           GROUP BY 1, 2
+           ORDER BY 1 ASC;`,
+          [instId]
+        ).catch(() => []),
+        query<{
+          day_key: string;
+          class_grade: string;
+          present_count: string;
+          total_count: string;
+        }>(
+          `SELECT TO_CHAR(r.date, 'YYYY-MM-DD') AS day_key,
+                  COALESCE(NULLIF(TRIM(s.class_grade), ''), 'Unassigned') AS class_grade,
+                  COUNT(*) FILTER (WHERE UPPER(r.status) IN ('PRESENT', 'LATE', 'EXCUSED'))::text AS present_count,
+                  COUNT(*)::text AS total_count
+           FROM institutional_attendance_records r
+           LEFT JOIN institutional_students s
+             ON s.institution_id = r.institution_id AND s.student_code = r.student_code AND s.deleted_at IS NULL
+           WHERE r.institution_id = $1
+             AND r.date >= ($2::date - INTERVAL '29 days')
+             AND r.date <= $2::date
+           GROUP BY 1, 2
+           ORDER BY 1 ASC;`,
+          [instId, date]
+        ).catch(() => []),
       ]);
 
       const normalizedStudents = (students || []).map((s: any) => ({
@@ -80,6 +121,68 @@ export async function GET(request: Request) {
         ...st,
         status: st.leave_id ? 'ON_LEAVE' : 'ON_DUTY',
       }));
+
+      // Per-class matrix breakdown
+      const classMap = new Map<
+        string,
+        {
+          classId: string | null;
+          classLabel: string;
+          classGrade: string;
+          section: string;
+          totalStudents: number;
+          presentCount: number;
+          absentCount: number;
+          unmarkedCount: number;
+        }
+      >();
+
+      for (const c of classes || []) {
+        const label = c.class_label || `${c.class_grade || ''}${c.section ? `-${c.section}` : ''}`.trim();
+        classMap.set(c.id, {
+          classId: c.id,
+          classLabel: label || 'Class',
+          classGrade: String(c.class_grade || ''),
+          section: String(c.section || ''),
+          totalStudents: 0,
+          presentCount: 0,
+          absentCount: 0,
+          unmarkedCount: 0,
+        });
+      }
+
+      for (const s of normalizedStudents) {
+        const fallbackKey = `${s.class_grade || 'Unassigned'}::${s.section || ''}`;
+        const key = s.class_id && classMap.has(s.class_id) ? s.class_id : fallbackKey;
+        if (!classMap.has(key)) {
+          classMap.set(key, {
+            classId: s.class_id || null,
+            classLabel: `${s.class_grade || 'Unassigned'}${s.section ? `-${s.section}` : ''}`,
+            classGrade: String(s.class_grade || 'Unassigned'),
+            section: String(s.section || ''),
+            totalStudents: 0,
+            presentCount: 0,
+            absentCount: 0,
+            unmarkedCount: 0,
+          });
+        }
+        const entry = classMap.get(key)!;
+        entry.totalStudents++;
+        if (['PRESENT', 'LATE', 'EXCUSED'].includes(s.status)) entry.presentCount++;
+        else if (s.status === 'ABSENT') entry.absentCount++;
+        else entry.unmarkedCount++;
+      }
+
+      const classMatrix = Array.from(classMap.values()).map((c) => {
+        const marked = c.presentCount + c.absentCount;
+        const rate = marked > 0 ? Math.round((c.presentCount / marked) * 100) : null;
+        return { ...c, markedCount: marked, rate };
+      });
+
+      const lowAttendanceStudents = normalizedStudents
+        .filter((s: any) => s.attendance_percentage !== null && s.attendance_percentage !== undefined && Number(s.attendance_percentage) < 75)
+        .sort((a: any, b: any) => Number(a.attendance_percentage) - Number(b.attendance_percentage))
+        .slice(0, 8);
 
       const totalStudents = normalizedStudents.length;
       const markedStudentsList = normalizedStudents.filter((s: any) => s.status !== 'UNMARKED');
@@ -105,6 +208,22 @@ export async function GET(request: Request) {
         classes: classes || [],
         students: normalizedStudents,
         staff: normalizedStaff,
+        classMatrix,
+        lowAttendanceStudents,
+        trends: {
+          monthly: (monthlyHistoryRows || []).map((r) => ({
+            period: r.month_key,
+            classGrade: r.class_grade,
+            present: Number(r.present_count || 0),
+            total: Number(r.total_count || 0),
+          })),
+          daily: (dailyHistoryRows || []).map((r) => ({
+            period: r.day_key,
+            classGrade: r.class_grade,
+            present: Number(r.present_count || 0),
+            total: Number(r.total_count || 0),
+          })),
+        },
         summary: {
           totalStudents,
           markedStudents: markedStudentsList.length,

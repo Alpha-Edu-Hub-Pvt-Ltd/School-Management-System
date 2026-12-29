@@ -2,18 +2,34 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Bus, Megaphone, MessageSquareWarning, ArrowRight, Activity } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Bus,
+  Megaphone,
+  MessageSquareWarning,
+  RotateCcw,
+} from 'lucide-react';
 
 export default function OperationsDashboardPage() {
+  const [libSummary, setLibSummary] = useState({ totalCopies: 0, activeLoans: 0, overdueCount: 0 });
   const [busesCount, setBusesCount] = useState(0);
   const [activeTripsCount, setActiveTripsCount] = useState(0);
   const [openTicketsCount, setOpenTicketsCount] = useState(0);
 
   useEffect(() => {
     Promise.all([
+      fetch('/api/institution/library').then((r) => r.json()).catch(() => null),
       fetch('/api/institution/transport').then((r) => r.json()).catch(() => null),
       fetch('/api/institution/tickets').then((r) => r.json()).catch(() => null),
-    ]).then(([tr, tk]) => {
+    ]).then(([lib, tr, tk]) => {
+      if (lib?.success && lib.summary) {
+        setLibSummary({
+          totalCopies: Number(lib.summary.totalCopies || 0),
+          activeLoans: Number(lib.summary.activeLoans || 0),
+          overdueCount: Number(lib.summary.overdueCount || 0),
+        });
+      }
       if (tr?.success) {
         setBusesCount((tr.buses || []).length);
         setActiveTripsCount((tr.activeTrips || []).length);
@@ -26,75 +42,119 @@ export default function OperationsDashboardPage() {
   }, []);
 
   return (
-    <div className="space-y-5 pb-16">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <span className="text-xs font-medium text-slate-500">Fleet Buses</span>
-          <div className="text-2xl font-semibold text-slate-900 tabular-nums mt-1">{busesCount}</div>
+    <div className="space-y-5 pb-16 max-w-7xl mx-auto">
+      {/* Balanced Colored KPI Strip across Library, Transport & RMS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="bg-white rounded-2xl border border-slate-200/90 border-t-2 border-t-indigo-500 p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Library Books</span>
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{libSummary.totalCopies}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{libSummary.activeLoans} active loans</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <BookOpen className="w-4 h-4" />
+          </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <span className="text-xs font-medium text-slate-500">Trips In Progress</span>
-          <div className="text-2xl font-semibold text-emerald-700 tabular-nums mt-1">{activeTripsCount}</div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/90 border-t-2 border-t-rose-500 p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-rose-500">Overdue Returns</span>
+            <div className="text-2xl font-bold text-rose-600 tabular-nums mt-1">{libSummary.overdueCount}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Library clearance queue</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-rose-50 border border-rose-100 flex items-center justify-center text-rose-600">
+            <RotateCcw className="w-4 h-4" />
+          </div>
         </div>
-        <div className="bg-white rounded-xl border border-slate-200/90 p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
-          <span className="text-xs font-medium text-slate-500">Open Operations Tickets</span>
-          <div className="text-2xl font-semibold text-[#0284c7] tabular-nums mt-1">{openTicketsCount}</div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/90 border-t-2 border-t-cyan-500 p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Fleet &amp; Trips</span>
+            <div className="text-2xl font-bold text-[#0284c7] tabular-nums mt-1">{busesCount}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">{activeTripsCount} trip(s) live</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-cyan-50 border border-cyan-100 flex items-center justify-center text-[#0284c7]">
+            <Bus className="w-4 h-4" />
+          </div>
+        </div>
+
+        <div className="bg-white rounded-2xl border border-slate-200/90 border-t-2 border-t-amber-500 p-4 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold uppercase tracking-wider text-slate-400">Open Tickets</span>
+            <div className="text-2xl font-bold text-amber-600 tabular-nums mt-1">{openTicketsCount}</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Grievances &amp; facility</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600">
+            <MessageSquareWarning className="w-4 h-4" />
+          </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Balanced 4-Module Operations Launchpad */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Link
+          href="/operations/library"
+          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-indigo-300 transition-all flex items-center justify-between group"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center">
+              <BookOpen className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Library &amp; LMS</h3>
+              <span className="text-xs text-slate-500">Catalog, issue/return, fines &amp; TC clearance</span>
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 transition-colors" />
+        </Link>
+
         <Link
           href="/operations/transport"
-          className="bg-white rounded-xl border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-[#0284c7]/50 transition-colors flex items-center justify-between group"
+          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-cyan-300 transition-all flex items-center justify-between group"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-cyan-50 text-[#0284c7] flex items-center justify-center">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-cyan-50 border border-cyan-100 text-[#0284c7] flex items-center justify-center">
               <Bus className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Transport &amp; Fleet</h3>
-              <span className="text-xs text-slate-500">Buses, checkpoints &amp; conductor logs</span>
+              <h3 className="text-sm font-bold text-slate-900">Transport &amp; Fleet</h3>
+              <span className="text-xs text-slate-500">Buses, checkpoints, crew &amp; conductor logs</span>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0284c7]" />
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0284c7] transition-colors" />
         </Link>
 
         <Link
           href="/institution/grievances"
-          className="bg-white rounded-xl border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-[#0284c7]/50 transition-colors flex items-center justify-between group"
+          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-amber-300 transition-all flex items-center justify-between group"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-sky-50 text-[#185adb] flex items-center justify-center">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-100 text-amber-600 flex items-center justify-center">
               <MessageSquareWarning className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Grievances &amp; RMS</h3>
-              <span className="text-xs text-slate-500">Transport &amp; facility tickets</span>
+              <h3 className="text-sm font-bold text-slate-900">Grievances &amp; RMS</h3>
+              <span className="text-xs text-slate-500">Campus, transport &amp; facility tickets</span>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0284c7]" />
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600 transition-colors" />
         </Link>
 
         <Link
           href="/institution/notices"
-          className="bg-white rounded-xl border border-slate-200/90 p-5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:border-[#0284c7]/50 transition-colors flex items-center justify-between group"
+          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-emerald-300 transition-all flex items-center justify-between group"
         >
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center">
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-100 text-emerald-600 flex items-center justify-center">
               <Megaphone className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-slate-900">Campus Notices</h3>
+              <h3 className="text-sm font-bold text-slate-900">Campus Notices</h3>
               <span className="text-xs text-slate-500">View &amp; broadcast circulars</span>
             </div>
           </div>
-          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#0284c7]" />
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600 transition-colors" />
         </Link>
-      </div>
-
-      <div className="bg-white rounded-xl border border-slate-200/90 p-4 flex items-center gap-2.5 text-xs text-slate-600">
-        <Activity className="w-4 h-4 text-[#0284c7]" />
-        <span>Operations Desk isolates Transport, Facility/RMS, and Notices away from Finance, Payroll, and Exams.</span>
       </div>
     </div>
   );
