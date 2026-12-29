@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { 
@@ -11,7 +11,6 @@ import {
   Tag, ArrowRightLeft, ExternalLink, Save, Filter, SlidersHorizontal,
   Layers, ChevronDown, Clock, ShieldAlert
 } from 'lucide-react';
-import { parseSpreadsheetFile } from '@/lib/spreadsheet-client';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
@@ -123,12 +122,6 @@ export default function StudentsModule() {
 
   // Bulk upload modal state
   const [isBulkUploadOpen, setIsBulkUploadOpen] = useState(false);
-  const [parsedRows, setParsedRows] = useState<any[]>([]);
-  const [bulkFileName, setBulkFileName] = useState('');
-  const [isUploadingBulk, setIsUploadingBulk] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkSuccessMsg, setBulkSuccessMsg] = useState<string | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const cacheKey = `students_${institution?.id || 'default'}`;
 
@@ -241,83 +234,6 @@ export default function StudentsModule() {
 
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [exportInitialSelected, setExportInitialSelected] = useState(false);
-
-  // Handle file selection and parsing
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setBulkFileName(file.name);
-    setBulkError(null);
-    setBulkSuccessMsg(null);
-
-    try {
-      const data = await parseSpreadsheetFile(file);
-
-      if (data.length === 0) {
-        setBulkError('The uploaded file contains no data rows.');
-        setParsedRows([]);
-        return;
-      }
-
-      const normalized = data.map((row: any) => ({
-        registration_id: row['Registration ID'] || row['registration_id'] || row['Student Code'] || row['student_code'] || '',
-        full_name: row['Full Name'] || row['full_name'] || row['Name'] || row['Student Name'] || '',
-        student_email: row['Student Email'] || row['student_email'] || row['Email'] || '',
-        class_grade: row['Class'] || row['class_grade'] || row['Grade'] || '',
-        section: row['Section'] || row['section'] || '',
-        roll_number: row['Roll Number'] || row['Roll'] || row['roll_number'] || '',
-        gender: row['Gender'] || row['gender'] || '',
-        dob: row['Date of Birth'] || row['dob'] || '',
-        blood_group: row['Blood Group'] || row['blood_group'] || '',
-        parent_name: row['Parent Name'] || row['parent_name'] || row['Guardian Name'] || '',
-        parent_phone: row['Parent Phone'] || row['parent_phone'] || row['Phone'] || '',
-        parent_email: row['Parent Email'] || row['parent_email'] || '',
-        emergency_contact: row['Emergency Contact'] || row['emergency_contact'] || '',
-        address: row['Address'] || row['address'] || '',
-        fee_status: row['Fee Status'] || row['fee_status'] || 'unpaid',
-        fee_amount_due: row['Fee Due Amount'] || row['fee_amount_due'] || 0,
-        fee_amount_paid: row['Fee Paid Amount'] || row['fee_amount_paid'] || 0,
-      }));
-
-      setParsedRows(normalized);
-    } catch (err: any) {
-      console.error('File parsing error:', err);
-      setBulkError(err?.message || 'Failed to parse spreadsheet. Please upload a valid .xlsx or .csv file.');
-    }
-  };
-
-  // Submit bulk students to database
-  const handleBulkSubmit = async () => {
-    if (parsedRows.length === 0) return;
-    try {
-      setIsUploadingBulk(true);
-      setBulkError(null);
-      const res = await fetch('/api/institution/students/bulk-upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ students: parsedRows }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setBulkSuccessMsg(data.message || `Successfully enrolled ${data.importedCount} students.`);
-        setParsedRows([]);
-        setBulkFileName('');
-        invalidateClientNavCache('students_');
-        fetchStudents(true);
-        setTimeout(() => {
-          setIsBulkUploadOpen(false);
-          setBulkSuccessMsg(null);
-        }, 1500);
-      } else {
-        setBulkError(data.error || 'Failed to import student records.');
-      }
-    } catch (err: any) {
-      setBulkError(err.message || 'Network error during bulk student import.');
-    } finally {
-      setIsUploadingBulk(false);
-    }
-  };
 
   // Available Classes from Database (for dropdown filtering & class transfer)
   const classOptions = useMemo(() => {
@@ -988,20 +904,13 @@ export default function StudentsModule() {
       {/* ========================================================= */}
       <BulkStudentUploadModal
         open={isBulkUploadOpen}
-        onClose={() => {
-          setIsBulkUploadOpen(false);
-          setParsedRows([]);
-          setBulkFileName('');
-          setBulkError(null);
+        onClose={() => setIsBulkUploadOpen(false)}
+        onImportComplete={async () => {
+          invalidateClientNavCache('students_');
+          invalidateClientNavCache('classes_');
+          await fetchStudents(true);
+          window.dispatchEvent(new CustomEvent('platform-data-changed'));
         }}
-        fileInputRef={fileInputRef}
-        handleFileChange={handleFileChange}
-        bulkFileName={bulkFileName}
-        bulkError={bulkError}
-        bulkSuccessMsg={bulkSuccessMsg}
-        parsedRows={parsedRows}
-        isUploadingBulk={isUploadingBulk}
-        handleBulkSubmit={handleBulkSubmit}
       />
 
       {/* 8. EXPORT & SCHOOL PAPERWORK MODAL */}

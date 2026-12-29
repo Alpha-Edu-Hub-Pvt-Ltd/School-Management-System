@@ -2,9 +2,40 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 
 export const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_IMPORT_ROWS = 2000;
+export const MAX_IMPORT_COLUMNS = 256;
+export const MAX_MERGE_CELLS = 1000;
 export const MAX_UNCOMPRESSED_ZIP_BYTES = 20 * 1024 * 1024; // 20 MB ZIP-bomb guard
 
 const FORBIDDEN_HEADER_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+export interface CellMergeSpan {
+  ref: string;
+  startRow: number;
+  endRow: number;
+  startCol: number;
+  endCol: number;
+}
+
+export interface WorkbookSheetInfo {
+  index: number;
+  name: string;
+  path: string;
+}
+
+export interface ParsedWorkbookSheet {
+  index: number;
+  name: string;
+  grid: string[][];
+  merges: CellMergeSpan[];
+  nonEmptyRowCount: number;
+}
+
+export interface ParsedWorkbookResult {
+  fileName: string;
+  isCsv: boolean;
+  sheets: WorkbookSheetInfo[];
+  activeSheet: ParsedWorkbookSheet;
+}
 
 export interface ExcelValidationResult {
   valid: boolean;
@@ -158,6 +189,105 @@ function colRefToIndex(ref: string): number {
   return col - 1;
 }
 
+function parseCellReference(ref: string): { row: number; col: number } | null {
+  const match = /^\$?([A-Z]{1,3})\$?(\d+)$/i.exec(ref.trim());
+  if (!match) return null;
+  const col = colRefToIndex(match[1]);
+  const row = parseInt(match[2], 10) - 1;
+  if (!Number.isFinite(col) || !Number.isFinite(row) || col < 0 || row < 0) return null;
+  return { row, col };
+}
+
+function isDateFormatCode(formatCode: string): boolean {
+  const stripped = formatCode
+    .replace(/"[^"]*"/g, '')
+    .replace(/\[[^\]]*\]/g, '')
+    .replace(/\\./g, '')
+    .toLowerCase();
+  if (!stripped) return false;
+  return /[yd]/.test(stripped) || (/m/.test(stripped) && !/h|s/.test(stripped));
+}
+
+function formatExcelSerialDate(serial: number, date1904: boolean): string | null {
+  if (!Number.isFinite(serial) || serial < 1 || serial > 2958465) return null;
+  const wholeDays = Math.floor(serial);
+  let epochMs: number;
+  if (date1904) {
+    epochMs = Date.UTC(1904, 0, 1) + wholeDays * 86400000;
+  } else if (wholeDays < 60) {
+    epochMs = Date.UTC(1899, 11, 31) + wholeDays * 86400000;
+  } else {
+    epochMs = Date.UTC(1899, 11, 30) + wholeDays * 86400000;
+  }
+  const dt = new Date(epochMs);
+  if (Number.isNaN(dt.getTime())) return null;
+  const yyyy = dt.getUTCFullYear();
+  if (yyyy < 1900 || yyyy > 2200) return null;
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function parseWorkbookDateStyleIndices(stylesXml: string | undefined): Set<number> {
+  const dateStyleIndices = new Set<number>();
+  if (!stylesXml) return dateStyleIndices;
+
+  const builtInDateFmtIds = new Set<number>([14, 15, 16, 17, 22]);
+  const customDateFmtIds = new Set<number>();
+
+  const numFmtRegex = /<numFmt\b([^>]*)\/?>/gi;
+  let fmtMatch: RegExpExecArray | null;
+  while ((fmtMatch = numFmtRegex.exec(stylesXml)) !== null) {
+    const attrs = parseXmlAttributes(fmtMatch[1]);
+    const id = parseInt(attrs.numFmtId || '', 10);
+    if (Number.isFinite(id) && attrs.formatCode && isDateFormatCode(attrs.formatCode)) {
+      customDateFmtIds.add(id);
+    }
+  }
+
+  const cellXfsMatch = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/i.exec(stylesXml);
+  if (!cellXfsMatch) return dateStyleIndices;
+
+  const xfRegex = /<xf\b([^>]*)(?:\/>|>[\s\S]*?<\/xf>)/gi;
+  let xfMatch: RegExpExecArray | null;
+  let idx = 0;
+  while ((xfMatch = xfRegex.exec(cellXfsMatch[1])) !== null) {
+    const attrs = parseXmlAttributes(xfMatch[1]);
+    const numFmtId = parseInt(attrs.numFmtId || '', 10);
+    if (builtInDateFmtIds.has(numFmtId) || customDateFmtIds.has(numFmtId)) {
+      dateStyleIndices.add(idx);
+    }
+    idx++;
+  }
+
+  return dateStyleIndices;
+}
+
+function parseMergeCellsXml(sheetXml: string): CellMergeSpan[] {
+  const merges: CellMergeSpan[] = [];
+  const mergeRegex = /<mergeCell\b([^>]*)\/?>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = mergeRegex.exec(sheetXml)) !== null) {
+    if (merges.length >= MAX_MERGE_CELLS) break;
+    const attrs = parseXmlAttributes(match[1]);
+    const ref = (attrs.ref || '').trim();
+    if (!ref.includes(':')) continue;
+    const [startRaw, endRaw] = ref.split(':');
+    const start = parseCellReference(startRaw);
+    const end = parseCellReference(endRaw);
+    if (!start || !end) continue;
+    if (start.col >= MAX_IMPORT_COLUMNS || end.col >= MAX_IMPORT_COLUMNS) continue;
+    merges.push({
+      ref,
+      startRow: Math.min(start.row, end.row),
+      endRow: Math.max(start.row, end.row),
+      startCol: Math.min(start.col, end.col),
+      endCol: Math.max(start.col, end.col),
+    });
+  }
+  return merges;
+}
+
 function parseXmlAttributes(attrString: string): Record<string, string> {
   const attrs: Record<string, string> = {};
   const regex = /([a-zA-Z0-9:_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
@@ -185,31 +315,164 @@ function parseSharedStrings(xml: string): string[] {
   return items;
 }
 
-function resolveFirstSheetPath(entries: Record<string, Uint8Array>): string | null {
+function resolveWorkbookSheets(entries: Record<string, Uint8Array>): WorkbookSheetInfo[] {
+  const sheets: WorkbookSheetInfo[] = [];
   if (entries['xl/workbook.xml'] && entries['xl/_rels/workbook.xml.rels']) {
     const wbXml = strFromU8(entries['xl/workbook.xml']);
     const relsXml = strFromU8(entries['xl/_rels/workbook.xml.rels']);
-    const sheetMatch = /<sheet\b([^>]*)\/?>/i.exec(wbXml);
-    const sheetAttrs = sheetMatch ? parseXmlAttributes(sheetMatch[1]) : {};
-    const rId = sheetAttrs['r:id'] || sheetAttrs['id'];
-    if (rId) {
-      const relRegex = /<Relationship\b([^>]*)\/?>/gi;
-      let relMatch: RegExpExecArray | null;
-      while ((relMatch = relRegex.exec(relsXml)) !== null) {
-        const relAttrs = parseXmlAttributes(relMatch[1]);
-        if (relAttrs.Id === rId && relAttrs.Target) {
-          const normalized = relAttrs.Target.replace(/^\/+/, '');
-          const candidate = normalized.startsWith('xl/') ? normalized : `xl/${normalized}`;
-          if (entries[candidate]) return candidate;
+
+    const relTargetById = new Map<string, string>();
+    const relRegex = /<Relationship\b([^>]*)\/?>/gi;
+    let relMatch: RegExpExecArray | null;
+    while ((relMatch = relRegex.exec(relsXml)) !== null) {
+      const relAttrs = parseXmlAttributes(relMatch[1]);
+      if (relAttrs.Id && relAttrs.Target) {
+        const normalized = relAttrs.Target.replace(/^\/+/, '');
+        const candidate = normalized.startsWith('xl/') ? normalized : `xl/${normalized}`;
+        if (entries[candidate]) {
+          relTargetById.set(relAttrs.Id, candidate);
         }
       }
     }
+
+    const sheetRegex = /<sheet\b([^>]*)\/?>/gi;
+    let sheetMatch: RegExpExecArray | null;
+    while ((sheetMatch = sheetRegex.exec(wbXml)) !== null) {
+      const sheetAttrs = parseXmlAttributes(sheetMatch[1]);
+      const rId = sheetAttrs['r:id'] || sheetAttrs['id'];
+      const targetPath = rId ? relTargetById.get(rId) : undefined;
+      if (targetPath) {
+        sheets.push({
+          index: sheets.length,
+          name: (sheetAttrs.name || `Sheet${sheets.length + 1}`).trim(),
+          path: targetPath,
+        });
+      }
+    }
   }
-  if (entries['xl/worksheets/sheet1.xml']) return 'xl/worksheets/sheet1.xml';
-  const fallbackKey = Object.keys(entries)
+
+  if (sheets.length > 0) return sheets;
+
+  const fallbackKeys = Object.keys(entries)
     .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k))
-    .sort()[0];
-  return fallbackKey || null;
+    .sort();
+  return fallbackKeys.map((path, index) => ({
+    index,
+    name: `Sheet${index + 1}`,
+    path,
+  }));
+}
+
+function resolveFirstSheetPath(entries: Record<string, Uint8Array>): string | null {
+  const sheets = resolveWorkbookSheets(entries);
+  return sheets[0]?.path || null;
+}
+
+function parseWorksheetGridXml(
+  sheetXml: string,
+  sharedStrings: string[],
+  maxRows: number,
+  dateStyleIndices: Set<number>,
+  date1904: boolean
+): { grid: string[][]; merges: CellMergeSpan[]; nonEmptyRowCount: number } {
+  const sparseRows = new Map<number, string[]>();
+  const rowRegex = /<row\b([^>]*)>([\s\S]*?)<\/row>/g;
+  let rowMatch: RegExpExecArray | null;
+  let fallbackRowIdx = 0;
+  let maxRowIdx = -1;
+  let maxColIdx = 0;
+  let nonEmptyRowCount = 0;
+  const maxAllowedGridRows = maxRows + 50;
+
+  while ((rowMatch = rowRegex.exec(sheetXml)) !== null) {
+    const rowAttrs = parseXmlAttributes(rowMatch[1]);
+    const parsedRowNum = rowAttrs.r ? parseInt(rowAttrs.r, 10) : NaN;
+    const rowIdx = Number.isFinite(parsedRowNum) && parsedRowNum > 0 ? parsedRowNum - 1 : fallbackRowIdx;
+    fallbackRowIdx = rowIdx + 1;
+
+    if (rowIdx > maxRows + 250) {
+      throw new Error(
+        `Spreadsheet exceeds maximum addressable row scan depth of ${maxRows + 250} rows.`
+      );
+    }
+
+    const rowCells: string[] = [];
+    let fallbackColIdx = 0;
+    const cellRegex = /<c\b([^>]*)(?:\/>|>([\s\S]*?)<\/c>)/g;
+    let cellMatch: RegExpExecArray | null;
+
+    while ((cellMatch = cellRegex.exec(rowMatch[2])) !== null) {
+      const attrs = parseXmlAttributes(cellMatch[1]);
+      const cellBody = cellMatch[2] || '';
+      const cellType = attrs.t || '';
+      const styleIdx = attrs.s ? parseInt(attrs.s, 10) : -1;
+      const refIdx = attrs.r ? colRefToIndex(attrs.r) : -1;
+      const colIdx = refIdx >= 0 ? refIdx : fallbackColIdx;
+      fallbackColIdx = colIdx + 1;
+
+      if (colIdx < 0 || colIdx >= MAX_IMPORT_COLUMNS) continue;
+
+      let value = '';
+      if (cellType === 'inlineStr') {
+        const tRegex = /<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g;
+        let tMatch: RegExpExecArray | null;
+        while ((tMatch = tRegex.exec(cellBody)) !== null) {
+          value += unescapeXmlEntities(tMatch[1]);
+        }
+      } else {
+        const vMatch = /<v(?:\s[^>]*)?>([\s\S]*?)<\/v>/i.exec(cellBody);
+        const rawVal = vMatch ? unescapeXmlEntities(vMatch[1]) : '';
+        if (cellType === 's') {
+          const idx = parseInt(rawVal, 10);
+          value = Number.isFinite(idx) && idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : '';
+        } else if (cellType === 'b') {
+          value = rawVal === '1' ? 'TRUE' : 'FALSE';
+        } else if (
+          (!cellType || cellType === 'n') &&
+          Number.isFinite(styleIdx) &&
+          dateStyleIndices.has(styleIdx) &&
+          rawVal.trim() !== ''
+        ) {
+          const num = Number(rawVal);
+          const iso = formatExcelSerialDate(num, date1904);
+          value = iso ?? rawVal;
+        } else {
+          value = rawVal;
+        }
+      }
+
+      const trimmedVal = value.trim();
+      if (trimmedVal !== '') {
+        rowCells[colIdx] = trimmedVal;
+        if (colIdx > maxColIdx) maxColIdx = colIdx;
+      }
+    }
+
+    if (rowCells.some((c) => c !== undefined && c !== '')) {
+      nonEmptyRowCount++;
+      if (nonEmptyRowCount > maxAllowedGridRows) {
+        throw new Error(
+          `Spreadsheet contains more than the maximum limit of ${maxRows} data rows per import.`
+        );
+      }
+      sparseRows.set(rowIdx, rowCells);
+      if (rowIdx > maxRowIdx) maxRowIdx = rowIdx;
+    }
+  }
+
+  const colCount = maxRowIdx >= 0 ? maxColIdx + 1 : 0;
+  const grid: string[][] = [];
+  for (let r = 0; r <= maxRowIdx; r++) {
+    const src = sparseRows.get(r);
+    const normalizedRow: string[] = new Array<string>(colCount);
+    for (let c = 0; c < colCount; c++) {
+      normalizedRow[c] = src?.[c] ?? '';
+    }
+    grid.push(normalizedRow);
+  }
+
+  const merges = parseMergeCellsXml(sheetXml);
+  return { grid, merges, nonEmptyRowCount };
 }
 
 function parseWorksheetRowsXml(sheetXml: string, sharedStrings: string[], maxRows: number): string[][] {
@@ -354,6 +617,129 @@ function matrixToRowObjects(matrix: string[][], maxRows: number): Record<string,
   return rows;
 }
 
+function unzipOpenXmlEntries(bytes: Uint8Array): Record<string, Uint8Array> {
+  let totalDecompressed = 0;
+  const entries = unzipSync(bytes, {
+    filter(file) {
+      const name = file.name.replace(/\\/g, '/');
+      if (name.includes('..') || name.startsWith('/')) {
+        throw new Error('Unsafe path entry detected inside spreadsheet archive.');
+      }
+      totalDecompressed += Number(file.originalSize || 0);
+      if (totalDecompressed > MAX_UNCOMPRESSED_ZIP_BYTES || Number(file.size || 0) > MAX_UNCOMPRESSED_ZIP_BYTES) {
+        throw new Error('Spreadsheet archive exceeds the 20MB decompressed security limit.');
+      }
+      return (
+        name === 'xl/workbook.xml' ||
+        name === 'xl/_rels/workbook.xml.rels' ||
+        name === 'xl/sharedStrings.xml' ||
+        name === 'xl/styles.xml' ||
+        /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)
+      );
+    },
+  });
+
+  // Also verify post-decompression buffer sizes in case zip headers lied about originalSize
+  let actualTotal = 0;
+  for (const data of Object.values(entries)) {
+    actualTotal += data.byteLength;
+    if (actualTotal > MAX_UNCOMPRESSED_ZIP_BYTES) {
+      throw new Error('Spreadsheet archive exceeds the 20MB decompressed security limit.');
+    }
+  }
+
+  return entries;
+}
+
+/**
+ * Parses an OpenXML (.xlsx) or CSV buffer into a raw workbook structure containing
+ * worksheet metadata, sparse-aligned cell grids, merged-cell spans, and formatted dates
+ * for the universal Smart Template Importer.
+ */
+export async function parseSpreadsheetWorkbook(
+  input: Buffer | Uint8Array,
+  fileName: string,
+  options?: { sheetIndex?: number; maxRows?: number }
+): Promise<ParsedWorkbookResult> {
+  const maxRows = options?.maxRows ?? MAX_IMPORT_ROWS;
+  const bytes = toUint8Array(input);
+  const validation = validateSpreadsheetBuffer(bytes, fileName);
+  if (!validation.valid) {
+    throw new Error(validation.error);
+  }
+
+  if (validation.isCsv) {
+    const csvText = strFromU8(bytes).replace(/^\uFEFF/, '');
+    const matrix = parseCsvMatrix(csvText, maxRows + 50);
+    const maxCols = Math.min(
+      MAX_IMPORT_COLUMNS,
+      matrix.reduce((max, r) => Math.max(max, r.length), 0)
+    );
+    const normalizedGrid = matrix.map((r) => {
+      const out = new Array<string>(maxCols);
+      for (let c = 0; c < maxCols; c++) {
+        out[c] = String(r[c] ?? '').trim();
+      }
+      return out;
+    });
+    return {
+      fileName,
+      isCsv: true,
+      sheets: [{ index: 0, name: 'CSV', path: 'csv' }],
+      activeSheet: {
+        index: 0,
+        name: 'CSV',
+        grid: normalizedGrid,
+        merges: [],
+        nonEmptyRowCount: normalizedGrid.length,
+      },
+    };
+  }
+
+  const entries = unzipOpenXmlEntries(bytes);
+  const sheets = resolveWorkbookSheets(entries);
+  if (sheets.length === 0) {
+    throw new Error('Spreadsheet contains no readable worksheets.');
+  }
+
+  const requestedIdx = options?.sheetIndex ?? 0;
+  const safeIndex = requestedIdx >= 0 && requestedIdx < sheets.length ? requestedIdx : 0;
+  const targetSheet = sheets[safeIndex];
+  if (!entries[targetSheet.path]) {
+    throw new Error('Selected worksheet could not be read from spreadsheet archive.');
+  }
+
+  const sharedStrings = entries['xl/sharedStrings.xml']
+    ? parseSharedStrings(strFromU8(entries['xl/sharedStrings.xml']))
+    : [];
+
+  const stylesXml = entries['xl/styles.xml'] ? strFromU8(entries['xl/styles.xml']) : undefined;
+  const dateStyleIndices = parseWorkbookDateStyleIndices(stylesXml);
+  const wbXml = entries['xl/workbook.xml'] ? strFromU8(entries['xl/workbook.xml']) : '';
+  const date1904 = /<workbookPr\b[^>]*date1904\s*=\s*["']?(?:1|true)["']?/i.test(wbXml);
+
+  const parsed = parseWorksheetGridXml(
+    strFromU8(entries[targetSheet.path]),
+    sharedStrings,
+    maxRows,
+    dateStyleIndices,
+    date1904
+  );
+
+  return {
+    fileName,
+    isCsv: false,
+    sheets,
+    activeSheet: {
+      index: safeIndex,
+      name: targetSheet.name,
+      grid: parsed.grid,
+      merges: parsed.merges,
+      nonEmptyRowCount: parsed.nonEmptyRowCount,
+    },
+  };
+}
+
 /**
  * Parses an OpenXML (.xlsx) or CSV buffer/Uint8Array cleanly using fflate (zero third-party XML/archive CVEs)
  * with ZIP-bomb size caps, header prototype-pollution guards, and row limits.
@@ -375,34 +761,7 @@ export async function parseSpreadsheetRows(
     return { rows, totalRows: rows.length };
   }
 
-  let totalDecompressed = 0;
-  const entries = unzipSync(bytes, {
-    filter(file) {
-      const name = file.name.replace(/\\/g, '/');
-      if (name.includes('..') || name.startsWith('/')) {
-        throw new Error('Unsafe path entry detected inside spreadsheet archive.');
-      }
-      totalDecompressed += Number(file.originalSize || 0);
-      if (totalDecompressed > MAX_UNCOMPRESSED_ZIP_BYTES || Number(file.size || 0) > MAX_UNCOMPRESSED_ZIP_BYTES) {
-        throw new Error('Spreadsheet archive exceeds the 20MB decompressed security limit.');
-      }
-      return (
-        name === 'xl/workbook.xml' ||
-        name === 'xl/_rels/workbook.xml.rels' ||
-        name === 'xl/sharedStrings.xml' ||
-        /^xl\/worksheets\/sheet\d+\.xml$/i.test(name)
-      );
-    },
-  });
-
-  // Also verify post-decompression buffer sizes in case zip headers lied about originalSize
-  let actualTotal = 0;
-  for (const data of Object.values(entries)) {
-    actualTotal += data.byteLength;
-    if (actualTotal > MAX_UNCOMPRESSED_ZIP_BYTES) {
-      throw new Error('Spreadsheet archive exceeds the 20MB decompressed security limit.');
-    }
-  }
+  const entries = unzipOpenXmlEntries(bytes);
 
   const sheetPath = resolveFirstSheetPath(entries);
   if (!sheetPath || !entries[sheetPath]) {
