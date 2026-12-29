@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { invalidateCacheAsync, withCachedQuery } from '@/lib/cache';
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
            GROUP BY 1, 2
            ORDER BY 1 ASC;`,
           [instId]
-        ).catch(() => []),
+        ).catch(fallbackOnOptionalError([])),
         query<{
           day_key: string;
           class_grade: string;
@@ -108,7 +108,7 @@ export async function GET(request: Request) {
            GROUP BY 1, 2
            ORDER BY 1 ASC;`,
           [instId, date]
-        ).catch(() => []),
+        ).catch(fallbackOnOptionalError([])),
       ]);
 
       const normalizedStudents = (students || []).map((s: any) => ({
