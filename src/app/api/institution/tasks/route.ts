@@ -276,7 +276,7 @@ export async function POST(request: Request) {
             task.created_by_name || 'Operations Desk',
             actor.name || 'Campus Admin',
           ]
-        ).catch(() => []);
+        ).catch(fallbackOnOptionalError([]));
         if (expRows[0]?.id) voucherId = expRows[0].id;
       }
 
@@ -285,7 +285,7 @@ export async function POST(request: Request) {
           `UPDATE institutional_inventory_items SET condition = 'GOOD', updated_at = NOW()
            WHERE id = $1 AND institution_id = $2;`,
           [task.inventory_item_id, instId]
-        ).catch(() => []);
+        ).catch(fallbackOnOptionalError([]));
       }
 
       await query(

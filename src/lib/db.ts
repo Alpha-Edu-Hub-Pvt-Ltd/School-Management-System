@@ -28,17 +28,18 @@ export function getDbPool(): any {
 
     const poolMax = Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 4 : 10);
     const isProd = process.env.NODE_ENV === 'production';
+    const allowIdleExit = isProd || process.env.NODE_ENV === 'test';
     globalThis.__supabaseDbPool = new Pool({
       ...getPostgresConnectionOptions(connectionString, process.env.DATABASE_CA_CERT),
       max: poolMax,
-      min: isProd ? 0 : 1,
+      min: allowIdleExit ? 0 : 1,
       idleTimeoutMillis: 15000,
       connectionTimeoutMillis: 8000,
       query_timeout: 12000,
       statement_timeout: 12000,
       keepAlive: true,
       keepAliveInitialDelayMillis: 10000,
-      allowExitOnIdle: isProd,
+      allowExitOnIdle: allowIdleExit,
     });
 
     globalThis.__supabaseDbPool.on('error', (err: any) => {

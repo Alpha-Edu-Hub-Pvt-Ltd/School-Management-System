@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
@@ -171,6 +172,7 @@ export const InstitutionSidebar: React.FC = () => {
   const { institution, stats } = useInstitution();
   const { user, isLoading: roleLoading } = useRoleAuth();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
 
   const handleLogout = async () => {
     if (isLoggingOut) return;
@@ -359,10 +361,14 @@ export const InstitutionSidebar: React.FC = () => {
       {/* 1. Signature Brand & Role Authority Header */}
       <div className={cn('p-5 pb-3.5 border-b shrink-0', theme.headerBg, theme.border)}>
         <div className="flex items-center gap-3">
-          {brandLogoUrl ? (
-            <img
+          {brandLogoUrl && failedLogoUrl !== brandLogoUrl ? (
+            <Image
               src={brandLogoUrl}
               alt={brandTitle}
+              width={36}
+              height={36}
+              unoptimized
+              onError={() => setFailedLogoUrl(brandLogoUrl)}
               className="w-9 h-9 rounded-xl object-contain bg-white border border-slate-200 p-0.5 shadow-xs shrink-0"
             />
           ) : (
