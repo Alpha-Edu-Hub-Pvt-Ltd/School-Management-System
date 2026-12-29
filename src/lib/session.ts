@@ -13,25 +13,23 @@ import { isSessionRevoked } from '@/lib/session-revocation';
 export { createSessionToken, verifySessionToken, getJwtSecretKey };
 
 export const SESSION_COOKIE_NAME = 'session_token';
-export const SESSION_MAX_AGE = 7 * 24 * 60 * 60; // 7 days (604800s) default
+export const SESSION_MAX_AGE = 90 * 24 * 60 * 60; // 90 days default
 
 /**
- * Returns role-specific session TTL and JWT expiration:
- * - Student / Parent: 365 days (Lifetime session until explicit logout)
- * - Teacher: 30 days (Active persistent session until logout)
- * - School Admin / Super Admin: 7 days (Active session until logout / browser exit)
+ * Returns role-specific session TTL and JWT expiration (persists across tab closes until explicit logout):
+ * - Student / Parent: 365 days
+ * - Teacher / Staff / Admin / Super Admin: 90 days
  */
 export function getSessionMaxAgeForRole(role?: RoleType | string): { maxAgeSeconds: number; jwtExpiry: string } {
   switch (role) {
     case Role.STUDENT:
     case Role.PARENT:
-      return { maxAgeSeconds: 365 * 24 * 60 * 60, jwtExpiry: '365d' }; // 1 year lifetime
+      return { maxAgeSeconds: 365 * 24 * 60 * 60, jwtExpiry: '365d' };
     case Role.TEACHER:
-      return { maxAgeSeconds: 30 * 24 * 60 * 60, jwtExpiry: '30d' }; // 30 days
     case Role.SUPER_ADMIN:
     case Role.ADMIN:
     default:
-      return { maxAgeSeconds: 7 * 24 * 60 * 60, jwtExpiry: '7d' }; // 7 days
+      return { maxAgeSeconds: 90 * 24 * 60 * 60, jwtExpiry: '90d' };
   }
 }
 

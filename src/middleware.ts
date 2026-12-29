@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { verifySessionToken } from '@/lib/jwt';
+import { getPortalHomePathForRole } from '@/lib/auth/portal-roles';
 import type { JWTPayload } from '@/types';
 
 const SESSION_COOKIE_NAME = 'session_token';
@@ -171,6 +172,24 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     }
 
     const isAuthenticated = Boolean(session);
+
+    // Auto-redirect authenticated users visiting "/" (unless ?landing=1) or "/login"
+    // straight to their role's dashboard without re-logging in.
+    if (
+      !isApiRoute &&
+      isAuthenticated &&
+      session &&
+      request.method === 'GET' &&
+      ((pathname === '/' && request.nextUrl.searchParams.get('landing') !== '1') ||
+        (pathname === '/login' &&
+          request.nextUrl.searchParams.get('studentApp') !== '1' &&
+          request.nextUrl.searchParams.get('forceLogin') !== '1'))
+    ) {
+      const targetHome = getPortalHomePathForRole(session.role);
+      if (targetHome && targetHome !== pathname) {
+        return NextResponse.redirect(new URL(targetHome, request.url));
+      }
+    }
 
     // CSRF protection for cookie-authenticated mutating API requests
     const isMutatingMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method.toUpperCase());

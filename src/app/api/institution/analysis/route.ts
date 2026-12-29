@@ -25,6 +25,7 @@ export async function GET(request: Request) {
       pendingLeaves,
       openGrievances,
       staffCountRows,
+      pendingHandovers,
       auditLogs,
     ] = await Promise.all([
       query<{ payment_mode: string; total: string; count: string }>(
@@ -234,6 +235,29 @@ export async function GET(request: Request) {
 
       query<{
         id: string;
+        handover_date: string;
+        expected_cash: string;
+        expected_bank: string;
+        counted_cash: string;
+        variance: string;
+        bank_deposit_ref: string | null;
+        deposited_to: string | null;
+        clerk_notes: string | null;
+        submitted_by_name: string | null;
+        status: string;
+      }>(
+        `SELECT id, TO_CHAR(handover_date, 'YYYY-MM-DD') AS handover_date,
+                expected_cash::text, expected_bank::text, counted_cash::text, variance::text,
+                bank_deposit_ref, deposited_to, clerk_notes, submitted_by_name, status
+         FROM institutional_cash_handovers
+         WHERE institution_id = $1 AND status IN ('SUBMITTED', 'FLAGGED')
+         ORDER BY handover_date DESC
+         LIMIT 20;`,
+        [instId]
+      ).catch(fallbackOnOptionalError([])),
+
+      query<{
+        id: string;
         actor_name: string;
         action: string;
         details: string;
@@ -418,7 +442,8 @@ export async function GET(request: Request) {
         approvedAwaitingPayCount: approvedAwaitingPay.length,
         pendingLeavesCount: pendingLeaves.length,
         openGrievancesCount: openGrievances.length,
-        totalSignOffs: pendingExpenses.length + approvedAwaitingPay.length + pendingLeaves.length + openGrievances.length,
+        pendingHandoversCount: pendingHandovers.length,
+        totalSignOffs: pendingExpenses.length + approvedAwaitingPay.length + pendingLeaves.length + openGrievances.length + pendingHandovers.length,
         totalWaiversGranted,
       },
       monthlyCashflow: monthBuckets,
@@ -433,6 +458,13 @@ export async function GET(request: Request) {
       })),
       pendingLeaves,
       openGrievances,
+      pendingHandovers: pendingHandovers.map((h) => ({
+        ...h,
+        expected_cash: Number(h.expected_cash || 0),
+        expected_bank: Number(h.expected_bank || 0),
+        counted_cash: Number(h.counted_cash || 0),
+        variance: Number(h.variance || 0),
+      })),
       spendByCategory,
       waivers: waivers.map((w) => ({ ...w, amount: Number(w.amount || 0) })),
       auditLogs,

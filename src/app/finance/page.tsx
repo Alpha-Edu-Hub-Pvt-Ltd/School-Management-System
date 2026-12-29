@@ -110,6 +110,15 @@ export default function FinanceDashboardPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Link
+          href="/finance/tally-export"
+          className="px-3.5 py-2 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs"
+        >
+          <span>One-Click Tally / CA Export Pack</span>
+          <ArrowUpRight className="w-3.5 h-3.5" />
+        </Link>
+      </div>
       {/* KPI Metric Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
         <div className="bg-white rounded-xl border border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] p-4">

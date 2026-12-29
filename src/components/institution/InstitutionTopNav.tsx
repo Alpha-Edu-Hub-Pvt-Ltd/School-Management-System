@@ -34,6 +34,7 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname === '/operations') return 'Operations Overview';
   if (pathname === '/institution') return 'Dashboard';
   if (pathname === '/finance') return 'Finance Overview';
+  if (pathname.startsWith('/finance/tally-export')) return 'Tally & CA Export';
   if (pathname.startsWith('/finance/expenses')) return 'Expenses & Vouchers';
   if (pathname.startsWith('/finance/waivers')) return 'Fee Waivers';
   if (pathname === '/admissions') return 'Admissions Overview';
@@ -61,7 +62,11 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/duties')) return 'Duties';
   if (pathname.startsWith('/institution/notices')) return 'Notices';
   if (pathname.startsWith('/institution/analysis')) return 'Analysis';
-  if (pathname.startsWith('/institution/grievances')) return 'Grievances & RMS';
+  if (pathname.startsWith('/institution/grievances')) return 'Grievances & Tasks';
+  if (pathname.startsWith('/operations/tasks')) return 'Tasks & Repairs';
+  if (pathname.startsWith('/operations/inventory/movements')) return 'Stock-In / Out Logs';
+  if (pathname.startsWith('/operations/inventory/alerts')) return 'Low-Stock & Repairs';
+  if (pathname.startsWith('/operations/inventory')) return 'Assets & Stock';
   if (pathname.startsWith('/operations/library/circulation')) return 'Issue & Return';
   if (pathname.startsWith('/operations/library/audits')) return 'Clearance & Audits';
   if (pathname.startsWith('/operations/library')) return 'Catalog & OPAC';
