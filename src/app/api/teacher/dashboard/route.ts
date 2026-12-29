@@ -669,31 +669,6 @@ export async function GET(request: Request) {
   }
 }
 
-function addMinutes(timeStr: string, minutes: number): string {
-  try {
-    const parts = timeStr.trim().split(/[:\s]/);
-    if (parts.length < 3) return timeStr;
-    let hours = parseInt(parts[0], 10);
-    const mins = parseInt(parts[1], 10);
-    const ampm = parts[2].toUpperCase();
-
-    if (ampm === 'PM' && hours < 12) hours += 12;
-    if (ampm === 'AM' && hours === 12) hours = 0;
-
-    const total = hours * 60 + mins + minutes;
-    let newH = Math.floor(total / 60) % 24;
-    const newM = total % 60;
-    const newAmpm = newH >= 12 ? 'PM' : 'AM';
-    newH = newH % 12 || 12;
-
-    const padH = String(newH).padStart(2, '0');
-    const padM = String(newM).padStart(2, '0');
-    return `${padH}:${padM} ${newAmpm}`;
-  } catch {
-    return timeStr;
-  }
-}
-
 function formatNoticeTime(dateStr: string): string {
   try {
     const d = new Date(dateStr);

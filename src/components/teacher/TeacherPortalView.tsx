@@ -1,60 +1,28 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
 import {
   LayoutDashboard,
   Calendar,
-  Clock,
   CheckSquare,
   FileEdit,
   Award,
   BarChart2,
   FolderOpen,
-  FileText,
   Users2,
   CalendarDays,
   CreditCard,
   User,
   Megaphone,
   MessageSquare,
-  Settings,
-  Search,
   Bell,
   ChevronDown,
-  ChevronRight,
   Users,
-  GraduationCap,
-  CalendarCheck,
-  Zap,
-  CheckCircle2,
-  Building2,
-  ExternalLink,
-  Utensils,
-  Play,
   Check,
-  Download,
   Loader2,
-  ArrowLeftRight,
-  Send,
-  Plus,
-  Phone,
-  Mail,
-  Shield,
   ShieldCheck,
-  Layers,
-  Sparkles,
-  BookOpen,
-  CheckCheck,
   LogOut,
-  KeyRound,
-  Eye,
-  EyeOff,
   AlertCircle,
-  Save,
-  MapPin,
-  HardDrive,
-  RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { performSecureLogout } from '@/lib/logout';
@@ -130,7 +98,7 @@ interface UpcomingEventItem {
 }
 
 function formatClassBadge(clsStr?: string): string {
-  if (!clsStr) return '8-A';
+  if (!clsStr) return '—';
   const m = clsStr.match(/(?:Class\s*)?(\d+)\s*[-—–\s]?\s*([A-Za-z])?/i);
   if (m && m[1]) {
     return m[2] ? `${m[1]}-${m[2].toUpperCase()}` : `${m[1]}`;
@@ -139,7 +107,7 @@ function formatClassBadge(clsStr?: string): string {
 }
 
 function formatRoomBadge(roomStr?: string): string {
-  if (!roomStr) return 'R-108';
+  if (!roomStr) return '—';
   if (/^Room\s*/i.test(roomStr)) {
     return roomStr.replace(/^Room\s*/i, 'R-');
   }
@@ -160,7 +128,6 @@ export default function TeacherLandingPage() {
   const [selectedStaffId, setSelectedStaffId] = useState<string>('');
   const [activeNav, setActiveNav] = useState('dashboard');
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
   const [selectedGridDay, setSelectedGridDay] = useState<string>(() => {
     const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
       new Date().getDay()
@@ -334,23 +301,15 @@ export default function TeacherLandingPage() {
 
   // Attendance State
   const [selectedAttendanceClass, setSelectedAttendanceClass] = useState<string>('');
-  const [attendanceDate, setAttendanceDate] = useState<string>('2026-11-20');
+  const [attendanceDate, setAttendanceDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [selectedAttendancePeriod, setSelectedAttendancePeriod] = useState<string>('Full Day Morning Roll Call');
   const [attendanceRoster, setAttendanceRoster] = useState<Record<string, 'present' | 'absent' | 'late' | 'excused'>>({});
   const [attendanceSaving, setAttendanceSaving] = useState(false);
   const [attendanceSaved, setAttendanceSaved] = useState(false);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
 
-  // Assignment State
-  const [showCreateAssignment, setShowCreateAssignment] = useState(false);
-  const [assignmentForm, setAssignmentForm] = useState({
-    title: '',
-    subject: '',
-    class_target: '',
-    due_date: '2026-11-28',
-    instructions: '',
-  });
-  const [assignmentCreating, setAssignmentCreating] = useState(false);
-  const [assignmentCreated, setAssignmentCreated] = useState(false);
+  // Signal to open the Create Assignment modal inside TeacherAssignmentsView
+  const [openCreateAssignmentSignal, setOpenCreateAssignmentSignal] = useState(0);
 
   // Leave State
   const [leaveForm, setLeaveForm] = useState({
@@ -361,20 +320,17 @@ export default function TeacherLandingPage() {
   });
   const [leaveSubmitting, setLeaveSubmitting] = useState(false);
   const [leaveSubmitted, setLeaveSubmitted] = useState(false);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   // Marks State
   const [selectedMarksClass, setSelectedMarksClass] = useState<string>('');
-  const [marksSaving, setMarksSaving] = useState(false);
-  const [marksSaved, setMarksSaved] = useState(false);
-
-  // Timetable Day Tab State
-  const [selectedTimetableDay, setSelectedTimetableDay] = useState<string>('All');
 
   // Broadcast Message State
   const [broadcastMessage, setBroadcastMessage] = useState('');
   const [broadcastTarget, setBroadcastTarget] = useState('');
   const [broadcastSending, setBroadcastSending] = useState(false);
   const [broadcastSent, setBroadcastSent] = useState(false);
+  const [broadcastError, setBroadcastError] = useState<string | null>(null);
 
   // Class View active class tab
   const [selectedClassTab, setSelectedClassTab] = useState<string>('');
@@ -460,63 +416,50 @@ export default function TeacherLandingPage() {
     setActiveNav('attendance');
   };
 
-  // Save Attendance to Backend
+  // Save Attendance to teacher-scoped Backend API
   const handleSaveAttendance = async () => {
+    const records = attendanceStudents.map((s: any) => ({
+      student_id: s.id,
+      status: (attendanceRoster[s.id] || 'present').toUpperCase(),
+    }));
+    if (records.length === 0) {
+      setAttendanceError('No students available in this class to mark attendance.');
+      return;
+    }
+
     try {
       setAttendanceSaving(true);
-      const res = await fetch('/api/teacher/dashboard', {
+      setAttendanceError(null);
+      const res = await fetch('/api/teacher/attendance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'save_attendance',
           staff_id: teacher?.id,
-          payload: {
-            class_name: selectedAttendanceClass,
-            date: attendanceDate,
-            period: selectedAttendancePeriod,
-            roster: attendanceRoster,
-          },
+          date: attendanceDate,
+          records,
         }),
       });
       const resJson = await res.json();
-      if (resJson.success) {
+      if (res.ok && resJson.success) {
         setAttendanceSaved(true);
         setTimeout(() => setAttendanceSaved(false), 3000);
+        fetchDashboard(teacher?.id);
+      } else {
+        setAttendanceError(resJson.error || 'Failed to save attendance.');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setAttendanceError(err?.message || 'Network error while saving attendance.');
     } finally {
       setAttendanceSaving(false);
     }
   };
 
-  // Create Assignment via Backend
-  const handleCreateAssignment = async (e: React.FormEvent) => {
-    e.preventDefault();
-    try {
-      setAssignmentCreating(true);
-      setAssignmentCreated(true);
-      setTimeout(() => {
-        setAssignmentCreated(false);
-        setShowCreateAssignment(false);
-        setAssignmentForm({
-          title: '',
-          subject: '',
-          class_target: '',
-          due_date: '2026-11-28',
-          instructions: '',
-        });
-      }, 1500);
-    } finally {
-      setAssignmentCreating(false);
-    }
-  };
-
-  // Apply Leave via Backend (Direct write to Supabase institutional_staff.leave_details)
+  // Apply Leave via Backend
   const handleApplyLeave = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setLeaveSubmitting(true);
+      setLeaveError(null);
       const res = await fetch('/api/teacher/dashboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -527,8 +470,7 @@ export default function TeacherLandingPage() {
         }),
       });
       const resJson = await res.json();
-      if (resJson.success && resJson.leave_details) {
-        // Update local teacher leave details instantly
+      if (res.ok && resJson.success && resJson.leave_details) {
         setData((prev: any) => ({
           ...prev,
           teacher: {
@@ -546,42 +488,22 @@ export default function TeacherLandingPage() {
             reason: '',
           });
         }, 1500);
+      } else {
+        setLeaveError(resJson.error || 'Failed to submit leave application.');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setLeaveError(err?.message || 'Network error while submitting leave application.');
     } finally {
       setLeaveSubmitting(false);
     }
   };
 
-  // Save Marks via Backend
-  const handleSaveMarks = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-    try {
-      setMarksSaving(true);
-      await fetch('/api/teacher/dashboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_marks',
-          staff_id: teacher?.id,
-          payload: { class_name: selectedMarksClass },
-        }),
-      });
-      setMarksSaved(true);
-      setTimeout(() => setMarksSaved(false), 2500);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setMarksSaving(false);
-    }
-  };
-
-  // Send Broadcast via Backend (Direct write to Supabase institutional_notices)
+  // Send Broadcast via Backend
   const handleSendBroadcast = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       setBroadcastSending(true);
+      setBroadcastError(null);
       const res = await fetch('/api/teacher/dashboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -597,25 +519,27 @@ export default function TeacherLandingPage() {
         }),
       });
       const resJson = await res.json();
-      if (resJson.success) {
+      if (res.ok && resJson.success) {
         setBroadcastSent(true);
         setTimeout(() => {
           setBroadcastSent(false);
           setBroadcastMessage('');
           fetchDashboard(teacher?.id);
         }, 1500);
+      } else {
+        setBroadcastError(resJson.error || 'Failed to publish broadcast.');
       }
-    } catch (err) {
-      console.error(err);
+    } catch (err: any) {
+      setBroadcastError(err?.message || 'Network error while publishing broadcast.');
     } finally {
       setBroadcastSending(false);
     }
   };
 
-  // Derived state from Supabase response
+  // Derived state from API response
   const teacher: TeacherEntity | null = data?.teacher || null;
   const allTeachers: TeacherEntity[] = data?.allTeachers || [];
-  const institution = data?.institution || { name: 'Alpha Edu Hub' };
+  const institution = data?.institution || { name: 'Campus' };
   const classes: ClassItem[] = useMemo(() => data?.classes || [], [data?.classes]);
   const schedules: ScheduleItem[] = useMemo(() => data?.schedules || [], [data?.schedules]);
   const pendingWork: PendingWorkItem[] = data?.pendingWork || [];
@@ -638,8 +562,8 @@ export default function TeacherLandingPage() {
   const stats = data?.stats || {
     assignedClassesCount: classes.length,
     totalStudentsCount: 0,
-    attendanceRate: '96.4%',
-    pendingEvaluationsCount: 12,
+    attendanceRate: '—',
+    pendingEvaluationsCount: 0,
   };
 
   // Dynamic time greeting
@@ -663,19 +587,13 @@ export default function TeacherLandingPage() {
     year: 'numeric',
   });
 
-  // Filter timetable schedules by selected day
+  // Schedules for the active attendance period selector
   const filteredSchedules = useMemo(() => {
-    if (selectedTimetableDay === 'All') {
-      if (data?.weeklyTimetable) {
-        return Object.values(data.weeklyTimetable).flat();
-      }
-      return schedules;
+    if (data?.weeklyTimetable) {
+      return Object.values(data.weeklyTimetable).flat();
     }
-    if (data?.weeklyTimetable && data.weeklyTimetable[selectedTimetableDay]) {
-      return data.weeklyTimetable[selectedTimetableDay];
-    }
-    return schedules.filter((s) => s.day === selectedTimetableDay || s.isBreak);
-  }, [data?.weeklyTimetable, schedules, selectedTimetableDay]);
+    return schedules;
+  }, [data?.weeklyTimetable, schedules]);
 
   // Derive distinct period timings across the weekly timetable
   const distinctPeriods = useMemo(() => {
@@ -826,8 +744,8 @@ export default function TeacherLandingPage() {
     return (
       <div className="min-h-screen bg-[#F8FAFD] flex flex-col items-center justify-center p-6 text-slate-600">
         <Loader2 className="w-7 h-7 text-indigo-600 animate-spin mb-2.5" />
-        <p className="text-xs font-semibold text-slate-700">Connecting to Supabase PostgreSQL...</p>
-        <p className="text-[11px] text-slate-400 mt-0.5">Loading teacher responsibilities & timetables</p>
+        <p className="text-xs font-semibold text-slate-700">Loading faculty portal...</p>
+        <p className="text-[11px] text-slate-400 mt-0.5">Fetching your classes, schedule &amp; tasks</p>
       </div>
     );
   }
@@ -885,9 +803,7 @@ export default function TeacherLandingPage() {
                                   ? 'Admin Circulars'
                                   : activeNav === 'communication'
                                     ? 'Class Broadcasts'
-                                    : activeNav === 'settings'
-                                      ? 'Preferences'
-                                      : 'Dashboard';
+                                    : 'Dashboard';
 
   return (
     <div className="h-screen overflow-hidden bg-[#F8FCFA] text-slate-800 flex font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
@@ -904,11 +820,13 @@ export default function TeacherLandingPage() {
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
                 <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
-                  Alpha Edu Hub
+                  {institution?.app_display_name || institution?.name || 'Campus'}
                 </h1>
-                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded text-emerald-800 bg-emerald-100/80">
-                  {institution?.current_academic_year || 'AY 26-27'}
-                </span>
+                {institution?.current_academic_year && (
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded text-emerald-800 bg-emerald-100/80">
+                    {institution.current_academic_year}
+                  </span>
+                )}
               </div>
               <div className="flex items-center gap-1.5 mt-1">
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase border bg-emerald-50 border-emerald-200/80 text-[#059669]">
@@ -1026,9 +944,11 @@ export default function TeacherLandingPage() {
                       <CalendarDays className={navIconClass('leave')} />
                       <span className="truncate">Leave Quota</span>
                     </div>
-                    <span className={navBadgeClass('leave')}>
-                      {teacher?.leave_details?.casual_leave_balance || 8}d
-                    </span>
+                    {typeof teacher?.leave_details?.casual_leave_balance === 'number' && (
+                      <span className={navBadgeClass('leave')}>
+                        {teacher.leave_details.casual_leave_balance}d
+                      </span>
+                    )}
                   </button>
                 )}
 
@@ -1206,13 +1126,15 @@ export default function TeacherLandingPage() {
                 teacherFirstName={teacherFirstName}
                 teacher={teacher}
                 stats={stats}
-                todayFormatted={todayFormatted}
                 adminMessages={adminMessages}
                 pendingWork={pendingWork}
                 upcomingEvents={upcomingEvents}
                 setActiveNav={setActiveNav}
                 handleOpenAttendance={handleOpenAttendance}
-                setShowCreateAssignment={setShowCreateAssignment}
+                onOpenCreateAssignment={() => {
+                  setActiveNav('assignments');
+                  setOpenCreateAssignmentSignal((n) => n + 1);
+                }}
               />
             )}
 
@@ -1261,12 +1183,18 @@ export default function TeacherLandingPage() {
                       <div className="p-3 bg-slate-50 rounded-lg">
                         <span className="text-[10px] text-slate-400 font-bold uppercase">Enrolled Students</span>
                         <div className="font-bold text-emerald-600 text-sm mt-0.5">{currentClassDetails.studentCount} Students</div>
-                        <div className="text-[10px] text-slate-500">100% Enrollment Capacity</div>
+                        <div className="text-[10px] text-slate-500">
+                          {(currentClassDetails as any).isHomeroom ? 'Homeroom Class' : 'Assigned Section'}
+                        </div>
                       </div>
                       <div className="p-3 bg-slate-50 rounded-lg">
                         <span className="text-[10px] text-slate-400 font-bold uppercase">Subject Handled</span>
-                        <div className="font-bold text-indigo-700 text-sm mt-0.5">{teacher?.department || 'Not specified'}</div>
-                        <div className="text-[10px] text-slate-500">Curriculum Term 1</div>
+                        <div className="font-bold text-indigo-700 text-sm mt-0.5">
+                          {(currentClassDetails as any).subject || teacher?.department || 'Not specified'}
+                        </div>
+                        <div className="text-[10px] text-slate-500">
+                          {institution?.current_academic_year || 'Current Session'}
+                        </div>
                       </div>
                       <div className="p-3 bg-slate-50 rounded-lg flex flex-col justify-between">
                         <span className="text-[10px] text-slate-400 font-bold uppercase">Quick Class Action</span>
@@ -1308,19 +1236,27 @@ export default function TeacherLandingPage() {
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
-                          {allStudents.map((s: any) => (
-                            <tr key={s.id} className="hover:bg-slate-50">
-                              <td className="py-2.5 px-2 font-bold text-slate-700">{s.roll_number || '—'}</td>
-                              <td className="py-2.5 px-2 font-semibold text-slate-900">{s.full_name}</td>
-                              <td className="py-2.5 px-2 text-slate-400 font-mono text-[10px]">{s.student_code}</td>
-                              <td className="py-2.5 px-2 font-semibold text-emerald-600">{s.attendance_percentage ? `${s.attendance_percentage}%` : 'Yet to mark'}</td>
-                              <td className="py-2.5 px-2">
-                                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                  {s.status || 'Active'}
-                                </span>
+                          {(currentClassDetails.students || []).length === 0 ? (
+                            <tr>
+                              <td colSpan={5} className="py-6 text-center text-slate-400">
+                                No students enrolled in this section yet.
                               </td>
                             </tr>
-                          ))}
+                          ) : (
+                            (currentClassDetails.students || []).map((s: any) => (
+                              <tr key={s.id} className="hover:bg-slate-50">
+                                <td className="py-2.5 px-2 font-bold text-slate-700">{s.roll_number || '—'}</td>
+                                <td className="py-2.5 px-2 font-semibold text-slate-900">{s.full_name}</td>
+                                <td className="py-2.5 px-2 text-slate-400 font-mono text-[10px]">{s.student_code}</td>
+                                <td className="py-2.5 px-2 font-semibold text-emerald-600">{s.attendance_percentage != null ? `${s.attendance_percentage}%` : 'Yet to mark'}</td>
+                                <td className="py-2.5 px-2">
+                                  <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    {s.status || 'Active'}
+                                  </span>
+                                </td>
+                              </tr>
+                            ))
+                          )}
                         </tbody>
                       </table>
                     </div>
@@ -1337,9 +1273,9 @@ export default function TeacherLandingPage() {
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div className="flex items-center gap-2">
                       <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
-                        {institution?.current_academic_year || 'Academic Year 2026–2027'}
+                        {institution?.current_academic_year || 'Current Session'}
                       </span>
-                      <span className="text-xs text-slate-500 font-medium">Term 2 Schedule</span>
+                      <span className="text-xs text-slate-500 font-medium">Weekly Schedule</span>
                     </div>
 
                     {/* Legend matching Screenshot */}
@@ -1439,27 +1375,35 @@ export default function TeacherLandingPage() {
 
             {/* VIEW 4: ATTENDANCE (Live Roll Call with Real DB Persistence) */}
             {activeNav === 'attendance' && (
-              <TeacherAttendanceTab
-                classes={classes}
-                selectedAttendanceClass={selectedAttendanceClass}
-                setSelectedAttendanceClass={setSelectedAttendanceClass}
-                attendanceDate={attendanceDate}
-                setAttendanceDate={setAttendanceDate}
-                selectedAttendancePeriod={selectedAttendancePeriod}
-                setSelectedAttendancePeriod={setSelectedAttendancePeriod}
-                filteredSchedules={filteredSchedules}
-                totalEnrolled={totalEnrolled}
-                presentCount={presentCount}
-                absentCount={absentCount}
-                lateExcusedCount={lateExcusedCount}
-                attendanceStudents={attendanceStudents}
-                attendanceRoster={attendanceRoster}
-                handleMarkAllPresent={handleMarkAllPresent}
-                handleSaveAttendance={handleSaveAttendance}
-                attendanceSaving={attendanceSaving}
-                attendanceSaved={attendanceSaved}
-                handleToggleAttendance={handleToggleAttendance}
-              />
+              <div className="space-y-3">
+                {attendanceError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{attendanceError}</span>
+                  </div>
+                )}
+                <TeacherAttendanceTab
+                  classes={classes}
+                  selectedAttendanceClass={selectedAttendanceClass}
+                  setSelectedAttendanceClass={setSelectedAttendanceClass}
+                  attendanceDate={attendanceDate}
+                  setAttendanceDate={setAttendanceDate}
+                  selectedAttendancePeriod={selectedAttendancePeriod}
+                  setSelectedAttendancePeriod={setSelectedAttendancePeriod}
+                  filteredSchedules={filteredSchedules}
+                  totalEnrolled={totalEnrolled}
+                  presentCount={presentCount}
+                  absentCount={absentCount}
+                  lateExcusedCount={lateExcusedCount}
+                  attendanceStudents={attendanceStudents}
+                  attendanceRoster={attendanceRoster}
+                  handleMarkAllPresent={handleMarkAllPresent}
+                  handleSaveAttendance={handleSaveAttendance}
+                  attendanceSaving={attendanceSaving}
+                  attendanceSaved={attendanceSaved}
+                  handleToggleAttendance={handleToggleAttendance}
+                />
+              </div>
             )}
 
             {/* VIEW 5: ASSIGNMENTS (Track & Publish Coursework) */}
@@ -1467,6 +1411,7 @@ export default function TeacherLandingPage() {
               <TeacherAssignmentsView
                 teacher={teacher}
                 classes={classes}
+                openCreateSignal={openCreateAssignmentSignal}
               />
             )}
 
@@ -1484,9 +1429,6 @@ export default function TeacherLandingPage() {
                 filteredStudents={filteredStudents}
                 selectedMarksClass={selectedMarksClass}
                 setSelectedMarksClass={setSelectedMarksClass}
-                handleSaveMarks={handleSaveMarks}
-                marksSaving={marksSaving}
-                marksSaved={marksSaved}
                 studentSearchTerm={studentSearchTerm}
                 setStudentSearchTerm={setStudentSearchTerm}
                 studentClassFilter={studentClassFilter}
@@ -1495,15 +1437,20 @@ export default function TeacherLandingPage() {
               />
             )}
 
-            {/* VIEW 11: LEAVE & ATTENDANCE (Live Supabase Updates) */}
+            {/* VIEW 11: LEAVE & PAYSLIP */}
             {(activeNav === 'leave' || activeNav === 'payslip') && (
               <TeacherLeaveAndPayslipTabs
                 activeNav={activeNav}
                 teacher={teacher}
+                institution={institution}
+                leaveHistory={data?.leaveHistory || []}
+                homeroomPendingLeaves={data?.homeroomPendingLeaves || []}
+                payslips={data?.payslips || []}
                 leaveForm={leaveForm}
                 setLeaveForm={setLeaveForm}
                 leaveSubmitting={leaveSubmitting}
                 leaveSubmitted={leaveSubmitted}
+                leaveError={leaveError}
                 handleApplyLeave={handleApplyLeave}
               />
             )}
@@ -1588,8 +1535,8 @@ export default function TeacherLandingPage() {
                 setBroadcastMessage={setBroadcastMessage}
                 broadcastSending={broadcastSending}
                 broadcastSent={broadcastSent}
+                broadcastError={broadcastError}
                 handleSendBroadcast={handleSendBroadcast}
-                onOpenProfile={() => setActiveNav('profile')}
               />
             )}
           </div>

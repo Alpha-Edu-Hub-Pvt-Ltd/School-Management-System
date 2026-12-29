@@ -903,10 +903,10 @@ export function TeacherProfileTab({
                   <input
                     type={showNewFacultyPass ? 'text' : 'password'}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={newFacultyPassword}
                     onChange={(e) => setNewFacultyPassword(e.target.value)}
-                    placeholder="Min 6 characters"
+                    placeholder="Min 8 characters"
                     className="w-full h-10 px-3 pr-10 text-xs bg-slate-50/80 border border-slate-200 rounded-xl text-slate-800 font-medium focus:outline-none focus:bg-white focus:border-[#185adb]"
                   />
                   <button
@@ -931,7 +931,7 @@ export function TeacherProfileTab({
                   <input
                     type={showConfirmFacultyPass ? 'text' : 'password'}
                     required
-                    minLength={6}
+                    minLength={8}
                     value={confirmFacultyPassword}
                     onChange={(e) => setConfirmFacultyPassword(e.target.value)}
                     placeholder="Re-enter new password"
