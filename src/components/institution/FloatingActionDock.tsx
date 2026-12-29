@@ -57,7 +57,7 @@ export const FloatingActionDock: React.FC<{ children: React.ReactNode }> = ({ ch
   if (!mountNode) return null;
 
   return createPortal(
-    <div className="flex items-center h-12 bg-white/95 backdrop-blur-md rounded-full shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 px-1.5 transition-all duration-300 ease-out">
+    <div className="flex items-center h-12 bg-white/95 backdrop-blur-md rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] border border-sky-200/80 px-1.5 transition-all duration-300 ease-out">
       <div
         className={cn(
           'flex items-center overflow-hidden transition-all duration-300 ease-out',
@@ -77,7 +77,7 @@ export const FloatingActionDock: React.FC<{ children: React.ReactNode }> = ({ ch
         title={isOpen ? 'Collapse tools' : 'Expand directory tools'}
         aria-label={isOpen ? 'Collapse directory tools' : 'Expand directory tools'}
         aria-expanded={isOpen}
-        className="h-9 px-2.5 rounded-full flex items-center gap-1.5 text-slate-700 hover:bg-sky-50/80 hover:text-[#185adb] transition-colors cursor-pointer shrink-0"
+        className="h-9 px-2.5 rounded-xl flex items-center gap-1.5 text-slate-700 hover:bg-sky-50/80 hover:text-[#185adb] transition-colors cursor-pointer shrink-0"
       >
         <ChevronLeft
           className={cn(

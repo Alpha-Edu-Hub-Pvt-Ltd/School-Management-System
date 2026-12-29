@@ -215,6 +215,50 @@ export default function ResultsModule() {
     }
   }, []);
 
+  const applyDefaultEntrySelection = React.useCallback((examsList: any[]) => {
+    if (!examsList || examsList.length === 0 || entryExamId) return;
+    let restored: { examId?: string; grade?: string; section?: string; subject?: string } | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(`results_entry_sel_${institution?.id || 'default'}`);
+        if (raw) restored = JSON.parse(raw);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    const matchedExam = restored?.examId ? examsList.find((e) => e.id === restored?.examId) : null;
+    const target = matchedExam || examsList[0];
+    setEntryExamId(target.id);
+    if (matchedExam && restored) {
+      if (restored.grade) setEntryGrade(restored.grade);
+      if (restored.section) setEntrySection(restored.section);
+      if (restored.subject) setEntrySubject(restored.subject);
+      return;
+    }
+    if (Array.isArray(target.target_grades) && target.target_grades[0]) setEntryGrade(target.target_grades[0]);
+    if (Array.isArray(target.sections) && target.sections[0]) setEntrySection(target.sections[0]);
+    if (Array.isArray(target.subjects) && target.subjects[0]) {
+      setEntrySubject(typeof target.subjects[0] === 'string' ? target.subjects[0] : target.subjects[0].name);
+    }
+  }, [entryExamId, institution?.id]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !entryExamId) return;
+    try {
+      window.sessionStorage.setItem(
+        `results_entry_sel_${institution?.id || 'default'}`,
+        JSON.stringify({
+          examId: entryExamId,
+          grade: entryGrade,
+          section: entrySection,
+          subject: entrySubject,
+        })
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [institution?.id, entryExamId, entryGrade, entrySection, entrySubject]);
+
   // 1. Fetch Main Academic Results
   const fetchResultsData = async (force = false) => {
     try {
@@ -226,9 +270,7 @@ export default function ResultsModule() {
           setStudents(cached.students || []);
           setRecords(cached.records || []);
           if (cached.kpis) setKpis(cached.kpis);
-          if (cached.exams && cached.exams.length > 0 && !entryExamId) {
-            setEntryExamId(cached.exams[0].id);
-          }
+          applyDefaultEntrySelection(cached.exams || []);
           setLoading(false);
           return;
         }
@@ -252,15 +294,7 @@ export default function ResultsModule() {
         setRecords(data.records || []);
         if (data.kpis) setKpis(data.kpis);
 
-        if (data.exams && data.exams.length > 0 && !entryExamId) {
-          const first = data.exams[0];
-          setEntryExamId(first.id);
-          if (Array.isArray(first.target_grades) && first.target_grades[0]) setEntryGrade(first.target_grades[0]);
-          if (Array.isArray(first.sections) && first.sections[0]) setEntrySection(first.sections[0]);
-          if (Array.isArray(first.subjects) && first.subjects[0]) {
-            setEntrySubject(typeof first.subjects[0] === 'string' ? first.subjects[0] : first.subjects[0].name);
-          }
-        }
+        applyDefaultEntrySelection(data.exams || []);
       }
     } catch (err) {
       console.error('Failed to fetch results:', err);
@@ -282,15 +316,13 @@ export default function ResultsModule() {
         setStudents(cached.students || []);
         setRecords(cached.records || []);
         if (cached.kpis) setKpis(cached.kpis);
-        if (cached.exams && cached.exams.length > 0 && !entryExamId) {
-          setEntryExamId(cached.exams[0].id);
-        }
+        applyDefaultEntrySelection(cached.exams || []);
         setLoading(false);
         return;
       }
     }
     fetchResultsDataRef.current?.();
-  }, [institution?.id, selectedExamId, selectedGrade, selectedSection, selectedSubject, entryExamId]);
+  }, [institution?.id, selectedExamId, selectedGrade, selectedSection, selectedSubject, entryExamId, applyDefaultEntrySelection]);
 
   // 2. Fetch Marks Entry Roster
   const fetchMarksRoster = async () => {
@@ -1405,13 +1437,18 @@ export default function ResultsModule() {
                           {/* Marks Obtained Input */}
                           <td className="py-2 px-3">
                             <input
-                              type="number"
-                              min={0}
-                              max={item.max_marks || 100}
+                              type="text"
+                              inputMode="decimal"
                               disabled={item.is_absent}
-                              value={marksVal}
+                              value={marksVal === '' ? '' : String(marksVal)}
                               onChange={(e) => {
-                                const val = e.target.value === '' ? null : Number(e.target.value);
+                                const raw = e.target.value.replace(/[^0-9.]/g, '');
+                                const maxLim = Number(item.max_marks || 100);
+                                let val: number | null = raw === '' ? null : Number(raw);
+                                if (val !== null) {
+                                  if (!Number.isFinite(val)) return;
+                                  val = Math.min(maxLim, Math.max(0, val));
+                                }
                                 const updated = [...entryRoster];
                                 updated[idx].marks_obtained = val;
                                 setEntryRoster(updated);
@@ -1439,32 +1476,42 @@ export default function ResultsModule() {
                           {/* Grace Marks */}
                           <td className="py-2 px-3">
                             <input
-                              type="number"
-                              min={0}
-                              max={10}
-                              value={item.grace_marks || 0}
+                              type="text"
+                              inputMode="decimal"
+                              disabled={item.is_absent}
+                              value={item.grace_marks ? String(item.grace_marks) : ''}
+                              placeholder="0"
                               onChange={(e) => {
+                                const raw = e.target.value.replace(/[^0-9.]/g, '');
+                                let val = raw === '' ? 0 : Number(raw);
+                                if (!Number.isFinite(val)) return;
+                                val = Math.min(10, Math.max(0, val));
                                 const updated = [...entryRoster];
-                                updated[idx].grace_marks = Number(e.target.value);
+                                updated[idx].grace_marks = val;
                                 setEntryRoster(updated);
                               }}
-                              className="w-16 px-2 py-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none"
+                              className="w-16 px-2 py-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 disabled:opacity-50"
                             />
                           </td>
 
                           {/* Moderation Marks */}
                           <td className="py-2 px-3">
                             <input
-                              type="number"
-                              min={0}
-                              max={10}
-                              value={item.moderation_marks || 0}
+                              type="text"
+                              inputMode="decimal"
+                              disabled={item.is_absent}
+                              value={item.moderation_marks ? String(item.moderation_marks) : ''}
+                              placeholder="0"
                               onChange={(e) => {
+                                const raw = e.target.value.replace(/[^0-9.]/g, '');
+                                let val = raw === '' ? 0 : Number(raw);
+                                if (!Number.isFinite(val)) return;
+                                val = Math.min(10, Math.max(0, val));
                                 const updated = [...entryRoster];
-                                updated[idx].moderation_marks = Number(e.target.value);
+                                updated[idx].moderation_marks = val;
                                 setEntryRoster(updated);
                               }}
-                              className="w-16 px-2 py-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none"
+                              className="w-16 px-2 py-1 text-xs font-mono text-slate-700 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:bg-slate-100 disabled:opacity-50"
                             />
                           </td>
 

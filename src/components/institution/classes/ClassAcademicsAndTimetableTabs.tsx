@@ -9,7 +9,6 @@ import {
   Trash2,
   Clock,
   Send,
-  CreditCard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -35,10 +34,6 @@ interface ClassAcademicsTabProps {
   handleSaveAcademics: (e: React.FormEvent) => void;
   handleInviteHomeroomTeacher?: () => void;
   busy: string | null;
-  feeForm: Record<string, number>;
-  setFeeForm: React.Dispatch<React.SetStateAction<any>>;
-  totalFeePreview: number;
-  handleSaveFeeStructure: (e: React.FormEvent) => void;
   currentClassSubjects: any[];
   subjectsCatalog: any[];
   handleSeedStandardSubjects: () => void;
@@ -66,10 +61,6 @@ export function ClassAcademicsTab({
   setAcademicsForm,
   handleSaveAcademics,
   busy,
-  feeForm,
-  setFeeForm,
-  totalFeePreview,
-  handleSaveFeeStructure,
   currentClassSubjects,
   subjectsCatalog,
   handleSeedStandardSubjects,
@@ -365,49 +356,6 @@ export function ClassAcademicsTab({
           </form>
         </div>
       </div>
-
-      {/* 3. ANNUAL FEE PLAN */}
-      <form onSubmit={handleSaveFeeStructure} className="bg-white rounded-2xl border border-slate-200 overflow-hidden text-xs">
-        <div className="px-5 py-3.5 bg-slate-50/70 border-b border-slate-100 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-[#185adb]" />
-            <span className="text-sm font-semibold text-slate-900">Annual Fee Plan</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold text-emerald-700">
-              ₹{totalFeePreview.toLocaleString('en-IN')} / yr
-            </span>
-            <button
-              type="submit"
-              disabled={busy === 'fees'}
-              className="px-4 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold disabled:opacity-50 cursor-pointer"
-            >
-              {busy === 'fees' ? 'Saving...' : 'Save Fee Plan'}
-            </button>
-          </div>
-        </div>
-
-        <div className="p-5 grid grid-cols-2 sm:grid-cols-5 gap-3">
-          {[
-            { key: 'tuition_fee', label: 'Tuition' },
-            { key: 'development_fee', label: 'Development' },
-            { key: 'laboratory_fee', label: 'Lab' },
-            { key: 'library_fee', label: 'Library' },
-            { key: 'sports_activity_fee', label: 'Sports' },
-          ].map((f) => (
-            <div key={f.key}>
-              <label className="block font-medium text-slate-600 mb-1 whitespace-nowrap">{f.label}</label>
-              <input
-                type="number"
-                min={0}
-                value={feeForm[f.key] ?? 0}
-                onChange={(e) => setFeeForm({ ...feeForm, [f.key]: Number(e.target.value) })}
-                className="w-full h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl font-mono"
-              />
-            </div>
-          ))}
-        </div>
-      </form>
     </div>
   );
 }

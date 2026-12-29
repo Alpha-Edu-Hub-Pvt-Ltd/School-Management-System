@@ -4,7 +4,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import {
   Plus, X, Loader2, RefreshCw, Trash2, CheckCircle2,
-  AlertCircle, ExternalLink, Search, Copy, UserPlus,
+  AlertCircle, Search, Copy, UserPlus,
   ArrowRightLeft, ArrowLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2, FileSpreadsheet
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -101,7 +101,7 @@ export default function ClassesDirectoryPage() {
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [inspectedStudent, setInspectedStudent] = useState<any | null>(null);
 
-  // Academics State (Homeroom + Subjects Chip Editor + Room + Capacity + Fee Plan)
+  // Academics State (Homeroom + Subjects Chip Editor + Room + Capacity)
   const [academicsForm, setAcademicsForm] = useState({
     class_label: '',
     room_number: '',
@@ -118,13 +118,6 @@ export default function ClassesDirectoryPage() {
     max_marks: 100,
     passing_marks: 33,
     periods_per_week: 5,
-  });
-  const [feeForm, setFeeForm] = useState({
-    tuition_fee: 0,
-    development_fee: 0,
-    laboratory_fee: 0,
-    library_fee: 0,
-    sports_activity_fee: 0,
   });
 
   // Timetable Cell Editor Modal
@@ -270,14 +263,6 @@ export default function ClassesDirectoryPage() {
     setRosterSearch('');
     setSearchOpen(false);
     setInspectedStudent(null);
-    const fs = currentClass.fee_structure;
-    setFeeForm({
-      tuition_fee: Number(fs?.tuition_fee || 0),
-      development_fee: Number(fs?.development_fee || 0),
-      laboratory_fee: Number(fs?.laboratory_fee || 0),
-      library_fee: Number(fs?.library_fee || 0),
-      sports_activity_fee: Number(fs?.sports_activity_fee || 0),
-    });
     setAcademicsForm({
       class_label: currentClass.class_label || `${currentClass.class_grade}-${currentClass.section}`,
       room_number: currentClass.room_number || '',
@@ -714,34 +699,6 @@ export default function ClassesDirectoryPage() {
     }
   };
 
-  const handleSaveFeeStructure = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentClass) return;
-    try {
-      setBusy('fees');
-      const res = await fetch('/api/institution/classes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_fee_structure',
-          class_id: currentClass.id,
-          class_grade: currentClass.class_grade,
-          academic_year: currentClass.academic_year,
-          ...feeForm,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        notify(json.message);
-        await fetchData();
-      } else {
-        notify(json.error || 'Save failed', 'error');
-      }
-    } finally {
-      setBusy(null);
-    }
-  };
-
   const handleSaveSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentClass || !editingCell || !slotForm.subject || !slotForm.teacher_id) return;
@@ -932,13 +889,6 @@ export default function ClassesDirectoryPage() {
     }
     setSubjectDraft('');
   };
-
-  const totalFeePreview =
-    Number(feeForm.tuition_fee || 0) +
-    Number(feeForm.development_fee || 0) +
-    Number(feeForm.laboratory_fee || 0) +
-    Number(feeForm.library_fee || 0) +
-    Number(feeForm.sports_activity_fee || 0);
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-12">
@@ -1235,19 +1185,6 @@ export default function ClassesDirectoryPage() {
                       <span className="text-slate-700 font-medium tabular-nums">
                         {currentClass.active_count || 0} Active Students
                       </span>
-                      <span className="text-slate-300">•</span>
-                      <Link
-                        href="/institution/fees"
-                        className="inline-flex items-center gap-1 font-medium text-[#185adb] hover:underline"
-                      >
-                        <span>
-                          Fee Plan:{' '}
-                          {currentClass.fee_structure
-                            ? `₹${Number(currentClass.fee_structure.total_annual_fee).toLocaleString('en-IN')}`
-                            : 'Unset'}
-                        </span>
-                        <ExternalLink className="w-3 h-3" />
-                      </Link>
                     </div>
                   </div>
 
@@ -1620,7 +1557,7 @@ export default function ClassesDirectoryPage() {
                 </div>
               )}
 
-              {/* TAB 2: ACADEMICS (Homeroom, Subjects Chips & Class Fee Plan) */}
+              {/* TAB 2: ACADEMICS (Homeroom, Subjects Chips & Curriculum) */}
               {mainTab === 'academics' && (
                 <ClassAcademicsTab
                   currentClass={currentClass}
@@ -1635,10 +1572,6 @@ export default function ClassesDirectoryPage() {
                   handleSaveAcademics={handleSaveAcademics}
                   handleInviteHomeroomTeacher={handleInviteHomeroomTeacher}
                   busy={busy}
-                  feeForm={feeForm}
-                  setFeeForm={setFeeForm}
-                  totalFeePreview={totalFeePreview}
-                  handleSaveFeeStructure={handleSaveFeeStructure}
                   currentClassSubjects={currentClassSubjects}
                   subjectsCatalog={subjectsCatalog}
                   handleSeedStandardSubjects={handleSeedStandardSubjects}

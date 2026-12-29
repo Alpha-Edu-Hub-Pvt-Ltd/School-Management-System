@@ -13,6 +13,8 @@ import {
   Megaphone,
   BarChart3,
   ChevronRight,
+  ChevronUp,
+  ChevronDown,
   Users,
   GraduationCap,
   LayoutGrid,
@@ -78,6 +80,28 @@ export const InstitutionTopNav: React.FC = () => {
   const [unreadCount, setUnreadCount] = useState(2);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isHeroCollapsed, setIsHeroCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('alpha_dashboard_hero_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const toggleHeroCollapsed = () => {
+    setShowNotifications(false);
+    setShowProfileMenu(false);
+    setIsHeroCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('alpha_dashboard_hero_collapsed', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   // Cmd/Ctrl+K Quick Search Palette
   const [showQuickSearch, setShowQuickSearch] = useState(false);
@@ -282,8 +306,24 @@ export const InstitutionTopNav: React.FC = () => {
   if (isDashboard) {
     return (
       <div className="w-full select-none">
-        {/* Clean Hero Banner */}
         <div
+          className={cn(
+            'grid transition-[grid-template-rows,opacity,transform] duration-300 ease-out origin-top',
+            isHeroCollapsed
+              ? 'grid-rows-[0fr] opacity-0 -translate-y-2 pointer-events-none'
+              : 'grid-rows-[1fr] opacity-100 translate-y-0'
+          )}
+        >
+          <div
+            className={cn(
+              'min-h-0',
+              isHeroCollapsed || (!showNotifications && !showProfileMenu)
+                ? 'overflow-hidden pb-1'
+                : 'overflow-visible pb-1'
+            )}
+          >
+            {/* Clean Hero Banner */}
+            <div
           style={
             brandPrimary
               ? { background: `linear-gradient(120deg, ${brandPrimary}, #0f172a)` }
@@ -513,9 +553,34 @@ export const InstitutionTopNav: React.FC = () => {
                   </div>
                 </div>
               </div>
-          <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#185adb] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+              <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-[#185adb] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
             </Link>
           </div>
+        </div>
+          </div>
+        </div>
+
+        {/* Centered Bulge-Out Toggle Tab below Upcoming Events | Announcements divider */}
+        <div className={cn('relative z-30 flex justify-center', isHeroCollapsed ? '-mt-1' : '-mt-1.5')}>
+          <button
+            type="button"
+            onClick={toggleHeroCollapsed}
+            title={isHeroCollapsed ? 'Show dashboard header' : 'Hide dashboard header'}
+            aria-label={isHeroCollapsed ? 'Show dashboard header' : 'Hide dashboard header'}
+            aria-expanded={!isHeroCollapsed}
+            className={cn(
+              'group inline-flex items-center justify-center gap-1 h-5 px-4 bg-white border border-slate-200/90 text-slate-400 hover:text-[#185adb] hover:bg-sky-50/80 transition-all duration-200 cursor-pointer shadow-[0_4px_12px_rgba(15,23,42,0.06)]',
+              isHeroCollapsed
+                ? 'rounded-full border-slate-200 h-6 px-4 text-slate-500'
+                : 'rounded-b-xl border-t-0'
+            )}
+          >
+            {isHeroCollapsed ? (
+              <ChevronDown className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-y-0.5" />
+            ) : (
+              <ChevronUp className="w-3.5 h-3.5 transition-transform duration-200 group-hover:-translate-y-0.5" />
+            )}
+          </button>
         </div>
       </div>
     );
