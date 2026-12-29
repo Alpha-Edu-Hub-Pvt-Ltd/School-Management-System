@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { authenticateRequest } from '@/lib/auth/guards';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
@@ -233,6 +234,25 @@ export async function POST(request: Request) {
         `${source} ${direction} punch for ${holderType} ${holderName} (${holderCode}) • Card: ${resolvedUid} • ${location}`,
       ]
     ).catch(() => {});
+
+    if (holderType === 'STUDENT' && holderId) {
+      const punchTimeLabel = new Date().toLocaleTimeString('en-IN', {
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+        timeZone: 'Asia/Kolkata',
+      });
+      void dispatchInstitutionalPush({
+        institutionId: instId,
+        targetRoles: ['STUDENT', 'PARENT'],
+        targetUserIds: [holderId],
+        category: 'circular',
+        title: direction === 'OUT' ? 'Checked Out' : 'Checked In',
+        body: `Checked ${direction === 'OUT' ? 'out' : 'in'} at ${location} • ${punchTimeLabel}`,
+        route: '/(student)/attendance',
+        data: { punchId: punchRows[0]?.id, cardUid: resolvedUid },
+      }).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,

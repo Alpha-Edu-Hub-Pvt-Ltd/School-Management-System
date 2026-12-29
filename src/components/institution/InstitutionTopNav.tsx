@@ -62,7 +62,10 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/notices')) return 'Notices';
   if (pathname.startsWith('/institution/analysis')) return 'Analysis';
   if (pathname.startsWith('/institution/grievances')) return 'Grievances & RMS';
-  if (pathname.startsWith('/operations/transport')) return 'Transport & Fleet';
+  if (pathname.startsWith('/operations/transport/routes')) return 'Routes & Checkpoints';
+  if (pathname.startsWith('/operations/transport/drivers')) return 'Drivers & Conductors';
+  if (pathname.startsWith('/operations/transport/logs')) return 'Conductor Log';
+  if (pathname.startsWith('/operations/transport')) return 'Buses & Live Status';
   if (pathname.startsWith('/institution/activity-logs')) return 'Activity & Logs';
   if (pathname.startsWith('/institution/settings')) return 'Settings';
   if (pathname.startsWith('/institution/assignments')) return 'Assignments';
