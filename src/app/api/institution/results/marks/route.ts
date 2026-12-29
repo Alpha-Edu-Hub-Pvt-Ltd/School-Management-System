@@ -88,13 +88,13 @@ export async function GET(request: Request) {
 
     if (subject && subject !== 'All') {
       marksParams.push(subject);
-      marksSql += ` AND subject = $${marksParams.length}`;
+      marksSql += ` AND LOWER(TRIM(subject)) = LOWER(TRIM($${marksParams.length}))`;
     }
 
     const existingMarks = await query(marksSql, marksParams);
     const marksMap: Record<string, any> = {};
     existingMarks.forEach((m) => {
-      marksMap[`${m.student_id}_${m.subject}`] = m;
+      marksMap[`${m.student_id}_${String(m.subject || '').trim().toLowerCase()}`] = m;
     });
 
     // 4. Construct entry roster using class-specific papers & curricula before generic exam subjects
@@ -154,7 +154,7 @@ export async function GET(request: Request) {
     const defaultPassingMarks = matchedSubConfig?.passing_marks ?? null;
 
     const roster = students.map((stu) => {
-      const key = `${stu.id}_${activeSubject}`;
+      const key = `${stu.id}_${String(activeSubject || '').trim().toLowerCase()}`;
       const existing = marksMap[key];
 
       return {

@@ -12,6 +12,9 @@ import {
   Users,
   X,
   Loader2,
+  Pencil,
+  ChevronDown,
+  AlertTriangle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
@@ -114,6 +117,36 @@ export default function FeesModulePage() {
     applyToStudents: true,
   });
 
+  // Inline Structure Dropdown Breakdown Editor
+  const [editingStructId, setEditingStructId] = useState<string | null>(null);
+  const [inlineStructForm, setInlineStructForm] = useState({
+    class_id: '',
+    class_label: '',
+    academic_year: '2026-2027',
+    tuition_fee: '',
+    development_fee: '',
+    laboratory_fee: '',
+    library_fee: '',
+    sports_activity_fee: '',
+    previous_total: 0,
+    applyToStudents: true,
+  });
+
+  // Confirmation Modal Payload before Finalizing Fee Structure Update
+  const [pendingStructConfirm, setPendingStructConfirm] = useState<{
+    source: 'inline' | 'modal';
+    class_id: string;
+    class_label: string;
+    academic_year: string;
+    tuition_fee: number;
+    development_fee: number;
+    laboratory_fee: number;
+    library_fee: number;
+    sports_activity_fee: number;
+    previous_total: number | null;
+    apply_to_students: boolean;
+  } | null>(null);
+
   const loadFees = async () => {
     try {
       setLoading(true);
@@ -153,6 +186,62 @@ export default function FeesModulePage() {
     setIsPayOpen(true);
   };
 
+  const sanitizeFeeInput = (val: string) => {
+    const cleaned = val.replace(/[^0-9.]/g, '');
+    const parts = cleaned.split('.');
+    return parts.length > 2 ? `${parts[0]}.${parts.slice(1).join('')}` : cleaned;
+  };
+
+  const openInlineStructEditor = (fs: FeeStructure) => {
+    if (editingStructId === fs.id) {
+      setEditingStructId(null);
+      return;
+    }
+    const matchedClass =
+      classes.find((c) => c.id === fs.class_id) ||
+      classes.find(
+        (c) =>
+          c.class_grade.toLowerCase() === String(fs.class_grade || '').toLowerCase() &&
+          (!fs.section || c.section.toUpperCase() === String(fs.section || '').toUpperCase())
+      ) ||
+      classes.find((c) => c.class_grade.toLowerCase() === String(fs.class_grade || '').toLowerCase());
+
+    setEditingStructId(fs.id);
+    setInlineStructForm({
+      class_id: fs.class_id || matchedClass?.id || '',
+      class_label: fs.class_label || `${fs.class_grade}${fs.section ? `-${fs.section}` : ''}`,
+      academic_year: fs.academic_year || '2026-2027',
+      tuition_fee: Number(fs.tuition_fee || 0) ? String(Number(fs.tuition_fee)) : '',
+      development_fee: Number(fs.development_fee || 0) ? String(Number(fs.development_fee)) : '',
+      laboratory_fee: Number(fs.laboratory_fee || 0) ? String(Number(fs.laboratory_fee)) : '',
+      library_fee: Number(fs.library_fee || 0) ? String(Number(fs.library_fee)) : '',
+      sports_activity_fee: Number(fs.sports_activity_fee || 0) ? String(Number(fs.sports_activity_fee)) : '',
+      previous_total: Number(fs.total_annual_fee || 0),
+      applyToStudents: true,
+    });
+  };
+
+  const requestInlineStructConfirm = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inlineStructForm.class_id) {
+      showToast('Could not resolve class for this fee structure.', 'error');
+      return;
+    }
+    setPendingStructConfirm({
+      source: 'inline',
+      class_id: inlineStructForm.class_id,
+      class_label: inlineStructForm.class_label,
+      academic_year: inlineStructForm.academic_year.trim() || '2026-2027',
+      tuition_fee: Number(inlineStructForm.tuition_fee) || 0,
+      development_fee: Number(inlineStructForm.development_fee) || 0,
+      laboratory_fee: Number(inlineStructForm.laboratory_fee) || 0,
+      library_fee: Number(inlineStructForm.library_fee) || 0,
+      sports_activity_fee: Number(inlineStructForm.sports_activity_fee) || 0,
+      previous_total: inlineStructForm.previous_total,
+      apply_to_students: inlineStructForm.applyToStudents,
+    });
+  };
+
   const handleSaveStructure = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!structForm.class_id) {
@@ -160,13 +249,30 @@ export default function FeesModulePage() {
       return;
     }
 
-    const tuition = Number(structForm.tuition_fee) || 0;
-    const development = Number(structForm.development_fee) || 0;
-    const lab = Number(structForm.laboratory_fee) || 0;
-    const library = Number(structForm.library_fee) || 0;
-    const sports = Number(structForm.sports_activity_fee) || 0;
-    const total = tuition + development + lab + library + sports;
+    const matchedClass = classes.find((c) => c.id === structForm.class_id);
+    const existingStruct = structures.find(
+      (s) =>
+        s.class_id === structForm.class_id ||
+        (matchedClass && s.class_grade.toLowerCase() === matchedClass.class_grade.toLowerCase())
+    );
 
+    setPendingStructConfirm({
+      source: 'modal',
+      class_id: structForm.class_id,
+      class_label: matchedClass ? matchedClass.class_label || `${matchedClass.class_grade}-${matchedClass.section}` : 'Selected Class',
+      academic_year: structForm.academic_year.trim() || '2026-2027',
+      tuition_fee: Number(structForm.tuition_fee) || 0,
+      development_fee: Number(structForm.development_fee) || 0,
+      laboratory_fee: Number(structForm.laboratory_fee) || 0,
+      library_fee: Number(structForm.library_fee) || 0,
+      sports_activity_fee: Number(structForm.sports_activity_fee) || 0,
+      previous_total: existingStruct ? Number(existingStruct.total_annual_fee || 0) : null,
+      apply_to_students: structForm.applyToStudents,
+    });
+  };
+
+  const executeConfirmSaveStructure = async () => {
+    if (!pendingStructConfirm) return;
     try {
       setIsSavingStruct(true);
       const res = await fetch('/api/institution/fees', {
@@ -174,14 +280,14 @@ export default function FeesModulePage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'save_structure',
-          class_id: structForm.class_id,
-          academic_year: structForm.academic_year,
-          tuition_fee: tuition,
-          development_fee: development,
-          laboratory_fee: lab,
-          library_fee: library,
-          sports_activity_fee: sports,
-          apply_to_students: structForm.applyToStudents,
+          class_id: pendingStructConfirm.class_id,
+          academic_year: pendingStructConfirm.academic_year,
+          tuition_fee: pendingStructConfirm.tuition_fee,
+          development_fee: pendingStructConfirm.development_fee,
+          laboratory_fee: pendingStructConfirm.laboratory_fee,
+          library_fee: pendingStructConfirm.library_fee,
+          sports_activity_fee: pendingStructConfirm.sports_activity_fee,
+          apply_to_students: pendingStructConfirm.apply_to_students,
         }),
       });
       const data = await res.json();
@@ -190,12 +296,17 @@ export default function FeesModulePage() {
       }
 
       showToast(
-        structForm.applyToStudents && typeof data.syncedStudents === 'number'
+        pendingStructConfirm.apply_to_students && typeof data.syncedStudents === 'number'
           ? `Fee structure saved & synced to ${data.syncedStudents} student(s)`
           : 'Fee structure saved',
         'success'
       );
-      setIsStructOpen(false);
+      if (pendingStructConfirm.source === 'modal') {
+        setIsStructOpen(false);
+      } else {
+        setEditingStructId(null);
+      }
+      setPendingStructConfirm(null);
       loadFees();
     } catch (err: any) {
       showToast(err.message || 'Save failed', 'error');
@@ -454,32 +565,176 @@ export default function FeesModulePage() {
                 <th className="py-3 px-4">Library</th>
                 <th className="py-3 px-4">Sports</th>
                 <th className="py-3 px-4 text-right">Total Annual</th>
+                <th className="py-3 px-4 text-right w-24">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-xs">
               {structures.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
+                  <td colSpan={9} className="py-12 text-center text-slate-400">
                     No fee structures
                   </td>
                 </tr>
               ) : (
-                structures.map((fs) => (
-                  <tr key={fs.id} className="hover:bg-slate-50/60">
-                    <td className="py-3 px-4 font-bold text-slate-900">
-                      {fs.class_label || `${fs.class_grade}${fs.section ? `-${fs.section}` : ''}`}
-                    </td>
-                    <td className="py-3 px-4 text-slate-500">{fs.academic_year}</td>
-                    <td className="py-3 px-4 font-mono">₹{Number(fs.tuition_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 font-mono">₹{Number(fs.development_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 font-mono">₹{Number(fs.laboratory_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 font-mono">₹{Number(fs.library_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 font-mono">₹{Number(fs.sports_activity_fee || 0).toLocaleString('en-IN')}</td>
-                    <td className="py-3 px-4 text-right font-semibold text-[#185adb]">
-                      ₹{Number(fs.total_annual_fee || 0).toLocaleString('en-IN')}
-                    </td>
-                  </tr>
-                ))
+                structures.map((fs) => {
+                  const isEditing = editingStructId === fs.id;
+                  const inlineTotal =
+                    (Number(inlineStructForm.tuition_fee) || 0) +
+                    (Number(inlineStructForm.development_fee) || 0) +
+                    (Number(inlineStructForm.laboratory_fee) || 0) +
+                    (Number(inlineStructForm.library_fee) || 0) +
+                    (Number(inlineStructForm.sports_activity_fee) || 0);
+                  const delta = inlineTotal - inlineStructForm.previous_total;
+
+                  return (
+                    <React.Fragment key={fs.id}>
+                      <tr className={cn('hover:bg-slate-50/60 transition-colors', isEditing && 'bg-sky-50/40')}>
+                        <td className="py-3 px-4 font-bold text-slate-900">
+                          {fs.class_label || `${fs.class_grade}${fs.section ? `-${fs.section}` : ''}`}
+                        </td>
+                        <td className="py-3 px-4 text-slate-500">{fs.academic_year}</td>
+                        <td className="py-3 px-4 font-mono">₹{Number(fs.tuition_fee || 0).toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 font-mono">₹{Number(fs.development_fee || 0).toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 font-mono">₹{Number(fs.laboratory_fee || 0).toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 font-mono">₹{Number(fs.library_fee || 0).toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 font-mono">₹{Number(fs.sports_activity_fee || 0).toLocaleString('en-IN')}</td>
+                        <td className="py-3 px-4 text-right font-semibold text-[#185adb]">
+                          ₹{Number(fs.total_annual_fee || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-4 text-right">
+                          <button
+                            type="button"
+                            onClick={() => openInlineStructEditor(fs)}
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-semibold transition-colors cursor-pointer',
+                              isEditing
+                                ? 'bg-[#185adb] text-white'
+                                : 'bg-slate-100 hover:bg-sky-50 text-slate-700 hover:text-[#185adb]'
+                            )}
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>{isEditing ? 'Close' : 'Edit'}</span>
+                            <ChevronDown className={cn('w-3 h-3 transition-transform', isEditing && 'rotate-180')} />
+                          </button>
+                        </td>
+                      </tr>
+
+                      {isEditing && (
+                        <tr className="bg-slate-50/90">
+                          <td colSpan={9} className="p-4 border-t border-sky-100">
+                            <form onSubmit={requestInlineStructConfirm} className="space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+                                <div className="flex items-center gap-2.5">
+                                  <span className="text-xs font-bold text-slate-900">
+                                    {inlineStructForm.class_label} Fee Breakdown
+                                  </span>
+                                  <span className="text-[11px] font-medium text-slate-500">
+                                    Previous: ₹{inlineStructForm.previous_total.toLocaleString('en-IN')}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <span className="text-xs font-semibold text-slate-600">Session</span>
+                                  <input
+                                    type="text"
+                                    required
+                                    value={inlineStructForm.academic_year}
+                                    onChange={(e) =>
+                                      setInlineStructForm((prev) => ({ ...prev, academic_year: e.target.value }))
+                                    }
+                                    className="w-28 h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+                                {[
+                                  { key: 'tuition_fee', label: 'Tuition Fee' },
+                                  { key: 'development_fee', label: 'Development' },
+                                  { key: 'laboratory_fee', label: 'Laboratory' },
+                                  { key: 'library_fee', label: 'Library' },
+                                  { key: 'sports_activity_fee', label: 'Sports & Activity' },
+                                ].map((field) => (
+                                  <div key={field.key}>
+                                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                                      {field.label}
+                                    </label>
+                                    <div className="relative">
+                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 font-mono text-xs">
+                                        ₹
+                                      </span>
+                                      <input
+                                        type="text"
+                                        inputMode="decimal"
+                                        placeholder="0"
+                                        value={(inlineStructForm as any)[field.key]}
+                                        onChange={(e) =>
+                                          setInlineStructForm((prev) => ({
+                                            ...prev,
+                                            [field.key]: sanitizeFeeInput(e.target.value),
+                                          }))
+                                        }
+                                        className="w-full h-9 pl-6 pr-2.5 bg-white border border-slate-200 rounded-xl font-mono text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+                                      />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+
+                              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <label className="flex items-center gap-2 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={inlineStructForm.applyToStudents}
+                                    onChange={(e) =>
+                                      setInlineStructForm((prev) => ({ ...prev, applyToStudents: e.target.checked }))
+                                    }
+                                    className="rounded border-slate-300"
+                                  />
+                                  <span className="font-semibold text-slate-700">
+                                    Apply updated annual fee to enrolled students
+                                  </span>
+                                </label>
+
+                                <div className="flex items-center gap-3">
+                                  <div className="text-right">
+                                    <span className="text-[11px] text-slate-500 mr-1.5">New Annual Total:</span>
+                                    <span className="text-sm font-bold text-[#185adb] font-mono">
+                                      ₹{inlineTotal.toLocaleString('en-IN')}
+                                    </span>
+                                    {delta !== 0 && (
+                                      <span
+                                        className={cn(
+                                          'ml-1.5 text-[11px] font-semibold font-mono',
+                                          delta > 0 ? 'text-amber-600' : 'text-emerald-600'
+                                        )}
+                                      >
+                                        ({delta > 0 ? '+' : ''}₹{delta.toLocaleString('en-IN')})
+                                      </span>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingStructId(null)}
+                                    className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    disabled={isSavingStruct}
+                                    className="px-4 py-1.5 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold cursor-pointer disabled:opacity-60"
+                                  >
+                                    Review &amp; Save
+                                  </button>
+                                </div>
+                              </div>
+                            </form>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -627,6 +882,112 @@ export default function FeesModulePage() {
               </div>
             </form>
           </div>
+          </div>
+        </ModalPortal>
+      )}
+
+      {/* Confirmation Prompt Before Finalizing Fee Structure Update */}
+      {pendingStructConfirm && (
+        <ModalPortal>
+          <div
+            className="fixed inset-0 z-[95] flex items-center justify-center p-4 sm:p-6 bg-slate-950/55 backdrop-blur-sm"
+            onClick={() => !isSavingStruct && setPendingStructConfirm(null)}
+          >
+            <div
+              className="bg-white rounded-2xl w-full max-w-md border border-slate-200 shadow-2xl overflow-hidden"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-50 border border-amber-200/80 flex items-center justify-center text-amber-600 shrink-0">
+                  <AlertTriangle className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Confirm Fee Structure Update</h3>
+                  <p className="text-[11px] text-slate-500">
+                    {pendingStructConfirm.class_label} • {pendingStructConfirm.academic_year}
+                  </p>
+                </div>
+              </div>
+
+              <div className="p-5 space-y-3 text-xs">
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 space-y-2">
+                  <div className="grid grid-cols-2 gap-y-1.5 text-slate-600">
+                    <span>Tuition</span>
+                    <span className="text-right font-mono font-semibold text-slate-900">
+                      ₹{pendingStructConfirm.tuition_fee.toLocaleString('en-IN')}
+                    </span>
+                    <span>Development</span>
+                    <span className="text-right font-mono font-semibold text-slate-900">
+                      ₹{pendingStructConfirm.development_fee.toLocaleString('en-IN')}
+                    </span>
+                    <span>Laboratory</span>
+                    <span className="text-right font-mono font-semibold text-slate-900">
+                      ₹{pendingStructConfirm.laboratory_fee.toLocaleString('en-IN')}
+                    </span>
+                    <span>Library</span>
+                    <span className="text-right font-mono font-semibold text-slate-900">
+                      ₹{pendingStructConfirm.library_fee.toLocaleString('en-IN')}
+                    </span>
+                    <span>Sports &amp; Activity</span>
+                    <span className="text-right font-mono font-semibold text-slate-900">
+                      ₹{pendingStructConfirm.sports_activity_fee.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 flex items-center justify-between">
+                    <span className="font-bold text-slate-800">Total Annual Fee</span>
+                    <div className="text-right font-mono">
+                      {pendingStructConfirm.previous_total !== null && (
+                        <span className="text-slate-400 line-through mr-2">
+                          ₹{pendingStructConfirm.previous_total.toLocaleString('en-IN')}
+                        </span>
+                      )}
+                      <span className="text-sm font-bold text-[#185adb]">
+                        ₹{(
+                          pendingStructConfirm.tuition_fee +
+                          pendingStructConfirm.development_fee +
+                          pendingStructConfirm.laboratory_fee +
+                          pendingStructConfirm.library_fee +
+                          pendingStructConfirm.sports_activity_fee
+                        ).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className={cn(
+                    'rounded-xl px-3.5 py-2.5 border text-[11px] font-medium leading-relaxed',
+                    pendingStructConfirm.apply_to_students
+                      ? 'bg-amber-50/70 border-amber-200 text-amber-900'
+                      : 'bg-slate-50 border-slate-200 text-slate-600'
+                  )}
+                >
+                  {pendingStructConfirm.apply_to_students
+                    ? 'Applying this change will recalculate annual fee dues for all enrolled students in this class.'
+                    : 'Only the class fee structure will be updated; existing student dues will remain unchanged.'}
+                </div>
+
+                <div className="flex justify-end gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={isSavingStruct}
+                    onClick={() => setPendingStructConfirm(null)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 text-slate-600 font-bold cursor-pointer hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Go Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingStruct}
+                    onClick={executeConfirmSaveStructure}
+                    className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-bold cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
+                  >
+                    {isSavingStruct && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{isSavingStruct ? 'Updating...' : 'Confirm & Save'}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
         </ModalPortal>
       )}

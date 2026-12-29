@@ -126,9 +126,10 @@ export async function GET(request: Request) {
     const studentMap: Record<string, any> = {};
 
     marks.forEach((m) => {
-      const score = m.is_absent ? 0 : Number(m.marks_obtained || 0) + Number(m.grace_marks || 0) + Number(m.moderation_marks || 0);
       const maxScore = Number(m.max_marks || 100);
-      const pct = maxScore > 0 ? (score / maxScore) * 100 : 0;
+      const rawScore = m.is_absent ? 0 : Number(m.marks_obtained || 0) + Number(m.grace_marks || 0) + Number(m.moderation_marks || 0);
+      const score = Math.min(maxScore, Math.max(0, rawScore));
+      const pct = maxScore > 0 ? Math.min(100, (score / maxScore) * 100) : 0;
 
       // Grade bucket
       if (!m.is_absent) {
@@ -158,7 +159,7 @@ export async function GET(request: Request) {
           studentsCount: 0,
           passCount: 0,
           highest: 0,
-          lowest: 100,
+          lowest: Infinity,
           absentCount: 0,
         };
       }
@@ -228,7 +229,7 @@ export async function GET(request: Request) {
         averagePercentage: avgPercentage,
         passRate,
         highestMarks: sub.highest,
-        lowestMarks: sub.lowest === 100 && sub.studentsCount === 0 ? 0 : sub.lowest,
+        lowestMarks: sub.lowest === Infinity ? 0 : sub.lowest,
         evaluatedCount: sub.studentsCount,
         absentCount: sub.absentCount,
         statusTag: isWeak ? 'Needs Intervention' : isStrong ? 'High Proficiency' : 'Satisfactory',
@@ -251,7 +252,7 @@ export async function GET(request: Request) {
 
     // Student Rankings & Merit List
     const studentRankings = Object.values(studentMap).map((stu: any) => {
-      const pct = stu.totalMax > 0 ? Math.round((stu.totalScore / stu.totalMax) * 1000) / 10 : 0;
+      const pct = stu.totalMax > 0 ? Math.min(100, Math.round((stu.totalScore / stu.totalMax) * 1000) / 10) : 0;
       return {
         student_id: stu.student_id,
         student_name: stu.student_name,
@@ -280,7 +281,7 @@ export async function GET(request: Request) {
     // High level summary metrics
     const totalEvaluations = marks.length;
     const overallAvgScore = marks.length > 0
-      ? Math.round((marks.reduce((sum, m) => sum + Number(m.percentage || 0), 0) / marks.length) * 10) / 10
+      ? Math.round((marks.reduce((sum, m) => sum + Math.min(100, Math.max(0, Number(m.percentage || 0))), 0) / marks.length) * 10) / 10
       : 0;
     const overallPassRate = marks.length > 0
       ? Math.round((marks.filter((m) => m.is_pass && !m.is_absent).length / marks.length) * 1000) / 10
