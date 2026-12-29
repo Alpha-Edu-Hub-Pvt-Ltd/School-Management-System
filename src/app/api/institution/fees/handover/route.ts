@@ -5,11 +5,12 @@ import { isValidUUID } from '@/lib/tenant';
 
 export const dynamic = 'force-dynamic';
 
-let schemaEnsured = false;
+let schemaPromise: Promise<void> | null = null;
 
 export async function ensureHandoverSchema() {
-  if (schemaEnsured) return;
-  await query(`
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      await query(`
     CREATE TABLE IF NOT EXISTS institutional_cash_handovers (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -29,7 +30,12 @@ export async function ensureHandoverSchema() {
       UNIQUE (institution_id, handover_date)
     );
   `);
-  schemaEnsured = true;
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
 }
 
 const BANK_MODES = new Set(['RAZORPAY', 'UPI', 'ONLINE', 'BANK_TRANSFER', 'NEFT', 'RTGS', 'CARD', 'CHEQUE']);

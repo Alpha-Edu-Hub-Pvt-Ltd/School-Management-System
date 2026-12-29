@@ -32,7 +32,7 @@ export function getDbPool(): any {
       ...getPostgresConnectionOptions(connectionString, process.env.DATABASE_CA_CERT),
       max: poolMax,
       min: isProd ? 0 : 1,
-      idleTimeoutMillis: isProd ? 20000 : 60000,
+      idleTimeoutMillis: 15000,
       connectionTimeoutMillis: 8000,
       query_timeout: 12000,
       statement_timeout: 12000,

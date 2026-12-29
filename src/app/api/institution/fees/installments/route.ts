@@ -2,15 +2,16 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
-let schemaEnsured = false;
+let schemaPromise: Promise<void> | null = null;
 
 async function ensureInstallmentSchema() {
-  if (schemaEnsured) return;
-  await query(`
+  if (!schemaPromise) {
+    schemaPromise = (async () => {
+      await query(`
     CREATE TABLE IF NOT EXISTS institutional_fee_installment_plans (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
@@ -47,7 +48,12 @@ async function ensureInstallmentSchema() {
       UNIQUE (institution_id, student_id, installment_code)
     );
   `);
-  schemaEnsured = true;
+    })().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
 }
 
 interface InstallmentItem {
@@ -151,6 +157,8 @@ export async function GET(request: Request) {
 
     await ensureInstallmentSchema();
 
+    const cacheKey = `api_institution_installments_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 20, async () => {
     const [plans, students, lateFeeLogs] = await Promise.all([
       query(
         `SELECT * FROM institutional_fee_installment_plans
@@ -183,12 +191,15 @@ export async function GET(request: Request) {
       todayStr,
     });
 
-    return NextResponse.json({
+    return {
       success: true,
       plans,
       lateFeeLogs,
       eligibleOverdue,
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load installment plans.' },
@@ -204,6 +215,7 @@ export async function POST(request: Request) {
     const { instId } = auth;
 
     await ensureInstallmentSchema();
+    invalidateCache(`api_institution_installments_${instId}`);
     const body = await request.json();
     const action = String(body?.action || '');
 
