@@ -2,8 +2,44 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { authenticateRequest } from '@/lib/auth/guards';
+import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
+
+async function getBusStudentIds(
+  instId: string,
+  busId: string,
+  routeId?: string | null
+): Promise<string[]> {
+  try {
+    const rows = routeId && isValidUUID(routeId)
+      ? await query<{ student_id: string }>(
+          `SELECT DISTINCT student_id
+           FROM institutional_student_transport
+           WHERE institution_id = $1 AND route_id = $2 AND status = 'ACTIVE';`,
+          [instId, routeId]
+        )
+      : await query<{ student_id: string }>(
+          `SELECT DISTINCT st.student_id
+           FROM institutional_student_transport st
+           JOIN institutional_bus_routes r ON r.id = st.route_id
+           WHERE st.institution_id = $1 AND r.bus_id = $2 AND r.is_active = true AND st.status = 'ACTIVE';`,
+          [instId, busId]
+        );
+    return rows.map((r) => String(r.student_id)).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+function formatBusTime(): string {
+  return new Date().toLocaleTimeString('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: 'Asia/Kolkata',
+  });
+}
 
 export async function GET(request: Request) {
   try {
@@ -142,6 +178,21 @@ export async function POST(request: Request) {
         [instId, trip.id, busId, bus.bus_number, actor.userId, actorName, startCheckpoint, `${tripType} started`]
       );
 
+      void getBusStudentIds(instId, busId, routeId).then((studentIds) => {
+        if (studentIds.length === 0) return;
+        const tripLabel = tripType === 'AFTERNOON_DROP' ? 'Afternoon Drop' : 'Morning Pickup';
+        return dispatchInstitutionalPush({
+          institutionId: instId,
+          targetRoles: ['STUDENT', 'PARENT'],
+          targetUserIds: studentIds,
+          category: 'circular',
+          title: `Bus ${bus.bus_number} Started`,
+          body: `${tripLabel} • ${startCheckpoint} (${formatBusTime()})`,
+          route: '/(student)/bus',
+          data: { busId, tripId: trip.id },
+        });
+      }).catch(() => {});
+
       return NextResponse.json({ success: true, trip });
     }
 
@@ -180,6 +231,20 @@ export async function POST(request: Request) {
          VALUES ($1, $2, $3, $4, $5, $6, 'CHECKPOINT_REACHED', $7, $8);`,
         [instId, trip.id, busId, bus.bus_number, actor.userId, actorName, checkpointName, `Reached checkpoint ${checkpointName}`]
       );
+
+      void getBusStudentIds(instId, busId, trip.route_id).then((studentIds) => {
+        if (studentIds.length === 0) return;
+        return dispatchInstitutionalPush({
+          institutionId: instId,
+          targetRoles: ['STUDENT', 'PARENT'],
+          targetUserIds: studentIds,
+          category: 'circular',
+          title: `Bus ${bus.bus_number} Update`,
+          body: `Reached ${checkpointName} • ${formatBusTime()}`,
+          route: '/(student)/bus',
+          data: { busId, tripId: trip.id, checkpoint: checkpointName },
+        });
+      }).catch(() => {});
 
       return NextResponse.json({ success: true, trip: updated[0] });
     }
@@ -230,6 +295,29 @@ export async function POST(request: Request) {
          VALUES (gen_random_uuid(), $1, $2, 'BUS_SOS_ALERT', 'transport', $3, $4, 'warning', NOW());`,
         [actorName, actor.email || 'conductor@alphaeduhub.in', instId, `SOS on ${bus.bus_number}: ${note}`]
       ).catch(() => {});
+
+      void getBusStudentIds(instId, busId, updated[0]?.route_id).then((studentIds) => {
+        if (studentIds.length > 0) {
+          void dispatchInstitutionalPush({
+            institutionId: instId,
+            targetRoles: ['STUDENT', 'PARENT'],
+            targetUserIds: studentIds,
+            category: 'circular',
+            title: `Bus ${bus.bus_number} Alert`,
+            body: note,
+            route: '/(student)/bus',
+            data: { busId, tripId: updated[0]?.id, sos: true },
+          }).catch(() => {});
+        }
+        return dispatchInstitutionalPush({
+          institutionId: instId,
+          targetRoles: ['ADMIN'],
+          category: 'circular',
+          title: `SOS: Bus ${bus.bus_number}`,
+          body: note,
+          data: { busId, tripId: updated[0]?.id, sos: true },
+        });
+      }).catch(() => {});
 
       return NextResponse.json({ success: true, trip: updated[0] || null });
     }

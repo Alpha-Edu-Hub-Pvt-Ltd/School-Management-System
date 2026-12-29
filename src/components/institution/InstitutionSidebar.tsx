@@ -29,6 +29,7 @@ import {
   UserPlus,
   MessageSquareWarning,
   Bus,
+  Route,
   Activity,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -276,9 +277,17 @@ export const InstitutionSidebar: React.FC = () => {
         title: 'OPERATIONS DESK',
         items: [
           { label: 'Dashboard', href: '/operations', icon: LayoutDashboard, exact: true },
-          { label: 'Transport & Fleet', href: '/operations/transport', icon: Bus },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
+        ],
+      },
+      {
+        title: 'TRANSPORT & FLEET',
+        items: [
+          { label: 'Buses & Live Status', href: '/operations/transport', icon: Bus, exact: true },
+          { label: 'Routes & Checkpoints', href: '/operations/transport/routes', icon: Route },
+          { label: 'Drivers & Conductors', href: '/operations/transport/drivers', icon: UserPlus },
+          { label: 'Conductor Log', href: '/operations/transport/logs', icon: Activity },
         ],
       },
     ];
