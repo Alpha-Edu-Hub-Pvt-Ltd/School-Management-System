@@ -644,7 +644,7 @@ export async function POST(request: Request) {
 
     // 4. PUBLISH SCHEDULE (Validates 0 clashes and swaps staged draft into institutional_timetable_master atomically)
     if (action === 'publish') {
-      const pub = await publishStagedDraftTimetable(instId);
+      const pub = await publishStagedDraftTimetable(instId, Array.isArray(body.slots) ? body.slots : undefined);
       if (!pub.success) {
         return NextResponse.json({ success: false, error: pub.error }, { status: pub.status || 400 });
       }

@@ -33,6 +33,8 @@ export default function MasterTimetableModule() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'class' | 'teacher' | 'campus' | 'bells'>('class');
   const [slots, setSlots] = useState<any[]>([]);
+  const [localDraftSlots, setLocalDraftSlots] = useState<any[] | null>(null);
+  const [pendingCellPrompt, setPendingCellPrompt] = useState<{ day: string; period: any; existing?: any } | null>(null);
   const [classrooms, setClassrooms] = useState<any[]>([]);
   const [teachers, setTeachers] = useState<any[]>([]);
   const [subjectsCatalog, setSubjectsCatalog] = useState<any[]>([]);
@@ -85,12 +87,52 @@ export default function MasterTimetableModule() {
     [teachers, selectedTeacherId]
   );
 
+  const localDraftKey = `alpha_timetable_local_draft_${institution?.id || 'default'}`;
+
+  const persistLocalDraft = React.useCallback(
+    (nextSlots: any[] | null) => {
+      setLocalDraftSlots(nextSlots);
+      if (typeof window === 'undefined') return;
+      try {
+        if (nextSlots === null) {
+          window.localStorage.removeItem(localDraftKey);
+        } else {
+          window.localStorage.setItem(localDraftKey, JSON.stringify(nextSlots));
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    },
+    [localDraftKey]
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(localDraftKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          setLocalDraftSlots(parsed);
+          return;
+        }
+      }
+    } catch {
+      // Ignore parse errors
+    }
+    setLocalDraftSlots(null);
+  }, [localDraftKey]);
+
+  const effectiveSlots = viewMode === 'live' ? slots : (localDraftSlots ?? slots);
+  const isLocalDraft = localDraftSlots !== null && viewMode !== 'live';
+  const isInDraftMode = isLocalDraft || showingDraft;
+
   const busyTeachersInEditingSlot = useMemo(() => {
     const busyMap = new Map<string, string>();
     if (!editingCell || !currentClassroom) return busyMap;
     const gClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim().toLowerCase();
     const secClean = String(currentClassroom.assigned_section || '').trim().toUpperCase();
-    slots.forEach((s) => {
+    effectiveSlots.forEach((s) => {
       if (s.is_break || !s.teacher_id) return;
       if (s.day_of_week !== editingCell.day || Number(s.period_number) !== Number(editingCell.period.slot_order)) return;
       const sg = String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
@@ -99,14 +141,14 @@ export default function MasterTimetableModule() {
       busyMap.set(s.teacher_id, s.class_name || `Class ${sg}-${ss}`);
     });
     return busyMap;
-  }, [slots, editingCell, currentClassroom]);
+  }, [effectiveSlots, editingCell, currentClassroom]);
 
   const scheduledSubjectCounts = useMemo(() => {
     const counts = new Map<string, number>();
     if (!currentClassroom) return counts;
     const gClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim().toLowerCase();
     const secClean = String(currentClassroom.assigned_section || '').trim().toUpperCase();
-    slots.forEach((s) => {
+    effectiveSlots.forEach((s) => {
       if (s.is_break) return;
       const sg = String(s.grade || '').replace(/^Class\s*/i, '').trim().toLowerCase();
       const ss = String(s.section || '').trim().toUpperCase();
@@ -120,7 +162,7 @@ export default function MasterTimetableModule() {
       }
     });
     return counts;
-  }, [slots, currentClassroom]);
+  }, [effectiveSlots, currentClassroom]);
 
   const isTeacherQualifiedForModal = React.useCallback(
     (t: any, subjectName: string, subjectId?: string) => {
@@ -265,24 +307,23 @@ export default function MasterTimetableModule() {
     if (!currentClassroom) return map;
     const g = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '');
     const sec = currentClassroom.assigned_section;
-    slots
+    effectiveSlots
       .filter((s) => String(s.grade).replace(/^Class\s*/i, '') === g && s.section === sec)
       .forEach((s) => map.set(`${s.day_of_week}-${s.period_number}`, s));
     return map;
-  }, [slots, currentClassroom]);
+  }, [effectiveSlots, currentClassroom]);
 
   // Map slots for selected teacher (across all classes)
   const teacherSlotMap = useMemo(() => {
     const map = new Map<string, any>();
     if (!currentTeacher) return map;
-    slots
+    effectiveSlots
       .filter((s) => s.teacher_id === currentTeacher.id && !s.is_break)
       .forEach((s) => map.set(`${s.day_of_week}-${s.period_number}`, s));
     return map;
-  }, [slots, currentTeacher]);
+  }, [effectiveSlots, currentTeacher]);
 
-  // Open cell editor
-  const openCellEditor = (day: string, period: any, existing?: any) => {
+  const launchCellEditor = (day: string, period: any, existing?: any) => {
     if (!currentClassroom) return;
     const mappedList = Array.isArray(currentClassroom.classSubjects) ? currentClassroom.classSubjects : [];
     const firstMapped = mappedList[0];
@@ -295,76 +336,119 @@ export default function MasterTimetableModule() {
     });
   };
 
+  // Open cell editor (prompts to enter Draft Mode if currently viewing Live)
+  const openCellEditor = (day: string, period: any, existing?: any) => {
+    if (!currentClassroom) return;
+    if (isPublished && !isInDraftMode) {
+      setPendingCellPrompt({ day, period, existing });
+      return;
+    }
+    launchCellEditor(day, period, existing);
+  };
+
+  const confirmSwitchToDraftMode = () => {
+    if (!pendingCellPrompt) return;
+    const draftCopy = effectiveSlots.map((s) => ({ ...s, status: 'draft' }));
+    persistLocalDraft(draftCopy);
+    setViewMode('draft');
+    const target = pendingCellPrompt;
+    setPendingCellPrompt(null);
+    launchCellEditor(target.day, target.period, target.existing);
+  };
+
   const handleSaveSlot = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCell || !currentClassroom) return;
     const selectedTeacher = teachers.find((t) => t.id === slotForm.teacher_id);
-    try {
-      setBusy('save_slot');
-      const gradeClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '');
-      const res = await fetch('/api/institution/timetable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'save_slot',
-          grade: gradeClean,
-          section: currentClassroom.assigned_section,
-          class_name: `Class ${gradeClean} - ${currentClassroom.assigned_section}`,
-          room_number: currentClassroom.room_number || 'TBD',
-          day_of_week: editingCell.day,
-          period_number: editingCell.period.slot_order,
-          start_time: editingCell.period.start_time,
-          end_time: editingCell.period.end_time,
-          subject: slotForm.subject,
-          subject_id: slotForm.subject_id || null,
-          teacher_id: slotForm.teacher_id,
-          teacher_name: selectedTeacher?.name || 'Faculty',
-          status: showingDraft ? 'draft' : (isPublished ? 'published' : 'draft'),
-          target: showingDraft ? 'draft' : 'live',
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setEditingCell(null);
-        notify(json.message);
-        invalidateClientNavCache('timetable_');
-        await fetchData(true);
-      } else {
-        notify(json.error || 'Clash detected', 'error');
-      }
-    } finally {
-      setBusy(null);
+    const gradeClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim();
+    const secClean = String(currentClassroom.assigned_section || '').trim();
+    const className = `Class ${gradeClean} - ${secClean}`;
+    const roomClean = currentClassroom.room_number || 'TBD';
+
+    // Validate teacher & room clashes locally (zero DB calls while drafting)
+    const teacherClash = effectiveSlots.find(
+      (s) =>
+        !s.is_break &&
+        s.teacher_id === slotForm.teacher_id &&
+        s.day_of_week === editingCell.day &&
+        Number(s.period_number) === Number(editingCell.period.slot_order) &&
+        !(String(s.grade).replace(/^Class\s*/i, '').trim() === gradeClean && String(s.section).trim() === secClean)
+    );
+    if (teacherClash) {
+      notify(
+        `Faculty clash: ${selectedTeacher?.name || 'Teacher'} is already in ${teacherClash.class_name} (${teacherClash.subject}).`,
+        'error'
+      );
+      return;
     }
+
+    if (roomClean !== 'TBD') {
+      const roomClash = effectiveSlots.find(
+        (s) =>
+          !s.is_break &&
+          s.room_number === roomClean &&
+          s.day_of_week === editingCell.day &&
+          Number(s.period_number) === Number(editingCell.period.slot_order) &&
+          !(String(s.grade).replace(/^Class\s*/i, '').trim() === gradeClean && String(s.section).trim() === secClean)
+      );
+      if (roomClash) {
+        notify(`Room clash: Room ${roomClean} is booked by ${roomClash.class_name}.`, 'error');
+        return;
+      }
+    }
+
+    const updatedSlot = {
+      id: editingCell.existing?.id || `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      class_id: currentClassroom.id || null,
+      class_name: className,
+      grade: gradeClean,
+      section: secClean,
+      room_number: roomClean,
+      day_of_week: editingCell.day,
+      period_number: editingCell.period.slot_order,
+      time_slot: `${editingCell.period.start_time} - ${editingCell.period.end_time}`,
+      start_time: editingCell.period.start_time,
+      end_time: editingCell.period.end_time,
+      subject: slotForm.subject,
+      subject_id: slotForm.subject_id || null,
+      teacher_id: slotForm.teacher_id,
+      teacher_name: selectedTeacher?.name || 'Faculty',
+      is_break: false,
+      status: 'draft',
+    };
+
+    const base = effectiveSlots.filter(
+      (s) =>
+        !(
+          String(s.grade).replace(/^Class\s*/i, '').trim() === gradeClean &&
+          String(s.section).trim() === secClean &&
+          s.day_of_week === editingCell.day &&
+          Number(s.period_number) === Number(editingCell.period.slot_order)
+        )
+    );
+    persistLocalDraft([...base, updatedSlot]);
+    setViewMode('draft');
+    setEditingCell(null);
+    notify('Saved to local draft (click Publish when ready)');
   };
 
   const handleClearSlot = async () => {
     if (!editingCell || !currentClassroom) return;
-    try {
-      setBusy('delete_slot');
-      const gradeClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '');
-      const res = await fetch('/api/institution/timetable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'delete_slot',
-          id: editingCell.existing?.id,
-          grade: gradeClean,
-          section: currentClassroom.assigned_section,
-          day_of_week: editingCell.day,
-          period_number: editingCell.period.slot_order,
-          target: showingDraft ? 'draft' : 'live',
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setEditingCell(null);
-        notify('Slot cleared');
-        invalidateClientNavCache('timetable_');
-        await fetchData(true);
-      }
-    } finally {
-      setBusy(null);
-    }
+    const gradeClean = String(currentClassroom.assigned_grade).replace(/^Class\s*/i, '').trim();
+    const secClean = String(currentClassroom.assigned_section || '').trim();
+    const nextSlots = effectiveSlots.filter(
+      (s) =>
+        !(
+          String(s.grade).replace(/^Class\s*/i, '').trim() === gradeClean &&
+          String(s.section).trim() === secClean &&
+          s.day_of_week === editingCell.day &&
+          Number(s.period_number) === Number(editingCell.period.slot_order)
+        )
+    );
+    persistLocalDraft(nextSlots);
+    setViewMode('draft');
+    setEditingCell(null);
+    notify('Slot cleared in local draft');
   };
 
   const refreshPreflight = async (openModal = false) => {
@@ -397,6 +481,7 @@ export default function MasterTimetableModule() {
       });
       const json = await res.json();
       if (json.success) {
+        persistLocalDraft(null);
         setViewMode('draft');
         notify(json.message);
         invalidateClientNavCache('timetable_');
@@ -412,18 +497,18 @@ export default function MasterTimetableModule() {
   const handleDiscardDraft = async () => {
     try {
       setBusy('discard');
-      const res = await fetch('/api/institution/timetable', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'discard_draft' }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setViewMode('auto');
-        notify(json.message);
-        invalidateClientNavCache('timetable_');
-        await fetchData(true, 'auto');
+      persistLocalDraft(null);
+      if (hasStagedDraft) {
+        await fetch('/api/institution/timetable', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'discard_draft' }),
+        });
       }
+      setViewMode('auto');
+      notify('Draft discarded');
+      invalidateClientNavCache('timetable_');
+      await fetchData(true, 'auto');
     } finally {
       setBusy(null);
     }
@@ -456,13 +541,19 @@ export default function MasterTimetableModule() {
       const res = await fetch('/api/institution/timetable', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'publish' }),
+        body: JSON.stringify({
+          action: 'publish',
+          ...(localDraftSlots !== null ? { slots: localDraftSlots } : {}),
+        }),
       });
       const json = await res.json();
       if (json.success) {
+        persistLocalDraft(null);
+        setViewMode('live');
         notify(json.message);
         invalidateClientNavCache('timetable_');
-        await fetchData(true);
+        invalidateClientNavCache('notices_');
+        await fetchData(true, 'live');
       } else {
         notify(json.error || 'Publish blocked due to conflict', 'error');
       }
@@ -519,32 +610,37 @@ export default function MasterTimetableModule() {
       <div className="flex items-center gap-2 flex-wrap">
         <span className={cn(
           'px-2.5 py-1 rounded-full text-[11px] font-medium border',
-          showingDraft
+          isInDraftMode
             ? 'bg-amber-50 text-amber-800 border-amber-200'
             : isPublished
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : 'bg-slate-100 text-slate-600 border-slate-200'
         )}>
-          {showingDraft
-            ? `Draft Staged (${slots.length} periods)`
+          {isLocalDraft
+            ? `Local Draft (${effectiveSlots.length} periods)`
+            : showingDraft
+            ? `Draft Staged (${effectiveSlots.length} periods)`
             : isPublished
             ? `Live Published (${liveSlotsCount})`
             : 'Unscheduled'}
         </span>
 
-        {hasStagedDraft && (
+        {(hasStagedDraft || localDraftSlots !== null) && (
           <div className="flex items-center gap-1 bg-white p-0.5 rounded-xl border border-slate-200 text-[11px]">
             <button
               type="button"
-              onClick={() => { setViewMode('draft'); fetchData(true, 'draft'); }}
-              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', showingDraft ? 'bg-amber-100 text-amber-900' : 'text-slate-600')}
+              onClick={() => {
+                setViewMode('draft');
+                if (localDraftSlots === null) fetchData(true, 'draft');
+              }}
+              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', isInDraftMode ? 'bg-amber-100 text-amber-900' : 'text-slate-600')}
             >
               Preview Draft
             </button>
             <button
               type="button"
               onClick={() => { setViewMode('live'); fetchData(true, 'live'); }}
-              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', !showingDraft ? 'bg-emerald-100 text-emerald-900' : 'text-slate-600')}
+              className={cn('px-2.5 py-1 rounded-lg font-medium cursor-pointer', !isInDraftMode ? 'bg-emerald-100 text-emerald-900' : 'text-slate-600')}
             >
               View Live ({liveSlotsCount})
             </button>
@@ -561,7 +657,7 @@ export default function MasterTimetableModule() {
         >
           <RefreshCw className="w-3.5 h-3.5" />
         </button>
-        {hasStagedDraft && (
+        {(hasStagedDraft || localDraftSlots !== null) && (
           <button
             type="button"
             onClick={handleDiscardDraft}
@@ -611,7 +707,7 @@ export default function MasterTimetableModule() {
         </button>
         <button
           onClick={handlePublish}
-          disabled={busy === 'publish' || slots.length === 0}
+          disabled={busy === 'publish' || effectiveSlots.length === 0}
           className="px-3.5 py-1.5 rounded-full bg-[#185adb] hover:bg-[#1344a8] text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
         >
           {busy === 'publish' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
@@ -637,23 +733,43 @@ export default function MasterTimetableModule() {
         </div>
       )}
 
-      {/* Compact KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-          <span className="text-[10px] font-bold text-slate-400 uppercase">Classrooms</span>
-          <div className="text-xl font-semibold text-slate-900 mt-0.5">{classrooms.length}</div>
+      {/* Dashboard-Style Colored KPI Strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 border-t-2 border-t-sky-500 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Classrooms</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{classrooms.length}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center text-[#185adb]">
+            <Building className="w-4 h-4" />
+          </div>
         </div>
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-          <span className="text-[10px] font-bold text-slate-400 uppercase">Teachers</span>
-          <div className="text-xl font-semibold text-slate-900 mt-0.5">{teachers.length}</div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 border-t-2 border-t-indigo-500 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Teachers</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{teachers.length}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
+            <Users className="w-4 h-4" />
+          </div>
         </div>
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-          <span className="text-[10px] font-bold text-slate-400 uppercase">Bell Slots</span>
-          <div className="text-xl font-semibold text-slate-900 mt-0.5">{periodSlots.length}</div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 border-t-2 border-t-violet-500 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold text-slate-400 uppercase tracking-wider">Bell Slots</span>
+            <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">{periodSlots.length}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-center text-violet-600">
+            <Clock className="w-4 h-4" />
+          </div>
         </div>
-        <div className="bg-white p-3.5 rounded-2xl border border-slate-200">
-          <span className="text-[10px] font-bold text-emerald-600 uppercase">Assigned Periods</span>
-          <div className="text-xl font-semibold text-emerald-600 mt-0.5">{slots.length}</div>
+        <div className="bg-white p-4 rounded-2xl border border-slate-200/90 border-t-2 border-t-emerald-500 shadow-[0_1px_3px_rgba(15,23,42,0.03)] flex items-center justify-between">
+          <div>
+            <span className="text-[10.5px] font-bold text-emerald-600 uppercase tracking-wider">Assigned Periods</span>
+            <div className="text-2xl font-bold text-emerald-600 mt-1 tabular-nums">{effectiveSlots.length}</div>
+          </div>
+          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+            <Layers className="w-4 h-4" />
+          </div>
         </div>
       </div>
 
@@ -724,7 +840,6 @@ export default function MasterTimetableModule() {
                     Set Room in Classes → Academics
                   </Link>
                 )}
-                <span>• Click any cell to assign subject &amp; faculty</span>
               </div>
             )}
           </div>
@@ -940,7 +1055,7 @@ export default function MasterTimetableModule() {
                         if (p.is_break) {
                           return <td key={p.slot_order} className="py-2 px-1 text-center bg-amber-50/30 text-[10px] text-amber-700 border-r border-slate-100">Break</td>;
                         }
-                        const slot = slots.find(
+                        const slot = effectiveSlots.find(
                           (s) => String(s.grade).replace(/^Class\s*/i, '') === g && s.section === cls.assigned_section && s.day_of_week === selectedDay && s.period_number === p.slot_order
                         );
                         return (
@@ -973,12 +1088,7 @@ export default function MasterTimetableModule() {
           {/* Working Days, Half-Day Saturday & Lab Rules */}
           <div className="bg-white rounded-2xl p-5 border border-slate-200 space-y-4 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">Working Days, Faculty Caps &amp; Shared Labs</h3>
-                <p className="text-[11px] text-slate-500">
-                  Configure which weekdays are active (including Half-Day Saturday), consecutive teaching limits, and dedicated lab rooms.
-                </p>
-              </div>
+              <h3 className="text-sm font-bold text-slate-900">Working Days, Faculty Caps &amp; Shared Labs</h3>
               <button
                 type="button"
                 onClick={handleSaveConfig}
@@ -1224,6 +1334,47 @@ export default function MasterTimetableModule() {
             </table>
           </div>
         </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* PROMPT: SWITCH FROM LIVE TO LOCAL DRAFT MODE              */}
+      {/* ========================================================= */}
+      {pendingCellPrompt && (
+        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl w-full max-w-sm shadow-2xl border border-slate-200 overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900">Switch to Draft Mode?</h3>
+              <button
+                type="button"
+                onClick={() => setPendingCellPrompt(null)}
+                className="p-1 rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 text-xs">
+              <p className="text-slate-600 leading-relaxed">
+                This timetable is currently <span className="font-semibold text-emerald-700">Live</span>. Editing in Draft Mode keeps your changes locally without affecting the live schedule until you click <span className="font-semibold text-[#185adb]">Publish</span>.
+              </p>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPendingCellPrompt(null)}
+                  className="px-3.5 py-2 rounded-xl border border-slate-200 text-slate-600 font-semibold hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmSwitchToDraftMode}
+                  className="px-4 py-2 rounded-xl bg-[#185adb] hover:bg-[#1344a8] text-white font-semibold cursor-pointer"
+                >
+                  Switch to Draft Mode
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 

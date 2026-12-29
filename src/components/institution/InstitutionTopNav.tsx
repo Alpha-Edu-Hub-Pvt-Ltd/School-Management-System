@@ -317,9 +317,11 @@ export const InstitutionTopNav: React.FC = () => {
           <div
             className={cn(
               'min-h-0',
-              isHeroCollapsed || (!showNotifications && !showProfileMenu)
-                ? 'overflow-hidden pb-1'
-                : 'overflow-visible pb-1'
+              isHeroCollapsed
+                ? 'overflow-hidden pt-0 pb-0'
+                : !showNotifications && !showProfileMenu
+                ? 'overflow-hidden pt-6 pb-1'
+                : 'overflow-visible pt-6 pb-1'
             )}
           >
             {/* Clean Hero Banner */}
@@ -561,19 +563,14 @@ export const InstitutionTopNav: React.FC = () => {
         </div>
 
         {/* Centered Bulge-Out Toggle Tab below Upcoming Events | Announcements divider */}
-        <div className={cn('relative z-30 flex justify-center', isHeroCollapsed ? '-mt-1' : '-mt-1.5')}>
+        <div className={cn('relative z-30 flex justify-center', isHeroCollapsed ? 'mt-0' : '-mt-1.5')}>
           <button
             type="button"
             onClick={toggleHeroCollapsed}
             title={isHeroCollapsed ? 'Show dashboard header' : 'Hide dashboard header'}
             aria-label={isHeroCollapsed ? 'Show dashboard header' : 'Hide dashboard header'}
             aria-expanded={!isHeroCollapsed}
-            className={cn(
-              'group inline-flex items-center justify-center gap-1 h-5 px-4 bg-white border border-slate-200/90 text-slate-400 hover:text-[#185adb] hover:bg-sky-50/80 transition-all duration-200 cursor-pointer shadow-[0_4px_12px_rgba(15,23,42,0.06)]',
-              isHeroCollapsed
-                ? 'rounded-full border-slate-200 h-6 px-4 text-slate-500'
-                : 'rounded-b-xl border-t-0'
-            )}
+            className="group inline-flex items-center justify-center gap-1 h-5 px-4 bg-white border border-t-0 border-slate-200/90 rounded-b-xl text-slate-400 hover:text-[#185adb] hover:bg-sky-50/80 transition-all duration-200 cursor-pointer shadow-[0_4px_12px_rgba(15,23,42,0.06)]"
           >
             {isHeroCollapsed ? (
               <ChevronDown className="w-3.5 h-3.5 transition-transform duration-200 group-hover:translate-y-0.5" />

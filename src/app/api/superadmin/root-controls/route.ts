@@ -200,9 +200,11 @@ export async function POST(request: Request) {
       }
       const institution = instRows[0];
 
-      if (!confirmName || confirmName !== String(institution.name).trim()) {
+      const normalizedConfirm = confirmName.replace(/\s+/g, ' ').trim();
+      const normalizedInstName = String(institution.name).replace(/\s+/g, ' ').trim();
+      if (!normalizedConfirm || normalizedConfirm !== normalizedInstName) {
         return NextResponse.json(
-          { success: false, error: `Confirmation name mismatch. Type "${institution.name}" exactly to proceed.` },
+          { success: false, error: `Confirmation name mismatch. Type "${normalizedInstName}" exactly to proceed.` },
           { status: 400 }
         );
       }

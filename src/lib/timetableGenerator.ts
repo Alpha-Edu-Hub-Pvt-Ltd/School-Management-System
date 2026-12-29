@@ -334,40 +334,29 @@ export async function generateMasterTimetable(
   const curriculumRules = customCurriculumRules || DEFAULT_GRADE_CURRICULUM;
 
   const staffSubjectIdsMap = new Map<string, Set<string>>();
-  const staffPrimaryNamesMap = new Map<string, string[]>();
-  const staffSecondaryNamesMap = new Map<string, string[]>();
+  const staffSubjectNamesMap = new Map<string, string[]>();
   const staffMaxPeriodsMap = new Map<string, number>();
   staffSubjectRows.forEach((ss: any) => {
     if (!staffSubjectIdsMap.has(ss.staff_id)) staffSubjectIdsMap.set(ss.staff_id, new Set());
     if (ss.subject_id) staffSubjectIdsMap.get(ss.staff_id)!.add(ss.subject_id);
     if (ss.subject_name) {
-      if (ss.is_primary === false) {
-        if (!staffSecondaryNamesMap.has(ss.staff_id)) staffSecondaryNamesMap.set(ss.staff_id, []);
-        staffSecondaryNamesMap.get(ss.staff_id)!.push(ss.subject_name);
-      } else {
-        if (!staffPrimaryNamesMap.has(ss.staff_id)) staffPrimaryNamesMap.set(ss.staff_id, []);
-        staffPrimaryNamesMap.get(ss.staff_id)!.push(ss.subject_name);
-      }
+      if (!staffSubjectNamesMap.has(ss.staff_id)) staffSubjectNamesMap.set(ss.staff_id, []);
+      staffSubjectNamesMap.get(ss.staff_id)!.push(ss.subject_name);
     }
     if (ss.max_periods_per_week) staffMaxPeriodsMap.set(ss.staff_id, Number(ss.max_periods_per_week));
   });
 
   const teachers = staff.map((t: any) => {
     const duties = t.academic_duties || {};
-    const dbPrimary = staffPrimaryNamesMap.get(t.id) || [];
-    const dbSecondary = staffSecondaryNamesMap.get(t.id) || [];
-    const fallbackPrimary: string[] = Array.isArray(duties.primary_subjects)
-      ? duties.primary_subjects
-      : Array.isArray(duties.subjectsTaught)
-      ? duties.subjectsTaught
-      : Array.isArray(duties.subjects)
-      ? duties.subjects
-      : [];
-    const fallbackSecondary: string[] = Array.isArray(duties.secondary_subjects) ? duties.secondary_subjects : [];
+    const dbSubjects = staffSubjectNamesMap.get(t.id) || [];
+    const fallbackSubjects: string[] = [
+      ...(Array.isArray(duties.primary_subjects) ? duties.primary_subjects : []),
+      ...(Array.isArray(duties.secondary_subjects) ? duties.secondary_subjects : []),
+      ...(Array.isArray(duties.subjectsTaught) ? duties.subjectsTaught : []),
+      ...(Array.isArray(duties.subjects) ? duties.subjects : []),
+    ];
 
-    const primarySubjects = dbPrimary.length > 0 ? dbPrimary : fallbackPrimary;
-    const secondarySubjects = dbSecondary.length > 0 ? dbSecondary : fallbackSecondary;
-    const subjects = Array.from(new Set([...primarySubjects, ...secondarySubjects]));
+    const subjects = Array.from(new Set(dbSubjects.length > 0 ? dbSubjects : fallbackSubjects));
 
     const classesTaught: string[] =
       duties && Array.isArray(duties.classes_taught)
@@ -378,8 +367,6 @@ export async function generateMasterTimetable(
       name: t.full_name,
       designation: t.designation || 'Teacher',
       department: t.department || 'General',
-      primarySubjects,
-      secondarySubjects,
       subjects,
       classesTaught,
       subjectIds: staffSubjectIdsMap.get(t.id) || new Set<string>(),
@@ -450,37 +437,31 @@ export async function generateMasterTimetable(
     const scoreTeacher = (t: (typeof teachers)[number]): number => {
       let best = 0;
 
-      // Evaluate explicit Primary then Secondary entries with grade-roman awareness
-      const checkList = (list: string[], isPrimary: boolean) => {
-        let hasMatchedSameBaseDifferentRoman = false;
-        let hasMatchedSameBaseExactRoman = false;
-        let hasMatchedSameBaseAnyGrade = false;
+      let hasMatchedSameBaseDifferentRoman = false;
+      let hasMatchedSameBaseExactRoman = false;
+      let hasMatchedSameBaseAnyGrade = false;
 
-        for (const item of list) {
-          if (!baseMatches(item)) continue;
-          const parsedItem = parseSubjectRoman(item);
-          if (effectiveRoman && parsedItem.romanGrade) {
-            if (parsedItem.romanGrade === effectiveRoman) {
-              hasMatchedSameBaseExactRoman = true;
-            } else {
-              hasMatchedSameBaseDifferentRoman = true;
-            }
-          } else if (!parsedItem.romanGrade) {
-            hasMatchedSameBaseAnyGrade = true;
-          } else {
+      for (const item of t.subjects) {
+        if (!baseMatches(item)) continue;
+        const parsedItem = parseSubjectRoman(item);
+        if (effectiveRoman && parsedItem.romanGrade) {
+          if (parsedItem.romanGrade === effectiveRoman) {
             hasMatchedSameBaseExactRoman = true;
+          } else {
+            hasMatchedSameBaseDifferentRoman = true;
           }
+        } else if (!parsedItem.romanGrade) {
+          hasMatchedSameBaseAnyGrade = true;
+        } else {
+          hasMatchedSameBaseExactRoman = true;
         }
+      }
 
-        if (hasMatchedSameBaseExactRoman) {
-          best = Math.max(best, isPrimary ? 100 : 80);
-        } else if (hasMatchedSameBaseAnyGrade && !hasMatchedSameBaseDifferentRoman) {
-          best = Math.max(best, isPrimary ? 60 : 40);
-        }
-      };
-
-      checkList(t.primarySubjects, true);
-      checkList(t.secondarySubjects, false);
+      if (hasMatchedSameBaseExactRoman) {
+        best = 100;
+      } else if (hasMatchedSameBaseAnyGrade && !hasMatchedSameBaseDifferentRoman) {
+        best = 60;
+      }
 
       // Direct subjectId link (when class uses the exact canonical subject UUID like "Science VI")
       if (best === 0 && subjectId && t.subjectIds.has(subjectId)) {
@@ -799,6 +780,7 @@ export async function generateMasterTimetable(
       const existingPeriodIdx = activePeriods.findIndex((ap) => ap.number === existingSlot.period_number);
 
       // Can `designatedTeacher` teach `candidateSubject` during `existingSlot` time?
+      if ((teacherPeriodsCount[designatedTeacher.id] || 0) >= (designatedTeacher.maxPeriods || 30)) continue;
       if (fixedSlotClassKeys.has(`${cls.id}::${existingSlot.day_of_week}::${existingSlot.period_number}`)) continue;
       if (isTeacherBlockedByConstraint(designatedTeacher.id, existingSlot.day_of_week, existingSlot.period_number)) continue;
       if (teacherOccupancy.get(existingSlotKey)!.has(designatedTeacher.id)) continue;
@@ -818,6 +800,7 @@ export async function generateMasterTimetable(
       const existingRoomForMove = resolveRoomForSubject(cls.room_number, existingSlot.subject);
       if (
         existingRoomForMove !== 'TBD' &&
+        existingRoomForMove !== cls.room_number &&
         roomOccupancy.get(targetSlotKey)!.has(existingRoomForMove)
       ) {
         continue;
@@ -848,7 +831,8 @@ export async function generateMasterTimetable(
       const busyRooms = roomOccupancy.get(slotKey)!;
 
       for (const cls of classrooms) {
-        if (fixedSlotClassKeys.has(`${cls.id}::${day}::${period.number}`)) continue;
+        const ck = `${cls.id}::${day}::${period.number}`;
+        if (fixedSlotClassKeys.has(ck) || preOccupiedClassSlots.has(ck)) continue;
         const pool = classSubjectPools[cls.id];
         if (!pool || pool.length === 0) continue;
 

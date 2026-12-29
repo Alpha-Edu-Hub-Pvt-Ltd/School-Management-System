@@ -576,7 +576,7 @@ export async function editStagedDraftTimetable(instId: string, operations: Draft
   };
 }
 
-export async function publishStagedDraftTimetable(instId: string) {
+export async function publishStagedDraftTimetable(instId: string, overrideSlots?: any[]) {
   await ensureTimetableAuxTables();
 
   const [draftRows, instRow] = await Promise.all([
@@ -585,7 +585,11 @@ export async function publishStagedDraftTimetable(instId: string) {
   ]);
 
   const academicYear = instRow[0]?.current_academic_year || '2026 - 27';
-  const draftSlots: any[] = Array.isArray(draftRows[0]?.payload?.slots) ? draftRows[0].payload.slots : [];
+  const draftSlots: any[] = Array.isArray(overrideSlots) && overrideSlots.length > 0
+    ? overrideSlots
+    : Array.isArray(draftRows[0]?.payload?.slots)
+    ? draftRows[0].payload.slots
+    : [];
 
   if (draftSlots.length > 0) {
     const clashMsg = validateSlotsNoClashes(draftSlots);
@@ -641,14 +645,30 @@ export async function publishStagedDraftTimetable(instId: string) {
     }
 
     const updatedTeachersCount = await syncTeachersAcademicDuties(instId);
+
+    // Automatically broadcast a campus-wide notice when the timetable is published
+    await query(
+      `INSERT INTO institutional_notices (
+         institution_id, title, content, target_audience, priority, category, author
+       ) VALUES ($1, $2, $3, 'all', 'normal', 'Academic', 'Campus Administration');`,
+      [
+        instId,
+        'Timetable Updated',
+        'The class timetable has been updated. Please take a look at the latest schedule.',
+      ]
+    ).catch((err) => console.warn('Auto-notice on timetable publish skipped:', err?.message));
+
     invalidateCache(`api_institution_timetable_${instId}`);
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
     invalidateCache('api_teacher_');
+    invalidateCache('api_student_');
 
     return {
       success: true as const,
       publishedCount: draftSlots.length,
       updatedTeachersCount,
-      message: `Published ${draftSlots.length} periods atomically across ${updatedTeachersCount} faculty members.`,
+      message: `Published ${draftSlots.length} periods & notified everyone.`,
     };
   }
 
