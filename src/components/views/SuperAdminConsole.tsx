@@ -40,10 +40,6 @@ const OnboardingView = dynamic(
   () => import('@/components/views/OnboardingView').then((m) => m.OnboardingView),
   { ssr: false, loading: tabLoading }
 );
-const SubscriptionsView = dynamic(
-  () => import('@/components/views/SubscriptionsView').then((m) => m.SubscriptionsView),
-  { ssr: false, loading: tabLoading }
-);
 const PaymentsView = dynamic(
   () => import('@/components/views/PaymentsView').then((m) => m.PaymentsView),
   { ssr: false, loading: tabLoading }
@@ -203,7 +199,7 @@ export default function SuperAdminDashboard() {
 
   useEffect(() => {
     if (
-      ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab) &&
+      ['institutions', 'payments', 'analytics'].includes(currentTab) &&
       !institutionsLoadedRef.current
     ) {
       void fetchAllInstitutionsRef.current();
@@ -215,7 +211,7 @@ export default function SuperAdminDashboard() {
     info('Synchronizing platform data with Supabase...');
     try {
       const needsFullRoster = institutionsLoadedRef.current ||
-        ['institutions', 'subscriptions', 'payments', 'analytics'].includes(currentTab);
+        ['institutions', 'payments', 'analytics'].includes(currentTab);
       await Promise.all([
         fetchDashboardData(true),
         ...(needsFullRoster ? [fetchAllInstitutions()] : []),
@@ -411,22 +407,12 @@ export default function SuperAdminDashboard() {
               }}
               onRefreshDashboard={handleRefresh}
             />
-          ) : currentTab === 'subscriptions' ? (
-            /* Dedicated Subscriptions View */
-            <SubscriptionsView
-              plans={data?.subscriptionPlans || []}
-              institutions={allInstitutions}
-            />
           ) : currentTab === 'payments' ? (
             /* Dedicated Payments View */
             <PaymentsView institutions={allInstitutions} />
           ) : currentTab === 'analytics' && isRootOwner ? (
             /* Root Owner Only: Dedicated Analysis View */
-            <AnalyticsView
-              growthHistory={data?.growthHistory || []}
-              institutions={allInstitutions}
-              recentActivities={data?.recentActivities || []}
-            />
+            <AnalyticsView />
           ) : currentTab === 'destructive-finance' && isRootOwner ? (
             /* Root Owner Only: Destructive & Financial Guardrails */
             <DestructiveFinanceView onPlatformChanged={handleRefresh} />
@@ -546,7 +532,7 @@ export default function SuperAdminDashboard() {
                     }}
                     onManagePlans={() => {
                       setIsProvisioningScreen(false);
-                      setCurrentTab('subscriptions');
+                      setCurrentTab('payments');
                     }}
                     onGenerateReport={handleGenerateReport}
                   />

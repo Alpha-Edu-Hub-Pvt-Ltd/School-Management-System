@@ -27,7 +27,6 @@ export type NavigationTab =
   | 'dashboard'
   | 'institutions'
   | 'onboarding'
-  | 'subscriptions'
   | 'payments'
   | 'analytics'
   | 'users'
@@ -69,7 +68,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
       icon: UserCheck,
       badge: pendingCount > 0 ? pendingCount : undefined,
     },
-    { id: 'subscriptions' as NavigationTab, label: 'Subscription Tiers', icon: GraduationCap },
     { id: 'payments' as NavigationTab, label: 'Billing & Revenue', icon: CreditCard },
   ];
 

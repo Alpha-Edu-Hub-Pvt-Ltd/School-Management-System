@@ -49,7 +49,6 @@ function isAccountantInstitutionSubpath(pathname: string): boolean {
     pathname.startsWith('/institution/fees') ||
     pathname.startsWith('/institution/payroll') ||
     pathname.startsWith('/institution/billing') ||
-    pathname.startsWith('/institution/reports') ||
     pathname.startsWith('/institution/grievances')
   );
 }
