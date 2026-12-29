@@ -54,52 +54,14 @@ export async function GET(request: Request) {
       otherDeductions: Number(s.other_deductions),
       totalDeductions: Number(s.pf_deduction) + Number(s.tax_deduction) + Number(s.other_deductions),
       netSalary: Number(s.net_salary),
-      paymentStatus: s.payment_status || 'PAID',
-      transactionRef: s.transaction_ref || `TXN-${s.billing_year}-${s.id.substring(0, 8).toUpperCase()}`,
-      disbursedAt: s.disbursed_at,
+      paymentStatus: s.payment_status || 'PENDING',
+      transactionRef: s.transaction_ref || null,
+      disbursedAt: s.disbursed_at || null,
     }));
 
-    // If teacher has a recorded monthly_salary, provide breakdown even if slips haven't been generated
     const rawSalary = teacher.monthly_salary ? parseFloat(teacher.monthly_salary) : null;
-    let standardBreakdown = null;
-
-    if (rawSalary && !isNaN(rawSalary) && rawSalary > 0) {
-      const basic = Math.round(rawSalary * 0.55);
-      const hra = Math.round(rawSalary * 0.25);
-      const allowance = Math.round(rawSalary * 0.20);
-      const pf = Math.round(basic * 0.12);
-      const tax = Math.round(rawSalary * 0.05);
-      const net = rawSalary - pf - tax;
-
-      standardBreakdown = {
-        monthlyGross: rawSalary,
-        basicPay: basic,
-        hra,
-        specialAllowance: allowance,
-        pfDeduction: pf,
-        taxDeduction: tax,
-        estimatedNetSalary: net,
-      };
-    }
-
-    const latestSlip = formattedSlips.length > 0 ? formattedSlips[0] : (standardBreakdown ? {
-      id: `slip-est-${teacher.id.substring(0, 6)}`,
-      billingMonth: new Date().toLocaleString('en-US', { month: 'long' }),
-      billingYear: new Date().getFullYear(),
-      cycle: `${new Date().toLocaleString('en-US', { month: 'long' })} ${new Date().getFullYear()}`,
-      basicPay: standardBreakdown.basicPay,
-      hra: standardBreakdown.hra,
-      specialAllowance: standardBreakdown.specialAllowance,
-      grossSalary: standardBreakdown.monthlyGross,
-      pfDeduction: standardBreakdown.pfDeduction,
-      taxDeduction: standardBreakdown.taxDeduction,
-      otherDeductions: 0,
-      totalDeductions: standardBreakdown.pfDeduction + standardBreakdown.taxDeduction,
-      netSalary: standardBreakdown.estimatedNetSalary,
-      paymentStatus: 'PROCESSED',
-      transactionRef: `REC-${new Date().getFullYear()}-FAC-${teacher.staff_code || '101'}`,
-      disbursedAt: new Date().toISOString(),
-    } : null);
+    const monthlySalary = rawSalary !== null && Number.isFinite(rawSalary) && rawSalary > 0 ? rawSalary : null;
+    const latestSlip = formattedSlips.length > 0 ? formattedSlips[0] : null;
 
     return {
       success: true,
@@ -109,12 +71,12 @@ export async function GET(request: Request) {
         full_name: teacher.full_name,
         designation: teacher.designation,
         department: teacher.department,
-        monthly_salary: rawSalary,
+        monthly_salary: monthlySalary,
       },
-      salary_net: latestSlip?.netSalary || rawSalary || null,
+      salary_net: latestSlip?.netSalary ?? monthlySalary,
       latestSlip,
       salarySlips: formattedSlips,
-      standardBreakdown,
+      standardBreakdown: null,
     };
     });
 

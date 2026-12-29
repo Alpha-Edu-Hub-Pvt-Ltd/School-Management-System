@@ -38,19 +38,32 @@ export async function GET(request: Request) {
       ? JSON.parse(teacher.leave_details)
       : (teacher.leave_details || {});
 
-    const casualQuota = ld.casual_leave_quota ?? 12;
-    const casualTaken = ld.casual_leave_taken ?? 0;
-    const casualBalance = ld.casual_leave_balance ?? Math.max(0, casualQuota - casualTaken);
+    const casualQuota = typeof ld.casual_leave_quota === 'number' ? ld.casual_leave_quota : null;
+    const casualTaken = typeof ld.casual_leave_taken === 'number' ? ld.casual_leave_taken : 0;
+    const casualBalance = typeof ld.casual_leave_balance === 'number'
+      ? ld.casual_leave_balance
+      : casualQuota !== null
+        ? Math.max(0, casualQuota - casualTaken)
+        : null;
 
-    const earnedQuota = ld.earned_leave_quota ?? 15;
-    const earnedTaken = ld.earned_leave_taken ?? 0;
-    const earnedBalance = ld.earned_leave_balance ?? Math.max(0, earnedQuota - earnedTaken);
+    const earnedQuota = typeof ld.earned_leave_quota === 'number' ? ld.earned_leave_quota : null;
+    const earnedTaken = typeof ld.earned_leave_taken === 'number' ? ld.earned_leave_taken : 0;
+    const earnedBalance = typeof ld.earned_leave_balance === 'number'
+      ? ld.earned_leave_balance
+      : earnedQuota !== null
+        ? Math.max(0, earnedQuota - earnedTaken)
+        : null;
 
-    const medicalQuota = ld.medical_leave_quota ?? 10;
-    const medicalTaken = ld.medical_leave_taken ?? 0;
-    const medicalBalance = ld.medical_leave_balance ?? Math.max(0, medicalQuota - medicalTaken);
+    const medicalQuota = typeof ld.medical_leave_quota === 'number' ? ld.medical_leave_quota : null;
+    const medicalTaken = typeof ld.medical_leave_taken === 'number' ? ld.medical_leave_taken : 0;
+    const medicalBalance = typeof ld.medical_leave_balance === 'number'
+      ? ld.medical_leave_balance
+      : medicalQuota !== null
+        ? Math.max(0, medicalQuota - medicalTaken)
+        : null;
 
-    const totalBalance = casualBalance + earnedBalance + medicalBalance;
+    const balances = [casualBalance, earnedBalance, medicalBalance].filter((v): v is number => v !== null);
+    const totalBalance = balances.length > 0 ? balances.reduce((acc, v) => acc + v, 0) : null;
 
     const applications = Array.isArray(ld.applications) ? ld.applications : [];
 

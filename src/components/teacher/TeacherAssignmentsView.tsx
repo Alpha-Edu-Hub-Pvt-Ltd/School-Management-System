@@ -10,7 +10,6 @@ import {
   Loader2,
   Trash2,
   X,
-  BookOpen,
   AlertCircle,
 } from 'lucide-react';
 
@@ -19,9 +18,10 @@ import { uploadToR2, getDownloadUrl, StorageError } from '@/lib/storage/client';
 interface TeacherAssignmentsViewProps {
   teacher: any;
   classes: any[];
+  openCreateSignal?: number;
 }
 
-export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsViewProps) {
+export function TeacherAssignmentsView({ teacher, classes, openCreateSignal }: TeacherAssignmentsViewProps) {
   // Assignments state & filters
   const [assignmentsList, setAssignmentsList] = useState<any[]>([]);
   const [assignmentsLoading, setAssignmentsLoading] = useState(false);
@@ -37,12 +37,15 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   const [assignmentStatusFilter, setAssignmentStatusFilter] = useState<'all' | 'active' | 'due_this_week' | 'graded'>('all');
   const [assignmentClassFilter, setAssignmentClassFilter] = useState<string>('all');
 
+  const defaultSubject = String(teacher?.primary_subjects?.[0] || teacher?.department || '').trim();
+  const defaultClass = classes[0]?.name || '';
+
   // Create Assignment Modal
   const [showCreateAssignment, setShowCreateAssignment] = useState(false);
   const [assignmentForm, setAssignmentForm] = useState({
     title: '',
-    subject: teacher?.department || 'Mathematics',
-    class_target: '',
+    subject: defaultSubject,
+    class_target: defaultClass,
     assignment_type: 'homework',
     due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
     max_marks: 20,
@@ -56,11 +59,27 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
   const [assignmentUploadPct, setAssignmentUploadPct] = useState(0);
   const assignmentFileRef = React.useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    if (openCreateSignal && openCreateSignal > 0) {
+      setAssignmentForm({
+        title: '',
+        subject: defaultSubject,
+        class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : defaultClass,
+        assignment_type: 'homework',
+        due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+        max_marks: 20,
+        instructions: '',
+        description: '',
+      });
+      setShowCreateAssignment(true);
+    }
+  }, [openCreateSignal, defaultSubject, defaultClass, assignmentClassFilter]);
+
   // Grade Submissions Modal
   const [evaluatingAssignment, setEvaluatingAssignment] = useState<any | null>(null);
   const [gradingStudents, setGradingStudents] = useState<any[]>([]);
   const [gradingLoading, setGradingLoading] = useState(false);
-  const [studentScores, setStudentScores] = useState<Record<string, { marks: number; remarks: string; submitted: boolean }>>({});
+  const [studentScores, setStudentScores] = useState<Record<string, { marks: number | ''; remarks: string; submitted: boolean }>>({});
   const [savingGrades, setSavingGrades] = useState(false);
 
   // Fetch assignments from database
@@ -117,7 +136,12 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
       setAssignmentCreating(true);
       const targetClass =
         assignmentForm.class_target ||
-        (assignmentClassFilter !== 'all' ? assignmentClassFilter : (classes[0]?.name || 'Class 10 - A'));
+        (assignmentClassFilter !== 'all' ? assignmentClassFilter : defaultClass);
+      if (!targetClass) {
+        setAssignmentError('Please select a target class.');
+        setAssignmentCreating(false);
+        return;
+      }
 
       const attachments: { key: string; name: string; size: number; type: string }[] = [];
       try {
@@ -143,7 +167,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
           title: assignmentForm.title,
           description: assignmentForm.description || assignmentForm.instructions,
           class_target: targetClass,
-          subject: assignmentForm.subject || teacher?.department || 'Mathematics',
+          subject: assignmentForm.subject || defaultSubject || 'General',
           assignment_type: assignmentForm.assignment_type || 'homework',
           due_date: assignmentForm.due_date,
           max_marks: assignmentForm.max_marks || 20,
@@ -162,8 +186,8 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
           setAssignmentUploadPct(0);          
           setAssignmentForm({
             title: '',
-            subject: teacher?.department || 'Mathematics',
-            class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : (classes[0]?.name || 'Class 10 - A'),
+            subject: defaultSubject,
+            class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : defaultClass,
             assignment_type: 'homework',
             due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
             max_marks: 20,
@@ -192,14 +216,14 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
       const d = await res.json();
       if (d.success) {
         setGradingStudents(d.students || []);
-        const scores: Record<string, { marks: number; remarks: string; submitted: boolean }> = {};
+        const scores: Record<string, { marks: number | ''; remarks: string; submitted: boolean }> = {};
         const existingSubmissions = Array.isArray(asg.submissions) ? asg.submissions : [];
         (d.students || []).forEach((s: any) => {
           const prev = existingSubmissions.find((sub: any) => sub.student_id === s.id);
           scores[s.id] = {
-            marks: prev ? prev.marks : Math.floor((asg.max_marks || 20) * 0.85),
-            remarks: prev ? prev.remarks : 'Good comprehension of exercise theorems.',
-            submitted: prev ? prev.submitted : true,
+            marks: prev && prev.marks != null ? Number(prev.marks) : '',
+            remarks: prev?.remarks ?? '',
+            submitted: prev ? Boolean(prev.submitted) : false,
           };
         });
         setStudentScores(scores);
@@ -220,9 +244,9 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
         student_id: s.id,
         student_name: s.full_name,
         roll_number: s.roll_number,
-        marks: studentScores[s.id]?.marks ?? 0,
+        marks: studentScores[s.id]?.marks === '' || studentScores[s.id]?.marks == null ? 0 : Number(studentScores[s.id].marks),
         remarks: studentScores[s.id]?.remarks ?? '',
-        submitted: studentScores[s.id]?.submitted ?? true,
+        submitted: studentScores[s.id]?.submitted ?? false,
         evaluated_at: new Date().toISOString(),
       }));
 
@@ -322,8 +346,8 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
             onClick={() => {
               setAssignmentForm({
                 title: '',
-                subject: teacher?.department || 'Mathematics',
-                class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : (classes[0]?.name || 'Class 10 - A'),
+                subject: defaultSubject,
+                class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : defaultClass,
                 assignment_type: 'homework',
                 due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
                 max_marks: 20,
@@ -494,8 +518,8 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
               onClick={() => {
                 setAssignmentForm({
                   title: '',
-                  subject: teacher?.department || 'Mathematics',
-                  class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : (classes[0]?.name || 'Class 10 - A'),
+                  subject: defaultSubject,
+                  class_target: assignmentClassFilter !== 'all' ? assignmentClassFilter : defaultClass,
                   assignment_type: 'homework',
                   due_date: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
                   max_marks: 20,
@@ -732,9 +756,10 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                   </label>
                   <input
                     type="text"
+                    required
                     value={assignmentForm.subject}
                     onChange={(e) => setAssignmentForm({ ...assignmentForm, subject: e.target.value })}
-                    placeholder="Mathematics"
+                    placeholder="Subject name"
                     className="w-full px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium"
                   />
                 </div>
@@ -936,7 +961,7 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                   </div>
 
                   {gradingStudents.map((s) => {
-                    const entry = studentScores[s.id] || { marks: 0, remarks: '', submitted: true };
+                    const entry = studentScores[s.id] || { marks: '' as const, remarks: '', submitted: false };
 
                     return (
                       <div key={s.id} className="px-3.5 py-2.5 grid grid-cols-12 gap-2 items-center hover:bg-slate-50/50">
@@ -968,10 +993,12 @@ export function TeacherAssignmentsView({ teacher, classes }: TeacherAssignmentsV
                             min="0"
                             max={evaluatingAssignment.max_marks || 20}
                             value={entry.marks}
+                            placeholder="—"
                             onChange={(e) => {
+                              const raw = e.target.value;
                               setStudentScores({
                                 ...studentScores,
-                                [s.id]: { ...entry, marks: parseInt(e.target.value, 10) || 0 },
+                                [s.id]: { ...entry, marks: raw === '' ? '' : (parseInt(raw, 10) || 0) },
                               });
                             }}
                             className="w-16 px-2 py-1 text-center bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-800"

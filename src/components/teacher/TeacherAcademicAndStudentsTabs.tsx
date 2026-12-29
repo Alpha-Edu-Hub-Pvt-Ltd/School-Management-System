@@ -26,9 +26,6 @@ interface TeacherAcademicAndStudentsTabsProps {
   filteredStudents: any[];
   selectedMarksClass: string;
   setSelectedMarksClass: (cls: string) => void;
-  handleSaveMarks: (e: React.SyntheticEvent) => void;
-  marksSaving: boolean;
-  marksSaved: boolean;
   studentSearchTerm: string;
   setStudentSearchTerm: (q: string) => void;
   studentClassFilter: string;
@@ -45,15 +42,16 @@ export function TeacherAcademicAndStudentsTabs({
   filteredStudents,
   selectedMarksClass,
   setSelectedMarksClass,
-  handleSaveMarks,
-  marksSaving,
-  marksSaved,
   studentSearchTerm,
   setStudentSearchTerm,
   studentClassFilter,
   setStudentClassFilter,
   setActiveNav,
 }: TeacherAcademicAndStudentsTabsProps) {
+  const defaultMaterialSubject = String(teacher?.primary_subjects?.[0] || teacher?.department || '').trim();
+  const defaultMaterialGrade = String(classes[0]?.class_grade || classes[0]?.grade || '').trim();
+  const defaultMaterialSection = String(classes[0]?.section || '').trim();
+
   const [materialsList, setMaterialsList] = useState<any[]>([]);
   const [materialsLoading, setMaterialsLoading] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
@@ -61,12 +59,135 @@ export function TeacherAcademicAndStudentsTabs({
   const [materialError, setMaterialError] = useState<string | null>(null);
   const [materialForm, setMaterialForm] = useState({
     title: '',
-    subject: teacher?.subject || 'Mathematics',
-    class_grade: 'Class 10',
-    section: 'A',
+    subject: defaultMaterialSubject,
+    class_grade: defaultMaterialGrade,
+    section: defaultMaterialSection,
     description: '',
     file_url: '',
   });
+
+  // Live Marks Entry State (wired to /api/teacher/marks)
+  const examinations: any[] = Array.isArray(data?.examinations) ? data.examinations : [];
+  const [selectedExamId, setSelectedExamId] = useState<string>('');
+  const [selectedMarksSubject, setSelectedMarksSubject] = useState<string>('');
+  const [availableSubjects, setAvailableSubjects] = useState<any[]>([]);
+  const [marksRoster, setMarksRoster] = useState<any[]>([]);
+  const [marksEdits, setMarksEdits] = useState<Record<string, { marks_obtained: string; is_absent: boolean; remarks: string }>>({});
+  const [marksLoading, setMarksLoading] = useState(false);
+  const [marksSaving, setMarksSaving] = useState(false);
+  const [marksSaved, setMarksSaved] = useState(false);
+  const [marksError, setMarksError] = useState<string | null>(null);
+  const [marksExamLocked, setMarksExamLocked] = useState(false);
+
+  useEffect(() => {
+    if (!selectedExamId && examinations.length > 0) {
+      setSelectedExamId(examinations[0].id);
+    }
+  }, [examinations, selectedExamId]);
+
+  const activeMarksClassObj = classes.find((c) => c.name === selectedMarksClass) || classes[0] || null;
+  const activeMarksGrade = activeMarksClassObj ? String(activeMarksClassObj.class_grade || activeMarksClassObj.grade || '').trim() : '';
+  const activeMarksSection = activeMarksClassObj ? String(activeMarksClassObj.section || '').trim() : '';
+
+  useEffect(() => {
+    if (activeNav !== 'marks' || !selectedExamId || !teacher?.id) return;
+    let active = true;
+    setMarksLoading(true);
+    setMarksError(null);
+    const params = new URLSearchParams({
+      exam_id: selectedExamId,
+      staff_id: teacher.id,
+    });
+    if (activeMarksGrade) params.set('class_grade', activeMarksGrade);
+    if (activeMarksSection) params.set('section', activeMarksSection);
+    if (selectedMarksSubject) params.set('subject', selectedMarksSubject);
+
+    fetch(`/api/teacher/marks?${params.toString()}`)
+      .then(async (r) => ({ ok: r.ok, json: await r.json() }))
+      .then(({ ok, json }) => {
+        if (!active) return;
+        if (!ok || !json.success) {
+          setMarksError(json.error || 'Failed to load marks roster.');
+          setMarksRoster([]);
+          return;
+        }
+        setMarksExamLocked(Boolean(json.exam?.is_locked));
+        const subs = Array.isArray(json.availableSubjects) ? json.availableSubjects : [];
+        setAvailableSubjects(subs);
+        if (!selectedMarksSubject && json.activeSubject) {
+          setSelectedMarksSubject(json.activeSubject);
+        }
+        const rows = Array.isArray(json.roster) ? json.roster : [];
+        setMarksRoster(rows);
+        const edits: Record<string, { marks_obtained: string; is_absent: boolean; remarks: string }> = {};
+        rows.forEach((row: any) => {
+          edits[row.student_id] = {
+            marks_obtained: row.marks_obtained != null ? String(row.marks_obtained) : '',
+            is_absent: Boolean(row.is_absent),
+            remarks: row.remarks || '',
+          };
+        });
+        setMarksEdits(edits);
+      })
+      .catch(() => {
+        if (active) setMarksError('Network error while loading marks roster.');
+      })
+      .finally(() => {
+        if (active) setMarksLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [activeNav, selectedExamId, teacher?.id, activeMarksGrade, activeMarksSection, selectedMarksSubject]);
+
+  const handleSaveMarks = async () => {
+    if (!selectedExamId || marksRoster.length === 0) return;
+    const subjectName = selectedMarksSubject || availableSubjects[0]?.name || marksRoster[0]?.subject;
+    if (!subjectName) {
+      setMarksError('Select a subject before saving marks.');
+      return;
+    }
+
+    const payloadMarks = marksRoster.map((row: any) => {
+      const edit = marksEdits[row.student_id] || { marks_obtained: '', is_absent: false, remarks: '' };
+      return {
+        student_id: row.student_id,
+        subject: subjectName,
+        subject_id: row.subject_id || null,
+        marks_obtained: edit.is_absent || edit.marks_obtained === '' ? null : Number(edit.marks_obtained),
+        max_marks: Number(row.max_marks || 100),
+        passing_marks: Number(row.passing_marks || 33),
+        is_absent: edit.is_absent,
+        remarks: edit.remarks || null,
+      };
+    });
+
+    try {
+      setMarksSaving(true);
+      setMarksError(null);
+      const res = await fetch('/api/teacher/marks', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          staff_id: teacher?.id,
+          exam_id: selectedExamId,
+          marks: payloadMarks,
+          status: 'submitted',
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setMarksSaved(true);
+        setTimeout(() => setMarksSaved(false), 2500);
+      } else {
+        setMarksError(json.error || 'Failed to save marks.');
+      }
+    } catch {
+      setMarksError('Network error while saving marks.');
+    } finally {
+      setMarksSaving(false);
+    }
+  };
 
   const [materialFile, setMaterialFile] = useState<File | null>(null);
   const [materialProgress, setMaterialProgress] = useState(0);
@@ -136,9 +257,9 @@ export function TeacherAcademicAndStudentsTabs({
       setMaterialProgress(0);      
       setMaterialForm({
         title: '',
-        subject: teacher?.subject || 'Mathematics',
-        class_grade: 'Class 10',
-        section: 'A',
+        subject: defaultMaterialSubject,
+        class_grade: defaultMaterialGrade,
+        section: defaultMaterialSection,
         description: '',
         file_url: '',
       });
@@ -257,7 +378,9 @@ export function TeacherAcademicAndStudentsTabs({
                       </span>
                       <span>•</span>
                       <span>
-                        {duty.start_time || '09:00 AM'} - {duty.end_time || '12:00 PM'}
+                        {duty.start_time && duty.end_time
+                          ? `${duty.start_time} - ${duty.end_time}`
+                          : duty.start_time || 'Time TBD'}
                       </span>
                     </span>
                   </div>
@@ -352,15 +475,33 @@ export function TeacherAcademicAndStudentsTabs({
   if (activeNav === 'marks') {
     return (
       <div className="space-y-4">
-        <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
-          <span className="px-2.5 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 rounded-full border border-indigo-200">
-            Automated Grade Calculation
-          </span>
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-2 border-b border-slate-200/80">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedExamId}
+              onChange={(e) => {
+                setSelectedExamId(e.target.value);
+                setSelectedMarksSubject('');
+              }}
+              className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700"
+            >
+              {examinations.length === 0 ? (
+                <option value="">No examinations published</option>
+              ) : (
+                examinations.map((ex: any) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.title}
+                  </option>
+                ))
+              )}
+            </select>
 
-          <div className="flex items-center gap-2">
             <select
               value={selectedMarksClass}
-              onChange={(e) => setSelectedMarksClass(e.target.value)}
+              onChange={(e) => {
+                setSelectedMarksClass(e.target.value);
+                setSelectedMarksSubject('');
+              }}
               className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700"
             >
               {classes.map((c) => (
@@ -370,76 +511,158 @@ export function TeacherAcademicAndStudentsTabs({
               ))}
             </select>
 
-            <button
-              type="button"
-              onClick={handleSaveMarks}
-              disabled={marksSaving}
-              className="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              {marksSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-              <span>{marksSaved ? 'Grades Saved!' : 'Save Scores'}</span>
-            </button>
+            {availableSubjects.length > 0 && (
+              <select
+                value={selectedMarksSubject}
+                onChange={(e) => setSelectedMarksSubject(e.target.value)}
+                className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700"
+              >
+                {availableSubjects.map((s: any) => (
+                  <option key={s.name} value={s.name}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
+
+          <button
+            type="button"
+            onClick={handleSaveMarks}
+            disabled={marksSaving || marksExamLocked || marksRoster.length === 0 || !selectedExamId}
+            className="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold shadow-xs flex items-center gap-1.5 cursor-pointer"
+          >
+            {marksSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+            <span>{marksSaved ? 'Marks Saved!' : marksExamLocked ? 'Exam Locked' : 'Save Scores'}</span>
+          </button>
         </div>
 
-        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
-                <th className="pb-2 px-2">Roll #</th>
-                <th className="pb-2 px-2">Student Name</th>
-                <th className="pb-2 px-2">Class</th>
-                <th className="pb-2 px-2">Score (Max 100)</th>
-                <th className="pb-2 px-2">Grade</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {allStudents.map((s: any) => {
-                const score = s.marks !== undefined && s.marks !== null ? s.marks : '';
-                const grade =
-                  score !== ''
-                    ? score >= 90
-                      ? 'A+'
-                      : score >= 80
-                      ? 'A'
-                      : score >= 70
-                      ? 'B'
-                      : 'C'
-                    : 'Yet to mark';
-                return (
-                  <tr key={s.id} className="hover:bg-slate-50">
-                    <td className="py-2 px-2 font-bold text-slate-700">{s.roll_number || '—'}</td>
-                    <td className="py-2 px-2 font-semibold text-slate-900">{s.full_name}</td>
-                    <td className="py-2 px-2 text-slate-600">
-                      {s.class_grade} - {s.section}
-                    </td>
-                    <td className="py-2 px-2">
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        placeholder="Yet to mark"
-                        defaultValue={score}
-                        className="w-24 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-center font-bold text-xs"
-                      />
-                    </td>
-                    <td className="py-2 px-2">
-                      <span
-                        className={cn(
-                          'px-2 py-0.5 rounded-full text-[9px] font-bold border',
-                          score !== ''
-                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-                            : 'bg-slate-100 text-slate-600 border-slate-200'
-                        )}
-                      >
-                        {grade}
-                      </span>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        {marksError && (
+          <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            {marksError}
+          </div>
+        )}
+
+        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs overflow-x-auto">
+          {examinations.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-500">
+              No published examinations available for marks entry yet.
+            </div>
+          ) : marksLoading ? (
+            <div className="py-10 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin text-indigo-600" />
+              <span>Loading marks roster...</span>
+            </div>
+          ) : marksRoster.length === 0 ? (
+            <div className="py-10 text-center text-xs text-slate-500">
+              No students found for the selected class and examination.
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-100 text-slate-400 font-semibold text-[11px]">
+                  <th className="pb-2 px-2">Roll #</th>
+                  <th className="pb-2 px-2">Student Name</th>
+                  <th className="pb-2 px-2">Class</th>
+                  <th className="pb-2 px-2 text-center">Absent</th>
+                  <th className="pb-2 px-2">Score</th>
+                  <th className="pb-2 px-2">Remarks</th>
+                  <th className="pb-2 px-2">Grade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {marksRoster.map((s: any) => {
+                  const edit = marksEdits[s.student_id] || { marks_obtained: '', is_absent: false, remarks: '' };
+                  const maxMarks = Number(s.max_marks || 100);
+                  const numericScore = edit.marks_obtained === '' ? null : Number(edit.marks_obtained);
+                  const pct = !edit.is_absent && numericScore !== null && Number.isFinite(numericScore)
+                    ? (numericScore / maxMarks) * 100
+                    : null;
+                  const displayGrade = edit.is_absent
+                    ? 'AB'
+                    : pct !== null
+                      ? pct >= 91 ? 'A1' : pct >= 81 ? 'A2' : pct >= 71 ? 'B1' : pct >= 61 ? 'B2' : pct >= 51 ? 'C1' : pct >= 41 ? 'C2' : pct >= 33 ? 'D' : 'E'
+                      : (s.grade || 'Yet to mark');
+
+                  return (
+                    <tr key={s.student_id} className="hover:bg-slate-50">
+                      <td className="py-2 px-2 font-bold text-slate-700">{s.roll_number || '—'}</td>
+                      <td className="py-2 px-2 font-semibold text-slate-900">{s.student_name}</td>
+                      <td className="py-2 px-2 text-slate-600">
+                        {s.class_grade} - {s.section}
+                      </td>
+                      <td className="py-2 px-2 text-center">
+                        <input
+                          type="checkbox"
+                          disabled={marksExamLocked}
+                          checked={edit.is_absent}
+                          onChange={(e) => {
+                            setMarksSaved(false);
+                            setMarksEdits((prev) => ({
+                              ...prev,
+                              [s.student_id]: { ...edit, is_absent: e.target.checked },
+                            }));
+                          }}
+                          className="rounded text-rose-600"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min="0"
+                            max={maxMarks}
+                            disabled={marksExamLocked || edit.is_absent}
+                            placeholder="—"
+                            value={edit.is_absent ? '' : edit.marks_obtained}
+                            onChange={(e) => {
+                              setMarksSaved(false);
+                              setMarksEdits((prev) => ({
+                                ...prev,
+                                [s.student_id]: { ...edit, marks_obtained: e.target.value },
+                              }));
+                            }}
+                            className="w-20 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-center font-bold text-xs disabled:opacity-50"
+                          />
+                          <span className="text-[10px] text-slate-400">/ {maxMarks}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-2">
+                        <input
+                          type="text"
+                          disabled={marksExamLocked}
+                          placeholder="Optional remarks"
+                          value={edit.remarks}
+                          onChange={(e) => {
+                            setMarksSaved(false);
+                            setMarksEdits((prev) => ({
+                              ...prev,
+                              [s.student_id]: { ...edit, remarks: e.target.value },
+                            }));
+                          }}
+                          className="w-36 px-2 py-0.5 bg-slate-50 border border-slate-200 rounded text-[11px]"
+                        />
+                      </td>
+                      <td className="py-2 px-2">
+                        <span
+                          className={cn(
+                            'px-2 py-0.5 rounded-full text-[9px] font-bold border',
+                            edit.is_absent
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : numericScore !== null || s.grade
+                                ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                                : 'bg-slate-100 text-slate-600 border-slate-200'
+                          )}
+                        >
+                          {displayGrade}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     );
@@ -678,8 +901,19 @@ export function TeacherAcademicAndStudentsTabs({
               className="px-2.5 py-1 bg-white border border-slate-200 rounded-lg text-xs"
             >
               <option value="all">All Grades</option>
-              <option value="10">Class 10</option>
-              <option value="9">Class 9</option>
+              {Array.from(
+                new Set(
+                  allStudents
+                    .map((s: any) => String(s.class_grade || '').replace(/\D/g, ''))
+                    .filter(Boolean)
+                )
+              )
+                .sort((a, b) => Number(a) - Number(b))
+                .map((grade) => (
+                  <option key={grade} value={grade}>
+                    Class {grade}
+                  </option>
+                ))}
             </select>
           </div>
         </div>

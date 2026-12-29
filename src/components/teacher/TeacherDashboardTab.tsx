@@ -29,13 +29,12 @@ interface TeacherDashboardTabProps {
   teacherFirstName: string;
   teacher: any;
   stats: any;
-  todayFormatted: string;
   adminMessages: any[];
   pendingWork: any[];
   upcomingEvents: any[];
   setActiveNav: (nav: any) => void;
   handleOpenAttendance: () => void;
-  setShowCreateAssignment: (open: boolean) => void;
+  onOpenCreateAssignment: () => void;
 }
 
 export function TeacherDashboardTab({
@@ -43,13 +42,12 @@ export function TeacherDashboardTab({
   teacherFirstName,
   teacher,
   stats,
-  todayFormatted,
   adminMessages,
   pendingWork,
   upcomingEvents,
   setActiveNav,
   handleOpenAttendance,
-  setShowCreateAssignment,
+  onOpenCreateAssignment,
 }: TeacherDashboardTabProps) {
   return (
     <div className="space-y-4">
@@ -182,10 +180,7 @@ export function TeacherDashboardTab({
 
           <button
             type="button"
-            onClick={() => {
-              setActiveNav('assignments');
-              setShowCreateAssignment(true);
-            }}
+            onClick={onOpenCreateAssignment}
             className="p-3.5 rounded-xl border border-slate-200/80 hover:border-indigo-300 hover:bg-indigo-50/20 transition-all text-left flex items-start gap-3 group focus:outline-hidden focus:ring-2 focus:ring-indigo-500 shadow-2xs cursor-pointer"
           >
             <div className="w-9 h-9 rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600 flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
@@ -536,7 +531,7 @@ export function TeacherDashboardTab({
           </div>
 
           <div className="pt-2 border-t border-slate-100 text-[10px] text-slate-400 text-center">
-            Term 1 academic calendar milestones
+            Academic calendar milestones
           </div>
         </div>
       </div>
