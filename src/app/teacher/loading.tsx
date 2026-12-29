@@ -1,5 +1,5 @@
-import { PortalLoadingSkeleton } from '@/components/ui/PortalBoundary';
+import BrandLoader from '@/components/ui/BrandLoader';
 
 export default function TeacherLoading() {
-  return <PortalLoadingSkeleton />;
+  return <BrandLoader message="Loading Teacher Portal..." />;
 }

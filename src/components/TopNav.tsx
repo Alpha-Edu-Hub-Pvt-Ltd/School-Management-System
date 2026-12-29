@@ -237,15 +237,21 @@ export const TopNav: React.FC<TopNavProps> = ({
             onClick={() => setShowProfileMenu(!showProfileMenu)}
             className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs"
           >
-            <div className="w-7 h-7 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-xs shadow-xs">
-              {(user?.name ?? '').split(' ').map((n: string) => n[0]).join('')}
+            <div className="w-7 h-7 rounded-xl bg-[#3e83f7] flex items-center justify-center text-white font-bold text-xs shadow-xs shrink-0">
+              {(user?.name || 'Super Admin')
+                .split(' ')
+                .filter(Boolean)
+                .map((n: string) => n[0])
+                .join('')
+                .slice(0, 2)
+                .toUpperCase()}
             </div>
             <div className="text-left">
               <div className="text-xs font-semibold text-slate-800 leading-tight">
-                {user?.name}
+                {user?.name || 'Super Admin'}
               </div>
               <div className="text-[10px] text-[#3e83f7] leading-tight font-mono font-medium uppercase">
-                {user?.role.replace('_', ' ')}
+                {(user?.role || 'super_admin').replace('_', ' ')}
               </div>
             </div>
           </button>

@@ -308,7 +308,7 @@ export const DestructiveFinanceView: React.FC<{ onPlatformChanged?: () => void }
         body: JSON.stringify({
           action: 'hard_delete_institution',
           institutionId: selectedDeleteInst.id,
-          confirmName: confirmName.trim(),
+          confirmName: confirmName.replace(/\s+/g, ' ').trim(),
         }),
       });
       const data = await res.json();
@@ -835,7 +835,8 @@ export const DestructiveFinanceView: React.FC<{ onPlatformChanged?: () => void }
               type="submit"
               disabled={
                 !selectedDeleteInst ||
-                confirmName.trim() !== selectedDeleteInst.name.trim() ||
+                confirmName.replace(/\s+/g, ' ').trim() !==
+                  selectedDeleteInst.name.replace(/\s+/g, ' ').trim() ||
                 deletingInst
               }
               className="h-8 px-4 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"

@@ -379,13 +379,8 @@ export const InstitutionSidebar: React.FC = () => {
       {/* 2. Scrollable Navigation List */}
       <div className="flex-1 overflow-y-auto p-4 space-y-4">
         {roleLoading || !role ? (
-          <div className="space-y-2.5 pt-1">
-            {[1, 2, 3, 4, 5, 6].map((idx) => (
-              <div
-                key={idx}
-                className="h-9 rounded-xl bg-slate-200/60 animate-pulse"
-              />
-            ))}
+          <div className="py-6 px-3 text-[11px] font-medium text-slate-400">
+            Loading navigation...
           </div>
         ) : (
         navSections.map((section) => (

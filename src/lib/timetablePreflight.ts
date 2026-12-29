@@ -156,30 +156,27 @@ function hasQualifiedTeacherForSubject(
     const combined = Array.from(new Set([...(t.primary_subjects || []), ...(t.secondary_subjects || [])]));
     let score = 0;
 
-    for (const isPrimary of [true, false]) {
-      const list = isPrimary ? t.primary_subjects || [] : t.secondary_subjects || [];
-      let exactRoman = false;
-      let anyGrade = false;
-      let differentRoman = false;
+    let exactRoman = false;
+    let anyGrade = false;
+    let differentRoman = false;
 
-      for (const item of list) {
-        if (!baseMatches(item)) continue;
-        const parsedItem = parseSubjectRoman(item);
-        if (effectiveRoman && parsedItem.romanGrade) {
-          if (parsedItem.romanGrade === effectiveRoman) exactRoman = true;
-          else differentRoman = true;
-        } else if (!parsedItem.romanGrade) {
-          anyGrade = true;
-        } else {
-          exactRoman = true;
-        }
+    for (const item of combined) {
+      if (!baseMatches(item)) continue;
+      const parsedItem = parseSubjectRoman(item);
+      if (effectiveRoman && parsedItem.romanGrade) {
+        if (parsedItem.romanGrade === effectiveRoman) exactRoman = true;
+        else differentRoman = true;
+      } else if (!parsedItem.romanGrade) {
+        anyGrade = true;
+      } else {
+        exactRoman = true;
       }
+    }
 
-      if (exactRoman) {
-        score = Math.max(score, isPrimary ? 100 : 80);
-      } else if (anyGrade && !differentRoman) {
-        score = Math.max(score, isPrimary ? 60 : 40);
-      }
+    if (exactRoman) {
+      score = 100;
+    } else if (anyGrade && !differentRoman) {
+      score = 60;
     }
 
     if (score === 0 && subjectId && t.subject_ids.includes(subjectId)) {

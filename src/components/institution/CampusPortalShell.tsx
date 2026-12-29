@@ -76,7 +76,7 @@ function CampusShellInner({ children }: { children: React.ReactNode }) {
 
         <div className="flex-1 min-h-0 overflow-y-auto relative">
           {isDashboard && (
-            <div className="px-6 sm:px-8 pt-6 max-w-7xl w-full mx-auto">
+            <div className="px-6 sm:px-8 max-w-7xl w-full mx-auto">
               <InstitutionTopNav />
             </div>
           )}
