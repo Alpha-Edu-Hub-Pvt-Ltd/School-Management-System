@@ -39,7 +39,7 @@ export function TeacherLeaveAndPayslipTabs({
       <div className="space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
           <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
-            Academic Session 2026–2027 Quota
+            Leave Quota
           </span>
           <span className="text-[11px] font-medium text-slate-500">Live balance records</span>
         </div>
@@ -52,7 +52,7 @@ export function TeacherLeaveAndPayslipTabs({
                 ? `${teacher.leave_details.casual_leave_balance} Days`
                 : 'Not specified'}
             </div>
-            <p className="text-[10px] text-slate-500 mt-0.5">Session 2026 - 27 Quota</p>
+            <p className="text-[10px] text-slate-500 mt-0.5">Annual Casual Allocation</p>
           </div>
 
           <div className="bg-white rounded-xl p-3.5 border border-slate-200/80 shadow-2xs">
@@ -176,7 +176,7 @@ export function TeacherLeaveAndPayslipTabs({
   }
 
   if (activeNav === 'payslip') {
-    const grossSalary = Number(teacher?.monthly_salary || 45000);
+    const grossSalary = Number(teacher?.monthly_salary || 0);
     const basicPay = Math.round(grossSalary * 0.55);
     const hra = Math.round(grossSalary * 0.25);
     const allowance = Math.max(0, grossSalary - basicPay - hra);
@@ -205,7 +205,7 @@ export function TeacherLeaveAndPayslipTabs({
       <div className="space-y-4">
         <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
           <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
-            Financial Year 2026–2027
+            Compensation Ledger
           </span>
           <button
             type="button"
@@ -223,11 +223,11 @@ export function TeacherLeaveAndPayslipTabs({
               <div className="text-[9px] font-bold text-indigo-700 uppercase">
                 Gross Monthly Compensation
               </div>
-              <div className="text-2xl font-bold text-slate-900 mt-0.5">
-                ₹{Number(teacher?.monthly_salary || 45000).toLocaleString('en-IN')}.00
+              <div className="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">
+                ₹{grossSalary.toLocaleString('en-IN')}.00
               </div>
               <div className="text-[10px] text-slate-500 mt-0.5">
-                Month of November 2026 • Direct Deposit
+                Monthly Disbursement • Direct Deposit
               </div>
             </div>
             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
@@ -249,29 +249,27 @@ export function TeacherLeaveAndPayslipTabs({
               </span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500">Basic Salary (60%)</span>
-              <span className="font-semibold text-slate-800">
-                ₹{(Number(teacher?.monthly_salary || 45000) * 0.6).toLocaleString('en-IN')}.00
+              <span className="text-slate-500">Basic Salary</span>
+              <span className="font-semibold text-slate-800 tabular-nums">
+                ₹{basicPay.toLocaleString('en-IN')}.00
               </span>
             </div>
             <div className="py-2.5 flex justify-between">
               <span className="text-slate-500">House Rent Allowance (HRA)</span>
-              <span className="font-semibold text-slate-800">
-                ₹{(Number(teacher?.monthly_salary || 45000) * 0.25).toLocaleString('en-IN')}.00
+              <span className="font-semibold text-slate-800 tabular-nums">
+                ₹{hra.toLocaleString('en-IN')}.00
               </span>
             </div>
             <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500">Provident Fund (PF) Deduction</span>
-              <span className="font-semibold text-rose-600">- ₹1,800.00</span>
-            </div>
-            <div className="py-2.5 flex justify-between">
-              <span className="text-slate-500">Professional Tax</span>
-              <span className="font-semibold text-rose-600">- ₹200.00</span>
+              <span className="text-slate-500">Special Allowance</span>
+              <span className="font-semibold text-slate-800 tabular-nums">
+                ₹{allowance.toLocaleString('en-IN')}.00
+              </span>
             </div>
             <div className="pt-2.5 flex justify-between font-bold text-slate-900 text-sm">
-              <span>Net Take-home Pay</span>
-              <span className="text-emerald-700">
-                ₹{(Number(teacher?.monthly_salary || 45000) - 2000).toLocaleString('en-IN')}.00
+              <span>Net Monthly Salary</span>
+              <span className="text-emerald-700 tabular-nums">
+                ₹{grossSalary.toLocaleString('en-IN')}.00
               </span>
             </div>
           </div>
@@ -319,7 +317,7 @@ export function TeacherCampusAndCommsTabs({
           <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
             Campus Milestone Schedule
           </span>
-          <span className="text-[11px] text-slate-500 font-medium">Session 2026–2027</span>
+          <span className="text-[11px] text-slate-500 font-medium">Current Session</span>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs divide-y divide-slate-100">
@@ -337,7 +335,7 @@ export function TeacherCampusAndCommsTabs({
                 </div>
               </div>
               <span className="text-[10px] font-bold text-slate-700 bg-slate-100 px-2.5 py-0.5 rounded-md">
-                {evt.dateBadge} 2026
+                {evt.dateBadge}
               </span>
             </div>
           ))}
@@ -445,57 +443,6 @@ export function TeacherCampusAndCommsTabs({
               </button>
             </div>
           </form>
-        </div>
-      </div>
-    );
-  }
-
-  if (activeNav === 'settings') {
-    return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-200/80">
-          <span className="px-2.5 py-0.5 text-[10px] font-bold bg-slate-100 text-slate-700 rounded-full border border-slate-200">
-            Portal Preferences
-          </span>
-          <span className="text-[11px] text-slate-500 font-medium">
-            System synchronization &amp; notifications
-          </span>
-        </div>
-
-        <div className="bg-white rounded-xl p-4 border border-slate-200/80 shadow-2xs space-y-3 text-xs">
-          <div className="py-2.5 flex items-center justify-between border-b border-slate-100">
-            <div>
-              <div className="font-bold text-slate-900">Lecture Alert Reminders</div>
-              <div className="text-[10px] text-slate-500">
-                Notify 10 minutes prior to scheduled period
-              </div>
-            </div>
-            <input type="checkbox" defaultChecked className="w-4 h-4 text-indigo-600 rounded" />
-          </div>
-          <div className="py-2.5 flex items-center justify-between border-b border-slate-100">
-            <div>
-              <div className="font-bold text-slate-900">Supabase Live Synchronization</div>
-              <div className="text-[10px] text-slate-500">
-                Auto-sync roll call and gradebook modifications
-              </div>
-            </div>
-            <input type="checkbox" defaultChecked className="w-4 h-4 text-indigo-600 rounded" />
-          </div>
-
-          <div className="py-3 flex items-center justify-between border-t border-slate-100 mt-2">
-            <div>
-              <div className="font-bold text-slate-900">Account Password &amp; Credentials</div>
-              <div className="text-[10px] text-slate-500">Update your account login password</div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenProfile}
-              className="px-3 py-1.5 bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold rounded-lg border border-purple-200 transition-colors text-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <KeyRound className="w-3.5 h-3.5" />
-              <span>Change Password</span>
-            </button>
-          </div>
         </div>
       </div>
     );

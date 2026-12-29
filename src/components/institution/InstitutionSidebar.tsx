@@ -210,7 +210,6 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Fees', href: '/institution/fees', icon: CreditCard },
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Billing', href: '/institution/billing', icon: FileCheck2 },
-          { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
         ],
       },
@@ -294,6 +293,7 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Faculty', href: '/institution/staff', icon: Users2, badge: stats?.staffCount },
           { label: 'Timetable', href: '/institution/timetable', icon: Calendar },
           { label: 'Attendance', href: '/institution/attendance', icon: ShieldCheck },
+          { label: 'Analysis', href: '/institution/analysis', icon: BarChart2 },
         ],
       },
       {
@@ -311,7 +311,6 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Activity & Logs', href: '/institution/activity-logs', icon: Activity },
-          { label: 'Reports', href: '/institution/reports', icon: BarChart2 },
           { label: 'Settings', href: '/institution/settings', icon: Settings },
         ],
       },

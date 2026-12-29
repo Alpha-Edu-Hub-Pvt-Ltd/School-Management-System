@@ -207,7 +207,7 @@ export default function InstitutionalDashboard() {
     { label: 'Timetable', icon: CalendarPlus, href: '/institution/timetable', iconBg: 'bg-violet-50 text-violet-600' },
     { label: 'Mark Attendance', icon: CheckCircle2, href: '/institution/attendance', iconBg: 'bg-emerald-50 text-emerald-600' },
     { label: 'Create Notice', icon: Megaphone, href: '/institution/notices', iconBg: 'bg-rose-50 text-rose-600' },
-    { label: 'Reports', icon: BarChart2, href: '/institution/reports', iconBg: 'bg-amber-50 text-amber-600' },
+    { label: 'Analysis', icon: BarChart2, href: '/institution/analysis', iconBg: 'bg-amber-50 text-amber-600' },
   ];
 
   const studentsCount = institutionData?.student_count ?? liveStats.studentCount ?? 0;

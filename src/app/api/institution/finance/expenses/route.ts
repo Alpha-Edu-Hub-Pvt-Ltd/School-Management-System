@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { randomUUID } from 'node:crypto';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
@@ -6,6 +7,10 @@ import { isValidUUID } from '@/lib/tenant';
 export const dynamic = 'force-dynamic';
 
 const ALLOWED_STATUS = new Set(['PENDING', 'APPROVED', 'PAID', 'REJECTED']);
+
+function isPrincipalActor(role: string): boolean {
+  return role === 'institution_admin' || role === 'super_admin';
+}
 
 export async function GET(request: Request) {
   try {
@@ -72,9 +77,14 @@ export async function POST(request: Request) {
     const amount = Number(body.amount);
     const paymentMode = String(body.payment_mode || 'BANK_TRANSFER').trim();
     const expenseDate = String(body.expense_date || '').trim() || new Date().toISOString().slice(0, 10);
-    const status = ALLOWED_STATUS.has(String(body.status || 'APPROVED').toUpperCase())
-      ? String(body.status || 'APPROVED').toUpperCase()
-      : 'APPROVED';
+    const isPrincipal = isPrincipalActor(actor.role);
+    const requestedStatus = String(body.status || 'PENDING').toUpperCase();
+    // Maker-Checker: Finance/Accountant can only initiate PENDING vouchers; only Principal can create pre-approved/paid payouts.
+    const status = isPrincipal && ALLOWED_STATUS.has(requestedStatus) ? requestedStatus : 'PENDING';
+    const approvedBy =
+      isPrincipal && (status === 'APPROVED' || status === 'PAID')
+        ? actor.name || actor.email
+        : null;
     const referenceNo = String(body.reference_no || '').trim() || null;
     const notes = String(body.notes || '').trim() || null;
 
@@ -100,7 +110,7 @@ export async function POST(request: Request) {
          institution_id, voucher_number, category, title, vendor_name, amount,
          payment_mode, expense_date, status, reference_no, notes,
          recorded_by, recorded_by_name, approved_by
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $13)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10, $11, $12, $13, $14)
        RETURNING id, voucher_number, category, title, vendor_name, amount, payment_mode,
                  TO_CHAR(expense_date, 'YYYY-MM-DD') AS expense_date, status, reference_no, notes,
                  recorded_by_name, approved_by, created_at;`,
@@ -118,6 +128,7 @@ export async function POST(request: Request) {
         notes,
         isValidUUID(actor.userId) ? actor.userId : null,
         actor.name || actor.email,
+        approvedBy,
       ]
     );
 
@@ -141,7 +152,7 @@ export async function PATCH(request: Request) {
       allowFinance: true,
     });
     if (!auth.ok) return auth.response;
-    const { instId } = auth;
+    const { instId, actor } = auth;
 
     const body = await request.json();
     const id = String(body.id || '').trim();
@@ -154,17 +165,47 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const updated = await query(
-      `UPDATE institutional_finance_expenses
-       SET status = $1, updated_at = NOW()
-       WHERE id = $2 AND institution_id = $3
-       RETURNING id, status;`,
-      [status, id, instId]
-    );
+    if (!isPrincipalActor(actor.role) && ['APPROVED', 'PAID', 'REJECTED'].includes(status)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Principal approval is required before approving, rejecting, or confirming outflow.',
+        },
+        { status: 403 }
+      );
+    }
 
-    if (updated.length === 0) {
+    const existingRows = await query<{ status: string; voucher_number: string; title: string; amount: string }>(
+      `SELECT status, voucher_number, title, amount::text FROM institutional_finance_expenses WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [id, instId]
+    );
+    if (existingRows.length === 0) {
       return NextResponse.json({ success: false, error: 'Voucher not found.' }, { status: 404 });
     }
+
+    const updated = await query(
+      `UPDATE institutional_finance_expenses
+       SET status = $1,
+           approved_by = CASE WHEN $1 IN ('APPROVED', 'PAID') THEN COALESCE(NULLIF($4, ''), approved_by) ELSE approved_by END,
+           updated_at = NOW()
+       WHERE id = $2 AND institution_id = $3
+       RETURNING id, status, approved_by;`,
+      [status, id, instId, actor.name || actor.email]
+    );
+
+    await query(
+      `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
+       VALUES ($1, $2, $3, $4, 'expense', $5, $6, $7, NOW());`,
+      [
+        randomUUID(),
+        actor.name || 'Campus Principal',
+        actor.email || 'principal@alphaeduhub.in',
+        `EXPENSE_${status}`,
+        instId,
+        `[${instId}] ${existingRows[0].voucher_number} (${existingRows[0].title}, ₹${existingRows[0].amount}) marked ${status}`,
+        status === 'REJECTED' ? 'warning' : 'info',
+      ]
+    ).catch(() => {});
 
     return NextResponse.json({ success: true, expense: updated[0] });
   } catch (error: any) {
@@ -182,7 +223,7 @@ export async function DELETE(request: Request) {
       allowFinance: true,
     });
     if (!auth.ok) return auth.response;
-    const { instId } = auth;
+    const { instId, actor } = auth;
 
     const { searchParams } = new URL(request.url);
     const id = String(searchParams.get('id') || '').trim();
@@ -190,13 +231,24 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Valid voucher ID is required.' }, { status: 400 });
     }
 
-    const deleted = await query(
+    const existing = await query<{ status: string }>(
+      `SELECT status FROM institutional_finance_expenses WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+      [id, instId]
+    );
+    if (existing.length === 0) {
+      return NextResponse.json({ success: false, error: 'Voucher not found.' }, { status: 404 });
+    }
+    if (!isPrincipalActor(actor.role) && existing[0].status !== 'PENDING') {
+      return NextResponse.json(
+        { success: false, error: 'Only Principal can delete approved or paid vouchers.' },
+        { status: 403 }
+      );
+    }
+
+    await query(
       `DELETE FROM institutional_finance_expenses WHERE id = $1 AND institution_id = $2 RETURNING id;`,
       [id, instId]
     );
-    if (deleted.length === 0) {
-      return NextResponse.json({ success: false, error: 'Voucher not found.' }, { status: 404 });
-    }
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

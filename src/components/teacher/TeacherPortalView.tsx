@@ -161,7 +161,12 @@ export default function TeacherLandingPage() {
   const [activeNav, setActiveNav] = useState('dashboard');
   const [showTeacherDropdown, setShowTeacherDropdown] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedGridDay, setSelectedGridDay] = useState<string>('Tuesday');
+  const [selectedGridDay, setSelectedGridDay] = useState<string>(() => {
+    const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+      new Date().getDay()
+    ];
+    return day === 'Sunday' ? 'Monday' : day;
+  });
 
   // Faculty Profile 360 State & Handlers
   const [facultyActiveTab, setFacultyActiveTab] = useState<'personal' | 'academic' | 'security' | 'employment'>('personal');
@@ -827,231 +832,158 @@ export default function TeacherLandingPage() {
     );
   }
 
+  const navBtnClass = (id: string) =>
+    cn(
+      'w-full flex items-center justify-between px-3.5 py-2 rounded-xl text-xs font-semibold transition-all text-left group cursor-pointer',
+      activeNav === id
+        ? 'bg-[#059669] text-white shadow-xs shadow-emerald-500/20'
+        : 'text-slate-600 hover:text-slate-900 hover:bg-white/90'
+    );
+
+  const navIconClass = (id: string) =>
+    cn(
+      'w-4 h-4 shrink-0 transition-colors',
+      activeNav === id ? 'text-white' : 'text-emerald-600 group-hover:text-emerald-700'
+    );
+
+  const navBadgeClass = (id: string) =>
+    cn(
+      'px-2 py-0.5 text-[10px] font-bold rounded-full transition-colors',
+      activeNav === id
+        ? 'bg-white/25 text-white'
+        : 'bg-emerald-100 text-[#059669] border border-emerald-200/70'
+    );
+
+  const activeDirectoryTitle =
+    activeNav === 'dashboard'
+      ? 'Dashboard'
+      : activeNav === 'classes'
+        ? 'My Classes'
+        : activeNav === 'materials'
+          ? 'Study Materials'
+          : activeNav === 'attendance'
+            ? 'Daily Attendance'
+            : activeNav === 'assignments'
+              ? 'Assignments'
+              : activeNav === 'examinations'
+                ? 'Examinations'
+                : activeNav === 'marks'
+                  ? 'Marks & Grades'
+                  : activeNav === 'students'
+                    ? 'Student Directory'
+                      : activeNav === 'timetable'
+                        ? 'Timetable'
+                        : activeNav === 'leave'
+                          ? 'Leave Quota'
+                          : activeNav === 'payslip'
+                            ? 'Salary & Payslip'
+                            : activeNav === 'profile'
+                              ? 'Faculty Profile'
+                              : activeNav === 'events'
+                                ? 'Academic Events'
+                                : activeNav === 'notices'
+                                  ? 'Admin Circulars'
+                                  : activeNav === 'communication'
+                                    ? 'Class Broadcasts'
+                                    : activeNav === 'settings'
+                                      ? 'Preferences'
+                                      : 'Dashboard';
+
   return (
-    <div className="h-screen overflow-hidden bg-[#F8FAFD] text-slate-800 flex font-sans antialiased selection:bg-indigo-100 selection:text-indigo-900">
+    <div className="h-screen overflow-hidden bg-[#F8FCFA] text-slate-800 flex font-sans antialiased selection:bg-emerald-100 selection:text-emerald-900">
       {/* ========================================================= */}
       {/* 1. LEFT SIDEBAR NAVIGATION (Signature Faculty Workspace)   */}
       {/* ========================================================= */}
-      <aside className="w-[272px] shrink-0 bg-[#F4F9FD] text-slate-700 border-r border-sky-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(14,165,233,0.03)] z-30">
-        {/* 1. Fixed Faculty Profile & Authority Header */}
-        <div className="p-5 pb-3.5 border-b border-sky-100/80 shrink-0 bg-[#F4F9FD]">
+      <aside className="w-[272px] shrink-0 bg-[#F3FBF7] text-slate-700 border-r border-emerald-100/90 flex flex-col justify-between h-screen sticky top-0 overflow-hidden select-none shadow-[1px_0_4px_rgba(15,23,42,0.03)] z-20">
+        {/* 1. Signature Brand & Role Authority Header */}
+        <div className="p-5 pb-3.5 border-b border-emerald-100/90 shrink-0 bg-[#F3FBF7]">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#3e83f7] to-[#1d4ed8] shadow-xs flex items-center justify-center text-white font-bold text-xs shrink-0">
-              {teacherInitials}
+            <div className="w-9 h-9 rounded-xl bg-[#059669] shadow-xs flex items-center justify-center text-white font-bold text-base shrink-0">
+              α
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between">
                 <h1 className="text-[15px] font-bold text-slate-900 tracking-tight leading-tight truncate">
-                  {teacher?.full_name || 'Teacher'}
+                  Alpha Edu Hub
                 </h1>
-                <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-100/80 px-1.5 py-0.5 rounded">
-                  AY 26-27
+                <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded text-emerald-800 bg-emerald-100/80">
+                  {institution?.current_academic_year || 'AY 26-27'}
                 </span>
               </div>
-              <div className="text-xs text-slate-500 font-medium truncate mt-0.5">
-                {teacher?.designation || 'Not specified'}
+              <div className="flex items-center gap-1.5 mt-1">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-bold tracking-wider uppercase border bg-emerald-50 border-emerald-200/80 text-[#059669]">
+                  <ShieldCheck className="w-3 h-3 text-[#059669]" />
+                  FACULTY PORTAL
+                </span>
               </div>
             </div>
           </div>
 
-          {/* Campus Context Capsule */}
-          <div className="mt-3 flex items-center justify-between px-3 py-1.5 rounded-xl bg-white border border-sky-200/80 shadow-2xs text-xs font-bold text-slate-800">
-            <div className="flex items-center gap-2 min-w-0">
+          {/* Pinned School Context */}
+          <div className="mt-3">
+            <div className="w-full flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200/80 shadow-2xs text-xs font-bold text-slate-800">
               <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-              <span className="truncate">{institution.name || 'Not specified'}</span>
+              <span className="truncate">{institution.name || 'Campus'}</span>
             </div>
-            <span className="text-[10px] font-mono text-[#3e83f7] bg-sky-50 border border-sky-200/80 px-1.5 py-0.5 rounded font-bold shrink-0 ml-1">
-              FACULTY
-            </span>
           </div>
         </div>
 
-        {/* 2. Scrollable Navigation Groups (Isolated Scroll) */}
+        {/* 2. Scrollable Navigation List */}
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
           <nav className="space-y-4">
             {/* Classroom & Instruction */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
-                Classroom & Instruction
+              <div className="px-3 pb-1.5 text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-800">
+                Classroom &amp; Instruction
               </div>
               <div className="space-y-1">
-                <button
-                  onClick={() => setActiveNav('dashboard')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'dashboard'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('dashboard')} className={navBtnClass('dashboard')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <LayoutDashboard
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'dashboard' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <LayoutDashboard className={navIconClass('dashboard')} />
                     <span className="truncate">Dashboard</span>
                   </div>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('classes')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'classes'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('classes')} className={navBtnClass('classes')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <Users
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'classes' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <Users className={navIconClass('classes')} />
                     <span className="truncate">My Classes</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-bold rounded-md transition-colors',
-                      activeNav === 'classes'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-sky-100 text-sky-700 border border-sky-200'
-                    )}
-                  >
-                    {classes.length}
-                  </span>
+                  <span className={navBadgeClass('classes')}>{classes.length}</span>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('timetable')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'timetable'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('timetable')} className={navBtnClass('timetable')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <Calendar
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'timetable' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
-                    <span className="truncate">Timetable Grid</span>
+                    <Calendar className={navIconClass('timetable')} />
+                    <span className="truncate">Timetable</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
-                      activeNav === 'timetable'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-sky-100 text-sky-700 border border-sky-200'
-                    )}
-                  >
-                    6 Days
-                  </span>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('attendance')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'attendance'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('attendance')} className={navBtnClass('attendance')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <CheckSquare
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'attendance' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <CheckSquare className={navIconClass('attendance')} />
                     <span className="truncate">Attendance Roll Call</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
-                      activeNav === 'attendance'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-sky-100 text-sky-700 border border-sky-200'
-                    )}
-                  >
-                    Daily
-                  </span>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('assignments')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'assignments'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('assignments')} className={navBtnClass('assignments')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <FileEdit
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'assignments' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <FileEdit className={navIconClass('assignments')} />
                     <span className="truncate">Assignments</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
-                      activeNav === 'assignments'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-amber-100 text-amber-700 border border-amber-200'
-                    )}
-                  >
-                    3 Active
-                  </span>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('examinations')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'examinations'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('examinations')} className={navBtnClass('examinations')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <Award
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'examinations' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <Award className={navIconClass('examinations')} />
                     <span className="truncate">Examinations</span>
                   </div>
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('marks')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'marks'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('marks')} className={navBtnClass('marks')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <BarChart2
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'marks' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
-                    <span className="truncate">Marks & Grades</span>
+                    <BarChart2 className={navIconClass('marks')} />
+                    <span className="truncate">Marks &amp; Grades</span>
                   </div>
                 </button>
               </div>
@@ -1059,243 +991,89 @@ export default function TeacherLandingPage() {
 
             {/* Academic Resources */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
+              <div className="px-3 pb-1.5 text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-800">
                 Academic Resources
               </div>
               <div className="space-y-1">
                 {institution?.features?.study_materials !== false && (
-                  <button
-                    onClick={() => setActiveNav('materials')}
-                    className={cn(
-                      'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                      activeNav === 'materials'
-                        ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                    )}
-                  >
-                    <FolderOpen
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'materials' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
-                    <span className="truncate">Study Materials</span>
+                  <button type="button" onClick={() => setActiveNav('materials')} className={navBtnClass('materials')}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <FolderOpen className={navIconClass('materials')} />
+                      <span className="truncate">Study Materials</span>
+                    </div>
                   </button>
                 )}
-                <button
-                  onClick={() => setActiveNav('syllabus')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'syllabus'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <FileText
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'syllabus' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Syllabus & Plans</span>
-                </button>
               </div>
             </div>
 
             {/* People & Campus */}
             <div className="space-y-1">
-              <div className="px-3 pb-2 pt-1 text-[11px] font-mono font-bold tracking-wider text-sky-700 uppercase">
-                People & Campus
+              <div className="px-3 pb-1.5 text-[10.5px] font-mono font-bold tracking-wider uppercase text-emerald-800">
+                People &amp; Campus
               </div>
               <div className="space-y-1">
-                <button
-                  onClick={() => setActiveNav('students')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'students'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('students')} className={navBtnClass('students')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <Users2
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'students' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <Users2 className={navIconClass('students')} />
                     <span className="truncate">Students Directory</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-bold rounded-md transition-colors',
-                      activeNav === 'students'
-                        ? 'bg-white/20 text-white font-bold'
-                        : 'bg-sky-100 text-sky-700 border border-sky-200'
-                    )}
-                  >
-                    {allStudents.length}
-                  </span>
+                  <span className={navBadgeClass('students')}>{allStudents.length}</span>
                 </button>
 
                 {institution?.features?.leave_management !== false && (
-                  <button
-                    onClick={() => setActiveNav('leave')}
-                    className={cn(
-                      'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                      activeNav === 'leave'
-                        ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                        : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                    )}
-                  >
+                  <button type="button" onClick={() => setActiveNav('leave')} className={navBtnClass('leave')}>
                     <div className="flex items-center gap-3 min-w-0">
-                      <CalendarDays
-                        className={cn(
-                          'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                          activeNav === 'leave' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                        )}
-                      />
+                      <CalendarDays className={navIconClass('leave')} />
                       <span className="truncate">Leave Quota</span>
                     </div>
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 text-xs font-mono font-medium rounded-md transition-colors',
-                        activeNav === 'leave'
-                          ? 'bg-white/20 text-white font-bold'
-                          : 'bg-sky-100 text-sky-700 border border-sky-200'
-                      )}
-                    >
-                      {teacher?.leave_details?.casual_leave_balance || 8}d left
+                    <span className={navBadgeClass('leave')}>
+                      {teacher?.leave_details?.casual_leave_balance || 8}d
                     </span>
                   </button>
                 )}
 
-                <button
-                  onClick={() => setActiveNav('payslip')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'payslip'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <CreditCard
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'payslip' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Salary & Payslip</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveNav('profile')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'profile'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <User
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'profile' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Faculty Profile</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveNav('events')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'events'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <Calendar
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'events' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Academic Events</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveNav('notices')}
-                  className={cn(
-                    'w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'notices'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
+                <button type="button" onClick={() => setActiveNav('payslip')} className={navBtnClass('payslip')}>
                   <div className="flex items-center gap-3 min-w-0">
-                    <Megaphone
-                      className={cn(
-                        'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                        activeNav === 'notices' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                      )}
-                    />
+                    <CreditCard className={navIconClass('payslip')} />
+                    <span className="truncate">Salary &amp; Payslip</span>
+                  </div>
+                </button>
+
+                <button type="button" onClick={() => setActiveNav('profile')} className={navBtnClass('profile')}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <User className={navIconClass('profile')} />
+                    <span className="truncate">Faculty Profile</span>
+                  </div>
+                </button>
+
+                <button type="button" onClick={() => setActiveNav('events')} className={navBtnClass('events')}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Calendar className={navIconClass('events')} />
+                    <span className="truncate">Academic Events</span>
+                  </div>
+                </button>
+
+                <button type="button" onClick={() => setActiveNav('notices')} className={navBtnClass('notices')}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Megaphone className={navIconClass('notices')} />
                     <span className="truncate">Admin Circulars</span>
                   </div>
-                  <span
-                    className={cn(
-                      'px-2 py-0.5 text-xs font-mono font-bold rounded-full transition-colors',
-                      activeNav === 'notices'
-                        ? 'bg-white/20 text-white'
-                        : 'bg-rose-100 text-rose-700 border border-rose-200'
-                    )}
-                  >
-                    {notices.length}
-                  </span>
+                  {notices.length > 0 && <span className={navBadgeClass('notices')}>{notices.length}</span>}
                 </button>
 
-                <button
-                  onClick={() => setActiveNav('communication')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'communication'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <MessageSquare
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'communication' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Class Broadcasts</span>
-                </button>
-
-                <button
-                  onClick={() => setActiveNav('settings')}
-                  className={cn(
-                    'w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors text-left group',
-                    activeNav === 'settings'
-                      ? 'bg-sky-500 text-white font-semibold shadow-xs'
-                      : 'text-slate-600 hover:text-sky-900 hover:bg-sky-100/60'
-                  )}
-                >
-                  <Settings
-                    className={cn(
-                      'w-[18px] h-[18px] flex-shrink-0 transition-colors',
-                      activeNav === 'settings' ? 'text-white' : 'text-sky-500 group-hover:text-sky-600'
-                    )}
-                  />
-                  <span className="truncate">Preferences</span>
+                <button type="button" onClick={() => setActiveNav('communication')} className={navBtnClass('communication')}>
+                  <div className="flex items-center gap-3 min-w-0">
+                    <MessageSquare className={navIconClass('communication')} />
+                    <span className="truncate">Class Broadcasts</span>
+                  </div>
                 </button>
               </div>
             </div>
           </nav>
         </div>
 
-        {/* 3. Fixed Footer with Subtle Logout (Zero Fillers) */}
-        <div className="p-4 border-t border-sky-100/80 bg-white/60 shrink-0">
+        {/* 3. Fixed Footer */}
+        <div className="p-4 border-t border-emerald-100/90 bg-white/60 shrink-0">
           <button
             onClick={handleLogout}
             disabled={isLoggingOut}
@@ -1321,87 +1099,84 @@ export default function TeacherLandingPage() {
       {/* 2. MAIN TEACHER DASHBOARD CONTENT (Crisp, High-Clarity)   */}
       {/* ========================================================= */}
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
-        {/* Top Header Bar - Strict 70px Fixed Height, Zero Layout Shift */}
-        <header className="h-[70px] min-h-[70px] shrink-0 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-8 flex items-center justify-between shadow-[0_1px_3px_rgba(0,0,0,0.03)] z-20">
-          {/* Breadcrumb Navigation */}
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-500">
-            <span>Teacher Workspace</span>
-            <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-            <span className="font-semibold text-slate-900 capitalize">
-              {activeNav === 'materials'
-                ? 'Study Materials'
-                : activeNav === 'attendance'
-                ? 'Daily Attendance'
-                : activeNav === 'assignments'
-                ? 'Assignments'
-                : activeNav === 'examinations'
-                ? 'Examinations'
-                : activeNav === 'students'
-                ? 'Student Directory'
-                : activeNav === 'timetable'
-                ? 'Timetable'
-                : activeNav === 'payslip'
-                ? 'Payroll'
-                : activeNav === 'profile'
-                ? 'Faculty Profile'
-                : activeNav === 'communication'
-                ? 'Class Broadcasts'
-                : activeNav}
+        {/* Top Header Bar - Matching Institutional Portal TopNav */}
+        <header className="min-h-[70px] h-auto shrink-0 border-b border-slate-200/80 bg-white/90 backdrop-blur-md px-4 sm:px-8 py-2.5 flex items-center justify-between shadow-[0_1px_2px_rgba(15,23,42,0.03)] z-20 select-none flex-wrap gap-2.5">
+          {/* 1. Platform Breadcrumb Navigation */}
+          <div className="flex items-center gap-2.5 text-xs font-medium text-slate-500">
+            <div className="w-7 h-7 rounded-xl border bg-emerald-50 border-emerald-200/80 text-[#059669] flex items-center justify-center font-bold shadow-2xs">
+              <ShieldCheck className="w-4 h-4" />
+            </div>
+            <span className="font-semibold text-slate-900 tracking-tight text-sm">
+              {activeDirectoryTitle}
+            </span>
+            <span className="text-slate-300 font-mono">/</span>
+            <span className="font-semibold px-2.5 py-0.5 rounded-full border text-[#059669] bg-emerald-50 border-emerald-100">
+              Faculty Portal
             </span>
           </div>
 
-          {/* Right Profile & Alerts */}
-          <div className="flex items-center gap-2.5">
+          {/* 2. Right Side Context & User Controls */}
+          <div className="flex items-center flex-wrap gap-2 sm:gap-2.5">
+            {/* Daily Date */}
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 bg-white border border-slate-200/80 rounded-xl text-xs font-medium text-slate-700 shadow-2xs">
+              <Calendar className="w-3.5 h-3.5 text-emerald-600" />
+              <span>{todayFormatted}</span>
+            </div>
+
             <button
+              type="button"
               onClick={() => setActiveNav('notices')}
-              className="w-8 h-8 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors relative"
+              className="w-9 h-9 rounded-xl border border-slate-200/80 bg-white flex items-center justify-center text-slate-500 hover:text-slate-700 hover:bg-slate-50 transition-colors relative shadow-2xs cursor-pointer"
+              aria-label="Notices"
             >
-              <Bell className="w-3.5 h-3.5" />
-              <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-rose-500" />
+              <Bell className="w-4 h-4" />
+              {notices.length > 0 && (
+                <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-rose-500" />
+              )}
             </button>
 
             {/* Profile Dropdown */}
             <div className="relative">
               <button
+                type="button"
                 onClick={() => setShowTeacherDropdown(!showTeacherDropdown)}
-                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 transition-colors shadow-2xs"
+                className="flex items-center gap-2.5 h-10 pl-2 pr-3.5 rounded-2xl bg-white border border-slate-200/90 hover:bg-slate-50 transition-colors shadow-2xs cursor-pointer"
               >
-                <div className="w-7 h-7 rounded-lg bg-indigo-100 border border-indigo-200 flex items-center justify-center text-indigo-700 font-bold text-xs">
+                <div className="w-7 h-7 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center font-bold text-xs">
                   {teacherInitials}
                 </div>
                 <div className="text-left hidden sm:block">
-                  <div className="text-xs font-semibold text-slate-900 leading-tight">
+                  <span className="text-xs font-semibold text-slate-800 max-w-[150px] truncate block">
                     {teacher?.full_name || 'Teacher'}
-                  </div>
-                  <div className="text-[10px] text-slate-400 leading-tight">
-                    {teacher?.designation || 'Not specified'}
-                  </div>
+                  </span>
                 </div>
-                <ChevronDown className="w-3 h-3 text-slate-400 ml-0.5" />
+                <ChevronDown className="w-3 h-3 text-slate-400" />
               </button>
 
               {showTeacherDropdown && (
                 <div className="absolute right-0 mt-1.5 w-60 bg-white border border-slate-200 rounded-xl shadow-xl py-1.5 z-50 text-xs">
-                  <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
-                    Switch Faculty Member
-                  </div>
-                  {allTeachers.map((t) => (
-                    <button
-                      key={t.id}
-                      onClick={() => handleSwitchTeacher(t.id)}
-                      className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between ${teacher?.id === t.id ? 'bg-indigo-50/70 font-semibold text-indigo-700' : 'text-slate-700'
-                        }`}
-                    >
-                      <div className="truncate">
-                        <div className="font-medium truncate">{t.full_name}</div>
-                        <div className="text-[10px] text-slate-400">{t.designation} • {t.staff_code}</div>
+                  {allTeachers.length > 1 && (
+                    <>
+                      <div className="px-3 py-1 text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                        Switch Faculty Member
                       </div>
-                      {teacher?.id === t.id && <Check className="w-3 h-3 text-indigo-600 flex-shrink-0" />}
-                    </button>
-                  ))}
-
-
-                  <div className="border-t border-slate-100 my-1" />
+                      {allTeachers.map((t) => (
+                        <button
+                          key={t.id}
+                          onClick={() => handleSwitchTeacher(t.id)}
+                          className={`w-full px-3 py-1.5 text-left hover:bg-slate-50 flex items-center justify-between ${teacher?.id === t.id ? 'bg-emerald-50/70 font-semibold text-emerald-700' : 'text-slate-700'
+                            }`}
+                        >
+                          <div className="truncate">
+                            <div className="font-medium truncate">{t.full_name}</div>
+                            <div className="text-[10px] text-slate-400">{t.designation} • {t.staff_code}</div>
+                          </div>
+                          {teacher?.id === t.id && <Check className="w-3 h-3 text-emerald-600 flex-shrink-0" />}
+                        </button>
+                      ))}
+                      <div className="border-t border-slate-100 my-1" />
+                    </>
+                  )}
                   <button
                     onClick={() => {
                       setActiveNav('profile');
@@ -1561,8 +1336,8 @@ export default function TeacherLandingPage() {
                   {/* Header matching Screenshot */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
                     <div className="flex items-center gap-2">
-                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-blue-50 text-blue-700 rounded-full border border-blue-200">
-                        Academic Year 2026–2027
+                      <span className="px-2.5 py-0.5 text-[10px] font-bold bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">
+                        {institution?.current_academic_year || 'Academic Year 2026–2027'}
                       </span>
                       <span className="text-xs text-slate-500 font-medium">Term 2 Schedule</span>
                     </div>
@@ -1695,11 +1470,10 @@ export default function TeacherLandingPage() {
               />
             )}
 
-            {/* VIEWS 6-10: EXAMINATIONS, MARKS, MATERIALS, SYLLABUS & STUDENTS */}
+            {/* VIEWS 6-9: EXAMINATIONS, MARKS, MATERIALS & STUDENTS */}
             {(activeNav === 'examinations' ||
               activeNav === 'marks' ||
               activeNav === 'materials' ||
-              activeNav === 'syllabus' ||
               activeNav === 'students') && (
               <TeacherAcademicAndStudentsTabs
                 activeNav={activeNav}
@@ -1802,8 +1576,7 @@ export default function TeacherLandingPage() {
 
             {(activeNav === 'events' ||
               activeNav === 'notices' ||
-              activeNav === 'communication' ||
-              activeNav === 'settings') && (
+              activeNav === 'communication') && (
               <TeacherCampusAndCommsTabs
                 activeNav={activeNav}
                 upcomingEvents={upcomingEvents}

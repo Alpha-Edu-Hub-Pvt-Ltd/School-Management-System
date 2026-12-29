@@ -114,8 +114,6 @@ export const TopNav: React.FC<TopNavProps> = ({
         return 'Tenants';
       case 'onboarding':
         return 'Onboarding';
-      case 'subscriptions':
-        return 'Subscriptions';
       case 'payments':
       case 'billing':
         return 'Revenue';

@@ -58,7 +58,7 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/leaves')) return 'Leaves';
   if (pathname.startsWith('/institution/duties')) return 'Duties';
   if (pathname.startsWith('/institution/notices')) return 'Notices';
-  if (pathname.startsWith('/institution/reports')) return 'Reports';
+  if (pathname.startsWith('/institution/analysis')) return 'Analysis';
   if (pathname.startsWith('/institution/grievances')) return 'Grievances & RMS';
   if (pathname.startsWith('/operations/transport')) return 'Transport & Fleet';
   if (pathname.startsWith('/institution/activity-logs')) return 'Activity & Logs';
@@ -497,7 +497,7 @@ export const InstitutionTopNav: React.FC = () => {
             </Link>
 
             <Link
-              href="/institution/reports"
+              href="/institution/analysis"
               className="flex items-center justify-between p-3.5 hover:bg-sky-50/50 transition-all group"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -506,10 +506,10 @@ export const InstitutionTopNav: React.FC = () => {
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs font-bold text-slate-800 group-hover:text-[#185adb] transition-colors">
-                    View Reports
+                    Money Control
                   </div>
                   <div className="text-[11px] text-slate-500 font-medium truncate">
-                    Campus analytics
+                    Analysis &amp; approvals
                   </div>
                 </div>
               </div>

@@ -439,13 +439,10 @@ test.describe('Alpha Edu Hub Critical E2E User Journeys', () => {
     await page.goto('/new-superadmin');
     await expect(page.getByText('Platform Overview').first()).toBeVisible();
 
-    await page.getByRole('button', { name: /Subscription Tiers/i }).click();
-    await expect(page.getByRole('heading', { name: 'Campus Subscription Contracts' })).toBeVisible();
-    const contract = page.getByRole('row', { name: /Green Valley Public School/ });
-    await expect(contract.getByRole('cell', { name: /₹14,999 monthly/ })).toBeVisible();
-
     await page.getByRole('button', { name: /Billing & Revenue/i }).click();
-    await expect(page.getByText('Invoices & Receipts')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Invoices & Contracts/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Payment History/i })).toBeVisible();
+    await expect(page.getByText('Green Valley Public School')).toBeVisible();
 
     await page.getByRole('button', { name: /Tenant Onboarding/i }).click();
     await page.getByRole('button', { name: /Website Contact Leads/i }).click();
