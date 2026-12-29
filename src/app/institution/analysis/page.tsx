@@ -54,6 +54,7 @@ interface AnalysisData {
     approvedAwaitingPayCount: number;
     pendingLeavesCount: number;
     openGrievancesCount: number;
+    pendingHandoversCount?: number;
     totalSignOffs: number;
     totalWaiversGranted: number;
   };
@@ -104,6 +105,19 @@ interface AnalysisData {
     subject: string;
     status: string;
     created_at: string;
+  }[];
+  pendingHandovers?: {
+    id: string;
+    handover_date: string;
+    expected_cash: number;
+    expected_bank: number;
+    counted_cash: number;
+    variance: number;
+    bank_deposit_ref: string | null;
+    deposited_to: string | null;
+    clerk_notes: string | null;
+    submitted_by_name: string | null;
+    status: string;
   }[];
   spendByCategory: { category: string; amount: number }[];
   waivers: {
@@ -218,6 +232,25 @@ export default function PrincipalAnalysisPage() {
       const json = await res.json();
       if (!res.ok || !json.success) throw new Error(json.error || 'Update failed');
       showToast(json.message || 'Ticket updated.', 'success');
+      await loadAnalysis();
+    } catch (err: any) {
+      showToast(err?.message || 'Action failed', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleHandoverDecision = async (id: string, status: 'VERIFIED' | 'FLAGGED') => {
+    try {
+      setBusyId(id);
+      const res = await fetch('/api/institution/fees/handover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_handover', id, status }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'Update failed');
+      showToast(json.message || 'Handover updated.', 'success');
       await loadAnalysis();
     } catch (err: any) {
       showToast(err?.message || 'Action failed', 'error');
@@ -625,7 +658,59 @@ export default function PrincipalAnalysisPage() {
             )}
           </div>
 
-          {/* B. Staff & Campus Leave Approvals + Open Grievances */}
+          {/* B. End-of-Day Cash Handover Sign-Offs */}
+          {(data?.pendingHandovers?.length || 0) > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Landmark className="w-4 h-4 text-emerald-600" />
+                  <h3 className="text-sm font-bold text-slate-900">End-of-Day Cash Handover Verification</h3>
+                </div>
+                <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+                  {data?.pendingHandovers?.length} Pending Review
+                </span>
+              </div>
+              <div className="divide-y divide-slate-100 text-xs">
+                {data?.pendingHandovers?.map((h) => {
+                  const isBusy = busyId === h.id;
+                  return (
+                    <div key={h.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <div className="font-bold text-slate-900">
+                          {h.handover_date} · {h.submitted_by_name || 'Finance Desk'}
+                        </div>
+                        <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
+                          Expected: ₹{h.expected_cash.toLocaleString('en-IN')} · Counted: ₹{h.counted_cash.toLocaleString('en-IN')} ·{' '}
+                          <span className={h.variance === 0 ? 'text-emerald-600 font-bold' : 'text-rose-600 font-bold'}>
+                            Variance: {h.variance > 0 ? '+' : ''}₹{h.variance.toLocaleString('en-IN')}
+                          </span>
+                          {h.bank_deposit_ref ? ` · Ref: ${h.bank_deposit_ref}` : ''}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          disabled={isBusy}
+                          onClick={() => handleHandoverDecision(h.id, 'VERIFIED')}
+                          className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Verify
+                        </button>
+                        <button
+                          disabled={isBusy}
+                          onClick={() => handleHandoverDecision(h.id, 'FLAGGED')}
+                          className="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Flag
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* C. Staff & Campus Leave Approvals + Open Grievances */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
               <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">

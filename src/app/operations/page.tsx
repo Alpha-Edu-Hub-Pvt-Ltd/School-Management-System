@@ -8,11 +8,13 @@ import {
   Bus,
   Megaphone,
   MessageSquareWarning,
+  Package,
   RotateCcw,
 } from 'lucide-react';
 
 export default function OperationsDashboardPage() {
   const [libSummary, setLibSummary] = useState({ totalCopies: 0, activeLoans: 0, overdueCount: 0 });
+  const [invSummary, setInvSummary] = useState({ totalItems: 0, lowStockCount: 0 });
   const [busesCount, setBusesCount] = useState(0);
   const [activeTripsCount, setActiveTripsCount] = useState(0);
   const [openTicketsCount, setOpenTicketsCount] = useState(0);
@@ -20,14 +22,21 @@ export default function OperationsDashboardPage() {
   useEffect(() => {
     Promise.all([
       fetch('/api/institution/library').then((r) => r.json()).catch(() => null),
+      fetch('/api/institution/inventory').then((r) => r.json()).catch(() => null),
       fetch('/api/institution/transport').then((r) => r.json()).catch(() => null),
       fetch('/api/institution/tickets').then((r) => r.json()).catch(() => null),
-    ]).then(([lib, tr, tk]) => {
+    ]).then(([lib, inv, tr, tk]) => {
       if (lib?.success && lib.summary) {
         setLibSummary({
           totalCopies: Number(lib.summary.totalCopies || 0),
           activeLoans: Number(lib.summary.activeLoans || 0),
           overdueCount: Number(lib.summary.overdueCount || 0),
+        });
+      }
+      if (inv?.success && inv.summary) {
+        setInvSummary({
+          totalItems: Number(inv.summary.totalItems || 0),
+          lowStockCount: Number(inv.summary.lowStockCount || 0),
         });
       }
       if (tr?.success) {
@@ -106,6 +115,24 @@ export default function OperationsDashboardPage() {
             </div>
           </div>
           <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-indigo-600 transition-colors" />
+        </Link>
+
+        <Link
+          href="/operations/inventory"
+          className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-[0_1px_3px_rgba(15,23,42,0.03)] hover:border-violet-300 transition-all flex items-center justify-between group"
+        >
+          <div className="flex items-center gap-3.5">
+            <div className="w-11 h-11 rounded-xl bg-violet-50 border border-violet-100 text-violet-600 flex items-center justify-center">
+              <Package className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">Inventory &amp; Assets</h3>
+              <span className="text-xs text-slate-500">
+                {invSummary.totalItems} assets · {invSummary.lowStockCount} low-stock alert(s)
+              </span>
+            </div>
+          </div>
+          <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-violet-600 transition-colors" />
         </Link>
 
         <Link

@@ -31,6 +31,8 @@ import {
   Bus,
   Route,
   Activity,
+  Package,
+  AlertTriangle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
@@ -210,6 +212,7 @@ export const InstitutionSidebar: React.FC = () => {
         items: [
           { label: 'Fees', href: '/institution/fees', icon: CreditCard },
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
+          { label: 'Tally & CA Export', href: '/finance/tally-export', icon: FileSpreadsheet },
           { label: 'Billing', href: '/institution/billing', icon: FileCheck2 },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
         ],
@@ -277,6 +280,7 @@ export const InstitutionSidebar: React.FC = () => {
         title: 'OPERATIONS DESK',
         items: [
           { label: 'Dashboard', href: '/operations', icon: LayoutDashboard, exact: true },
+          { label: 'Tasks & Repairs', href: '/operations/tasks', icon: ClipboardCheck },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
         ],
@@ -287,6 +291,14 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Catalog & OPAC', href: '/operations/library', icon: BookOpen, exact: true },
           { label: 'Issue & Return', href: '/operations/library/circulation', icon: ClipboardCheck },
           { label: 'Clearance & Audits', href: '/operations/library/audits', icon: ShieldCheck },
+        ],
+      },
+      {
+        title: 'INVENTORY & ASSETS',
+        items: [
+          { label: 'Assets & Stock', href: '/operations/inventory', icon: Package, exact: true },
+          { label: 'Stock-In / Out Logs', href: '/operations/inventory/movements', icon: Activity },
+          { label: 'Low-Stock & Repairs', href: '/operations/inventory/alerts', icon: AlertTriangle },
         ],
       },
       {
@@ -326,7 +338,7 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Fees', href: '/institution/fees', icon: CreditCard },
           { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
-          { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
+          { label: 'Grievances & Tasks', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Activity & Logs', href: '/institution/activity-logs', icon: Activity },
           { label: 'Settings', href: '/institution/settings', icon: Settings },
         ],

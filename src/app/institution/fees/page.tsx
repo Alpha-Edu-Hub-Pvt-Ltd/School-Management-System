@@ -21,6 +21,8 @@ import { FloatingActionDock } from '@/components/institution/FloatingActionDock'
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import OfficeFeePaymentModal from '@/components/institution/fees/OfficeFeePaymentModal';
+import { FeeInstallmentsTab } from '@/components/institution/fees/FeeInstallmentsTab';
+import { CashHandoverTab } from '@/components/institution/fees/CashHandoverTab';
 import ModalPortal from '@/components/ui/ModalPortal';
 
 interface FeeReceipt {
@@ -77,7 +79,7 @@ interface ClassRow {
   academic_year: string;
 }
 
-type FeesTab = 'receipts' | 'balances' | 'structures';
+type FeesTab = 'receipts' | 'balances' | 'structures' | 'installments' | 'handover';
 
 export default function FeesModulePage() {
   const { institution } = useInstitution();
@@ -426,6 +428,26 @@ export default function FeesModulePage() {
             <Layers className="w-3.5 h-3.5" />
             <span>Structures</span>
           </button>
+          <button
+            onClick={() => setTab('installments')}
+            className={cn(
+              'px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer',
+              tab === 'installments' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
+            )}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Installments &amp; Late Fees</span>
+          </button>
+          <button
+            onClick={() => setTab('handover')}
+            className={cn(
+              'px-3.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer',
+              tab === 'handover' ? 'bg-[#185adb] text-white' : 'text-slate-600 hover:bg-slate-50'
+            )}
+          >
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Cash Handover</span>
+          </button>
         </div>
 
         <div className="relative w-full sm:w-72">
@@ -553,6 +575,14 @@ export default function FeesModulePage() {
               )}
             </tbody>
           </table>
+        ) : tab === 'installments' ? (
+          <FeeInstallmentsTab
+            classes={classes}
+            structures={structures}
+            onFeesUpdated={loadFees}
+          />
+        ) : tab === 'handover' ? (
+          <CashHandoverTab />
         ) : (
           <table className="w-full text-left border-collapse">
             <thead>
