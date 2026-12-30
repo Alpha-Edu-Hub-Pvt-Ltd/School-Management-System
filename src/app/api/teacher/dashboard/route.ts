@@ -139,7 +139,7 @@ export async function GET(request: Request) {
       query(
         `SELECT s.id, a.id AS assignment_id, a.title AS assignment_title, a.subject, a.class_target, s.submitted_at
          FROM institutional_assignment_submissions s
-         JOIN institutional_assignments a ON a.id = s.assignment_id
+         JOIN institutional_assignments a ON a.id::text = s.assignment_id::text
          WHERE a.institution_id = $1 AND a.teacher_id = $2 AND UPPER(COALESCE(s.status, '')) = 'SUBMITTED'
          ORDER BY s.submitted_at DESC
          LIMIT 50;`,

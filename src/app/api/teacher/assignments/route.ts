@@ -58,12 +58,15 @@ export async function GET(request: Request) {
 
     const studentCountMap: Record<string, number> = {};
     studentsRes.forEach((s) => {
-      const gradeClean = s.class_grade.replace(/^Class\s*/i, '').trim();
-      studentCountMap[`${s.class_grade} ${s.section}`] = parseInt(s.count, 10);
-      studentCountMap[`Class ${gradeClean} ${s.section}`] = parseInt(s.count, 10);
-      studentCountMap[`${gradeClean} ${s.section}`] = parseInt(s.count, 10);
-      studentCountMap[`Class ${gradeClean} - ${s.section}`] = parseInt(s.count, 10);
-      studentCountMap[`${gradeClean}-${s.section}`] = parseInt(s.count, 10);
+      const rawGrade = String(s.class_grade || '').trim();
+      const rawSection = String(s.section || '').trim();
+      if (!rawGrade) return;
+      const gradeClean = rawGrade.replace(/^Class\s*/i, '').trim();
+      studentCountMap[`${rawGrade} ${rawSection}`] = parseInt(s.count, 10);
+      studentCountMap[`Class ${gradeClean} ${rawSection}`] = parseInt(s.count, 10);
+      studentCountMap[`${gradeClean} ${rawSection}`] = parseInt(s.count, 10);
+      studentCountMap[`Class ${gradeClean} - ${rawSection}`] = parseInt(s.count, 10);
+      studentCountMap[`${gradeClean}-${rawSection}`] = parseInt(s.count, 10);
     });
 
     const teacherClasses = classesTaught.map((clsStr, idx) => {

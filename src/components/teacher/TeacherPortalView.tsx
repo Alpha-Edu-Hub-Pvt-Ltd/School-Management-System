@@ -23,6 +23,7 @@ import {
   ShieldCheck,
   LogOut,
   AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { performSecureLogout } from '@/lib/logout';
@@ -118,6 +119,7 @@ export default function TeacherLandingPage() {
 
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = async () => {
@@ -343,6 +345,7 @@ export default function TeacherLandingPage() {
   const fetchDashboard = async (staffId?: string) => {
     try {
       setLoading(true);
+      setDashboardError(null);
       const url = staffId
         ? `/api/teacher/dashboard?staff_id=${staffId}`
         : `/api/teacher/dashboard`;
@@ -360,9 +363,12 @@ export default function TeacherLandingPage() {
           if (!selectedClassTab) setSelectedClassTab(json.classes[0].id);
           initAttendanceRoster(json.students || []);
         }
+      } else {
+        setDashboardError(json.error || `Failed to load faculty data (HTTP ${res.status})`);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load teacher dashboard:', err);
+      setDashboardError(err?.message || 'Unable to reach faculty database service.');
     } finally {
       setLoading(false);
     }
@@ -1118,6 +1124,22 @@ export default function TeacherLandingPage() {
             {/* ========================================================= */}
             {/* VIEW ROUTING BASED ON activeNav                           */}
             {/* ========================================================= */}
+            {dashboardError && (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-700">
+                <div className="flex items-center gap-2 font-medium">
+                  <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                  <span>{dashboardError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => fetchDashboard(selectedStaffId || undefined)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-rose-700 cursor-pointer shrink-0"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Retry
+                </button>
+              </div>
+            )}
 
             {/* VIEW 1: DASHBOARD LANDING COCKPIT */}
             {activeNav === 'dashboard' && (
