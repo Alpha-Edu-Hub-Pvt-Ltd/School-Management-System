@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { query } from '@/lib/db';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { revokeAllUserSessions } from '@/lib/session-revocation';
 import { revokeRefreshTokenFamily } from '@/lib/auth/refresh-tokens';
@@ -43,9 +44,21 @@ function readRefreshCookie(request: Request): string | null {
 async function finishLogout(request: Request, response: NextResponse) {
   const actor = await authenticateRequest(request);
   const refreshToken = readRefreshCookie(request);
+  const body = request.method === 'POST' ? await request.json().catch(() => null) : null;
+  const expoPushToken =
+    typeof body?.expo_push_token === 'string' ? body.expo_push_token.trim() : '';
+
   try {
     if (actor) {
-      await revokeAllUserSessions(actor.userId);
+      await Promise.all([
+        revokeAllUserSessions(actor.userId),
+        expoPushToken
+          ? query(
+              `DELETE FROM user_push_tokens WHERE user_id = $1 AND expo_push_token = $2;`,
+              [actor.userId, expoPushToken]
+            ).catch(() => {})
+          : Promise.resolve(),
+      ]);
     }
     if (refreshToken) {
       await revokeRefreshTokenFamily(refreshToken);
