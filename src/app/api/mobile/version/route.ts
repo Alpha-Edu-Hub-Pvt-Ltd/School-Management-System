@@ -8,12 +8,12 @@ export async function GET() {
     {
       success: true,
       android: {
-        latestVersion: process.env.MOBILE_ANDROID_LATEST_VERSION || '3.1.0',
+        latestVersion: process.env.MOBILE_ANDROID_LATEST_VERSION || '3.2.0',
         minVersion: process.env.MOBILE_ANDROID_MIN_VERSION || '2.0.0',
         storeUrl: `https://play.google.com/store/apps/details?id=${androidPackage}`,
       },
       ios: {
-        latestVersion: process.env.MOBILE_IOS_LATEST_VERSION || '3.1.0',
+        latestVersion: process.env.MOBILE_IOS_LATEST_VERSION || '3.2.0',
         minVersion: process.env.MOBILE_IOS_MIN_VERSION || '2.0.0',
         storeUrl: process.env.MOBILE_IOS_STORE_URL || null,
       },

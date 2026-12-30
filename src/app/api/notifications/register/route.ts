@@ -82,6 +82,12 @@ export async function POST(request: Request) {
     const circularAlerts = typeof body.circular_alerts === 'boolean' ? body.circular_alerts : true;
     const normalizedRole = normalizePushRole(auth.role);
 
+    // Ensure a physical device token is never bound to a previous user on a shared device
+    await query(
+      `DELETE FROM user_push_tokens WHERE expo_push_token = $1 AND user_id <> $2;`,
+      [expoPushToken, auth.userId]
+    ).catch(() => {});
+
     await query(
       `INSERT INTO user_push_tokens (
          institution_id, user_id, user_role, expo_push_token, platform,
@@ -125,12 +131,24 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 });
     }
 
+    const url = new URL(request.url);
     const body = await request.json().catch(() => ({}));
-    const token = typeof body?.expo_push_token === 'string' ? body.expo_push_token.trim() : '';
+    const rawToken =
+      typeof body?.expo_push_token === 'string'
+        ? body.expo_push_token
+        : url.searchParams.get('expo_push_token') || '';
+    const token = rawToken.trim();
+    const allDevices =
+      body?.all === true || url.searchParams.get('all') === 'true';
     if (token) {
       await query(
         `DELETE FROM user_push_tokens WHERE user_id = $1 AND expo_push_token = $2;`,
         [auth.userId, token]
+      );
+    } else if (allDevices) {
+      await query(
+        `DELETE FROM user_push_tokens WHERE user_id = $1;`,
+        [auth.userId]
       );
     }
 
