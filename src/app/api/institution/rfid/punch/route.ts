@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { logInstitutionAudit } from '@/lib/audit';
 import { isValidUUID } from '@/lib/tenant';
 import { authenticateRequest } from '@/lib/auth/guards';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
@@ -224,16 +225,17 @@ export async function POST(request: Request) {
       ).catch(() => {});
     }
 
-    await query(
-      `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-       VALUES (gen_random_uuid(), $1, $2, 'RFID_ATTENDANCE_PUNCH', 'rfid', $3, $4, 'success', NOW());`,
-      [
-        actor.name || actor.email || 'NFC Kiosk',
-        actor.email || 'kiosk@alphaeduhub.in',
-        instId,
-        `${source} ${direction} punch for ${holderType} ${holderName} (${holderCode}) • Card: ${resolvedUid} • ${location}`,
-      ]
-    ).catch(() => {});
+    void logInstitutionAudit({
+      institutionId: instId,
+      actorName: actor.name || actor.email || 'NFC Kiosk',
+      actorEmail: actor.email || 'kiosk@alphaeduhub.in',
+      action: 'RFID_ATTENDANCE_PUNCH',
+      entity: 'rfid',
+      entityId: instId,
+      details: `${source} ${direction} punch for ${holderType} ${holderName} (${holderCode}) • Card: ${resolvedUid} • ${location}`,
+      severity: 'success',
+      prefixInstitutionInDetails: false,
+    });
 
     if (holderType === 'STUDENT' && holderId) {
       const punchTimeLabel = new Date().toLocaleTimeString('en-IN', {

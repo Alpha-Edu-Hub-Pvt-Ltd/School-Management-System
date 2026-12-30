@@ -371,6 +371,19 @@ export async function bulkImportStudents(params: {
   const skippedRows: SkippedImportStudentItem[] = [];
   let invalidatedClassCache = false;
 
+  // Pre-hash temporary passwords in bounded concurrent batches (cost 10)
+  // so bulk imports avoid sequential cost-12 bcryptjs stalls on the event loop.
+  const bulkRawPasswords = students.map((s) => s.password || generateRandomPassword(10));
+  const bulkPasswordHashes: string[] = new Array(students.length);
+  const BCRYPT_BATCH_SIZE = 5;
+  for (let start = 0; start < bulkRawPasswords.length; start += BCRYPT_BATCH_SIZE) {
+    const slice = bulkRawPasswords.slice(start, start + BCRYPT_BATCH_SIZE);
+    const hashed = await Promise.all(slice.map((pw) => bcrypt.hash(pw, 10)));
+    hashed.forEach((h, offset) => {
+      bulkPasswordHashes[start + offset] = h;
+    });
+  }
+
   for (let i = 0; i < students.length; i++) {
     const s = students[i];
     const rowNumber = i + 1;
@@ -491,8 +504,8 @@ export async function bulkImportStudents(params: {
       ? Math.min(100, Math.max(0, rawAttendance))
       : 100;
 
-    const rawPassword = s.password || generateRandomPassword(10);
-    const passwordHash = await bcrypt.hash(rawPassword, 12);
+    const rawPassword = bulkRawPasswords[i];
+    const passwordHash = bulkPasswordHashes[i];
     const loginUsername = buildCampusLoginId(studentCode, tenant);
 
     const accountAccess: StudentAccountAccessPayload = {

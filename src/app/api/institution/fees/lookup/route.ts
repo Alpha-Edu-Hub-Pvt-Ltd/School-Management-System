@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
+import { logInstitutionAudit } from '@/lib/audit';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getInstitutionRazorpayConfigSummary } from '@/lib/security/payment-secrets';
@@ -63,16 +64,17 @@ export async function POST(request: Request) {
         );
       }
 
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'RFID_FEE_LOOKUP', 'rfid', $3, $4, 'info', NOW());`,
-        [
-          auth.actor.name || auth.actor.email || 'Finance Counter',
-          auth.actor.email || 'finance@alphaeduhub.in',
-          instId,
-          `Scanned NFC/RFID card ${rawCardUid} at Fee Counter for ${matches[0].full_name} (${matches[0].student_code}).`,
-        ]
-      ).catch(() => {});
+      void logInstitutionAudit({
+        institutionId: instId,
+        actorName: auth.actor.name || auth.actor.email || 'Finance Counter',
+        actorEmail: auth.actor.email || 'finance@alphaeduhub.in',
+        action: 'RFID_FEE_LOOKUP',
+        entity: 'rfid',
+        entityId: instId,
+        details: `Scanned NFC/RFID card ${rawCardUid} at Fee Counter for ${matches[0].full_name} (${matches[0].student_code}).`,
+        severity: 'info',
+        prefixInstitutionInDetails: false,
+      });
     } else {
       if (!identifier) {
         return NextResponse.json(

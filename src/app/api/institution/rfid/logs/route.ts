@@ -25,8 +25,8 @@ export async function GET(request: Request) {
       query(
         `SELECT id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at
          FROM audit_logs
-         WHERE (entity = 'rfid' OR action ILIKE '%RFID%' OR action ILIKE '%NFC%')
-           AND (entity_id::text = $1 OR entity_id IS NULL)
+         WHERE (entity = 'rfid' OR action LIKE 'RFID%' OR action LIKE 'NFC%' OR action LIKE 'PUNCH%')
+           AND (entity_id = $1 OR entity_id IS NULL)
          ORDER BY created_at DESC
          LIMIT 200;`,
         [instId]

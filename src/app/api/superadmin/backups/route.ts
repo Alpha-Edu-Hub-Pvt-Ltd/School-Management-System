@@ -265,12 +265,12 @@ export async function POST(request: Request) {
       const institution = instRows[0];
 
       const [classes, students, teachers, notices, feeStructures, feeRecords] = await Promise.all([
-        safeTenantTableQuery(`SELECT * FROM classes WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM students WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM teachers WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM notices WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM fee_structures WHERE institution_id = $1;`, [institutionId]),
-        safeTenantTableQuery(`SELECT * FROM fee_records WHERE institution_id = $1;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM classes WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM students WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM teachers WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM notices WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM fee_structures WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTenantTableQuery(`SELECT * FROM fee_records WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
       ]);
 
       const snapshot = {

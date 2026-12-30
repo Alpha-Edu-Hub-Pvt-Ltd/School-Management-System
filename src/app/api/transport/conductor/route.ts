@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { authenticateRequest } from '@/lib/auth/guards';
+import { invalidateCache } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
@@ -193,6 +195,7 @@ export async function POST(request: Request) {
         });
       }).catch(() => {});
 
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, trip });
     }
 
@@ -246,6 +249,7 @@ export async function POST(request: Request) {
         });
       }).catch(() => {});
 
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, trip: updated[0] });
     }
 
@@ -269,6 +273,7 @@ export async function POST(request: Request) {
         [instId, updated[0]?.id || null, busId, bus.bus_number, actor.userId, actorName, endCheckpoint]
       );
 
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, trip: updated[0] || null });
     }
 
@@ -290,11 +295,17 @@ export async function POST(request: Request) {
         [instId, updated[0]?.id || null, busId, bus.bus_number, actor.userId, actorName, updated[0]?.current_checkpoint || null, note]
       );
 
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'BUS_SOS_ALERT', 'transport', $3, $4, 'warning', NOW());`,
-        [actorName, actor.email || 'conductor@alphaeduhub.in', instId, `SOS on ${bus.bus_number}: ${note}`]
-      ).catch(() => {});
+      void logInstitutionAudit({
+        institutionId: instId,
+        actorName,
+        actorEmail: actor.email || 'conductor@alphaeduhub.in',
+        action: 'BUS_SOS_ALERT',
+        entity: 'transport',
+        entityId: instId,
+        details: `SOS on ${bus.bus_number}: ${note}`,
+        severity: 'warning',
+        prefixInstitutionInDetails: false,
+      });
 
       void getBusStudentIds(instId, busId, updated[0]?.route_id).then((studentIds) => {
         if (studentIds.length > 0) {
@@ -319,6 +330,7 @@ export async function POST(request: Request) {
         });
       }).catch(() => {});
 
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, trip: updated[0] || null });
     }
 

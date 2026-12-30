@@ -14,6 +14,26 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+function invalidateTenantClassCaches(instId: string) {
+  invalidateCache(`api_institution_classes_${instId}`);
+  invalidateCache(`api_institution_classes_summary_${instId}`);
+  invalidateCache(`api_institution_classes_telemetry_${instId}`);
+  invalidateCache(`api_institution_data_${instId}`);
+  invalidateCache(`api_institution_students_${instId}`);
+  invalidateCache(`api_institution_timetable_${instId}`);
+  invalidateCache(`api_institution_analysis_${instId}`);
+  invalidateCache(`api_institution_activity_logs_${instId}`);
+  invalidateCache(`students:${instId}`);
+}
+
+function invalidateTenantTeacherAndMobileCaches(instId: string) {
+  invalidateCache(`api_teacher_dashboard_${instId}`);
+  invalidateCache(`api_teacher_auth_row_${instId}`);
+  invalidateCache(`api_teacher_timetable_${instId}`);
+  invalidateCache(`api_mobile_bundle_student_${instId}`);
+  invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+}
+
 /** Normalize user-supplied grade ("10", "10th", "class 10", "nursery", "lkg") -> canonical label. */
 function normalizeCanonicalGrade(raw: string): string {
   const cleaned = String(raw || '').trim();
@@ -59,6 +79,179 @@ export async function GET(request: Request) {
 
     if (!instId || !isValidUUID(instId)) {
       return NextResponse.json({ success: false, error: 'A valid institution context is required.' }, { status: 400 });
+    }
+
+    const url = new URL(request.url);
+    const isSummary = url.searchParams.get('summary') === '1' || url.searchParams.get('view') === 'summary';
+    const isTelemetryOnly = url.searchParams.get('telemetry') === '1' || url.searchParams.get('view') === 'telemetry';
+    const scopedClassId = url.searchParams.get('classId')?.trim() || '';
+
+    if (isSummary) {
+      const summaryKey = `api_institution_classes_summary_${instId}`;
+      const { data: summaryPayload, hit: summaryHit } = await withCachedQuery(summaryKey, 30, async () => {
+        const [instRow, classes, classSubjects, studentCounts] = await Promise.all([
+          query(`SELECT current_academic_year FROM institutions WHERE id = $1 LIMIT 1;`, [instId]),
+          query(
+            `SELECT c.*,
+                    s.full_name as homeroom_teacher_name,
+                    s.staff_code as homeroom_teacher_code,
+                    s.email as homeroom_teacher_email
+             FROM institutional_classes c
+             LEFT JOIN institutional_staff s ON s.id = c.homeroom_teacher_id
+             WHERE c.institution_id = $1 AND COALESCE(c.is_active, true) = true
+             ORDER BY c.class_grade ASC, c.section ASC;`,
+            [instId]
+          ),
+          query(
+            `SELECT cs.class_id, s.name as subject_name
+             FROM institutional_class_subjects cs
+             JOIN institutional_subjects s ON s.id = cs.subject_id
+             WHERE cs.institution_id = $1
+             ORDER BY s.name ASC;`,
+            [instId]
+          ),
+          query<{ class_id: string | null; count: string }>(
+            `SELECT class_id::text, COUNT(*)::text AS count
+             FROM institutional_students
+             WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active' AND class_id IS NOT NULL
+             GROUP BY class_id;`,
+            [instId]
+          ),
+        ]);
+
+        const subjectsByClass = new Map<string, string[]>();
+        for (const row of classSubjects) {
+          const cid = String(row.class_id || '');
+          if (!cid) continue;
+          const list = subjectsByClass.get(cid) || [];
+          if (row.subject_name) list.push(row.subject_name);
+          subjectsByClass.set(cid, list);
+        }
+        const countByClass = new Map<string, number>();
+        for (const row of studentCounts) {
+          if (row.class_id) countByClass.set(String(row.class_id), parseInt(row.count, 10) || 0);
+        }
+
+        return {
+          success: true,
+          currentAcademicYear: instRow[0]?.current_academic_year || '',
+          classes: (classes || []).map((c: any) => ({
+            ...c,
+            subjects: subjectsByClass.get(String(c.id)) || [],
+            student_count: countByClass.get(String(c.id)) || 0,
+          })),
+        };
+      });
+
+      return NextResponse.json(summaryPayload, {
+        headers: { 'X-Cache': summaryHit ? 'HIT' : 'MISS' },
+      });
+    }
+
+    if (isTelemetryOnly) {
+      const validClassScope = scopedClassId && isValidUUID(scopedClassId) ? scopedClassId : '';
+      const telemetryKey = `api_institution_classes_telemetry_${instId}_${validClassScope || 'all'}`;
+      const { data: telemetryPayload, hit: telemetryHit } = await withCachedQuery(telemetryKey, 30, async () => {
+        const [students, attendanceRows, examMarksRows, studentLeavesRows, auditLogsRows] = await Promise.all([
+          query(
+            validClassScope
+              ? `SELECT id, student_code, full_name FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active' AND class_id = $2::uuid;`
+              : `SELECT id, student_code, full_name FROM institutional_students WHERE deleted_at IS NULL AND institution_id = $1 AND status = 'active';`,
+            validClassScope ? [instId, validClassScope] : [instId]
+          ),
+          query(
+            `SELECT COALESCE(student_id::text, '') AS student_id_text,
+                    COALESCE(student_code, '') AS student_code,
+                    date::text AS date_text,
+                    UPPER(COALESCE(status, '')) AS status
+             FROM institutional_attendance_records
+             WHERE institution_id = $1
+             ORDER BY date DESC, created_at DESC
+             LIMIT 2500;`,
+            [instId]
+          ),
+          query(
+            `SELECT id,
+                    COALESCE(student_id::text, '') AS student_id_text,
+                    COALESCE(student_code, '') AS student_code,
+                    exam_id, subject, subject_id,
+                    marks_obtained AS obtained_marks, max_marks, passing_marks,
+                    percentage, grade, is_pass, COALESCE(is_absent, false) AS is_absent, status, updated_at
+             FROM institutional_exam_marks
+             WHERE institution_id = $1;`,
+            [instId]
+          ),
+          query(
+            `SELECT id,
+                    COALESCE(applicant_id::text, '') AS applicant_id_text,
+                    COALESCE(applicant_code, '') AS applicant_code,
+                    applicant_name, leave_type, start_date, end_date, days_count, reason,
+                    LOWER(COALESCE(status, 'pending')) AS status, applied_at, reviewed_by, remarks
+             FROM institutional_leave_applications
+             WHERE institution_id = $1 AND LOWER(COALESCE(applicant_type, '')) = 'student'
+             ORDER BY CASE WHEN LOWER(COALESCE(status, 'pending')) = 'pending' THEN 0 ELSE 1 END, applied_at DESC
+             LIMIT 300;`,
+            [instId]
+          ),
+          query(
+            `SELECT id, actor_name, action, entity, entity_id, details, severity, created_at
+             FROM audit_logs
+             WHERE details LIKE $1
+             ORDER BY created_at DESC
+             LIMIT 60;`,
+            [`[${instId}]%`]
+          ),
+        ]);
+
+        const studentIdSet = new Set<string>();
+        const studentByCode = new Map<string, string>();
+        for (const s of students || []) {
+          studentIdSet.add(s.id);
+          if (s.student_code) studentByCode.set(String(s.student_code).trim().toUpperCase(), s.id);
+        }
+        const resolveStuKey = (idText?: string, codeText?: string): string | null => {
+          if (idText && studentIdSet.has(idText)) return idText;
+          const c = String(codeText || '').trim().toUpperCase();
+          return c ? studentByCode.get(c) || null : null;
+        };
+
+        const resolvedExamMarks = (examMarksRows || [])
+          .map((em: any) => {
+            const sid = resolveStuKey(em.student_id_text, em.student_code);
+            return sid ? { ...em, student_id: sid } : null;
+          })
+          .filter(Boolean);
+
+        const resolvedStudentLeaves = (studentLeavesRows || [])
+          .map((lv: any) => {
+            const sid = resolveStuKey(lv.applicant_id_text, lv.applicant_code);
+            return sid ? { ...lv, student_id: sid } : null;
+          })
+          .filter(Boolean);
+
+        const resolvedAttendanceRecords: any[] = [];
+        for (const ar of attendanceRows || []) {
+          const sid = resolveStuKey(ar.student_id_text, ar.student_code);
+          if (sid && ar.date_text) {
+            resolvedAttendanceRecords.push({ student_id: sid, date: ar.date_text, status: ar.status });
+          }
+        }
+
+        return {
+          success: true,
+          studentExamMarks: resolvedExamMarks,
+          studentLeaves: resolvedStudentLeaves,
+          attendanceRecords: resolvedAttendanceRecords.slice(0, 2500),
+          auditLogs: (auditLogsRows || []).map((al: any) => ({
+            ...al,
+            details: String(al.details || '').replace(`[${instId}] `, ''),
+          })),
+        };
+      });
+
+      return NextResponse.json(telemetryPayload, {
+        headers: { 'X-Cache': telemetryHit ? 'HIT' : 'MISS' },
+      });
     }
 
     const cacheKey = `api_institution_classes_${instId}`;
@@ -393,9 +586,10 @@ export async function GET(request: Request) {
       const lv = leavesMap.get(st.id);
       const grievanceList = Array.isArray(st.grievances) ? st.grievances : [];
       const remarkList = Array.isArray(st.remarks) ? st.remarks : [];
+      const { grievances: _dropGrievances, remarks: _dropRemarks, ...slimStudent } = st;
 
       return {
-        ...st,
+        ...slimStudent,
         attendance_metrics: {
           present_days: att?.present || 0,
           absent_days: att?.absent || 0,
@@ -527,13 +721,10 @@ export async function GET(request: Request) {
       subjectsCatalog,
       classSubjects,
       examinations: examinationsRows || [],
-      studentExamMarks: resolvedExamMarks,
-      studentLeaves: resolvedStudentLeaves,
-      attendanceRecords: resolvedAttendanceRecords.slice(0, 2500),
-      auditLogs: (auditLogsRows || []).map((al: any) => ({
-        ...al,
-        details: String(al.details || '').replace(`[${instId}] `, ''),
-      })),
+      studentExamMarks: [],
+      studentLeaves: [],
+      attendanceRecords: [],
+      auditLogs: [],
     };
     });
 
@@ -657,18 +848,32 @@ export async function POST(request: Request) {
 
           if (ins.length > 0) {
             created.push(ins[0]);
-            if (seed_core_subjects) {
-              for (const rule of defaultRules) {
-                const sub = await ensureCanonicalSubject(instId, { name: rule.subject });
-                if (sub?.id) {
-                  await query(
-                    `INSERT INTO institutional_class_subjects (
-                       institution_id, class_id, subject_id, max_marks, passing_marks, periods_per_week
-                     ) VALUES ($1, $2, $3, $4, $5, $6)
-                     ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
-                    [instId, ins[0].id, sub.id, sub.default_max_marks ?? null, sub.default_passing_marks ?? null, rule.periodsPerWeek]
-                  );
-                }
+            if (seed_core_subjects && defaultRules.length > 0) {
+              const resolvedSubjects = await Promise.all(
+                defaultRules.map(async (rule) => ({
+                  rule,
+                  sub: await ensureCanonicalSubject(instId, { name: rule.subject }),
+                }))
+              );
+              const valid = resolvedSubjects.filter((item) => Boolean(item.sub?.id));
+              if (valid.length > 0) {
+                await query(
+                  `INSERT INTO institutional_class_subjects (
+                     institution_id, class_id, subject_id, max_marks, passing_marks, periods_per_week
+                   )
+                   SELECT $1::uuid, $2::uuid, t.subject_id, t.max_marks, t.passing_marks, t.periods_per_week
+                   FROM unnest($3::uuid[], $4::int[], $5::int[], $6::int[])
+                     AS t(subject_id, max_marks, passing_marks, periods_per_week)
+                   ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
+                  [
+                    instId,
+                    ins[0].id,
+                    valid.map((v) => v.sub!.id),
+                    valid.map((v) => v.sub!.default_max_marks ?? null),
+                    valid.map((v) => v.sub!.default_passing_marks ?? null),
+                    valid.map((v) => v.rule.periodsPerWeek),
+                  ]
+                );
               }
             }
           }
@@ -682,7 +887,7 @@ export async function POST(request: Request) {
         details: `Created ${created.length} class section(s) across ${grades.length} grade(s)`,
       });
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({
         success: true,
         createdCount: created.length,
@@ -733,7 +938,7 @@ export async function POST(request: Request) {
         [instId, normGrade, nextSection, label, sessionYear]
       );
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({
         success: true,
         classItem: inserted[0],
@@ -820,7 +1025,7 @@ export async function POST(request: Request) {
         details: `Created ${label}`,
       });
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
     }
 
@@ -869,9 +1074,8 @@ export async function POST(request: Request) {
         [homeroom_teacher_id && isValidUUID(homeroom_teacher_id) ? homeroom_teacher_id : null, class_id, instId]
       );
 
-      invalidateCache('api_institution_');
-      invalidateCache('api_teacher_');
-      invalidateCache('api_mobile_bundle_');
+      invalidateTenantClassCaches(instId);
+      invalidateTenantTeacherAndMobileCaches(instId);
       return NextResponse.json({ success: true, classItem: updated[0], message: 'Homeroom updated' });
     }
 
@@ -941,10 +1145,7 @@ export async function POST(request: Request) {
         totalAnnualFee: total,
       });
 
-      invalidateCache('api_institution_');
-      invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_dashboard');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({
         success: true,
         feeStructure: feeRow,
@@ -973,24 +1174,32 @@ export async function POST(request: Request) {
       if (!academicYear) return NextResponse.json({ success: false, error: 'Academic year is not configured.' }, { status: 409 });
 
       // Track INVITED status in institutional_class_enrollments for student invitees (unless already ACTIVE)
-      for (const inv of invitees) {
-        if (String(inv.invitee_type || 'STUDENT').toUpperCase() === 'STUDENT' && isValidUUID(inv.invitee_id)) {
-          await query(
-            `INSERT INTO institutional_class_enrollments (
-              institution_id, class_id, student_id, academic_year, roll_number, status, invited_at
-            )
-            VALUES ($1, $2, $3, $4, $5, 'INVITED', NOW())
-            ON CONFLICT (institution_id, class_id, student_id, academic_year)
-            DO UPDATE SET
-              roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
-              status = CASE WHEN institutional_class_enrollments.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INVITED' END,
-              updated_at = NOW();`,
-            [instId, class_id, inv.invitee_id, academicYear, inv.roll_number || null]
-          );
-        }
+      const studentInvitees = invitees.filter(
+        (inv: any) => String(inv.invitee_type || 'STUDENT').toUpperCase() === 'STUDENT' && isValidUUID(inv.invitee_id)
+      );
+      if (studentInvitees.length > 0) {
+        await query(
+          `INSERT INTO institutional_class_enrollments (
+            institution_id, class_id, student_id, academic_year, roll_number, status, invited_at
+          )
+          SELECT $1::uuid, $2::uuid, t.student_id, $3, t.roll_number, 'INVITED', NOW()
+          FROM unnest($4::uuid[], $5::text[]) AS t(student_id, roll_number)
+          ON CONFLICT (institution_id, class_id, student_id, academic_year)
+          DO UPDATE SET
+            roll_number = COALESCE(EXCLUDED.roll_number, institutional_class_enrollments.roll_number),
+            status = CASE WHEN institutional_class_enrollments.status = 'ACTIVE' THEN 'ACTIVE' ELSE 'INVITED' END,
+            updated_at = NOW();`,
+          [
+            instId,
+            class_id,
+            academicYear,
+            studentInvitees.map((inv: any) => inv.invitee_id),
+            studentInvitees.map((inv: any) => inv.roll_number || null),
+          ]
+        );
       }
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({
         success: true,
         rpcResult: rpcRes[0]?.result ?? null,
@@ -1094,7 +1303,7 @@ export async function POST(request: Request) {
         enrolledCount++;
       }
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, enrolledCount, message: `Enrolled ${enrolledCount} student(s)` });
     }
 
@@ -1120,7 +1329,7 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, message: 'Archived' });
     }
 
@@ -1145,7 +1354,7 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, message: 'Invitation cancelled' });
     }
 
@@ -1183,9 +1392,8 @@ export async function POST(request: Request) {
         entityId: target_class_id,
         details: `Promoted ${result.promoted_count || 0} students from ${source_class_id} to ${target_class_id} (${target_academic_year})`,
       });
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantClassCaches(instId);
+      invalidateTenantTeacherAndMobileCaches(instId);
 
       return NextResponse.json({
         success: true,
@@ -1213,24 +1421,39 @@ export async function POST(request: Request) {
         [instId, class_id]
       );
 
-      let seq = 0;
-      for (const row of activeRoster) {
-        seq++;
-        const roll = String(seq);
-        await query(
-          `UPDATE institutional_students SET roll_number = $1, updated_at = NOW() WHERE id = $2 AND institution_id = $3;`,
-          [roll, row.student_id, instId]
-        );
-        if (row.enrollment_id) {
-          await query(
-            `UPDATE institutional_class_enrollments SET roll_number = $1, updated_at = NOW() WHERE id = $2;`,
-            [roll, row.enrollment_id]
-          );
-        }
+      const seq = activeRoster.length;
+      if (seq > 0) {
+        const studentIds = activeRoster.map((row: any) => row.student_id);
+        const studentRolls = activeRoster.map((_: any, idx: number) => String(idx + 1));
+        const enrolledRows = activeRoster
+          .map((row: any, idx: number) => ({ enrollmentId: row.enrollment_id, roll: String(idx + 1) }))
+          .filter((r) => Boolean(r.enrollmentId));
+
+        await Promise.all([
+          query(
+            `UPDATE institutional_students s
+             SET roll_number = v.roll, updated_at = NOW()
+             FROM unnest($2::uuid[], $3::text[]) AS v(student_id, roll)
+             WHERE s.id = v.student_id AND s.institution_id = $1::uuid;`,
+            [instId, studentIds, studentRolls]
+          ),
+          enrolledRows.length > 0
+            ? query(
+                `UPDATE institutional_class_enrollments e
+                 SET roll_number = v.roll, updated_at = NOW()
+                 FROM unnest($2::uuid[], $3::text[]) AS v(enrollment_id, roll)
+                 WHERE e.id = v.enrollment_id AND e.institution_id = $1::uuid;`,
+                [
+                  instId,
+                  enrolledRows.map((r) => r.enrollmentId),
+                  enrolledRows.map((r) => r.roll),
+                ]
+              )
+            : Promise.resolve(),
+        ]);
       }
 
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, count: seq, message: `Assigned roll 1–${seq}` });
     }
 
@@ -1331,9 +1554,8 @@ export async function POST(request: Request) {
         moved++;
       }
 
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantClassCaches(instId);
+      invalidateTenantTeacherAndMobileCaches(instId);
       return NextResponse.json({
         success: true,
         moved,
@@ -1451,7 +1673,7 @@ export async function POST(request: Request) {
       );
 
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantTeacherAndMobileCaches(instId);
       return NextResponse.json({ success: true, slot: ins[0], message: 'Period saved' });
     }
 
@@ -1465,7 +1687,7 @@ export async function POST(request: Request) {
         [slot_id, instId]
       );
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantTeacherAndMobileCaches(instId);
       return NextResponse.json({ success: true, message: 'Slot cleared' });
     }
 
@@ -1482,7 +1704,7 @@ export async function POST(request: Request) {
         [nextStatus, instId, class_id]
       );
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantTeacherAndMobileCaches(instId);
       return NextResponse.json({
         success: true,
         status: nextStatus,
@@ -1500,7 +1722,7 @@ export async function POST(request: Request) {
         `UPDATE institutions SET current_academic_year = $1, updated_at = NOW() WHERE id = $2;`,
         [year, instId]
       );
-      invalidateCache('api_institution_');
+      invalidateTenantClassCaches(instId);
       return NextResponse.json({ success: true, academic_year: year, message: `Session set to ${year}` });
     }
 
@@ -1610,24 +1832,31 @@ export async function PATCH(request: Request) {
         );
       }
       invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateTenantTeacherAndMobileCaches(instId);
     }
 
     if (Array.isArray(subjects)) {
-      const keptSubjectIds: string[] = [];
-      for (const rawName of subjects) {
-        const sub = await ensureCanonicalSubject(instId, { name: String(rawName) });
-        if (sub) {
-          keptSubjectIds.push(sub.id);
-          await query(
-            `INSERT INTO institutional_class_subjects (institution_id, class_id, subject_id, max_marks, passing_marks)
-             VALUES ($1, $2, $3, $4, $5)
-             ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
-            [instId, id, sub.id, sub.default_max_marks ?? null, sub.default_passing_marks ?? null]
-          );
-        }
-      }
+      const resolvedSubs = (
+        await Promise.all(subjects.map((rawName) => ensureCanonicalSubject(instId, { name: String(rawName) })))
+      ).filter((sub): sub is NonNullable<typeof sub> => Boolean(sub?.id));
+
+      const uniqueSubs = Array.from(new Map(resolvedSubs.map((s) => [s.id, s])).values());
+      const keptSubjectIds = uniqueSubs.map((s) => s.id);
+
       if (keptSubjectIds.length > 0) {
+        await query(
+          `INSERT INTO institutional_class_subjects (institution_id, class_id, subject_id, max_marks, passing_marks)
+           SELECT $1::uuid, $2::uuid, t.subject_id, t.max_marks, t.passing_marks
+           FROM unnest($3::uuid[], $4::int[], $5::int[]) AS t(subject_id, max_marks, passing_marks)
+           ON CONFLICT (institution_id, class_id, subject_id) DO NOTHING;`,
+          [
+            instId,
+            id,
+            keptSubjectIds,
+            uniqueSubs.map((s) => s.default_max_marks ?? null),
+            uniqueSubs.map((s) => s.default_passing_marks ?? null),
+          ]
+        );
         await query(
           `DELETE FROM institutional_class_subjects
            WHERE institution_id = $1 AND class_id = $2 AND NOT (subject_id = ANY($3::uuid[]));`,
@@ -1641,7 +1870,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    invalidateCache('api_institution_');
+    invalidateTenantClassCaches(instId);
     return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
@@ -1756,10 +1985,8 @@ export async function DELETE(request: Request) {
       severity: 'warning',
     });
 
-    invalidateCache('api_institution_');
-    invalidateCache(`students:${instId}`);
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateTenantClassCaches(instId);
+    invalidateTenantTeacherAndMobileCaches(instId);
     return NextResponse.json({ success: true, deleted: true, message: 'Class & section permanently deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });

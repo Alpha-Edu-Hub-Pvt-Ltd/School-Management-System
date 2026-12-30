@@ -165,9 +165,14 @@ export async function POST(request: Request) {
       receiptNumber: atomicResult?.receipt?.receipt_number,
     });
 
-    invalidateCache('api_institution_students_');
-    invalidateCache('api_institution_classes_');
-    invalidateCache('api_institution_data_');
+    invalidateCache(`api_institution_students_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
+    invalidateCache(`api_institution_classes_telemetry_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_institution_fees_${instId}`);
+    invalidateCache(`api_institution_analysis_${instId}`);
+    invalidateCache(`api_institution_activity_logs_${instId}`);
+    invalidateCache(`api_mobile_student_fees_${instId}`);
 
     return NextResponse.json({
       success: true,

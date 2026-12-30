@@ -192,14 +192,14 @@ export async function POST(request: Request) {
         receiptNumber: result?.receipt?.receipt_number,
       });
 
-      invalidateCache('api_institution_fees');
-      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_fees_${instId}`);
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
-      invalidateCache('api_institution_classes');
       invalidateCache(`api_institution_classes_${instId}`);
-      invalidateCache('api_institution_data');
-      invalidateCache('api_dashboard');
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_analysis_${instId}`);
+      invalidateCache(`api_institution_activity_logs_${instId}`);
+      invalidateCache(`api_mobile_student_fees_${instId}`);
 
       return NextResponse.json({
         success: true,
@@ -279,14 +279,13 @@ export async function POST(request: Request) {
           })
         : { updatedStudentIds: [], updatedCount: 0 };
 
-      invalidateCache('api_institution_fees');
-      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_fees_${instId}`);
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
-      invalidateCache('api_institution_classes');
       invalidateCache(`api_institution_classes_${instId}`);
-      invalidateCache('api_institution_data');
-      invalidateCache('api_dashboard');
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_analysis_${instId}`);
+      invalidateCache(`api_mobile_student_fees_${instId}`);
 
       return NextResponse.json({
         success: true,
@@ -317,14 +316,13 @@ export async function POST(request: Request) {
         totalAnnualFee: amount,
       });
 
-      invalidateCache('api_institution_fees');
-      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_fees_${instId}`);
       invalidateCache(`api_institution_students_${instId}`);
       invalidateCache(`students:${instId}`);
-      invalidateCache('api_institution_classes');
       invalidateCache(`api_institution_classes_${instId}`);
-      invalidateCache('api_institution_data');
-      invalidateCache('api_dashboard');
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_analysis_${instId}`);
+      invalidateCache(`api_mobile_student_fees_${instId}`);
 
       return NextResponse.json({
         success: true,

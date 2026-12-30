@@ -307,44 +307,83 @@ export async function POST(request: Request) {
       let appliedCount = 0;
       let totalFineAmount = 0;
 
-      for (const item of eligible) {
-        const ins = await query(
+      if (eligible.length > 0) {
+        const insertedLogs = await query<{ student_id: string; late_fee_applied: string | number }>(
           `INSERT INTO institutional_fee_late_fee_logs (
              institution_id, plan_id, student_id, student_code, student_name,
              installment_code, installment_label, due_date, days_overdue, late_fee_applied
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::date, $9, $10)
+           )
+           SELECT
+             $1::uuid,
+             t.plan_id,
+             t.student_id,
+             t.student_code,
+             t.student_name,
+             t.installment_code,
+             t.installment_label,
+             t.due_date,
+             t.days_overdue,
+             t.late_fee_applied
+           FROM unnest(
+             $2::uuid[],
+             $3::uuid[],
+             $4::text[],
+             $5::text[],
+             $6::text[],
+             $7::text[],
+             $8::date[],
+             $9::int[],
+             $10::numeric[]
+           ) AS t(
+             plan_id, student_id, student_code, student_name,
+             installment_code, installment_label, due_date, days_overdue, late_fee_applied
+           )
            ON CONFLICT (institution_id, student_id, installment_code) DO NOTHING
-           RETURNING id;`,
+           RETURNING student_id, late_fee_applied;`,
           [
             instId,
-            item.plan_id,
-            item.student_id,
-            item.student_code,
-            item.student_name,
-            item.installment_code,
-            item.installment_label,
-            item.due_date,
-            item.days_overdue,
-            item.late_fee,
+            eligible.map((item) => item.plan_id),
+            eligible.map((item) => item.student_id),
+            eligible.map((item) => item.student_code),
+            eligible.map((item) => item.student_name),
+            eligible.map((item) => item.installment_code),
+            eligible.map((item) => item.installment_label),
+            eligible.map((item) => item.due_date),
+            eligible.map((item) => item.days_overdue),
+            eligible.map((item) => item.late_fee),
           ]
         );
-        if (ins.length > 0) {
+
+        if (insertedLogs.length > 0) {
+          const fineByStudent = new Map<string, number>();
+          for (const row of insertedLogs) {
+            const fine = Number(row.late_fee_applied || 0);
+            appliedCount++;
+            totalFineAmount += fine;
+            fineByStudent.set(row.student_id, (fineByStudent.get(row.student_id) || 0) + fine);
+          }
+
+          const studentIds = Array.from(fineByStudent.keys());
+          const fines = studentIds.map((id) => fineByStudent.get(id) || 0);
+
           await query(
-            `UPDATE institutional_students
-             SET fee_amount_due = COALESCE(fee_amount_due, 0) + $1,
-                 fee_status = CASE WHEN COALESCE(fee_amount_paid, 0) > 0 THEN 'partial' ELSE 'due' END,
+            `UPDATE institutional_students s
+             SET fee_amount_due = COALESCE(s.fee_amount_due, 0) + v.fine,
+                 fee_status = CASE WHEN COALESCE(s.fee_amount_paid, 0) > 0 THEN 'partial' ELSE 'due' END,
                  updated_at = NOW()
-             WHERE id = $2 AND institution_id = $3;`,
-            [item.late_fee, item.student_id, instId]
+             FROM unnest($2::uuid[], $3::numeric[]) AS v(student_id, fine)
+             WHERE s.id = v.student_id AND s.institution_id = $1::uuid;`,
+            [instId, studentIds, fines]
           );
-          appliedCount++;
-          totalFineAmount += item.late_fee;
         }
       }
 
-      invalidateCache('api_institution_fees');
-      invalidateCache('api_institution_students');
+      invalidateCache(`api_institution_fees_${instId}`);
+      invalidateCache(`api_institution_fees_installments_${instId}`);
       invalidateCache(`api_institution_students_${instId}`);
+      invalidateCache(`api_institution_classes_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_mobile_student_fees_${instId}`);
 
       return NextResponse.json({
         success: true,

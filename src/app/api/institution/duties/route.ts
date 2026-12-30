@@ -139,8 +139,11 @@ export async function POST(request: Request) {
       data: { dutyId: inserted[0]?.id },
     }).catch(() => {});
 
-    invalidateCache('api_institution_');
-    invalidateCache('api_teacher_');
+    invalidateCache(`api_institution_duties_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
+    invalidateCache(`api_institution_activity_logs_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
 
     return NextResponse.json({
       success: true,
@@ -184,7 +187,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Duty not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_');
+    invalidateCache(`api_institution_duties_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
+    invalidateCache(`api_institution_activity_logs_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
     return NextResponse.json({ success: true, duty: updated[0], message: `Duty marked ${status}` });
   } catch (error: any) {
     return NextResponse.json(
@@ -214,7 +221,11 @@ export async function DELETE(request: Request) {
       [id, instId]
     );
 
-    invalidateCache('api_institution_');
+    invalidateCache(`api_institution_duties_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
+    invalidateCache(`api_institution_activity_logs_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
     return NextResponse.json({ success: true, message: 'Duty removed' });
   } catch (error: any) {
     return NextResponse.json(

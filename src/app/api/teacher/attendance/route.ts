@@ -196,11 +196,17 @@ export async function POST(request: Request) {
     }
 
     await Promise.all([
-      invalidateCacheAsync('api_institution_'),
-      invalidateCacheAsync('api_teacher_'),
+      invalidateCacheAsync(`api_institution_attendance_${instId}`),
+      invalidateCacheAsync(`api_institution_data_${instId}`),
+      invalidateCacheAsync(`api_institution_classes_${instId}`),
+      invalidateCacheAsync(`api_institution_classes_summary_${instId}`),
+      invalidateCacheAsync(`api_institution_classes_telemetry_${instId}`),
+      invalidateCacheAsync(`api_institution_students_${instId}`),
+      invalidateCacheAsync(`api_institution_analysis_${instId}`),
+      invalidateCacheAsync(`api_teacher_dashboard_${instId}`),
       invalidateCacheAsync(`api_student_attendance_${instId}`),
-      invalidateCacheAsync('api_dashboard'),
-      invalidateCacheAsync('api_mobile_bundle_'),
+      invalidateCacheAsync(`api_mobile_bundle_student_${instId}`),
+      invalidateCacheAsync(`api_mobile_bundle_faculty_${instId}`),
     ]);
 
     return NextResponse.json({

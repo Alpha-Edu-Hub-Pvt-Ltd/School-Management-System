@@ -139,7 +139,7 @@ export default function StudentsModule() {
       if (!students.length) setLoading(true);
       const [res, classesRes] = await Promise.all([
         fetch('/api/institution/students'),
-        fetch('/api/institution/classes'),
+        fetch('/api/institution/classes?summary=1'),
       ]);
       const [data, classesData] = await Promise.all([res.json(), classesRes.json()]);
       if (classesData.success && Array.isArray(classesData.classes)) {

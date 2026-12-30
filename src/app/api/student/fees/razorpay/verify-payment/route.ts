@@ -329,9 +329,13 @@ export async function POST(request: Request) {
       breakdown: { 'Institutional Fee Payment': amountPaidInRupees },
     });
 
-    invalidateCache('api_institution_students_');
-    invalidateCache('api_institution_classes_');
-    invalidateCache('api_institution_data_');
+    invalidateCache(`api_institution_students_${institutionId}`);
+    invalidateCache(`api_institution_classes_${institutionId}`);
+    invalidateCache(`api_institution_classes_telemetry_${institutionId}`);
+    invalidateCache(`api_institution_data_${institutionId}`);
+    invalidateCache(`api_institution_fees_${institutionId}`);
+    invalidateCache(`api_institution_analysis_${institutionId}`);
+    invalidateCache(`api_institution_activity_logs_${institutionId}`);
 
     await Promise.all([
       dispatchFeeConfirmationPush({
@@ -341,6 +345,7 @@ export async function POST(request: Request) {
         receiptNumber: atomicResult?.receipt?.receipt_number,
       }),
       invalidateCacheAsync(`api_mobile_bundle_student_${institutionId}_${studentId}`),
+      invalidateCacheAsync(`api_mobile_student_fees_${institutionId}_${studentId}`),
     ]);
 
     return NextResponse.json({

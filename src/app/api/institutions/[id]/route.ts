@@ -2,6 +2,7 @@ import { publicInstitution, publicInstitutionMetadata } from '@/lib/security/ins
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
@@ -275,28 +276,24 @@ export async function PUT(
       ]
     );
 
-    // Record audit event
-    try {
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'INSTITUTION_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
-        [
-          mergedNotes.admin_name || res[0]?.name || 'Administrator',
-          mergedNotes.admin_email || res[0]?.contact_email || 'admin@school',
-          res[0]?.name || 'Campus Profile',
-          id,
-          `Campus profile and administrative details updated successfully.`,
-        ]
-      );
-    } catch (auditErr) {
-      console.warn('Audit log write error:', auditErr);
-    }
+    void logInstitutionAudit({
+      institutionId: id,
+      actorName: mergedNotes.admin_name || res[0]?.name || 'Administrator',
+      actorEmail: mergedNotes.admin_email || res[0]?.contact_email || 'admin@school',
+      action: 'INSTITUTION_PROFILE_UPDATED',
+      entity: res[0]?.name || 'Campus Profile',
+      entityId: id,
+      details: 'Campus profile and administrative details updated successfully.',
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
 
     invalidateCache('api_institutions');
     invalidateCache('api_dashboard');
     invalidateCache(`api_institution_data_${id}`);
     invalidateCache(`api_inst_profile_public_${id}`);
     invalidateCache(`api_inst_profile_root_${id}`);
+    invalidateCache(`inst_features:${id}`);
     invalidateCache('tenant_ctx_');
 
     return NextResponse.json({

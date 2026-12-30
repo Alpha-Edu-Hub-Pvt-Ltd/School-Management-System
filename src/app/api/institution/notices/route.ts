@@ -138,10 +138,11 @@ export async function POST(request: Request) {
       ]
     );
 
-    invalidateCache('api_institution_notices_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     const { targetRoles, route } = resolveNoticePushTargets(canonicalAudience, bannerEnabled);
 
@@ -263,10 +264,11 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Notice not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_notices_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     return NextResponse.json({ success: true, notice: updated[0] });
   } catch (error: any) {
@@ -296,9 +298,11 @@ export async function DELETE(request: Request) {
       `DELETE FROM institutional_notices WHERE id = $1 AND institution_id = $2;`,
       [id, instId]
     );
-    invalidateCache('api_institution_notices_');
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    invalidateCache(`api_institution_notices_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     return NextResponse.json({ success: true, deleted: true });
   } catch (error: any) {

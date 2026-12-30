@@ -194,9 +194,35 @@ export default function ClassesDirectoryPage() {
   const fetchDataRef = React.useRef(fetchData);
   fetchDataRef.current = fetchData;
 
+  const [telemetryLoadedFor, setTelemetryLoadedFor] = useState<string>('');
+
+  const fetchTelemetry = async (classIdToLoad?: string) => {
+    try {
+      const qs = classIdToLoad ? `?telemetry=1&classId=${encodeURIComponent(classIdToLoad)}` : '?telemetry=1';
+      const res = await fetch(`/api/institution/classes${qs}`);
+      const json = await res.json();
+      if (json.success) {
+        setStudentExamMarks(json.studentExamMarks || []);
+        setStudentLeaves(json.studentLeaves || []);
+        setAttendanceRecords(json.attendanceRecords || []);
+        setAuditLogs(json.auditLogs || []);
+        setTelemetryLoadedFor(classIdToLoad || '__all__');
+      }
+    } catch {
+      // Keep existing telemetry arrays if lazy load fails
+    }
+  };
+
   useEffect(() => {
     fetchDataRef.current();
   }, [institution?.id]);
+
+  useEffect(() => {
+    if (mainTab !== 'activity' && !isExportModalOpen) return;
+    const scopeKey = isExportModalOpen ? '__all__' : (selectedClassId || '__all__');
+    if (telemetryLoadedFor === scopeKey || telemetryLoadedFor === '__all__') return;
+    void fetchTelemetry(isExportModalOpen ? undefined : selectedClassId || undefined);
+  }, [mainTab, isExportModalOpen, selectedClassId, telemetryLoadedFor]);
 
   // Support deep link from Cmd+K search or Faculty roster (?classId=...&tab=academics)
   useEffect(() => {

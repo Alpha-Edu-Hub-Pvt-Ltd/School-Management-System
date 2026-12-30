@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import { requireInstitutionFeature } from '@/lib/auth/features';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,9 +33,8 @@ export async function GET(request: Request) {
       );
     }
 
-    const featureBlocked = await requireInstitutionFeature(teacher.institution_id, 'leave_management', 'Leave management');
-    if (featureBlocked) return featureBlocked;
-
+    const cacheKey = `api_teacher_leave_${teacher.institution_id}_${teacher.id}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 15, async () => {
     const ld = typeof teacher.leave_details === 'string'
       ? JSON.parse(teacher.leave_details)
       : (teacher.leave_details || {});
@@ -67,7 +68,7 @@ export async function GET(request: Request) {
 
     const applications = Array.isArray(ld.applications) ? ld.applications : [];
 
-    return NextResponse.json({
+    return {
       success: true,
       teacher: {
         id: teacher.id,
@@ -92,7 +93,10 @@ export async function GET(request: Request) {
       applications: applications.sort(
         (a: any, b: any) => new Date(b.applied_at || 0).getTime() - new Date(a.applied_at || 0).getTime()
       ),
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     console.error('Error fetching teacher leave details:', error);
     return NextResponse.json(
@@ -182,19 +186,21 @@ export async function POST(request: Request) {
       [JSON.stringify(updatedLeaveDetails), teacher.id]
     );
 
-    // Record audit event
-    try {
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'LEAVE_APPLICATION_SUBMITTED', 'institutional_staff', $3, $4, 'info', NOW());`,
-        [
-          teacher.full_name,
-          teacher.email,
-          teacher.id,
-          `${teacher.full_name} submitted ${newApplication.leave_type} leave request for ${newApplication.days_count} day(s)`,
-        ]
-      );
-    } catch {}
+    void logInstitutionAudit({
+      institutionId: teacher.institution_id,
+      actorName: teacher.full_name,
+      actorEmail: teacher.email,
+      action: 'LEAVE_APPLICATION_SUBMITTED',
+      entity: 'institutional_staff',
+      entityId: teacher.id,
+      details: `${teacher.full_name} submitted ${newApplication.leave_type} leave request for ${newApplication.days_count} day(s)`,
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
+
+    invalidateCache(`api_teacher_leave_${teacher.institution_id}_${teacher.id}`);
+    invalidateCache(`api_teacher_auth_row_${teacher.institution_id}`);
+    invalidateCache(`api_teacher_dashboard_${teacher.institution_id}_${teacher.id}`);
 
     return NextResponse.json({
       success: true,

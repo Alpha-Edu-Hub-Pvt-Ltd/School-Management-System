@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const range = normalizeRange(searchParams.get('range'));
     const cacheKey = `api_superadmin_analysis_${range}`;
 
-    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 60, async () => {
       const intervalSql =
         range === '6m' ? "180 days" : range === '90d' ? "90 days" : "30 days";
       const bucketExpr =
@@ -158,15 +158,54 @@ export async function GET(request: Request) {
           open_tickets: string;
           bus_count: string;
         }>(
-          `SELECT
+          `WITH fee_agg AS (
+             SELECT institution_id, COALESCE(SUM(amount_paid), 0) AS fee_collected
+             FROM institutional_fee_receipts
+             WHERE UPPER(COALESCE(payment_status, 'PAID')) = 'PAID'
+             GROUP BY institution_id
+           ),
+           att_agg AS (
+             SELECT institution_id, COUNT(*) AS attendance_count
+             FROM institutional_attendance_records
+             GROUP BY institution_id
+           ),
+           asg_agg AS (
+             SELECT institution_id, COUNT(*) AS assignments_count
+             FROM institutional_assignments
+             GROUP BY institution_id
+           ),
+           exam_agg AS (
+             SELECT institution_id, COUNT(*) AS exams_count
+             FROM institutional_examinations
+             GROUP BY institution_id
+           ),
+           tkt_agg AS (
+             SELECT institution_id, COUNT(*) AS open_tickets
+             FROM institutional_tickets
+             WHERE UPPER(COALESCE(status, 'OPEN')) NOT IN ('RESOLVED', 'CLOSED')
+             GROUP BY institution_id
+           ),
+           bus_agg AS (
+             SELECT institution_id, COUNT(*) AS bus_count
+             FROM institutional_buses
+             WHERE is_active = true
+             GROUP BY institution_id
+           )
+           SELECT
              i.id,
-             COALESCE((SELECT SUM(r.amount_paid) FROM institutional_fee_receipts r WHERE r.institution_id = i.id AND UPPER(COALESCE(r.payment_status, 'PAID')) = 'PAID'), 0)::text AS fee_collected,
-             COALESCE((SELECT COUNT(*) FROM institutional_attendance_records a WHERE a.institution_id = i.id), 0)::text AS attendance_count,
-             COALESCE((SELECT COUNT(*) FROM institutional_assignments asg WHERE asg.institution_id = i.id), 0)::text AS assignments_count,
-             COALESCE((SELECT COUNT(*) FROM institutional_examinations ex WHERE ex.institution_id = i.id), 0)::text AS exams_count,
-             COALESCE((SELECT COUNT(*) FROM institutional_tickets tk WHERE tk.institution_id = i.id AND UPPER(COALESCE(tk.status, 'OPEN')) NOT IN ('RESOLVED', 'CLOSED')), 0)::text AS open_tickets,
-             COALESCE((SELECT COUNT(*) FROM institutional_buses b WHERE b.institution_id = i.id AND b.is_active = true), 0)::text AS bus_count
-           FROM institutions i;`
+             COALESCE(fa.fee_collected, 0)::text AS fee_collected,
+             COALESCE(aa.attendance_count, 0)::text AS attendance_count,
+             COALESCE(ga.assignments_count, 0)::text AS assignments_count,
+             COALESCE(ea.exams_count, 0)::text AS exams_count,
+             COALESCE(ta.open_tickets, 0)::text AS open_tickets,
+             COALESCE(ba.bus_count, 0)::text AS bus_count
+           FROM institutions i
+           LEFT JOIN fee_agg fa ON fa.institution_id = i.id
+           LEFT JOIN att_agg aa ON aa.institution_id = i.id
+           LEFT JOIN asg_agg ga ON ga.institution_id = i.id
+           LEFT JOIN exam_agg ea ON ea.institution_id = i.id
+           LEFT JOIN tkt_agg ta ON ta.institution_id = i.id
+           LEFT JOIN bus_agg ba ON ba.institution_id = i.id;`
         ).catch(fallbackOnOptionalError([])),
       ]);
 

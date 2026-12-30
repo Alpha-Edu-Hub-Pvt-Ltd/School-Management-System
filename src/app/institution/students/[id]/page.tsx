@@ -207,7 +207,7 @@ export default function StudentDossierPage() {
   };
 
   useEffect(() => {
-    fetch('/api/institution/classes')
+    fetch('/api/institution/classes?summary=1')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.classes)) {

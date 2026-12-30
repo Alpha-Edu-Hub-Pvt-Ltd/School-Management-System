@@ -63,14 +63,15 @@ export async function GET(request: Request) {
     const currentSection = student.section || 'A';
 
     // 2. Fetch published examinations for this student's class
+    const normalizedGradeNum = String(currentGrade || '').replace(/^Class\s*/i, '').trim();
     const examsRes = await query(
       `SELECT e.*
        FROM institutional_examinations e
        WHERE e.institution_id = $1 
          AND e.status IN ('Published', 'Ongoing', 'Completed', 'Results Published')
-         AND (e.target_grades::text ILIKE $2 OR e.target_grades::text ILIKE '%All%')
+         AND e.target_grades ?| ARRAY[$2::text, $3::text, 'All', 'All Grades']
        ORDER BY e.start_date ASC;`,
-      [instId, `%"${currentGrade}"%`]
+      [instId, currentGrade, normalizedGradeNum]
     );
 
     const examIds = examsRes.map((e: any) => e.id);

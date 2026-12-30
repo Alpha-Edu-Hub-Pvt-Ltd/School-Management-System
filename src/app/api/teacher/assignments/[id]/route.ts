@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { invalidateCache } from '@/lib/cache';
 import { requireTeacherAccess } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
@@ -137,6 +138,9 @@ export async function PUT(
       ]
     );
 
+    invalidateCache(`api_teacher_assignments_${current.institution_id}_${current.teacher_id}`);
+    invalidateCache(`api_teacher_dashboard_${current.institution_id}_${current.teacher_id}`);
+
     return NextResponse.json({
       success: true,
       assignment: updatedRes[0],
@@ -175,6 +179,8 @@ export async function DELETE(
     }
 
     await query(`UPDATE institutional_assignments SET status = 'archived' WHERE id = $1;`, [id]);
+    invalidateCache(`api_teacher_assignments_${current.institution_id}_${current.teacher_id}`);
+    invalidateCache(`api_teacher_dashboard_${current.institution_id}_${current.teacher_id}`);
     return NextResponse.json({ success: true, archived: true, message: 'Assignment archived successfully' });
   } catch (error: any) {
     console.error('Error deleting assignment:', error);

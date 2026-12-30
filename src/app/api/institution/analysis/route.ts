@@ -14,7 +14,7 @@ export async function GET(request: Request) {
     const { instId } = auth;
 
     const cacheKey = `api_institution_analysis_${instId}`;
-    const { data: payload, hit } = await withCachedQuery(cacheKey, 15, async () => {
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
     const [
       todayReceipts,
       allReceipts,
@@ -268,8 +268,15 @@ export async function GET(request: Request) {
       }>(
         `SELECT id, actor_name, action, details, severity, created_at
          FROM audit_logs
-         WHERE (entity_id::text = $1 OR details LIKE $2)
-           AND (entity IN ('expense', 'fee_receipt', 'fee_waiver', 'payroll') OR action ILIKE '%FEE%' OR action ILIKE '%EXPENSE%' OR action ILIKE '%PAY%')
+         WHERE (entity_id = $1 OR details LIKE $2)
+           AND (
+             entity IN ('expense', 'fee_receipt', 'fee_waiver', 'payroll')
+             OR action LIKE 'FEE%'
+             OR action LIKE 'EXPENSE%'
+             OR action LIKE 'PAY%'
+             OR action LIKE 'RECORD_FEE%'
+             OR action = 'INSTITUTION_RAZORPAY_CONFIGURED'
+           )
          ORDER BY created_at DESC
          LIMIT 30;`,
         [instId, `[${instId}]%`]
@@ -505,7 +512,8 @@ export async function POST(request: Request) {
       );
       invalidateCache(`api_institution_leaves_${instId}`);
       invalidateCache(`api_institution_analysis_${instId}`);
-      invalidateCache('api_teacher_');
+      invalidateCache(`api_teacher_dashboard_${instId}`);
+      invalidateCache(`api_teacher_leave_${instId}`);
       return NextResponse.json({ success: true, message: `Leave request ${status.toLowerCase()}.` });
     }
 

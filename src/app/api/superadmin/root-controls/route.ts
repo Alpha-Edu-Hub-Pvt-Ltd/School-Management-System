@@ -212,12 +212,12 @@ export async function POST(request: Request) {
       // 1. Mandatory pre-delete R2 JSON snapshot
       let snapshotKey: string | null = null;
       const [classes, students, teachers, notices, feeStructures, feeRecords] = await Promise.all([
-        safeTableRows(`SELECT * FROM classes WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM students WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM teachers WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM notices WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM fee_structures WHERE institution_id = $1;`, [institutionId]),
-        safeTableRows(`SELECT * FROM fee_records WHERE institution_id = $1;`, [institutionId]),
+        safeTableRows(`SELECT * FROM classes WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTableRows(`SELECT * FROM students WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTableRows(`SELECT * FROM teachers WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTableRows(`SELECT * FROM notices WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTableRows(`SELECT * FROM fee_structures WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
+        safeTableRows(`SELECT * FROM fee_records WHERE institution_id = $1 LIMIT 10000;`, [institutionId]),
       ]);
 
       const snapshotPayload = {

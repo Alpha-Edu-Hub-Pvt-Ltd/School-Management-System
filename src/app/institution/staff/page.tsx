@@ -147,7 +147,7 @@ export default function StaffDirectoryPage() {
 
   useEffect(() => {
     setStaffList([]);
-    fetch('/api/institution/classes', { cache: 'no-store' })
+    fetch('/api/institution/classes?summary=1', { cache: 'no-store' })
       .then((r) => r.json())
       .then((d) => {
         if (d.success && Array.isArray(d.classes)) {

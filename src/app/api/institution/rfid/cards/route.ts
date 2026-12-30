@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { logInstitutionAudit } from '@/lib/audit';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 
@@ -95,16 +96,17 @@ export async function POST(request: Request) {
       [instId, cardUid, holderType, holderId]
     );
 
-    await query(
-      `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-       VALUES (gen_random_uuid(), $1, $2, 'RFID_CARD_ASSIGNED', 'rfid', $3, $4, 'info', NOW());`,
-      [
-        actor.name || actor.email || 'Campus Staff',
-        actor.email || 'staff@alphaeduhub.in',
-        instId,
-        `Bound RFID/NFC card ${cardUid} to ${holderType} ${holderCheck[0].full_name} (${holderCheck[0].code}).`,
-      ]
-    ).catch(() => {});
+    void logInstitutionAudit({
+      institutionId: instId,
+      actorName: actor.name || actor.email || 'Campus Staff',
+      actorEmail: actor.email || 'staff@alphaeduhub.in',
+      action: 'RFID_CARD_ASSIGNED',
+      entity: 'rfid',
+      entityId: instId,
+      details: `Bound RFID/NFC card ${cardUid} to ${holderType} ${holderCheck[0].full_name} (${holderCheck[0].code}).`,
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
 
     return NextResponse.json({ success: true, card: rows[0] });
   } catch (error: any) {
@@ -141,16 +143,17 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Card not found.' }, { status: 404 });
     }
 
-    await query(
-      `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-       VALUES (gen_random_uuid(), $1, $2, 'RFID_CARD_REVOKED', 'rfid', $3, $4, 'warning', NOW());`,
-      [
-        actor.name || actor.email || 'Campus Staff',
-        actor.email || 'staff@alphaeduhub.in',
-        instId,
-        `Revoked RFID/NFC card ${updated[0].card_uid} (${updated[0].holder_type}).`,
-      ]
-    ).catch(() => {});
+    void logInstitutionAudit({
+      institutionId: instId,
+      actorName: actor.name || actor.email || 'Campus Staff',
+      actorEmail: actor.email || 'staff@alphaeduhub.in',
+      action: 'RFID_CARD_REVOKED',
+      entity: 'rfid',
+      entityId: instId,
+      details: `Revoked RFID/NFC card ${updated[0].card_uid} (${updated[0].holder_type}).`,
+      severity: 'warning',
+      prefixInstitutionInDetails: false,
+    });
 
     return NextResponse.json({ success: true });
   } catch (error: any) {

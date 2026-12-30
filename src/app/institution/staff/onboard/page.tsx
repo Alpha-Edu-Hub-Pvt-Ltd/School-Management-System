@@ -90,7 +90,7 @@ export default function FacultyOnboardingStudioPage() {
 
   useEffect(() => {
     Promise.all([
-      fetch('/api/institution/classes', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+      fetch('/api/institution/classes?summary=1', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
       fetch('/api/institution/staff?refresh=1', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
     ]).then(([classesData, staffData]) => {
       const subMap = new Map<string, string>();

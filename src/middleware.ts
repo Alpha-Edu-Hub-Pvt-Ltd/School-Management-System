@@ -158,7 +158,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const isBearerOnlyRequest = !cookieSessionToken && Boolean(bearerToken);
     let session: JWTPayload | null = null;
 
-    if (sessionCookie) {
+    if (sessionCookie && !isApiRoute) {
       session = await verifySessionToken(sessionCookie);
       if (session) {
         requestHeaders.set('x-user-id', session.sub);

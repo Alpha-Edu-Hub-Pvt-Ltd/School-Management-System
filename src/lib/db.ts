@@ -26,7 +26,7 @@ export function getDbPool(): any {
       throw new Error('Database connection string not configured');
     }
 
-    const poolMax = Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 4 : 10);
+    const poolMax = Number(process.env.DB_POOL_MAX) || (process.env.NODE_ENV === 'production' ? 8 : 10);
     const isProd = process.env.NODE_ENV === 'production';
     const allowIdleExit = isProd || process.env.NODE_ENV === 'test';
     globalThis.__supabaseDbPool = new Pool({

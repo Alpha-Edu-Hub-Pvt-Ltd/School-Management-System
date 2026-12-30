@@ -347,10 +347,8 @@ export async function POST(request: Request) {
 
     // Invalidate affected caches immediately
     invalidateCache(`api_institution_students_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
     invalidateCache(`api_institution_data_${instId}`);
-    invalidateCache('api_institution_students');
-    invalidateCache('api_institution_data');
-    invalidateCache('api_dashboard');
     invalidateCache(`api_mobile_bundle_student_${instId}`);
     invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
@@ -483,10 +481,7 @@ export async function PATCH(request: Request) {
         );
       }
       invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache('api_institution_students');
-      invalidateCache(`api_mobile_bundle_student_${instId}`);
       invalidateCache(`api_institution_classes_${instId}`);
-      invalidateCache('api_institution_classes');
       invalidateCache(`api_mobile_bundle_student_${instId}`);
       invalidateCache(`api_mobile_bundle_faculty_${instId}`);
       return NextResponse.json({ 
@@ -508,7 +503,6 @@ export async function PATCH(request: Request) {
         [group_tag, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache('api_institution_students');
       invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
@@ -527,7 +521,6 @@ export async function PATCH(request: Request) {
         [cleanFeeStatus, cleanDue, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache('api_institution_students');
       invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
@@ -548,7 +541,6 @@ export async function PATCH(request: Request) {
         [cleanStatus, instId, validIds]
       );
       invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache('api_institution_students');
       invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 
@@ -609,7 +601,6 @@ export async function PATCH(request: Request) {
       }
 
       invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache('api_institution_students');
       invalidateCache(`api_mobile_bundle_student_${instId}`);
       return NextResponse.json({ 
         success: true, 

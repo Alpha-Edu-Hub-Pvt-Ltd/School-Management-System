@@ -46,7 +46,7 @@ export default function UniversalStudentOnboardingPage() {
   const [availableClasses, setAvailableClasses] = useState<ClassOption[]>([]);
 
   useEffect(() => {
-    fetch('/api/institution/classes')
+    fetch('/api/institution/classes?summary=1')
       .then((res) => res.json())
       .then((data) => {
         if (data.success && Array.isArray(data.classes)) {

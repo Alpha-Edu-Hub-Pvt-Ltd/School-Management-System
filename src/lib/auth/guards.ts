@@ -1,11 +1,16 @@
-import { canUseAccount } from '@/lib/auth/account-status';
-import { isSessionRevoked } from '@/lib/session-revocation';
+import {
+  canUseAccount,
+  getAccountStatusCacheKey,
+  roleRequiresAccountStatusCheck,
+} from '@/lib/auth/account-status';
+import { evaluateSessionRevocationState, isSessionRevoked } from '@/lib/session-revocation';
 import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
 import { isValidUUID, resolveTenant } from '@/lib/tenant';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 import { query } from '@/lib/db';
+import { readRawAndCachedAsync, withCachedQuery } from '@/lib/cache';
 
 type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
 
@@ -57,6 +62,37 @@ function getCookieFromRequest(request: Request, name: string): string | undefine
   return undefined;
 }
 
+async function isAuthenticatedSessionAllowed(
+  userId: string,
+  issuedAtSeconds: number | undefined,
+  role: string,
+  tenantId: string | null
+): Promise<boolean> {
+  if (!roleRequiresAccountStatusCheck(role)) {
+    return !(await isSessionRevoked(userId, issuedAtSeconds));
+  }
+
+  const accountCacheKey = getAccountStatusCacheKey(userId, role, tenantId);
+  if (!issuedAtSeconds) {
+    return canUseAccount(userId, role, tenantId);
+  }
+
+  const { redisReachable, rawValue, cachedValue } = await readRawAndCachedAsync<boolean>(
+    `revoked_before:${userId}`,
+    accountCacheKey
+  );
+
+  if (evaluateSessionRevocationState(userId, issuedAtSeconds, redisReachable, rawValue)) {
+    return false;
+  }
+
+  if (cachedValue !== null) {
+    return cachedValue;
+  }
+
+  return canUseAccount(userId, role, tenantId);
+}
+
 /**
  * Verifies the caller's signed session from `session_token` (or Bearer JWT)
  * or `alpha_session` without trusting spoofable client headers.
@@ -73,11 +109,13 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
     if (!payload) return null;
 
     const issuedAt = payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat;
-    const [revoked, accountUsable] = await Promise.all([
-      isSessionRevoked(payload.sub, issuedAt),
-      canUseAccount(payload.sub, payload.role, payload.tenantId),
-    ]);
-    if (revoked || !accountUsable) return null;
+    const allowed = await isAuthenticatedSessionAllowed(
+      payload.sub,
+      issuedAt,
+      payload.role,
+      payload.tenantId
+    );
+    if (!allowed) return null;
 
     const normalized = payload.role.toUpperCase();
     const roleMap: Record<string, VerifiedActor['role']> = {
@@ -112,11 +150,13 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   if (alphaSessionCookie) {
     const instSession = await verifyInstitutionalToken(alphaSessionCookie);
     if (instSession) {
-      const [revoked, accountUsable] = await Promise.all([
-        isSessionRevoked(instSession.userId, instSession.issuedAt / 1000),
-        canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null),
-      ]);
-      if (!revoked && accountUsable) {
+      const allowed = await isAuthenticatedSessionAllowed(
+        instSession.userId,
+        instSession.issuedAt / 1000,
+        instSession.role,
+        instSession.institutionId ?? null
+      );
+      if (allowed) {
         return {
           userId: instSession.userId,
           name: instSession.name,
@@ -401,6 +441,15 @@ export async function requireStudentAccess(
   return { ok: true, actor, effectiveStudentId: requestedStudentId?.trim() || null, tenant };
 }
 
+function hashSelectColumns(cols: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < cols.length; i++) {
+    h ^= cols.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
 /**
  * Resolves the authorized institutional_staff record for /api/teacher/* endpoints.
  * Faculty actors are strictly bound to their own staff ID & tenant; Admins are bound
@@ -419,13 +468,17 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
 
   const { actor } = access;
   const target = requestedTeacherId?.trim() || null;
+  const colHash = hashSelectColumns(selectColumns);
 
   if (actor.role === 'faculty') {
-    const rows = await query<any>(
-      `SELECT ${selectColumns} FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
-      [actor.userId, actor.tenantId]
-    );
-    const teacher = rows[0] || null;
+    const cacheKey = `api_teacher_auth_row_${actor.tenantId}_${actor.userId}_${colHash}`;
+    const { data: teacher } = await withCachedQuery<any>(cacheKey, 15, async () => {
+      const rows = await query<any>(
+        `SELECT ${selectColumns} FROM institutional_staff WHERE id = $1 AND institution_id = $2 LIMIT 1;`,
+        [actor.userId, actor.tenantId]
+      );
+      return rows[0] || null;
+    });
     if (
       teacher &&
       target &&
@@ -441,41 +494,54 @@ export async function resolveAuthorizedTeacher<T = Record<string, any>>(
   }
 
   if (actor.isInstitutionAdmin) {
-    if (target) {
+    const cacheKey = `api_teacher_auth_row_${actor.tenantId}_admin_${target || 'default'}_${colHash}`;
+    const { data: teacher } = await withCachedQuery<any>(cacheKey, 15, async () => {
+      if (target) {
+        const rows = await query<any>(
+          `SELECT ${selectColumns} FROM institutional_staff
+           WHERE institution_id = $1 AND (id::text = $2 OR staff_code = $2)
+           LIMIT 1;`,
+          [actor.tenantId, target]
+        );
+        return rows[0] || null;
+      }
       const rows = await query<any>(
         `SELECT ${selectColumns} FROM institutional_staff
-         WHERE institution_id = $1 AND (id::text = $2 OR staff_code = $2)
+         WHERE institution_id = $1
+         ORDER BY full_name ASC
          LIMIT 1;`,
-        [actor.tenantId, target]
+        [actor.tenantId]
       );
-      return { ok: true, actor, teacher: rows[0] || null };
-    }
-    const rows = await query<any>(
-      `SELECT ${selectColumns} FROM institutional_staff
-       WHERE institution_id = $1
-       ORDER BY full_name ASC
-       LIMIT 1;`,
-      [actor.tenantId]
-    );
-    return { ok: true, actor, teacher: rows[0] || null };
+      return rows[0] || null;
+    });
+    return { ok: true, actor, teacher };
   }
 
   // Super Admin
   if (target) {
-    const rows = await query<any>(
-      `SELECT ${selectColumns} FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
-      [target]
-    );
-    return { ok: true, actor, teacher: rows[0] || null };
+    const cacheKey = `api_teacher_auth_row_super_${target}_${colHash}`;
+    const { data: teacher } = await withCachedQuery<any>(cacheKey, 15, async () => {
+      const rows = await query<any>(
+        `SELECT ${selectColumns} FROM institutional_staff WHERE id::text = $1 OR staff_code = $1 LIMIT 1;`,
+        [target]
+      );
+      return rows[0] || null;
+    });
+    return { ok: true, actor, teacher };
   }
 
   const tenant = await resolveTenant(request);
-  const rows = await query<any>(
-    `SELECT ${selectColumns} FROM institutional_staff
-     WHERE ($1::uuid IS NULL OR institution_id = $1)
-     ORDER BY full_name ASC
-     LIMIT 1;`,
-    [tenant.id && isValidUUID(tenant.id) ? tenant.id : null]
-  );
-  return { ok: true, actor, teacher: rows[0] || null };
+  const tenantScope = tenant.id && isValidUUID(tenant.id) ? tenant.id : null;
+  const cacheKey = `api_teacher_auth_row_super_${tenantScope || 'any'}_default_${colHash}`;
+  const { data: teacher } = await withCachedQuery<any>(cacheKey, 15, async () => {
+    const rows = await query<any>(
+      `SELECT ${selectColumns} FROM institutional_staff
+       WHERE ($1::uuid IS NULL OR institution_id = $1)
+       ORDER BY full_name ASC
+       LIMIT 1;`,
+      [tenantScope]
+    );
+    return rows[0] || null;
+  });
+  return { ok: true, actor, teacher };
 }

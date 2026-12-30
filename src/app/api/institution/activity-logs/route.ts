@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { withCachedQuery } from '@/lib/cache';
 
 export const dynamic = 'force-dynamic';
 
@@ -35,6 +36,8 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const filterDashboard = String(searchParams.get('dashboard') || 'all').trim().toLowerCase();
 
+    const cacheKey = `api_institution_activity_logs_${instId}`;
+    const { data: snapshot, hit } = await withCachedQuery(cacheKey, 15, async () => {
     const [
       adminAuditRows,
       feeReceiptRows,
@@ -52,7 +55,7 @@ export async function GET(request: Request) {
       query(
         `SELECT id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at
          FROM audit_logs
-         WHERE entity_id::text = $1 OR details LIKE $2
+         WHERE entity_id = $1 OR details LIKE $2
          ORDER BY created_at DESC
          LIMIT 80;`,
         [instId, `[${instId}]%`]
@@ -69,7 +72,7 @@ export async function GET(request: Request) {
 
       query(
         `SELECT id, title, category, amount, status, recorded_by_name, created_at
-         FROM institutional_expenses
+         FROM institutional_finance_expenses
          WHERE institution_id = $1
          ORDER BY created_at DESC
          LIMIT 50;`,
@@ -99,8 +102,8 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
 
       query(
-        `SELECT id, applicant_name, target_grade, stage, assigned_to_name, updated_at, created_at
-         FROM institutional_admission_inquiries
+        `SELECT id, applicant_name, target_grade, stage, counselor_name AS assigned_to_name, updated_at, created_at
+         FROM institutional_admissions
          WHERE institution_id = $1
          ORDER BY COALESCE(updated_at, created_at) DESC
          LIMIT 60;`,
@@ -109,7 +112,7 @@ export async function GET(request: Request) {
 
       query(
         `SELECT id, title, term, status, updated_at, created_at
-         FROM institutional_exams
+         FROM institutional_examinations
          WHERE institution_id = $1
          ORDER BY COALESCE(updated_at, created_at) DESC
          LIMIT 50;`,
@@ -352,16 +355,22 @@ export async function GET(request: Request) {
       counts[entry.dashboard] = (counts[entry.dashboard] || 0) + 1;
     }
 
+    return { entries, counts };
+    });
+
     const filtered =
       filterDashboard === 'all'
-        ? entries
-        : entries.filter((e) => e.dashboard === filterDashboard);
+        ? snapshot.entries
+        : snapshot.entries.filter((e: ActivityLogEntry) => e.dashboard === filterDashboard);
 
-    return NextResponse.json({
-      success: true,
-      logs: filtered.slice(0, 150),
-      counts,
-    });
+    return NextResponse.json(
+      {
+        success: true,
+        logs: filtered.slice(0, 150),
+        counts: snapshot.counts,
+      },
+      { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } }
+    );
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load activity logs.' },

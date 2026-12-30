@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { randomUUID } from 'node:crypto';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { logInstitutionAudit } from '@/lib/audit';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { isValidUUID } from '@/lib/tenant';
 
@@ -193,19 +194,16 @@ export async function PATCH(request: Request) {
       [status, id, instId, actor.name || actor.email]
     );
 
-    await query(
-      `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-       VALUES ($1, $2, $3, $4, 'expense', $5, $6, $7, NOW());`,
-      [
-        randomUUID(),
-        actor.name || 'Campus Principal',
-        actor.email || 'principal@alphaeduhub.in',
-        `EXPENSE_${status}`,
-        instId,
-        `[${instId}] ${existingRows[0].voucher_number} (${existingRows[0].title}, ₹${existingRows[0].amount}) marked ${status}`,
-        status === 'REJECTED' ? 'warning' : 'info',
-      ]
-    ).catch(() => {});
+    void logInstitutionAudit({
+      institutionId: instId,
+      actorName: actor.name || 'Campus Principal',
+      actorEmail: actor.email || 'principal@alphaeduhub.in',
+      action: `EXPENSE_${status}`,
+      entity: 'expense',
+      entityId: instId,
+      details: `${existingRows[0].voucher_number} (${existingRows[0].title}, ₹${existingRows[0].amount}) marked ${status}`,
+      severity: status === 'REJECTED' ? 'warning' : 'info',
+    });
 
     return NextResponse.json({ success: true, expense: updated[0] });
   } catch (error: any) {

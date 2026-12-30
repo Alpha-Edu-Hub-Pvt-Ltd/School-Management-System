@@ -3,7 +3,7 @@ import bcrypt from 'bcryptjs';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache } from '@/lib/cache';
+import { invalidateCache, withCachedQuery } from '@/lib/cache';
 import { sanitizeRecordAccountAccess } from '@/lib/security/sanitize';
 import {
   formatTeacherUsername,
@@ -24,40 +24,57 @@ export async function GET(request: Request) {
     if (!auth.ok) return auth.response;
     const { instId } = auth;
 
+    const cacheKey = `api_institution_transport_${instId}`;
+    const { data: payload, hit } = await withCachedQuery(cacheKey, 15, async () => {
     const [buses, routes, assignments, activeTrips, activityLogs, students, staff, drivers] = await Promise.all([
       query(
-        `SELECT * FROM institutional_buses
+        `SELECT id, institution_id, bus_number, registration_plate, capacity,
+                driver_name, driver_phone, conductor_staff_id, conductor_name,
+                is_active, created_at, updated_at
+         FROM institutional_buses
          WHERE institution_id = $1 AND is_active = true
-         ORDER BY bus_number ASC;`,
+         ORDER BY bus_number ASC
+         LIMIT 200;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT r.*, b.bus_number
+        `SELECT r.id, r.institution_id, r.bus_id, r.route_name, r.stops,
+                r.monthly_transport_fee, r.is_active, r.created_at, b.bus_number
          FROM institutional_bus_routes r
          LEFT JOIN institutional_buses b ON b.id = r.bus_id
          WHERE r.institution_id = $1 AND r.is_active = true
-         ORDER BY r.route_name ASC;`,
+         ORDER BY r.route_name ASC
+         LIMIT 200;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT st.*, s.full_name AS student_name, s.student_code, s.class_grade, s.section,
+        `SELECT st.id, st.institution_id, st.student_id, st.route_id,
+                st.pickup_stop_name, st.drop_stop_name, st.status, st.created_at,
+                s.full_name AS student_name, s.student_code, s.class_grade, s.section,
                 r.route_name, b.bus_number
          FROM institutional_student_transport st
          JOIN institutional_students s ON s.id = st.student_id AND s.deleted_at IS NULL
          JOIN institutional_bus_routes r ON r.id = st.route_id
          LEFT JOIN institutional_buses b ON b.id = r.bus_id
          WHERE st.institution_id = $1
-         ORDER BY s.full_name ASC;`,
+         ORDER BY s.full_name ASC
+         LIMIT 1000;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT * FROM institutional_bus_trips
+        `SELECT id, institution_id, bus_id, route_id, bus_number, trip_type,
+                status, current_checkpoint, conductor_id, conductor_name,
+                started_at, ended_at, updated_at
+         FROM institutional_bus_trips
          WHERE institution_id = $1 AND status IN ('IN_PROGRESS', 'EMERGENCY')
-         ORDER BY started_at DESC;`,
+         ORDER BY started_at DESC
+         LIMIT 100;`,
         [instId]
       ).catch(fallbackOnOptionalError([])),
       query(
-        `SELECT * FROM institutional_bus_activity_logs
+        `SELECT id, institution_id, trip_id, bus_id, bus_number, actor_id,
+                actor_name, action, checkpoint_name, notes, logged_at
+         FROM institutional_bus_activity_logs
          WHERE institution_id = $1
          ORDER BY logged_at DESC
          LIMIT 200;`,
@@ -93,7 +110,7 @@ export async function GET(request: Request) {
       ).catch(fallbackOnOptionalError([])),
     ]);
 
-    return NextResponse.json({
+    return {
       success: true,
       buses,
       routes,
@@ -103,7 +120,10 @@ export async function GET(request: Request) {
       students,
       staff,
       drivers: drivers.map((d: any) => sanitizeRecordAccountAccess(d)),
+    };
     });
+
+    return NextResponse.json(payload, { headers: { 'X-Cache': hit ? 'HIT' : 'MISS' } });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error?.message || 'Failed to load transport directory.' },
@@ -162,6 +182,7 @@ export async function POST(request: Request) {
           conductorName,
         ]
       );
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, bus: rows[0] });
     }
 
@@ -192,6 +213,7 @@ export async function POST(request: Request) {
         RETURNING *;`,
         [instId, busId, routeName, JSON.stringify(stops), Math.max(0, Number(body?.monthly_transport_fee) || 0)]
       );
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, route: rows[0] });
     }
 
@@ -220,6 +242,7 @@ export async function POST(request: Request) {
           String(body?.drop_stop_name || '').trim() || null,
         ]
       );
+      invalidateCache(`api_institution_transport_${instId}`);
       return NextResponse.json({ success: true, assignment: rows[0] });
     }
 
@@ -332,8 +355,9 @@ export async function POST(request: Request) {
         [JSON.stringify(accountAccess), insertedDriver.id]
       ).catch(() => {});
 
-      invalidateCache('api_institution_staff_');
-      invalidateCache('api_institution_data_');
+      invalidateCache(`api_institution_staff_${instId}`);
+      invalidateCache(`api_institution_data_${instId}`);
+      invalidateCache(`api_institution_transport_${instId}`);
 
       return NextResponse.json({
         success: true,
@@ -380,6 +404,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Invalid kind parameter.' }, { status: 400 });
     }
 
+    invalidateCache(`api_institution_transport_${instId}`);
     return NextResponse.json({ success: true });
   } catch (error: any) {
     return NextResponse.json(

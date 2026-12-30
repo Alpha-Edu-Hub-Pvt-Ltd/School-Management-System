@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, invalidateCacheAsync } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 import { isValidUUID } from '@/lib/tenant';
 import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { normalizeStaffPortalRole } from '@/lib/auth/portal-roles';
@@ -418,19 +419,17 @@ export async function PUT(
     invalidateCache('api_teacher_');
     await invalidateCacheAsync('api_mobile_bundle_faculty_');
 
-    try {
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'FACULTY_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
-        [
-          auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',
-          auth.actor.email,
-          `Faculty: ${updated[0].full_name}`,
-          updated[0].id,
-          `Faculty dossier updated for ${updated[0].full_name} (${updated[0].staff_code || 'Staff'})`,
-        ]
-      );
-    } catch {}
+    void logInstitutionAudit({
+      institutionId: current.institution_id,
+      actorName: auth.actor.isSuperAdmin ? 'Super Administrator' : 'Institutional Administrator',
+      actorEmail: auth.actor.email,
+      action: 'FACULTY_PROFILE_UPDATED',
+      entity: `Faculty: ${updated[0].full_name}`,
+      entityId: updated[0].id,
+      details: `Faculty dossier updated for ${updated[0].full_name} (${updated[0].staff_code || 'Staff'})`,
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
 
     const qual = await getTeacherSubjectQualifications(current.institution_id, current.id, mergedDuties);
 

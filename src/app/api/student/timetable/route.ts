@@ -31,7 +31,7 @@ export async function GET(request: Request) {
         SELECT COALESCE(e.class_id, s.class_id) AS class_id,
                COALESCE(c.class_grade, s.class_grade) AS grade,
                COALESCE(c.section, s.section) AS section,
-               COALESCE(e.academic_year, i.current_academic_year, s.academic_year) AS academic_year
+               COALESCE(e.academic_year, i.current_academic_year) AS academic_year
         FROM institutional_students s
         JOIN institutions i ON i.id = s.institution_id
         LEFT JOIN LATERAL (

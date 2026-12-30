@@ -129,10 +129,12 @@ export async function POST(request: Request) {
       [instId, eventDate, title, description, eventType, targetAudience, classId]
     );
 
-    invalidateCache('api_institution_calendar_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_mobile_bundle_');
-    invalidateCache('api_mobile_calendar_');
+    invalidateCache(`api_institution_calendar_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+    invalidateCache(`api_mobile_calendar_${instId}`);
 
     return NextResponse.json({ success: true, event: result[0] });
   } catch (error: any) {
@@ -192,10 +194,12 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ success: false, error: 'Calendar event not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_calendar_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_mobile_bundle_');
-    invalidateCache('api_mobile_calendar_');
+    invalidateCache(`api_institution_calendar_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+    invalidateCache(`api_mobile_calendar_${instId}`);
 
     return NextResponse.json({ success: true, event: updated[0] });
   } catch (error: any) {
@@ -232,10 +236,12 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Calendar event not found' }, { status: 404 });
     }
 
-    invalidateCache('api_institution_calendar_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_mobile_bundle_');
-    invalidateCache('api_mobile_calendar_');
+    invalidateCache(`api_institution_calendar_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_student_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
+    invalidateCache(`api_mobile_calendar_${instId}`);
 
     return NextResponse.json({ success: true, deletedId: id });
   } catch (error: any) {

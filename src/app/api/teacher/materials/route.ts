@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
+import { logInstitutionAudit } from '@/lib/audit';
 import { resolveTenant } from '@/lib/tenant';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import { isTenantFolderKey } from '@/lib/storage/keys';
@@ -211,19 +212,17 @@ export async function POST(request: Request) {
 
     const inserted = insertRes[0];
 
-    // Audit log
-    try {
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'STUDY_MATERIAL_PUBLISHED', 'institutional_study_materials', $3, $4, 'info', NOW());`,
-        [
-          teacher.full_name,
-          teacher.email,
-          inserted.id,
-          `${teacher.full_name} published course material: "${finalTitle}" for ${finalClassGrade}-${finalSection}`,
-        ]
-      );
-    } catch {}
+    void logInstitutionAudit({
+      institutionId: teacher.institution_id,
+      actorName: teacher.full_name,
+      actorEmail: teacher.email,
+      action: 'STUDY_MATERIAL_PUBLISHED',
+      entity: 'institutional_study_materials',
+      entityId: inserted.id,
+      details: `${teacher.full_name} published course material: "${finalTitle}" for ${finalClassGrade}-${finalSection}`,
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
 
     return NextResponse.json({
       success: true,

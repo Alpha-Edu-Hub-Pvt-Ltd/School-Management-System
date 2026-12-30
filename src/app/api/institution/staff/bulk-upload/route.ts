@@ -45,6 +45,19 @@ export async function POST(request: Request) {
       );
     }
 
+    // Pre-generate & hash temporary onboarding passwords in bounded parallel batches (cost 10)
+    // to prevent sequential bcryptjs CPU stalls across large staff imports.
+    const rawPasswords = staffMembers.map((row: any) => row.password || generateRandomPassword(10));
+    const passwordHashes: string[] = new Array(staffMembers.length);
+    const BCRYPT_BATCH_SIZE = 5;
+    for (let start = 0; start < rawPasswords.length; start += BCRYPT_BATCH_SIZE) {
+      const slice = rawPasswords.slice(start, start + BCRYPT_BATCH_SIZE);
+      const hashedSlice = await Promise.all(slice.map((pw: string) => bcrypt.hash(pw, 10)));
+      hashedSlice.forEach((h, offset) => {
+        passwordHashes[start + offset] = h;
+      });
+    }
+
     // Allocate globally unique sequential registration numbers if missing
     let nextSeq = await getNextGlobalStaffSequence();
 
@@ -92,8 +105,8 @@ export async function POST(request: Request) {
       const isManualCode = Boolean(providedRegNo);
       let staffCode = providedRegNo || formatStaffCode(nextSeq++);
       let loginUsername = formatTeacherUsername(staffCode, tenant);
-      const rawPassword = row.password || generateRandomPassword(10);
-      const passwordHash = await bcrypt.hash(rawPassword, 12);
+      const rawPassword = rawPasswords[i];
+      const passwordHash = passwordHashes[i];
 
       const phone = String(row.phone || row['Phone'] || row.contact || '').trim();
       if (!phone) {
@@ -214,7 +227,7 @@ export async function POST(request: Request) {
              WHERE id = $2 AND institution_id = $3 AND homeroom_teacher_id IS NULL;`,
             [insertedId, homeroomClass.id, instId]
           );
-          invalidateCache('api_institution_classes_');
+          invalidateCache(`api_institution_classes_${instId}`);
         }
 
         // Dispatch onboarding email via direct SMTP
@@ -263,10 +276,11 @@ export async function POST(request: Request) {
       [instId]
     );
 
-    invalidateCache('api_institution_staff_');
-    invalidateCache('api_institution_classes_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_dashboard');
+    invalidateCache(`api_institution_staff_${instId}`);
+    invalidateCache(`api_institution_classes_${instId}`);
+    invalidateCache(`api_institution_data_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_mobile_bundle_faculty_${instId}`);
 
     if (insertedCount === 0 && errors.length > 0) {
       return NextResponse.json(

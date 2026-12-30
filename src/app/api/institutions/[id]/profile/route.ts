@@ -61,10 +61,12 @@ export async function GET(
       query(
         `SELECT id, actor_name, actor_email, action, entity, details, severity, created_at
          FROM audit_logs
-         WHERE entity_id = $1 OR details ILIKE '%' || $2 || '%' OR entity ILIKE '%' || $3 || '%'
+         WHERE entity_id = $1
+            OR details LIKE $2
+            OR entity IN ($3, $4)
          ORDER BY created_at DESC
          LIMIT 20;`,
-        [id, id, institution.name]
+        [id, `[${id}]%`, institution.name, `Institution: ${institution.name}`]
       ).catch(fallbackOnOptionalError([])),
       query(
         `SELECT id, invoice_number, plan_id, amount, status, billing_date, due_date, paid_at, razorpay_payment_id

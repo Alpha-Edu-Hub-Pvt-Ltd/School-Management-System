@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { invalidateCache, withCachedQuery } from '@/lib/cache';
+import { logInstitutionAudit } from '@/lib/audit';
 import { resolveAuthorizedTeacher } from '@/lib/auth/guards';
 import {
   getTeacherSubjectQualifications,
@@ -255,19 +256,17 @@ export async function PUT(request: Request) {
     invalidateCache('api_institution_staff_');
     invalidateCache('api_institution_timetable_');
 
-    try {
-      await query(
-        `INSERT INTO audit_logs (id, actor_name, actor_email, action, entity, entity_id, details, severity, created_at)
-         VALUES (gen_random_uuid(), $1, $2, 'FACULTY_PROFILE_UPDATED', $3, $4, $5, 'info', NOW());`,
-        [
-          updated[0].full_name,
-          updated[0].email,
-          `Faculty: ${updated[0].full_name}`,
-          updated[0].id,
-          `Faculty personal & subject profile updated for ${updated[0].full_name}`,
-        ]
-      );
-    } catch {}
+    void logInstitutionAudit({
+      institutionId: updated[0].institution_id,
+      actorName: updated[0].full_name,
+      actorEmail: updated[0].email,
+      action: 'FACULTY_PROFILE_UPDATED',
+      entity: `Faculty: ${updated[0].full_name}`,
+      entityId: updated[0].id,
+      details: `Faculty personal & subject profile updated for ${updated[0].full_name}`,
+      severity: 'info',
+      prefixInstitutionInDetails: false,
+    });
 
     let updatedLeaveDetails: any = {};
     try {

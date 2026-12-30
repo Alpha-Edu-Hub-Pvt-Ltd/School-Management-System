@@ -130,7 +130,9 @@ export async function POST(request: Request) {
       ]
     );
 
-    invalidateCache('api_teacher_');
+    invalidateCache(`api_institution_leaves_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_teacher_leave_${instId}`);
     return NextResponse.json({ success: true, leave: inserted[0], message: 'Leave submitted' });
   } catch (err: any) {
     return NextResponse.json(
@@ -195,7 +197,9 @@ export async function PATCH(request: Request) {
       }).catch(() => {});
     }
 
-    invalidateCache('api_teacher_');
+    invalidateCache(`api_institution_leaves_${instId}`);
+    invalidateCache(`api_teacher_dashboard_${instId}`);
+    invalidateCache(`api_teacher_leave_${instId}`);
     return NextResponse.json({ success: true, leave: leaveRow, message: `Leave ${normStatus.toLowerCase()}` });
   } catch (err: any) {
     return NextResponse.json(

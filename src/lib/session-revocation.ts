@@ -64,6 +64,40 @@ export async function revokeAllUserSessions(
   }
 }
 
+export function evaluateSessionRevocationState(
+  userId: string,
+  iatSeconds: number | undefined,
+  redisReachable: boolean,
+  revokedBeforeStr: string | null,
+  options?: { failClosed?: boolean }
+): boolean {
+  if (!iatSeconds) return false;
+
+  const shouldFailClosed =
+    options?.failClosed ?? (
+      process.env.REDIS_FAIL_CLOSED === 'true' ||
+      process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true'
+    );
+
+  if (redisReachable) {
+    if (revokedBeforeStr) {
+      return iatSeconds <= Number(revokedBeforeStr);
+    }
+    return false;
+  }
+
+  if (shouldFailClosed) {
+    return true;
+  }
+
+  const memoryEntry = memoryRevocationStore.get(userId);
+  if (memoryEntry && memoryEntry.expiresAt > Date.now()) {
+    return iatSeconds <= memoryEntry.revokedBefore;
+  }
+
+  return false;
+}
+
 /**
  * Checks whether a session token's issued-at (iat) timestamp is older than
  * the user's latest session revocation timestamp.
@@ -90,25 +124,14 @@ export async function isSessionRevoked(
   if (client) {
     try {
       const revokedBeforeStr = await client.get(key);
-      if (revokedBeforeStr) {
-        const revokedBefore = Number(revokedBeforeStr);
-        return iatSeconds <= revokedBefore;
-      }
-      return false;
+      return evaluateSessionRevocationState(userId, iatSeconds, true, revokedBeforeStr, options);
     } catch {
       if (shouldFailClosed) {
         // Redis outage in fail-closed mode: safely reject unverifiable session
         return true;
       }
     }
-  } else if (shouldFailClosed) {
-    return true;
   }
 
-  const memoryEntry = memoryRevocationStore.get(userId);
-  if (memoryEntry && memoryEntry.expiresAt > Date.now()) {
-    return iatSeconds <= memoryEntry.revokedBefore;
-  }
-
-  return false;
+  return evaluateSessionRevocationState(userId, iatSeconds, false, null, options);
 }
