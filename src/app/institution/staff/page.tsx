@@ -7,9 +7,9 @@ import {
   Search, Plus, Download, UserCheck, 
   GraduationCap, Briefcase, Mail, BookOpen,
   RefreshCw, X, CheckCircle2, AlertCircle,
-  Upload, FileSpreadsheet, Copy, Check, Sparkles, ShieldCheck
+  FileSpreadsheet, Copy, Check, Sparkles, ShieldCheck
 } from 'lucide-react';
-import { downloadXlsxFromObjects, parseSpreadsheetFile } from '@/lib/spreadsheet-client';
+import { BulkStaffUploadModal } from '@/components/institution/staff/BulkStaffUploadModal';
 import { cn } from '@/lib/utils';
 import { useInstitution } from '@/context/InstitutionContext';
 import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
@@ -82,16 +82,9 @@ export default function StaffDirectoryPage() {
   const [createdCredentials, setCreatedCredentials] = useState<NewlyCreatedCredentials | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
-  // Bulk Import Excel Modal State
+  // Smart Bulk Import Modal State
   const [isBulkModalOpen, setIsBulkModalOpen] = useState(false);
-  const [parsedRows, setParsedRows] = useState<any[]>([]);
-  const [bulkFileName, setBulkFileName] = useState('');
-  const [isUploadingBulk, setIsUploadingBulk] = useState(false);
-  const [bulkError, setBulkError] = useState<string | null>(null);
-  const [bulkSuccessMsg, setBulkSuccessMsg] = useState<string | null>(null);
   const [staffActionError, setStaffActionError] = useState<string | null>(null);
-  const [bulkResults, setBulkResults] = useState<any[] | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Homeroom lookup by teacher ID (links directly to Class Homeroom & Academic settings)
   const [homeroomClassByTeacherId, setHomeroomClassByTeacherId] = useState<Record<string, string>>({});
@@ -232,107 +225,6 @@ export default function StaffDirectoryPage() {
     URL.revokeObjectURL(url);
   };
 
-  // Download Sample Excel Template
-  const handleDownloadTemplate = () => {
-    const sampleData = [
-      {
-        'Full Name': 'Faculty Name',
-        'Gmail': 'faculty.name@gmail.com',
-        'Phone': '+91 98111 22334',
-        'Designation': 'Senior Physics Lecturer',
-        'Department': 'Science',
-        'Staff Type': 'Teacher',
-        'Registration Number': 'FAC-2026-101',
-        'Monthly Salary': 55000,
-      },
-      {
-        'Full Name': 'Pooja Verma',
-        'Gmail': 'pooja.verma@gmail.com',
-        'Phone': '+91 98222 33445',
-        'Designation': 'TGT Mathematics Faculty',
-        'Department': 'Mathematics',
-        'Staff Type': 'Teacher',
-        'Registration Number': 'FAC-2026-102',
-        'Monthly Salary': 48000,
-      },
-      {
-        'Full Name': 'Arun Sharma',
-        'Gmail': 'arun.sharma@gmail.com',
-        'Phone': '+91 98333 44556',
-        'Designation': 'Computer Science Instructor',
-        'Department': 'Computer Science',
-        'Staff Type': 'Teacher',
-        'Registration Number': 'FAC-2026-103',
-        'Monthly Salary': 50000,
-      },
-    ];
-
-    downloadXlsxFromObjects({
-      sheetName: 'Faculty_Template',
-      rows: sampleData,
-      fileName: 'Alpha_Faculty_Bulk_Import_Template.xlsx',
-    });
-  };
-
-  // Handle Excel / CSV File Selection
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    setBulkFileName(file.name);
-    setBulkError(null);
-    setBulkSuccessMsg(null);
-    setBulkResults(null);
-
-    try {
-      const data = await parseSpreadsheetFile(file);
-
-      if (!data || data.length === 0) {
-        setBulkError('Uploaded spreadsheet is empty. Please verify rows and headers.');
-        setParsedRows([]);
-        return;
-      }
-
-      setParsedRows(data);
-    } catch (err: any) {
-      console.error('Spreadsheet parse error:', err);
-      setBulkError(err?.message || 'Unable to parse file. Please upload a valid .xlsx or .csv document.');
-    }
-  };
-
-  // Submit Bulk Faculty Import
-  const handleConfirmBulkUpload = async () => {
-    if (parsedRows.length === 0) return;
-
-    try {
-      setIsUploadingBulk(true);
-      setBulkError(null);
-
-      const res = await fetch('/api/institution/staff/bulk-upload', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ staffMembers: parsedRows }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setBulkSuccessMsg(
-          `Successfully onboarded ${data.insertedCount} faculty members! ${data.emailsSentCount} onboarding credentials dispatched.`
-        );
-        setBulkResults(data.results || []);
-        invalidateClientNavCache('staff_');
-        await fetchStaff(true);
-        window.dispatchEvent(new CustomEvent('platform-data-changed'));
-      } else {
-        setBulkError(data.error || 'Bulk onboarding failed. Check column headers.');
-      }
-    } catch (err: any) {
-      setBulkError(err.message || 'Network error executing bulk onboarding.');
-    } finally {
-      setIsUploadingBulk(false);
-    }
-  };
-
   const copyToClipboard = (text: string, fieldName: string) => {
     navigator.clipboard.writeText(text);
     setCopiedField(fieldName);
@@ -397,11 +289,6 @@ export default function StaffDirectoryPage() {
 
         <button
           onClick={() => {
-            setParsedRows([]);
-            setBulkFileName('');
-            setBulkError(null);
-            setBulkSuccessMsg(null);
-            setBulkResults(null);
             setIsBulkModalOpen(true);
           }}
           className="px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 rounded-full transition-colors flex items-center gap-1.5 cursor-pointer"
@@ -1000,193 +887,16 @@ export default function StaffDirectoryPage() {
         </div>
       )}
 
-      {/* 7. Bulk Import Excel / CSV Modal */}
-      {isBulkModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl w-full max-w-2xl p-6 shadow-xl border border-slate-100 space-y-4 max-h-[92vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                  <FileSpreadsheet className="w-5 h-5 text-[#185adb]" />
-                  <span>Bulk Onboard Faculty via Excel / CSV</span>
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Upload spreadsheet with teacher names and personal Gmail addresses
-                </p>
-              </div>
-              <button
-                onClick={() => setIsBulkModalOpen(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Template Downloader Bar */}
-            <div className="flex items-center justify-between p-3 bg-slate-50 rounded-xl border border-slate-200 text-xs">
-              <div className="flex items-center gap-2 text-slate-700">
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                <span>Need the official format? Download standard template with sample rows.</span>
-              </div>
-              <button
-                onClick={handleDownloadTemplate}
-                className="px-3 py-1.5 font-semibold text-[#185adb] bg-white border border-sky-200 hover:bg-sky-50 rounded-lg shadow-2xs transition-colors flex items-center gap-1 text-[11px] cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>Template (.xlsx)</span>
-              </button>
-            </div>
-
-            {/* File Upload Dropzone */}
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="border-2 border-dashed border-slate-200 hover:border-sky-400 bg-slate-50/50 hover:bg-sky-50/20 rounded-2xl p-6 text-center cursor-pointer transition-colors"
-            >
-              <Upload className="w-8 h-8 text-[#185adb] mx-auto mb-2" />
-              <p className="text-xs font-semibold text-slate-700">
-                {bulkFileName ? bulkFileName : 'Click to select or drag & drop Excel / CSV file'}
-              </p>
-              <p className="text-[11px] text-slate-400 mt-1">
-                Supports .xlsx, .xls, and .csv files. Expects columns: Full Name, Gmail, Designation, Department
-              </p>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".xlsx,.xls,.csv"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </div>
-
-            {/* Error Message */}
-            {bulkError && (
-              <div className="p-3 bg-rose-50 border border-rose-200 text-rose-700 rounded-xl text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{bulkError}</span>
-              </div>
-            )}
-
-            {/* Success Message */}
-            {bulkSuccessMsg && (
-              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl text-xs flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                <span>{bulkSuccessMsg}</span>
-              </div>
-            )}
-
-            {/* Preview of Parsed Rows */}
-            {parsedRows.length > 0 && !bulkSuccessMsg && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                  <span>Pre-flight Verification ({parsedRows.length} Faculty Records Found)</span>
-                  <span className="text-[11px] text-[#185adb] font-normal">
-                    Usernames formatted as [Registration Number]@alphaeduhub.in
-                  </span>
-                </div>
-                <div className="border border-slate-200 rounded-xl max-h-56 overflow-y-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-500 sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">#</th>
-                        <th className="py-2 px-3">Full Name</th>
-                        <th className="py-2 px-3">Personal Gmail</th>
-                        <th className="py-2 px-3">Designation</th>
-                        <th className="py-2 px-3">Department</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {parsedRows.map((r, i) => {
-                        const name = r['Full Name'] || r.full_name || r.name || 'Unknown';
-                        const gmail = r['Gmail'] || r['Personal Email'] || r.email || r.gmail || 'N/A';
-                        const desig = r['Designation'] || r.designation || 'Teacher';
-                        const dept = r['Department'] || r.department || 'General';
-
-                        return (
-                          <tr key={i} className="hover:bg-slate-50">
-                            <td className="py-2 px-3 text-slate-400 font-mono text-[11px]">{i + 1}</td>
-                            <td className="py-2 px-3 font-medium text-slate-900">{name}</td>
-                            <td className="py-2 px-3 text-slate-600 font-mono text-[11px]">{gmail}</td>
-                            <td className="py-2 px-3 text-slate-600">{desig}</td>
-                            <td className="py-2 px-3 text-slate-500">{dept}</td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            {/* Results list after bulk upload */}
-            {bulkResults && bulkResults.length > 0 && (
-              <div className="space-y-2">
-                <span className="text-xs font-semibold text-slate-700 block">
-                  Generated Credentials Registry:
-                </span>
-                <div className="border border-slate-200 rounded-xl max-h-48 overflow-y-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-100 text-[10px] uppercase font-bold text-slate-500 sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">Name</th>
-                        <th className="py-2 px-3">Username</th>
-                        <th className="py-2 px-3">Temporary Password</th>
-                        <th className="py-2 px-3">Email Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
-                      {bulkResults.map((res, i) => (
-                        <tr key={i} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-sans font-medium text-slate-900">{res.full_name}</td>
-                          <td className="py-2 px-3 text-[#185adb]">{res.username}</td>
-                          <td className="py-2 px-3 text-slate-800">{res.temporary_password}</td>
-                          <td className="py-2 px-3 font-sans">
-                            {res.email_dispatched ? (
-                              <span className="text-emerald-600 font-semibold text-[10px]">Dispatched</span>
-                            ) : (
-                              <span className="text-slate-400 text-[10px]">Saved</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsBulkModalOpen(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
-              >
-                {bulkSuccessMsg ? 'Close' : 'Cancel'}
-              </button>
-
-              {!bulkSuccessMsg && (
-                <button
-                  type="button"
-                  onClick={handleConfirmBulkUpload}
-                  disabled={parsedRows.length === 0 || isUploadingBulk}
-                  className="px-4 py-2 text-xs font-bold text-white bg-[#185adb] hover:bg-[#1344a8] disabled:opacity-50 disabled:cursor-not-allowed rounded-xl shadow-xs shadow-sky-500/20 transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  {isUploadingBulk ? (
-                    <>
-                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                      <span>Onboarding {parsedRows.length} Teachers...</span>
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>Confirm &amp; Onboard All Faculty</span>
-                    </>
-                  )}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 7. Smart Staff Template Importer Modal */}
+      <BulkStaffUploadModal
+        open={isBulkModalOpen}
+        onClose={() => setIsBulkModalOpen(false)}
+        onImportComplete={async () => {
+          invalidateClientNavCache('staff_');
+          await fetchStaff(true);
+          window.dispatchEvent(new CustomEvent('platform-data-changed'));
+        }}
+      />
 
     </div>
   );

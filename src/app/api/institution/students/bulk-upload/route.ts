@@ -54,7 +54,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       onDuplicate: parsed.data.onDuplicate,
     });
 
-    return NextResponse.json(result);
+    return NextResponse.json(result, { status: result.success ? 200 : 400 });
   } catch (error: unknown) {
     console.error('Error in bulk student upload:', error);
     const message = error instanceof Error ? error.message : 'Failed to process bulk student upload';

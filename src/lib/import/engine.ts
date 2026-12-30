@@ -18,8 +18,9 @@ export function transformAndValidateDataset<TFieldKey extends string, TRecord>(
 ): ImportDatasetValidationResult<TRecord> {
   const activeMappings = mappings.filter((m) => m.targetField !== null);
   const rows: ValidatedImportRow<TRecord>[] = [];
+  let truncatedRowCount = 0;
 
-  for (let r = dataStartRowIndex; r < grid.length && rows.length < schema.maxRows; r++) {
+  for (let r = dataStartRowIndex; r < grid.length; r++) {
     const rawRow = grid[r] || [];
     const hasAnyValue = rawRow.some((cell) => String(cell ?? '').trim() !== '');
     if (!hasAnyValue) continue;
@@ -35,6 +36,11 @@ export function transformAndValidateDataset<TFieldKey extends string, TRecord>(
     }
 
     if (!hasMappedValue) continue;
+
+    if (rows.length >= schema.maxRows) {
+      truncatedRowCount++;
+      continue;
+    }
 
     const sourceRowNumber = r + 1;
     const { record, issues } = schema.validateRow(mappedValues, {
@@ -112,5 +118,6 @@ export function transformAndValidateDataset<TFieldKey extends string, TRecord>(
     errorRowCount,
     warningRowCount,
     duplicateInFileCount,
+    ...(truncatedRowCount > 0 ? { truncatedRowCount } : {}),
   };
 }

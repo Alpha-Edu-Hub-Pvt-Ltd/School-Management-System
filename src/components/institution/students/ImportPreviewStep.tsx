@@ -139,6 +139,17 @@ export function ImportPreviewStep({
         </div>
       </div>
 
+      {(dataset.truncatedRowCount ?? 0) > 0 && (
+        <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
+          <span>
+            Spreadsheet contains <strong>{dataset.truncatedRowCount}</strong> extra row(s) past the
+            2,000-row per-upload limit. Only the first 2,000 rows are loaded; split the file to
+            import remaining students.
+          </span>
+        </div>
+      )}
+
       {(stats.errors > 0 || stats.duplicates > 0) && (
         <label className="flex items-center gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-900 cursor-pointer">
           <input

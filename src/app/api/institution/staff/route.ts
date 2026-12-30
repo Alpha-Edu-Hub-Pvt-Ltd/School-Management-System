@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
+import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { getCachedAsync, setCached, invalidateCache } from '@/lib/cache';
@@ -81,7 +81,7 @@ export async function GET(request: Request) {
          WHERE institution_id = $1 AND is_active = true AND TRIM(COALESCE(name, '')) <> ''
          ORDER BY name ASC;`,
         [instId]
-      ),
+      ).catch(fallbackOnOptionalError([])),
       getNextGlobalStaffSequence(),
     ]);
 

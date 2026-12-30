@@ -25,7 +25,9 @@ import {
   Printer,
   ChevronRight,
   AlertCircle,
+  FileSpreadsheet,
 } from 'lucide-react';
+import { BulkStaffUploadModal } from '@/components/institution/staff/BulkStaffUploadModal';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
 import { cn } from '@/lib/utils';
@@ -187,6 +189,7 @@ export default function FacultyOnboardingStudioPage() {
   const [provisionedResults, setProvisionedResults] = useState<ProvisionedStaff[] | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [revealedPasswords, setRevealedPasswords] = useState<Record<string, boolean>>({});
+  const [isSmartBulkModalOpen, setIsSmartBulkModalOpen] = useState(false);
 
   // Capacity calculations
   const currentStaffCount = institution?.staff_count || 0;
@@ -700,7 +703,7 @@ export default function FacultyOnboardingStudioPage() {
         /* ========================================================================= */
         <div className="space-y-6">
           {/* Mode Switcher Tabs */}
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 rounded-xl">
               <button
                 type="button"
@@ -729,6 +732,15 @@ export default function FacultyOnboardingStudioPage() {
                 <span>Single Staff Dossier</span>
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setIsSmartBulkModalOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-white hover:bg-sky-50 border border-slate-200 hover:border-sky-300 text-[#185adb] text-xs font-bold transition-all shadow-2xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Bulk Import (.xlsx / .csv)</span>
+            </button>
           </div>
 
           {/* TAB 1: BATCH ONBOARDING LEDGER */}
@@ -1506,6 +1518,21 @@ export default function FacultyOnboardingStudioPage() {
           )}
         </div>
       )}
+
+      <BulkStaffUploadModal
+        open={isSmartBulkModalOpen}
+        onClose={() => setIsSmartBulkModalOpen(false)}
+        onImportComplete={async () => {
+          invalidateClientNavCache('staff_');
+          invalidateClientNavCache('classes_');
+          invalidateClientNavCache('dashboard_');
+          if (refresh) await refresh();
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('platform-data-changed'));
+          }
+          showToast('Bulk faculty import completed cleanly!', 'success');
+        }}
+      />
     </div>
   );
 }

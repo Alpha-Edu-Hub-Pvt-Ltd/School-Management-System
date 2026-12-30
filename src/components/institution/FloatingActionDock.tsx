@@ -24,20 +24,13 @@ export const FloatingActionDock: React.FC<{ children: React.ReactNode }> = ({ ch
   });
 
   useEffect(() => {
-    const findNode = () => document.getElementById('campus-floating-actions');
-    const initial = findNode();
-    if (initial) {
-      setMountNode(initial);
-      return;
-    }
+    const syncNode = () => {
+      const node = document.getElementById('campus-floating-actions');
+      setMountNode((prev) => (prev === node ? prev : node));
+    };
 
-    const observer = new MutationObserver(() => {
-      const node = findNode();
-      if (node) {
-        setMountNode(node);
-        observer.disconnect();
-      }
-    });
+    syncNode();
+    const observer = new MutationObserver(syncNode);
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
   }, []);

@@ -467,3 +467,59 @@ test('Bulk upload inserts mapped students scoped to tenant, resolves class_id & 
   assert.equal(auditLogs[0].entity, 'institutional_students');
   assert.ok(auditLogs[0].details.includes(TENANT_A));
 });
+
+test('Bulk upload rejects negative/non-numeric fees, invalid phones, cross-tenant class_id, and leaves 0 partial rows on error', async (t) => {
+  const { students } = setupImportMockDb(t);
+  const initialCount = students.length;
+
+  const badFeeRes = await commitBulkStudents(
+    await createAuthedPost('http://localhost:3000/api/institution/students/bulk-upload', {
+      role: Role.ADMIN,
+      sub: TENANT_A,
+      tenantId: TENANT_A,
+      body: {
+        students: [
+          {
+            student_code: 'FEE-NEG-1',
+            full_name: 'Neg Fee',
+            student_email: 'neg@school.in',
+            parent_name: 'Parent',
+            parent_phone: '9876543210',
+            fee_amount_due: -500,
+          },
+        ],
+      },
+    })
+  );
+  assert.equal(badFeeRes.status, 400);
+
+  const partialErrRes = await commitBulkStudents(
+    await createAuthedPost('http://localhost:3000/api/institution/students/bulk-upload', {
+      role: Role.ADMIN,
+      sub: TENANT_A,
+      tenantId: TENANT_A,
+      body: {
+        onDuplicate: 'error',
+        students: [
+          {
+            student_code: 'ATOMIC-1',
+            full_name: 'Valid First Row',
+            student_email: 'atomic1@school.in',
+            parent_name: 'Parent One',
+            parent_phone: '9876543210',
+          },
+          {
+            student_code: 'ATOMIC-2',
+            full_name: 'Bad Cross Class',
+            student_email: 'atomic2@school.in',
+            class_id: CLASS_B_10A,
+            parent_name: 'Parent Two',
+            parent_phone: 'not-a-phone',
+          },
+        ],
+      },
+    })
+  );
+  assert.equal(partialErrRes.status, 400);
+  assert.equal(students.length, initialCount, 'Zero partial rows should be committed when onDuplicate=error fails validation');
+});

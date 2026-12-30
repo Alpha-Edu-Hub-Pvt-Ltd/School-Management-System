@@ -161,4 +161,5 @@ export interface ImportDatasetValidationResult<TRecord> {
   errorRowCount: number;
   warningRowCount: number;
   duplicateInFileCount: number;
+  truncatedRowCount?: number;
 }

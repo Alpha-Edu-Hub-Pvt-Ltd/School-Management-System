@@ -8,10 +8,12 @@ import { generateRandomPassword, sendStudentOnboardingEmail } from '@/lib/emailj
 import { buildCampusLoginId } from '@/lib/campus-login-id';
 import {
   isValidEmailFormat,
+  isValidPhoneFormat,
   normalizeDateValue,
   normalizeEmailValue,
   normalizeGenderValue,
   normalizePhoneValue,
+  splitCombinedClassAndSection,
 } from '@/lib/import/coercion';
 import type {
   BulkStudentImportRowInput,
@@ -74,7 +76,7 @@ export interface SkippedImportStudentItem {
 }
 
 export interface BulkStudentImportResult {
-  success: true;
+  success: boolean;
   importedCount: number;
   skippedCount: number;
   emailsSentCount: number;
@@ -82,6 +84,7 @@ export interface BulkStudentImportResult {
   skippedRows: SkippedImportStudentItem[];
   totalReceived: number;
   errors: string[];
+  error?: string;
   message: string;
 }
 
@@ -154,21 +157,52 @@ function resolveTenantClass(
   explicitClassId: string | null,
   rawGrade: string,
   rawSection: string
-): { classId: string | null; classGrade: string; section: string; label: string | null } {
-  if (explicitClassId && isValidUUID(explicitClassId)) {
-    const byUuid = index.byId.get(explicitClassId);
-    if (byUuid) {
+): {
+  classId: string | null;
+  classGrade: string;
+  section: string;
+  label: string | null;
+  invalidExplicitClassId: boolean;
+} {
+  const trimmedExplicit = typeof explicitClassId === 'string' ? explicitClassId.trim() : '';
+  if (trimmedExplicit) {
+    if (!isValidUUID(trimmedExplicit)) {
       return {
-        classId: byUuid.id,
-        classGrade: byUuid.class_grade,
-        section: byUuid.section,
-        label: byUuid.class_label || `${byUuid.class_grade} - ${byUuid.section}`,
+        classId: null,
+        classGrade: rawGrade.trim(),
+        section: rawSection.trim(),
+        label: null,
+        invalidExplicitClassId: true,
       };
     }
+    const byUuid = index.byId.get(trimmedExplicit);
+    if (!byUuid) {
+      return {
+        classId: null,
+        classGrade: rawGrade.trim(),
+        section: rawSection.trim(),
+        label: null,
+        invalidExplicitClassId: true,
+      };
+    }
+    return {
+      classId: byUuid.id,
+      classGrade: byUuid.class_grade,
+      section: byUuid.section,
+      label: byUuid.class_label || `${byUuid.class_grade} - ${byUuid.section}`,
+      invalidExplicitClassId: false,
+    };
   }
 
-  const cleanGrade = rawGrade.trim();
-  const cleanSection = rawSection.trim();
+  let cleanGrade = rawGrade.trim();
+  let cleanSection = rawSection.trim();
+  if (cleanGrade && !cleanSection) {
+    const split = splitCombinedClassAndSection(cleanGrade);
+    if (split.section) {
+      cleanGrade = split.classGrade;
+      cleanSection = split.section;
+    }
+  }
   const secUpper = cleanSection.toUpperCase();
 
   if (cleanGrade) {
@@ -179,6 +213,7 @@ function resolveTenantClass(
         classGrade: exact.class_grade,
         section: exact.section,
         label: exact.class_label || `${exact.class_grade} - ${exact.section}`,
+        invalidExplicitClassId: false,
       };
     }
 
@@ -191,6 +226,7 @@ function resolveTenantClass(
           classGrade: compactMatch.class_grade,
           section: compactMatch.section,
           label: compactMatch.class_label || `${compactMatch.class_grade} - ${compactMatch.section}`,
+          invalidExplicitClassId: false,
         };
       }
 
@@ -202,6 +238,7 @@ function resolveTenantClass(
             classGrade: soleClass.class_grade,
             section: soleClass.section,
             label: soleClass.class_label || `${soleClass.class_grade} - ${soleClass.section}`,
+            invalidExplicitClassId: false,
           };
         }
       }
@@ -213,6 +250,7 @@ function resolveTenantClass(
     classGrade: cleanGrade,
     section: cleanSection,
     label: null,
+    invalidExplicitClassId: false,
   };
 }
 
@@ -362,6 +400,95 @@ export async function bulkImportStudents(params: {
 
   const feeCache = new Map<string, number | null>();
   const batchSeenCodes = new Set<string>();
+  const batchSeenEmails = new Set<string>();
+
+  if (onDuplicate === 'error') {
+    const preErrors: string[] = [];
+    const preCodes = new Set<string>();
+    const preEmails = new Set<string>();
+
+    for (let i = 0; i < students.length; i++) {
+      const s = students[i];
+      const rowNumber = i + 1;
+      const fullName = String(s.full_name || s.name || '').trim();
+      if (!fullName) {
+        preErrors.push(`Row ${rowNumber}: Missing student name`);
+        continue;
+      }
+
+      const studentEmail = normalizeEmailValue(s.student_email || s.email || s.gmail || '');
+      const parentName = String(s.parent_name || s.guardian_name || '').trim();
+      const parentPhone = normalizePhoneValue(s.parent_phone || s.phone || '');
+
+      if (!studentEmail || !parentName || !parentPhone) {
+        preErrors.push(
+          `Row ${rowNumber}: Missing required permanent fields (full_name, student_email, parent_name, parent_phone)`
+        );
+        continue;
+      }
+      if (!isValidEmailFormat(studentEmail)) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Invalid student email "${studentEmail}"`);
+        continue;
+      }
+      if (!isValidPhoneFormat(parentPhone)) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Invalid parent phone "${parentPhone}"`);
+        continue;
+      }
+
+      const explicitCode = String(s.student_code || s.registration_id || '').trim();
+      const explicitCodeLower = explicitCode.toLowerCase();
+      if (explicitCodeLower && (ctx.existingByCode.has(explicitCodeLower) || preCodes.has(explicitCodeLower))) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Registration ID "${explicitCode}" already exists`);
+        continue;
+      }
+      if (ctx.existingByEmail.has(studentEmail) || preEmails.has(studentEmail)) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Email "${studentEmail}" is already registered in this institution`);
+        continue;
+      }
+
+      const rawDob = String(s.dob || s.date_of_birth || '').trim();
+      const normalizedDob = normalizeDateValue(rawDob);
+      if (rawDob && !normalizedDob.valid) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Invalid date of birth "${rawDob}"`);
+        continue;
+      }
+
+      const normalizedParentEmail = normalizeEmailValue(s.parent_email || '');
+      if (normalizedParentEmail && !isValidEmailFormat(normalizedParentEmail)) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Invalid parent email "${normalizedParentEmail}"`);
+        continue;
+      }
+
+      const resolvedClass = resolveTenantClass(
+        ctx.classIndex,
+        s.class_id ?? null,
+        String(s.class_grade || s.class || ''),
+        String(s.section || '')
+      );
+      if (resolvedClass.invalidExplicitClassId) {
+        preErrors.push(`Row ${rowNumber} (${fullName}): Selected class does not belong to this institution`);
+        continue;
+      }
+
+      if (explicitCodeLower) preCodes.add(explicitCodeLower);
+      preEmails.add(studentEmail);
+    }
+
+    if (preErrors.length > 0) {
+      return {
+        success: false,
+        importedCount: 0,
+        skippedCount: 0,
+        emailsSentCount: 0,
+        results: [],
+        skippedRows: [],
+        totalReceived: students.length,
+        errors: preErrors.slice(0, 20),
+        error: preErrors[0],
+        message: preErrors[0],
+      };
+    }
+  }
 
   let insertedCount = 0;
   let skippedCount = 0;
@@ -396,6 +523,11 @@ export async function bulkImportStudents(params: {
       continue;
     }
 
+    if (!isValidPhoneFormat(parentPhone)) {
+      errors.push(`Row ${rowNumber} (${fullName}): Invalid parent phone "${parentPhone}"`);
+      continue;
+    }
+
     const explicitCode = String(s.student_code || s.registration_id || '').trim();
     const explicitCodeLower = explicitCode.toLowerCase();
 
@@ -416,15 +548,20 @@ export async function bulkImportStudents(params: {
       continue;
     }
 
-    if (ctx.existingByEmail.has(studentEmail) && onDuplicate === 'skip') {
-      skippedCount++;
-      skippedRows.push({
-        rowNumber,
-        full_name: fullName,
-        student_code: explicitCode || 'Auto',
-        student_email: studentEmail,
-        reason: `Email "${studentEmail}" is already registered in this institution`,
-      });
+    if (ctx.existingByEmail.has(studentEmail) || batchSeenEmails.has(studentEmail)) {
+      const reason = `Email "${studentEmail}" is already registered in this institution`;
+      if (onDuplicate === 'skip') {
+        skippedCount++;
+        skippedRows.push({
+          rowNumber,
+          full_name: fullName,
+          student_code: explicitCode || 'Auto',
+          student_email: studentEmail,
+          reason,
+        });
+      } else {
+        errors.push(`Row ${rowNumber} (${fullName}): ${reason}`);
+      }
       continue;
     }
 
@@ -441,6 +578,17 @@ export async function bulkImportStudents(params: {
       continue;
     }
 
+    const resolvedClass = resolveTenantClass(
+      ctx.classIndex,
+      s.class_id ?? null,
+      String(s.class_grade || s.class || ''),
+      String(s.section || '')
+    );
+    if (resolvedClass.invalidExplicitClassId) {
+      errors.push(`Row ${rowNumber} (${fullName}): Selected class does not belong to this institution`);
+      continue;
+    }
+
     let studentCode = explicitCode;
     if (!studentCode) {
       do {
@@ -451,13 +599,6 @@ export async function bulkImportStudents(params: {
         batchSeenCodes.has(studentCode.toLowerCase())
       );
     }
-
-    const resolvedClass = resolveTenantClass(
-      ctx.classIndex,
-      s.class_id ?? null,
-      String(s.class_grade || s.class || ''),
-      String(s.section || '')
-    );
 
     const rollNumber = String(s.roll_number || s.roll_no || '').trim() || null;
     const gender = normalizeGenderValue(s.gender || '');
@@ -553,6 +694,7 @@ export async function bulkImportStudents(params: {
       const insertedId = insertRes[0]?.id;
       insertedCount++;
       batchSeenCodes.add(studentCode.toLowerCase());
+      batchSeenEmails.add(studentEmail);
       const createdIdentity = {
         id: insertedId || '',
         full_name: fullName,

@@ -1,30 +1,22 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus } from '@/lib/db';
-import { invalidateCache } from '@/lib/cache';
+import { getHttpErrorStatus } from '@/lib/db';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
-import { isValidUUID } from '@/lib/tenant';
-import bcrypt from 'bcryptjs';
-import {
-  generateRandomPassword,
-  formatTeacherUsername,
-  sendFacultyOnboardingEmail,
-} from '@/lib/emailjs';
-import { normalizeStaffPortalRole } from '@/lib/auth/portal-roles';
-import { formatStaffCode, getNextGlobalStaffSequence } from '@/lib/staffCodes';
+import { BulkStaffImportPayloadSchema } from '@/lib/validations/staff-import';
+import { bulkImportStaff } from '@/services/staff-import.service';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(request: Request) {
+export async function POST(request: Request): Promise<NextResponse> {
   try {
     const auth = await requireInstitutionTenant(request);
     if (!auth.ok) return auth.response;
-    const { tenant, instId } = auth;
+    const { tenant, instId, actor } = auth;
 
     const rl = await rateLimit({
       prefix: 'rl:staff-bulk-upload',
       key: `${instId}:${extractClientIp(request)}`,
-      maxRequests: 10,
+      maxRequests: 15,
       windowSeconds: 60,
       failClosed: false,
     });
@@ -35,265 +27,39 @@ export async function POST(request: Request) {
       );
     }
 
-    const body = await request.json();
-    const { staffMembers } = body;
-
-    if (!Array.isArray(staffMembers) || staffMembers.length === 0) {
-      return NextResponse.json(
-        { success: false, error: 'No faculty records provided for import.' },
-        { status: 400 }
-      );
-    }
-
-    // Allocate globally unique sequential registration numbers if missing
-    let nextSeq = await getNextGlobalStaffSequence();
-
-    let insertedCount = 0;
-    let emailsSentCount = 0;
-    const errors: string[] = [];
-    const results: any[] = [];
-
-    for (let i = 0; i < staffMembers.length; i++) {
-      const row = staffMembers[i];
-      const fullName = String(
-        row.full_name || row['Full Name'] || row.name || ''
-      ).trim();
-      const personalEmail = String(
-        row.email ||
-          row['Gmail'] ||
-          row['Personal Email'] ||
-          row['Email'] ||
-          row.gmail ||
-          ''
-      )
-        .trim()
-        .toLowerCase();
-
-      if (!fullName) {
-        errors.push(`Row ${i + 1}: Missing faculty full name.`);
-        continue;
-      }
-      if (!personalEmail) {
-        errors.push(`Row ${i + 1} (${fullName}): Missing personal email / Gmail address.`);
-        continue;
-      }
-
-      const providedRegNo = (
-        row.registration_number ||
-        row['Registration Number'] ||
-        row.staff_code ||
-        row['Staff Code'] ||
-        row.employee_id ||
-        ''
-      )
-        .toString()
-        .trim();
-
-      const isManualCode = Boolean(providedRegNo);
-      let staffCode = providedRegNo || formatStaffCode(nextSeq++);
-      let loginUsername = formatTeacherUsername(staffCode, tenant);
-      const rawPassword = row.password || generateRandomPassword(10);
-      const passwordHash = await bcrypt.hash(rawPassword, 12);
-
-      const phone = String(row.phone || row['Phone'] || row.contact || '').trim();
-      if (!phone) {
-        errors.push(`Row ${i + 1} (${fullName}): Missing phone number.`);
-        continue;
-      }
-      const designation =
-        String(row.designation || row['Designation'] || '').trim() || 'Teacher';
-      const staffType =
-        String(row.staff_type || row['Staff Type'] || '').trim() || 'Teacher';
-      const resolvedPortalRole = normalizeStaffPortalRole(
-        row.portal_role || row['Portal Role'],
-        staffType,
-        designation
-      );
-      const department =
-        String(row.department || row['Department'] || '').trim() || 'General';
-      const employmentType =
-        String(row.employment_type || row['Employment Type'] || 'Full-time').trim();
-      const monthlySalary =
-        parseFloat(row.monthly_salary || row['Monthly Salary'] || row.salary || '0') || 0;
-      const reportingTo =
-        String(row.reporting_to || row['Reporting To'] || '').trim();
-      const dob = row.dob || row['DOB'] || row['Date of Birth'] || null;
-      const gender = row.gender || row['Gender'] || null;
-      const homeroomClassId =
-        row.homeroom_class_id && isValidUUID(String(row.homeroom_class_id))
-          ? String(row.homeroom_class_id)
-          : null;
-
-      let homeroomClass: { id: string; class_grade: string; section: string; class_label: string | null; room_number: string | null; homeroom_teacher_id: string | null } | null = null;
-      if (homeroomClassId) {
-        const clsRows = await query(
-          `SELECT id, class_grade, section, class_label, room_number, homeroom_teacher_id
-           FROM institutional_classes
-           WHERE id = $1 AND institution_id = $2
-           LIMIT 1;`,
-          [homeroomClassId, instId]
-        );
-        if (clsRows[0] && !clsRows[0].homeroom_teacher_id) {
-          homeroomClass = clsRows[0];
-        }
-      }
-
-      const personalDetails: Record<string, any> = {
-        ...(dob ? { dob } : {}),
-        ...(gender ? { gender } : {}),
-      };
-      const academicDuties: Record<string, any> = homeroomClass
-        ? {
-            homeroomClassId: homeroomClass.id,
-            homeroomClass: homeroomClass.class_label || `${homeroomClass.class_grade} - ${homeroomClass.section}`,
-            roomNumber: homeroomClass.room_number || null,
-          }
-        : {};
-
-      const accountAccess: Record<string, any> = {
-        login_username: loginUsername,
-        password_hash: passwordHash,
-        must_change_password: true,
-        credentials_dispatched: false,
-        email_dispatched: false,
-        email_dispatched_at: null,
-        created_at: new Date().toISOString(),
-      };
-
-      try {
-        let insertRes: any[] = [];
-        for (let attempt = 0; attempt < 5; attempt++) {
-          try {
-            insertRes = await query(
-              `
-              INSERT INTO institutional_staff (
-                institution_id, staff_code, full_name, email, phone, designation,
-                staff_type, portal_role, department, employment_type, reporting_to, monthly_salary,
-                personal_details, academic_duties, account_access, status
-              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14::jsonb, $15, 'active')
-              RETURNING id;
-              `,
-              [
-                instId,
-                staffCode,
-                fullName,
-                personalEmail,
-                phone,
-                designation,
-                staffType,
-                resolvedPortalRole,
-                department,
-                employmentType,
-                reportingTo,
-                monthlySalary,
-                JSON.stringify(personalDetails),
-                JSON.stringify(academicDuties),
-                JSON.stringify(accountAccess),
-              ]
-            );
-            break;
-          } catch (insErr: any) {
-            if (insErr?.code === '23505' && !isManualCode && attempt < 4) {
-              nextSeq = Math.max(nextSeq, await getNextGlobalStaffSequence());
-              staffCode = formatStaffCode(nextSeq++);
-              loginUsername = formatTeacherUsername(staffCode, tenant);
-              accountAccess.login_username = loginUsername;
-              continue;
-            }
-            throw insErr;
-          }
-        }
-
-        const insertedId = insertRes[0].id;
-        insertedCount++;
-
-        if (homeroomClass) {
-          await query(
-            `UPDATE institutional_classes
-             SET homeroom_teacher_id = $1, updated_at = NOW()
-             WHERE id = $2 AND institution_id = $3 AND homeroom_teacher_id IS NULL;`,
-            [insertedId, homeroomClass.id, instId]
-          );
-          invalidateCache('api_institution_classes_');
-        }
-
-        // Dispatch onboarding email via direct SMTP
-        const emailRes = await sendFacultyOnboardingEmail({
-          toName: fullName,
-          toEmail: personalEmail,
-          username: loginUsername,
-          password: rawPassword,
-          registrationNumber: staffCode,
-          institutionName: tenant.name,
-          designation,
-          department,
-          portalRole: resolvedPortalRole,
-        });
-
-        if (emailRes.success) {
-          emailsSentCount++;
-          accountAccess.credentials_dispatched = true;
-          accountAccess.email_dispatched = true;
-          accountAccess.email_dispatched_at = new Date().toISOString();
-          await query(
-            `UPDATE institutional_staff SET account_access = $1 WHERE id = $2;`,
-            [JSON.stringify(accountAccess), insertedId]
-          );
-        }
-
-        results.push({
-          full_name: fullName,
-          email: personalEmail,
-          username: loginUsername,
-          registration_number: staffCode,
-          temporary_password: rawPassword,
-          email_dispatched: emailRes.success,
-          email_message: emailRes.message,
-        });
-      } catch (err: any) {
-        errors.push(`Row ${i + 1} (${fullName}): ${err.message}`);
-      }
-    }
-
-    // Refresh institutional staff count
-    await query(
-      `UPDATE institutions 
-       SET staff_count = (SELECT COUNT(*) FROM institutional_staff WHERE institution_id = $1)
-       WHERE id = $1;`,
-      [instId]
-    );
-
-    invalidateCache('api_institution_staff_');
-    invalidateCache('api_institution_classes_');
-    invalidateCache('api_institution_data_');
-    invalidateCache('api_dashboard');
-
-    if (insertedCount === 0 && errors.length > 0) {
+    const rawBody: unknown = await request.json();
+    const parsedBody = BulkStaffImportPayloadSchema.safeParse(rawBody);
+    if (!parsedBody.success) {
       return NextResponse.json(
         {
           success: false,
-          error: errors[0],
-          errors,
-          totalProcessed: staffMembers.length,
-          insertedCount: 0,
-          results: [],
+          error: parsedBody.error.issues[0]?.message || 'Invalid faculty import payload.',
         },
         { status: 400 }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      totalProcessed: staffMembers.length,
-      insertedCount,
-      emailsSentCount,
-      errors: errors.length > 0 ? errors : undefined,
-      results,
+    const result = await bulkImportStaff({
+      instId,
+      tenant: {
+        id: tenant.id || instId,
+        name: tenant.name,
+        domain: tenant.domain,
+        nickname: tenant.nickname,
+        slug: tenant.slug,
+      },
+      actorName: actor.name,
+      actorEmail: actor.email,
+      staffMembers: parsedBody.data.staffMembers,
+      onDuplicate: parsedBody.data.onDuplicate,
     });
-  } catch (error: any) {
+
+    return NextResponse.json(result, { status: result.success ? 200 : 400 });
+  } catch (error: unknown) {
     console.error('Error during bulk staff onboarding:', error);
+    const message = error instanceof Error ? error.message : 'Bulk onboarding failed';
     return NextResponse.json(
-      { success: false, error: error.message || 'Bulk onboarding failed' },
+      { success: false, error: message },
       { status: getHttpErrorStatus(error) }
     );
   }
