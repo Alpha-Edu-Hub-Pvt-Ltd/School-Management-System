@@ -4,6 +4,8 @@ import {
   createXlsxBytes,
   createXlsxBytesFromMatrix,
   parseSpreadsheetRows,
+  parseSpreadsheetWorkbook,
+  type ParsedWorkbookResult,
   type SpreadsheetColumn,
 } from '@/lib/excel';
 
@@ -68,4 +70,12 @@ export async function parseSpreadsheetFile(file: File): Promise<Record<string, s
   const buf = await file.arrayBuffer();
   const { rows } = await parseSpreadsheetRows(new Uint8Array(buf), file.name);
   return rows;
+}
+
+export async function parseSpreadsheetWorkbookFile(
+  file: File,
+  options?: { sheetIndex?: number; maxRows?: number }
+): Promise<ParsedWorkbookResult> {
+  const buf = await file.arrayBuffer();
+  return parseSpreadsheetWorkbook(new Uint8Array(buf), file.name, options);
 }

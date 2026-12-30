@@ -2,6 +2,7 @@
 
 import React, { useState, useRef, useCallback } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { motion } from 'framer-motion';
 import {
   ShieldCheck,
@@ -104,6 +105,8 @@ interface CalloutItem {
 interface ParallaxDeviceStageProps {
   imgSrc: string;
   imgAlt: string;
+  imgWidth: number;
+  imgHeight: number;
   isLaptop?: boolean;
   backlightGradient: string;
   sparkleColorClass: string;
@@ -115,6 +118,8 @@ interface ParallaxDeviceStageProps {
 function ParallaxDeviceStage({
   imgSrc,
   imgAlt,
+  imgWidth,
+  imgHeight,
   isLaptop = false,
   backlightGradient,
   sparkleColorClass,
@@ -212,9 +217,12 @@ function ParallaxDeviceStage({
             className="relative drop-shadow-[0_28px_45px_rgba(15,23,42,0.22)] transition-all duration-300"
             style={{ transform: 'translateZ(40px)' }}
           >
-            <img
+            <Image
               src={imgSrc}
               alt={imgAlt}
+              width={imgWidth}
+              height={imgHeight}
+              sizes={isLaptop ? '(max-width: 640px) 100vw, 540px' : '(max-width: 640px) 265px, 300px'}
               className={
                 isLaptop
                   ? 'w-full max-w-[490px] sm:max-w-[540px] h-auto object-contain select-none'
@@ -329,6 +337,8 @@ export default function RoleSection() {
               <ParallaxDeviceStage
                 imgSrc="/images/roles/faculty-iphone.png"
                 imgAlt="Alpha Edu Hub Faculty Workspace mobile app mockup"
+                imgWidth={657}
+                imgHeight={1024}
                 backlightGradient="radial-gradient(circle at 50% 50%, rgba(16, 185, 129, 0.28) 0%, rgba(20, 184, 166, 0.20) 45%, rgba(52, 211, 153, 0.10) 70%, transparent 85%)"
                 sparkleColorClass="text-emerald-400/85"
                 shadowClass="bg-emerald-950/35"
@@ -515,6 +525,8 @@ export default function RoleSection() {
               <ParallaxDeviceStage
                 imgSrc="/images/roles/admin-macbook.png"
                 imgAlt="Alpha Edu Hub Executive Suite MacBook Pro dashboard mockup"
+                imgWidth={1024}
+                imgHeight={682}
                 isLaptop
                 backlightGradient="radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.28) 0%, rgba(59, 130, 246, 0.22) 45%, rgba(129, 140, 248, 0.12) 70%, transparent 85%)"
                 sparkleColorClass="text-sky-400/85"
@@ -566,6 +578,8 @@ export default function RoleSection() {
               <ParallaxDeviceStage
                 imgSrc="/images/roles/student-iphone.png"
                 imgAlt="Alpha Edu Hub Student & Parent Portal mobile app mockup"
+                imgWidth={614}
+                imgHeight={1024}
                 backlightGradient="radial-gradient(circle at 50% 50%, rgba(168, 85, 247, 0.26) 0%, rgba(129, 140, 248, 0.22) 45%, rgba(56, 189, 248, 0.12) 70%, transparent 85%)"
                 sparkleColorClass="text-purple-400/85"
                 shadowClass="bg-purple-950/35"

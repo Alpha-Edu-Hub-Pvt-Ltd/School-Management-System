@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Calendar,
@@ -67,7 +67,10 @@ export function TeacherAcademicAndStudentsTabs({
   });
 
   // Live Marks Entry State (wired to /api/teacher/marks)
-  const examinations: any[] = Array.isArray(data?.examinations) ? data.examinations : [];
+  const examinations = useMemo<any[]>(
+    () => (Array.isArray(data?.examinations) ? data.examinations : []),
+    [data?.examinations]
+  );
   const [selectedExamId, setSelectedExamId] = useState<string>('');
   const [selectedMarksSubject, setSelectedMarksSubject] = useState<string>('');
   const [availableSubjects, setAvailableSubjects] = useState<any[]>([]);

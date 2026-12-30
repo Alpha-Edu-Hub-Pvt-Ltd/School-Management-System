@@ -18,7 +18,9 @@ export async function GET(request: Request) {
     const includeAll = rawMonth.toUpperCase() === 'ALL';
 
     const [instRows, receiptRows, expenseRows, payrollRows, waiverRows] = await Promise.all([
-      query<{ name: string }>(`SELECT name FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(() => []),
+      query<{ name: string }>(`SELECT name FROM institutions WHERE id = $1 LIMIT 1;`, [instId]).catch(
+        fallbackOnOptionalError([])
+      ),
       query<{
         id: string;
         receipt_number: string;
