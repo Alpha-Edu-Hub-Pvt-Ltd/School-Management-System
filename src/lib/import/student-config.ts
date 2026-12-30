@@ -1,6 +1,7 @@
 import { MAX_IMPORT_ROWS } from '@/lib/excel';
 import {
   isValidEmailFormat,
+  isValidPhoneFormat,
   normalizeDateValue,
   normalizeEmailValue,
   normalizeGenderValue,
@@ -376,7 +377,6 @@ export function validateStudentImportRow(
   }
 
   const parentPhone = normalizePhoneValue(mappedValues.parent_phone ?? '');
-  const phoneDigits = parentPhone.replace(/\D/g, '');
   if (!parentPhone) {
     issues.push({
       fieldKey: 'parent_phone',
@@ -385,13 +385,13 @@ export function validateStudentImportRow(
       code: 'REQUIRED_MISSING',
       message: 'Missing required parent / guardian phone',
     });
-  } else if (phoneDigits.length < 7 || phoneDigits.length > 15) {
+  } else if (!isValidPhoneFormat(parentPhone)) {
     issues.push({
       fieldKey: 'parent_phone',
       fieldLabel: 'Parent / Guardian Phone',
-      severity: 'warning',
-      code: 'SUSPECT_PHONE',
-      message: `Unusual phone length "${parentPhone}"`,
+      severity: 'error',
+      code: 'INVALID_PHONE',
+      message: `Invalid parent / guardian phone "${parentPhone}"`,
     });
   }
 
@@ -402,6 +402,12 @@ export function validateStudentImportRow(
     const split = splitCombinedClassAndSection(combinedClass);
     if (!classGrade) classGrade = split.classGrade;
     if (!section) section = split.section;
+  } else if (classGrade && !section) {
+    const splitFromGrade = splitCombinedClassAndSection(classGrade);
+    if (splitFromGrade.section) {
+      classGrade = splitFromGrade.classGrade;
+      section = splitFromGrade.section;
+    }
   }
 
   if (!classGrade) {

@@ -16,10 +16,21 @@ const optionalTrimmedString = (maxLen: number) =>
 const optionalNonNegativeNumber = () =>
   z
     .union([z.number(), z.string(), z.null(), z.undefined()])
-    .transform((val) => {
-      if (val === null || val === undefined || val === '') return undefined;
+    .superRefine((val, ctx) => {
+      if (val === null || val === undefined) return;
+      if (typeof val === 'string' && val.trim() === '') return;
       const parsed = typeof val === 'number' ? val : Number(String(val).replace(/[₹$,\s]/g, ''));
-      return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined;
+      if (!Number.isFinite(parsed) || parsed < 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: 'Numeric fee and attendance values must be valid non-negative numbers',
+        });
+      }
+    })
+    .transform((val) => {
+      if (val === null || val === undefined) return undefined;
+      if (typeof val === 'string' && val.trim() === '') return undefined;
+      return typeof val === 'number' ? val : Number(String(val).replace(/[₹$,\s]/g, ''));
     })
     .optional();
 

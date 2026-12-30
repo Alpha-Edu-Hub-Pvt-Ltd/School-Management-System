@@ -126,6 +126,13 @@ export function normalizePhoneValue(raw: string): string {
   return trimmed.replace(/\s+/g, ' ').trim();
 }
 
+export function isValidPhoneFormat(raw: string): boolean {
+  const normalized = normalizePhoneValue(raw);
+  if (!normalized || /[a-zA-Z]/.test(normalized)) return false;
+  const digits = normalized.replace(/\D/g, '');
+  return digits.length >= 7 && digits.length <= 15;
+}
+
 export function normalizeNumericValue(raw: string): { value: number | null; valid: boolean } {
   const trimmed = String(raw || '').trim();
   if (!trimmed) return { value: null, valid: true };
