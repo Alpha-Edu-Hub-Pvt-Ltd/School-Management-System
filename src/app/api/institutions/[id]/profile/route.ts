@@ -187,6 +187,22 @@ export async function GET(
           type: isAnnual ? 'Annual (Renewal)' : 'Monthly',
           status: b.status || 'paid',
           invoiceUrl: `/api/institutions/${id}/invoice/${b.id}`,
+          invoice: {
+            institutionId: institution.id,
+            invoiceNumber: b.invoice_number || `INV-${b.id.slice(0, 8)}`,
+            issueDate: new Date(b.paid_at || b.billing_date || b.created_at).toLocaleDateString('en-GB'),
+            dueDate: new Date(b.due_date || b.billing_date || b.created_at).toLocaleDateString('en-GB'),
+            institutionName: institution.name,
+            institutionDomain: institution.domain || undefined,
+            studentCount: 0,
+            perStudentFee: 0,
+            baseFee: 0,
+            billingCycle: institution.billing_cycle,
+            totalAmount: parseFloat(b.amount) || 0,
+            status: !b.status || b.status === 'paid' ? 'paid' : b.status === 'overdue' ? 'overdue' : 'pending',
+            paymentId: b.razorpay_payment_id || undefined,
+            billingPeriod: 'Not recorded',
+          },
         }))
       : [];
 
