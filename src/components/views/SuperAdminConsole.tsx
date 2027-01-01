@@ -24,9 +24,9 @@ import { PlatformGrowthChart } from '@/components/PlatformGrowthChart';
 import { RecentInstitutionsTable } from '@/components/RecentInstitutionsTable';
 import { QuickActionsCard } from '@/components/QuickActionsCard';
 import { RecentActivityCard } from '@/components/RecentActivityCard';
-import { AddInstitutionModal } from '@/components/AddInstitutionModal';
 import { SetCapacityModal } from '@/components/SetCapacityModal';
 import { DashboardSkeleton } from '@/components/DashboardSkeleton';
+import { downloadCsv } from '@/lib/csv';
 
 const tabLoading = () => <DashboardSkeleton />;
 const ProvisionInstitutionScreen = dynamic(
@@ -132,7 +132,6 @@ export default function SuperAdminDashboard() {
   // Full-Screen Provisioning Studio State (replaces floating popup modal)
   const [isProvisioningScreen, setIsProvisioningScreen] = useState(false);
   const [provisioningInitialData, setProvisioningInitialData] = useState<any>(null);
-  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [selectedInstForCapacity, setSelectedInstForCapacity] = useState<Institution | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
 
@@ -291,40 +290,29 @@ export default function SuperAdminDashboard() {
     }
   };
 
-  // Export report
+  // Export report (UTF-8 BOM CSV for Excel/Sheets)
   const handleGenerateReport = async () => {
     if (!data) return;
     try {
       const institutions = institutionsLoadedRef.current
         ? allInstitutions
         : await fetchAllInstitutionsRef.current();
-      const reportData = {
-        generatedAt: new Date().toISOString(),
-        superAdmin: 'Platform Administrator',
-        summary: data.summary,
-        institutionsCount: institutions.length,
-        institutions: institutions.map((i) => ({
-          name: i.name,
-          location: i.location,
-          plan: i.plan_id,
-          students: i.student_count,
-          staff: i.staff_count,
-          monthlyFee: i.monthly_fee,
-          status: i.status,
-        })),
-      };
-
-      const blob = new Blob([JSON.stringify(reportData, null, 2)], {
-        type: 'application/json',
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `alpha_edu_hub_platform_report_${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      success('Platform summary report exported (JSON)');
-    } catch (err: any) {
+      const dateStamp = new Date().toISOString().slice(0, 10);
+      downloadCsv(
+        `alpha_edu_hub_platform_report_${dateStamp}.csv`,
+        ['Institution', 'Location', 'Plan', 'Students', 'Staff', 'Monthly Fee (INR)', 'Status'],
+        institutions.map((i) => [
+          i.name,
+          i.location ?? '',
+          i.plan_id ?? '',
+          i.student_count ?? 0,
+          i.staff_count ?? 0,
+          i.monthly_fee ?? 0,
+          i.status ?? '',
+        ])
+      );
+      success('Platform summary report exported (CSV)');
+    } catch {
       toastError('Failed to generate report export');
     }
   };
@@ -588,14 +576,7 @@ export default function SuperAdminDashboard() {
       </div>
     </div>
 
-      {/* Creation / Edit Modals */}
-      <AddInstitutionModal
-        isOpen={isAddModalOpen}
-        onClose={() => setIsAddModalOpen(false)}
-        onSuccess={handleRefresh}
-        plans={data?.subscriptionPlans || []}
-      />
-
+      {/* Capacity Modal */}
       <SetCapacityModal
         institution={selectedInstForCapacity}
         isOpen={!!selectedInstForCapacity}

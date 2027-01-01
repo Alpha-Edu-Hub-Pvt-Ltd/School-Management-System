@@ -22,6 +22,7 @@ import {
 import { Institution } from '@/types';
 import { useToast } from '@/context/ToastContext';
 import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
+import { downloadCsv } from '@/lib/csv';
 import { TaxInvoiceModal, TaxInvoiceData } from '../TaxInvoiceModal';
 import { SetBillingModal, ADDON_MODULES } from '../SetBillingModal';
 
@@ -274,7 +275,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
         activeTab === 'history'
           ? filteredHistory.map((h) => [
               h.invoiceNumber,
-              `"${h.institutionName}"`,
+              h.institutionName,
               h.amount,
               h.status,
               h.paidAt ? new Date(h.paidAt).toISOString().slice(0, 10) : '',
@@ -282,20 +283,13 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
             ])
           : filteredInvoices.map((i) => [
               i.invoiceNumber,
-              `"${i.institutionName}"`,
+              i.institutionName,
               i.totalAmount,
               i.status,
               i.issueDate,
               i.paymentId || 'N/A',
             ]);
-      const csvContent = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-      const blob = new Blob([csvContent], { type: 'text/csv' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `revenue_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`;
-      link.click();
-      URL.revokeObjectURL(url);
+      downloadCsv(`revenue_${activeTab}_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     }
     success('Ledger exported.');
   };
