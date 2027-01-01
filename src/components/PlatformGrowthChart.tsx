@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Building, ChevronDown } from 'lucide-react';
+import { Building } from 'lucide-react';
 import { MetricsHistoryPoint } from '@/types';
 
 interface PlatformGrowthChartProps {
@@ -79,17 +79,34 @@ export const PlatformGrowthChart: React.FC<PlatformGrowthChartProps> = ({ data }
             <p className="text-xs text-slate-500 mt-0.5">Total provisioned institutions & tenants over time</p>
           </div>
         </div>
-        <button
-          type="button"
-          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-slate-700 bg-slate-50/80 hover:bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs transition-colors cursor-pointer"
-          onClick={() => {
-            setHoveredIndex(null);
-            setSelectedRange((prev) => (prev === 'Last 6 Months' ? 'Last 12 Months' : 'Last 6 Months'));
-          }}
+        <div
+          role="group"
+          aria-label="Growth chart date range"
+          className="inline-flex items-center p-0.5 bg-slate-100/90 border border-slate-200/80 rounded-xl shadow-2xs"
         >
-          <span>{selectedRange}</span>
-          <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-        </button>
+          {(['Last 6 Months', 'Last 12 Months'] as const).map((range) => {
+            const isSelected = selectedRange === range;
+            return (
+              <button
+                key={range}
+                type="button"
+                aria-pressed={isSelected}
+                aria-label={range}
+                onClick={() => {
+                  setHoveredIndex(null);
+                  setSelectedRange(range);
+                }}
+                className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-all cursor-pointer ${
+                  isSelected
+                    ? 'bg-white text-slate-900 shadow-2xs'
+                    : 'text-slate-500 hover:text-slate-700'
+                }`}
+              >
+                {range === 'Last 6 Months' ? '6M' : '12M'}
+              </button>
+            );
+          })}
+        </div>
       </div>
       <div className="relative w-full overflow-hidden select-none">
         <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto overflow-visible">
