@@ -1106,10 +1106,6 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
 
-    const resolvedActorName = String(
-      actor_name || auth.actor.name || auth.actor.email || 'Institution Admin'
-    ).trim();
-
     // Permanently hard-delete examination and its child records
     await query(`DELETE FROM institutional_result_audits WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
     await query(`DELETE FROM institutional_exam_seating WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
