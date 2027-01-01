@@ -9,6 +9,10 @@ import { dispatchInstitutionalPush } from '@/lib/pushNotifications';
 
 export const dynamic = 'force-dynamic';
 
+const DEFAULT_EXAM_START_TIME = '09:00 AM';
+const DEFAULT_EXAM_END_TIME = '12:00 PM';
+const DEFAULT_EXAM_DURATION_MINUTES = 180;
+
 export async function GET(request: Request) {
   try {
     const auth = await requireInstitutionTenant(request, null, { allowExamController: true });
@@ -329,6 +333,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Examination title, academic year, phase, weightage and grading scale are required.' }, { status: 400 });
     }
 
+    const resolvedActorName = String(
+      created_by || auth.actor.name || auth.actor.email || 'Institution Admin'
+    ).trim();
+
     // Load canonical classes & their mapped subjects upfront so per-class subjects drive exam papers accurately
     const instClasses = await query(
       `SELECT id, class_grade, section, subjects FROM institutional_classes WHERE institution_id = $1 AND is_active = true;`,
@@ -552,7 +560,7 @@ export async function POST(request: Request) {
         end_date || null,
         status === 'Published' ? new Date().toISOString() : null,
         instructions || '',
-        created_by,
+        resolvedActorName,
       ]
     );
 
@@ -567,6 +575,13 @@ export async function POST(request: Request) {
         const pClassId = p.class_id || resolveExamClassId(pGrade, pSec);
         const resolvedSub = await ensureCanonicalSubject(instId, { subject_id: p.subject_id, name: p.subject });
         const canonicalSubName = resolvedSub?.name || p.subject || 'General Assessment';
+        const pStartTime = String(p.start_time || '').trim() || DEFAULT_EXAM_START_TIME;
+        const pEndTime = String(p.end_time || '').trim() || DEFAULT_EXAM_END_TIME;
+        const pDuration =
+          p.duration_minutes != null && Number.isFinite(Number(p.duration_minutes))
+            ? Number(p.duration_minutes)
+            : DEFAULT_EXAM_DURATION_MINUTES;
+
         const paperRes = await query(
           `
           INSERT INTO institutional_exam_papers (
@@ -587,13 +602,13 @@ export async function POST(request: Request) {
             canonicalSubName,
             resolvedSub?.id || null,
             p.paper_code || `${canonicalSubName.slice(0, 4).toUpperCase()}-${p.class_grade || ''}`,
-            p.exam_date || start_date || null,
-            p.start_time || null,
-            p.end_time || null,
-            p.duration_minutes != null ? Number(p.duration_minutes) : null,
-            p.max_marks != null ? Number(p.max_marks) : null,
-            p.passing_marks != null ? Number(p.passing_marks) : null,
-            p.exam_mode || null,
+            p.exam_date || start_date || new Date().toISOString().slice(0, 10),
+            pStartTime,
+            pEndTime,
+            pDuration,
+            p.max_marks != null ? Number(p.max_marks) : 100,
+            p.passing_marks != null ? Number(p.passing_marks) : 33,
+            p.exam_mode || 'Written',
             p.room_number || null,
             p.invigilator_id || null,
             p.invigilator_name || null,
@@ -627,9 +642,9 @@ export async function POST(request: Request) {
                 p.invigilator_name || 'Faculty',
                 'Room Invigilator',
                 p.room_number || null,
-                p.exam_date || start_date || null,
-                p.start_time || null,
-                p.end_time || null,
+                p.exam_date || start_date || new Date().toISOString().slice(0, 10),
+                pStartTime,
+                pEndTime,
               ]
             ).catch(() => {});
           }
@@ -675,12 +690,12 @@ export async function POST(request: Request) {
                 resolvedSub?.id || sub.subject_id || null,
                 subCode,
                 dateStr,
-                null,
-                null,
-                null,
-                sub.max_marks ?? null,
-                sub.passing_marks ?? null,
-                sub.exam_mode || null,
+                String(sub.start_time || '').trim() || DEFAULT_EXAM_START_TIME,
+                String(sub.end_time || '').trim() || DEFAULT_EXAM_END_TIME,
+                sub.duration_minutes != null ? Number(sub.duration_minutes) : DEFAULT_EXAM_DURATION_MINUTES,
+                sub.max_marks != null ? Number(sub.max_marks) : 100,
+                sub.passing_marks != null ? Number(sub.passing_marks) : 33,
+                sub.exam_mode || 'Written',
                 status === 'Published' ? 'Published' : 'Scheduled',
               ]
             );
@@ -699,12 +714,13 @@ export async function POST(request: Request) {
       INSERT INTO institutional_result_audits (
         institution_id, exam_id, action, actor_name, actor_role, details
       )
-      VALUES ($1, $2, 'EXAM_CREATED', $3, NULL, $4);
+      VALUES ($1, $2, 'EXAM_CREATED', $3, $4, $5);
       `,
       [
         instId,
         exam.id,
-        created_by,
+        resolvedActorName,
+        auth.actor.role,
         `Examination "${exam.title}" created with phase ${phase} for classes: ${target_grades.join(', ')} with ${createdPapers.length} scheduled papers.`,
       ]
     );
@@ -773,6 +789,10 @@ export async function PATCH(request: Request) {
     if (!id) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
+
+    const resolvedActorName = String(
+      actor_name || auth.actor.name || auth.actor.email || 'Institution Admin'
+    ).trim();
 
     // Admin mark moderation action (respects is_locked)
     if (body.action === 'moderate_mark') {
@@ -1019,13 +1039,14 @@ export async function PATCH(request: Request) {
       INSERT INTO institutional_result_audits (
         institution_id, exam_id, action, actor_name, actor_role, details
       )
-      VALUES ($1, $2, $3, $4, NULL, $5);
+      VALUES ($1, $2, $3, $4, $5, $6);
       `,
       [
         instId,
         id,
         status ? `EXAM_STATUS_${status.toUpperCase().replace(/\s+/g, '_')}` : 'EXAM_UPDATED',
-        actor_name,
+        resolvedActorName,
+        auth.actor.role,
         `Examination "${updatedExam.title}" updated: status=${updatedExam.status}`,
       ]
     );
@@ -1033,7 +1054,7 @@ export async function PATCH(request: Request) {
     if (status === 'Published' || status === 'Results Published') {
       await logInstitutionAudit({
         institutionId: instId,
-        actorName: actor_name,
+        actorName: resolvedActorName,
         action: 'EXAM_PUBLISHED',
         entity: 'institutional_examinations',
         entityId: id,
@@ -1043,7 +1064,7 @@ export async function PATCH(request: Request) {
     if (typeof is_locked === 'boolean' && is_locked) {
       await logInstitutionAudit({
         institutionId: instId,
-        actorName: actor_name,
+        actorName: resolvedActorName,
         action: 'EXAM_LOCKED',
         entity: 'institutional_examinations',
         entityId: id,
@@ -1084,6 +1105,10 @@ export async function DELETE(request: Request) {
     if (!id) {
       return NextResponse.json({ success: false, error: 'Exam ID is required' }, { status: 400 });
     }
+
+    const resolvedActorName = String(
+      actor_name || auth.actor.name || auth.actor.email || 'Institution Admin'
+    ).trim();
 
     // Permanently hard-delete examination and its child records
     await query(`DELETE FROM institutional_result_audits WHERE exam_id = $1 AND institution_id = $2;`, [id, instId]).catch(fallbackOnOptionalError(undefined));
