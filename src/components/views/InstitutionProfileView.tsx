@@ -40,6 +40,7 @@ import {
 } from 'lucide-react';
 import { Institution } from '@/types';
 import { TaxInvoiceModal, TaxInvoiceData } from '@/components/TaxInvoiceModal';
+import { splitInclusiveGst } from '@/lib/billing-math';
 import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
@@ -1203,11 +1204,11 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 <tbody>
                   {payments.map((pay: any) => {
                     const total = pay.invoice.totalAmount;
-                    const taxable = Math.round((total * 100) / 1.18) / 100;
+                    const { taxableAmount: taxable, totalGst } = splitInclusiveGst(total);
                     return (
                       <tr key={pay.id}>
                         <td>{pay.date}</td><td>{pay.invoice.invoiceNumber}</td><td>{pay.invoice.status}</td>
-                        <td>₹{taxable.toFixed(2)}</td><td>₹{(total - taxable).toFixed(2)}</td><td>₹{total.toFixed(2)}</td>
+                        <td>₹{taxable.toFixed(2)}</td><td>₹{totalGst.toFixed(2)}</td><td>₹{total.toFixed(2)}</td>
                       </tr>
                     );
                   })}
