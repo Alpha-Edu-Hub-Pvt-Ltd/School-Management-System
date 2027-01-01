@@ -301,9 +301,9 @@ export default function SuperAdminDashboard() {
       });
       const json = await res.json();
       if (res.ok) {
-        const updatedInstitution = json.institution as Institution | undefined;
-        const resolvedStatus = updatedInstitution?.status ?? newStatus;
-        const patchInstitution = (item: Institution) =>
+        const updatedInstitution = json.institution as Partial<Institution> | undefined;
+        const resolvedStatus = (updatedInstitution?.status ?? newStatus) as Institution['status'];
+        const patchInstitution = (item: Institution): Institution =>
           item.id === inst.id
             ? { ...item, ...(updatedInstitution || {}), status: resolvedStatus }
             : item;
