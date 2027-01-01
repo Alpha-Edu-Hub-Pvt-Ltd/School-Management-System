@@ -114,19 +114,19 @@ export default function NoticesModule() {
   );
 
   return (
-    <div className="space-y-5 max-w-6xl mx-auto pb-12">
+    <div className="space-y-4 pb-16">
       {/* Audience Filter Bar */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200 text-xs flex-wrap">
+        <div className="inline-flex items-center gap-1 bg-white p-1 rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] text-xs flex-wrap">
           {AUDIENCE_FILTERS.map((a) => (
             <button
               key={a.id}
               onClick={() => setAudienceFilter(a.id)}
               className={cn(
-                'px-3 py-1 rounded-lg font-medium cursor-pointer',
+                'h-8 px-3 rounded-lg font-medium transition-colors cursor-pointer',
                 audienceFilter === a.id
-                  ? 'bg-slate-900 text-white font-semibold'
-                  : 'text-slate-600 hover:bg-slate-50'
+                  ? 'bg-[#185adb] text-white font-semibold'
+                  : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
               )}
             >
               {a.label}
@@ -155,7 +155,7 @@ export default function NoticesModule() {
 
       {/* Active App Banners Summary */}
       {activeBanners.length > 0 && (
-        <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/40 p-3.5 flex items-center justify-between gap-3">
+        <div className="rounded-xl border border-emerald-200/90 bg-gradient-to-r from-emerald-50/70 via-white to-teal-50/40 p-3.5 shadow-[0_1px_2px_rgba(15,23,42,0.03)] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <Radio className="w-4 h-4 text-emerald-600 shrink-0" />
             <div className="text-xs text-slate-700 truncate">
@@ -178,7 +178,7 @@ export default function NoticesModule() {
           Loading...
         </div>
       ) : filteredNotices.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200 py-14 text-center space-y-2">
+        <div className="bg-white rounded-xl border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] py-14 text-center space-y-2">
           <Megaphone className="w-7 h-7 text-slate-300 mx-auto" />
           <div className="text-xs font-semibold text-slate-600">No Notices</div>
         </div>
@@ -197,7 +197,7 @@ export default function NoticesModule() {
               <div
                 key={n.id}
                 className={cn(
-                  'bg-white rounded-2xl p-4 border transition-colors flex items-start justify-between gap-4',
+                  'bg-white rounded-xl p-4 border border-slate-200/90 shadow-[0_1px_2px_rgba(15,23,42,0.03)] transition-colors flex items-start justify-between gap-4',
                   style.cardClass
                 )}
               >

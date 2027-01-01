@@ -1,5 +1,6 @@
 'use client';
 
+import { splitInclusiveGst, formatINR } from '@/lib/billing-math';
 import React from 'react';
 import {
   X,
@@ -92,10 +93,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
   const isAnnual = invoice.billingCycle === 'annual';
 
   const subtotal = invoice.totalAmount;
-  const taxableAmount = Math.round(subtotal / 1.18); // 18% GST inclusive
-  const totalGst = subtotal - taxableAmount;
-  const cgst = Math.round(totalGst / 2);
-  const sgst = totalGst - cgst;
+  const { taxableAmount, totalGst, cgst, sgst } = splitInclusiveGst(subtotal); // 18% GST inclusive
 
   return (
     <div className="print-area fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:p-0 print:bg-white">
@@ -233,7 +231,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     <td className="py-3 px-3 text-center font-mono">{studentCount.toLocaleString('en-IN')}</td>
                     <td className="py-3 px-3 text-right font-mono">₹{perStudentFee}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{studentsCost.toLocaleString('en-IN')}
+                      ₹{formatINR(studentsCost)}
                     </td>
                   </tr>
                 ) : (
@@ -246,9 +244,9 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
                     <td className="py-3 px-3 text-center font-mono">1</td>
-                    <td className="py-3 px-3 text-right font-mono">₹{invoice.totalAmount.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{formatINR(invoice.totalAmount)}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{invoice.totalAmount.toLocaleString('en-IN')}
+                      ₹{formatINR(invoice.totalAmount)}
                     </td>
                   </tr>
                 )}
@@ -265,7 +263,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     <td className="py-3 px-3 text-center font-mono">{chargeableStaff}</td>
                     <td className="py-3 px-3 text-right font-mono">₹{staffRate}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{staffCost.toLocaleString('en-IN')}
+                      ₹{formatINR(staffCost)}
                     </td>
                   </tr>
                 )}
@@ -278,9 +276,9 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                     </td>
                     <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
                     <td className="py-3 px-3 text-center font-mono">1</td>
-                    <td className="py-3 px-3 text-right font-mono">₹{baseFee.toLocaleString('en-IN')}</td>
+                    <td className="py-3 px-3 text-right font-mono">₹{formatINR(baseFee)}</td>
                     <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                      ₹{baseFee.toLocaleString('en-IN')}
+                      ₹{formatINR(baseFee)}
                     </td>
                   </tr>
                 )}
@@ -294,9 +292,9 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
                       </td>
                       <td className="py-3 px-3 text-center font-mono text-slate-500">998431</td>
                       <td className="py-3 px-3 text-center font-mono">1</td>
-                      <td className="py-3 px-3 text-right font-mono">₹{addon.price.toLocaleString('en-IN')}</td>
+                      <td className="py-3 px-3 text-right font-mono">₹{formatINR(addon.price)}</td>
                       <td className="py-3 px-3 text-right font-mono font-bold text-slate-900">
-                        ₹{addon.price.toLocaleString('en-IN')}
+                        ₹{formatINR(addon.price)}
                       </td>
                     </tr>
                   ))
@@ -347,19 +345,19 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
             <div className="w-full sm:w-64 space-y-2 text-xs">
               <div className="flex justify-between text-slate-600">
                 <span>Taxable Value:</span>
-                <span className="font-mono font-semibold">₹{taxableAmount.toLocaleString('en-IN')}</span>
+                <span className="font-mono font-semibold">₹{formatINR(taxableAmount)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>CGST @ 9%:</span>
-                <span className="font-mono font-semibold">₹{cgst.toLocaleString('en-IN')}</span>
+                <span className="font-mono font-semibold">₹{formatINR(cgst)}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>SGST @ 9%:</span>
-                <span className="font-mono font-semibold">₹{sgst.toLocaleString('en-IN')}</span>
+                <span className="font-mono font-semibold">₹{formatINR(sgst)}</span>
               </div>
               <div className="flex justify-between pt-2 border-t border-slate-200 text-sm font-black text-slate-900">
                 <span>Total Amount:</span>
-                <span className="font-mono text-[#3e83f7]">₹{invoice.totalAmount.toLocaleString('en-IN')}</span>
+                <span className="font-mono text-[#3e83f7]">₹{formatINR(invoice.totalAmount)}</span>
               </div>
             </div>
           </div>
