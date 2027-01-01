@@ -279,8 +279,13 @@ export default function SuperAdminDashboard() {
             domain: inst.domain,
           });
         }
+        // Let any older requests finish, so the refresh starts new ones
+        await Promise.all([
+          dashboardRequestRef.current,
+          institutionsRequestRef.current,
+        ]);
+        await handleRefresh();
         success(`Institution "${inst.name}" updated to ${newStatus}`);
-        handleRefresh();
       } else {
         toastError(json.error || 'Failed to update institution status');
       }
