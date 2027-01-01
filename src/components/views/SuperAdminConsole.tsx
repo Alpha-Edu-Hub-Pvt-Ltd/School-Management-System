@@ -80,8 +80,10 @@ const RootAuditView = dynamic(
 import { useToast } from '@/context/ToastContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import {
+  buildSuperAdminProvisionUrl,
   buildSuperAdminTabUrl,
   DEFAULT_SUPERADMIN_TAB,
+  PROVISION_QUERY_PARAM,
   resolveSuperAdminTab,
 } from '@/lib/superadmin-tabs';
 import { DashboardPayload, Institution } from '@/types';
@@ -98,21 +100,28 @@ export default function SuperAdminDashboard() {
     [rawTabParam, isRootOwner, isAuthLoading]
   );
 
-  const navigateToTab = useCallback(
-    (tab: NavigationTab, options?: { replace?: boolean }) => {
-      const safeTab = resolveSuperAdminTab(tab, { isRootOwner, isAuthLoading });
-      const nextUrl = buildSuperAdminTabUrl(pathname, searchParams, safeTab);
+  const navigateToUrl = useCallback(
+    (nextUrl: string, replace = false) => {
       const currentQuery = searchParams.toString();
       const currentUrl = currentQuery ? `${pathname}?${currentQuery}` : pathname;
       if (nextUrl === currentUrl) return;
 
-      if (options?.replace) {
+      if (replace) {
         router.replace(nextUrl, { scroll: false });
       } else {
         router.push(nextUrl, { scroll: false });
       }
     },
-    [isAuthLoading, isRootOwner, pathname, router, searchParams]
+    [pathname, router, searchParams]
+  );
+
+  const navigateToTab = useCallback(
+    (tab: NavigationTab, options?: { replace?: boolean }) => {
+      const safeTab = resolveSuperAdminTab(tab, { isRootOwner, isAuthLoading });
+      const nextUrl = buildSuperAdminTabUrl(pathname, searchParams, safeTab);
+      navigateToUrl(nextUrl, options?.replace);
+    },
+    [isAuthLoading, isRootOwner, navigateToUrl, pathname, searchParams]
   );
 
   useEffect(() => {
@@ -129,11 +138,30 @@ export default function SuperAdminDashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const { success, error: toastError, info } = useToast();
 
-  // Full-Screen Provisioning Studio State (replaces floating popup modal)
-  const [isProvisioningScreen, setIsProvisioningScreen] = useState(false);
+  // Full-Screen Provisioning Studio State (URL-backed via ?provision=1)
+  const isProvisioningScreen = searchParams.get(PROVISION_QUERY_PARAM) === '1';
   const [provisioningInitialData, setProvisioningInitialData] = useState<any>(null);
   const [selectedInstForCapacity, setSelectedInstForCapacity] = useState<Institution | null>(null);
   const [isRetrying, setIsRetrying] = useState(false);
+
+  const openProvisioningScreen = useCallback(
+    (initialData: any = null) => {
+      setProvisioningInitialData(initialData);
+      navigateToUrl(buildSuperAdminProvisionUrl(pathname, searchParams, true));
+    },
+    [navigateToUrl, pathname, searchParams]
+  );
+
+  const closeProvisioningScreen = useCallback(() => {
+    setProvisioningInitialData(null);
+    navigateToUrl(buildSuperAdminProvisionUrl(pathname, searchParams, false), true);
+  }, [navigateToUrl, pathname, searchParams]);
+
+  useEffect(() => {
+    if (!isProvisioningScreen) {
+      setProvisioningInitialData(null);
+    }
+  }, [isProvisioningScreen]);
 
   // Activated Credentials Modal State
   const [activatedCredentialsModal, setActivatedCredentialsModal] = useState<{
@@ -176,12 +204,13 @@ export default function SuperAdminDashboard() {
     return pending;
   };
 
-  const fetchAllInstitutions = async (): Promise<Institution[]> => {
+  const fetchAllInstitutions = async (forceRefresh = false): Promise<Institution[]> => {
     if (institutionsRequestRef.current) return institutionsRequestRef.current;
 
     const pending = (async () => {
       try {
-        const res = await fetch('/api/institutions', { cache: 'no-store' });
+        const url = forceRefresh ? '/api/institutions?refresh=1' : '/api/institutions';
+        const res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error(`Institutions request failed (${res.status})`);
         const json = await res.json();
         if (!json.success) throw new Error(json.error || 'Institution list unavailable');
@@ -245,15 +274,17 @@ export default function SuperAdminDashboard() {
     }
   }, [currentTab]);
 
-  const handleRefresh = async () => {
+  const handleRefresh = async (options?: { silent?: boolean }) => {
     setIsRetrying(true);
-    info('Synchronizing platform data with Supabase...');
+    if (!options?.silent) {
+      info('Synchronizing platform data with Supabase...');
+    }
     try {
       const needsFullRoster = institutionsLoadedRef.current ||
         ['institutions', 'payments', 'analytics'].includes(currentTab);
       await Promise.all([
         fetchDashboardData(true),
-        ...(needsFullRoster ? [fetchAllInstitutions()] : []),
+        ...(needsFullRoster ? [fetchAllInstitutions(true)] : []),
       ]);
     } finally {
       setIsRetrying(false);
@@ -270,6 +301,21 @@ export default function SuperAdminDashboard() {
       });
       const json = await res.json();
       if (res.ok) {
+        const updatedInstitution = json.institution as Partial<Institution> | undefined;
+        const resolvedStatus = (updatedInstitution?.status ?? newStatus) as Institution['status'];
+        const patchInstitution = (item: Institution): Institution =>
+          item.id === inst.id
+            ? { ...item, ...(updatedInstitution || {}), status: resolvedStatus }
+            : item;
+        setAllInstitutions((prev) => prev.map(patchInstitution));
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                recentInstitutions: (prev.recentInstitutions || []).map(patchInstitution),
+              }
+            : prev
+        );
         if (newStatus === 'active' && json.temporary_password) {
           setActivatedCredentialsModal({
             institutionName: inst.name,
@@ -279,13 +325,13 @@ export default function SuperAdminDashboard() {
             domain: inst.domain,
           });
         }
+        success(`Institution "${inst.name}" updated to ${newStatus}`);
         // Let any older requests finish, so the refresh starts new ones
         await Promise.all([
           dashboardRequestRef.current,
           institutionsRequestRef.current,
         ]);
-        await handleRefresh();
-        success(`Institution "${inst.name}" updated to ${newStatus}`);
+        await handleRefresh({ silent: true });
       } else {
         toastError(json.error || 'Failed to update institution status');
       }
@@ -355,7 +401,6 @@ export default function SuperAdminDashboard() {
       <Sidebar
         currentTab={currentTab}
         onTabChange={(tab) => {
-          setIsProvisioningScreen(false);
           navigateToTab(tab);
         }}
         pendingCount={data?.summary?.pendingApprovalsCount ?? 0}
@@ -368,17 +413,15 @@ export default function SuperAdminDashboard() {
         <TopNav
           currentTab={currentTab}
           isProvisioningScreen={isProvisioningScreen}
-          onRefresh={handleRefresh}
+          onRefresh={() => void handleRefresh({ silent: true })}
           searchQuery={searchQuery}
           onSearchChange={(query) => {
             setSearchQuery(query);
-            if (query.trim() && currentTab !== 'institutions') {
-              setIsProvisioningScreen(false);
+            if (query.trim() && (currentTab !== 'institutions' || isProvisioningScreen)) {
               navigateToTab('institutions', { replace: true });
             }
           }}
           onTabChange={(tab) => {
-            setIsProvisioningScreen(false);
             navigateToTab(tab);
           }}
         />
@@ -391,11 +434,11 @@ export default function SuperAdminDashboard() {
           ) : isProvisioningScreen ? (
             /* Dedicated Full-Screen Provisioning Studio */
             <ProvisionInstitutionScreen
-              onBack={() => setIsProvisioningScreen(false)}
+              onBack={closeProvisioningScreen}
               onSuccess={() => {
-                setIsProvisioningScreen(false);
+                closeProvisioningScreen();
                 success('Institution successfully created and provisioned!');
-                handleRefresh();
+                void handleRefresh({ silent: true });
               }}
               plans={data?.subscriptionPlans || []}
               initialData={provisioningInitialData}
@@ -407,7 +450,7 @@ export default function SuperAdminDashboard() {
                 The platform engine could not reach Supabase. Please verify connection credentials or retry.
               </p>
               <button
-                onClick={handleRefresh}
+                onClick={() => void handleRefresh()}
                 disabled={isRetrying}
                 className="px-4 py-2 bg-[#3e83f7] text-white text-xs font-semibold rounded-xl hover:bg-[#2563eb] transition-colors flex items-center gap-2 shadow-xs disabled:opacity-60 cursor-pointer"
               >
@@ -419,10 +462,7 @@ export default function SuperAdminDashboard() {
             /* Dedicated Institutions View */
             <InstitutionsView
               institutions={allInstitutions.length > 0 ? allInstitutions : (data?.recentInstitutions || [])}
-              onAddInstitution={() => {
-                setProvisioningInitialData(null);
-                setIsProvisioningScreen(true);
-              }}
+              onAddInstitution={() => openProvisioningScreen(null)}
               onSetCapacity={(inst) => setSelectedInstForCapacity(inst)}
               onToggleStatus={handleToggleStatus}
               onNavigateToOnboarding={() => navigateToTab('onboarding')}
@@ -430,15 +470,9 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'onboarding' ? (
             /* Dedicated Onboarding & Approvals View */
             <OnboardingView
-              onAddInstitution={() => {
-                setProvisioningInitialData(null);
-                setIsProvisioningScreen(true);
-              }}
-              onSelectForProvisioning={(meetingData) => {
-                setProvisioningInitialData(meetingData);
-                setIsProvisioningScreen(true);
-              }}
-              onRefreshDashboard={handleRefresh}
+              onAddInstitution={() => openProvisioningScreen(null)}
+              onSelectForProvisioning={(meetingData) => openProvisioningScreen(meetingData)}
+              onRefreshDashboard={() => void handleRefresh({ silent: true })}
             />
           ) : currentTab === 'payments' ? (
             /* Dedicated Payments View */
@@ -448,7 +482,7 @@ export default function SuperAdminDashboard() {
             <AnalyticsView />
           ) : currentTab === 'destructive-finance' && isRootOwner ? (
             /* Root Owner Only: Destructive & Financial Guardrails */
-            <DestructiveFinanceView onPlatformChanged={handleRefresh} />
+            <DestructiveFinanceView onPlatformChanged={() => void handleRefresh({ silent: true })} />
           ) : currentTab === 'root-audit' && isRootOwner ? (
             /* Root Owner Only: Root Audit Trail & Impersonation Log */
             <RootAuditView />
@@ -555,16 +589,11 @@ export default function SuperAdminDashboard() {
                 {/* Right Column (4 of 12) */}
                 <div className="lg:col-span-4 space-y-5">
                   <QuickActionsCard
-                    onAddInstitution={() => {
-                      setProvisioningInitialData(null);
-                      setIsProvisioningScreen(true);
-                    }}
+                    onAddInstitution={() => openProvisioningScreen(null)}
                     onReviewApplications={() => {
-                      setIsProvisioningScreen(false);
                       navigateToTab('onboarding');
                     }}
                     onManagePlans={() => {
-                      setIsProvisioningScreen(false);
                       navigateToTab('payments');
                     }}
                     onGenerateReport={handleGenerateReport}
@@ -586,7 +615,7 @@ export default function SuperAdminDashboard() {
         institution={selectedInstForCapacity}
         isOpen={!!selectedInstForCapacity}
         onClose={() => setSelectedInstForCapacity(null)}
-        onSuccess={handleRefresh}
+        onSuccess={() => void handleRefresh({ silent: true })}
       />
 
       {/* Activated Credentials Modal */}
