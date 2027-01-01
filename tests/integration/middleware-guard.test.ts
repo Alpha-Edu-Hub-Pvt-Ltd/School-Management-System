@@ -11,6 +11,8 @@ test('Edge middleware redirects unauthenticated protected portal requests to /lo
     '/institution',
     '/institution/classes',
     '/institution/students',
+    '/operations',
+    '/operations/library',
     '/teacher',
     '/new-superadmin',
     '/super-admin/institutions/11111111-1111-4111-8111-111111111111',
