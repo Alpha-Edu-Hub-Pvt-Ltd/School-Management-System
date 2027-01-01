@@ -22,20 +22,9 @@ import { cn } from '@/lib/utils';
 import { Institution } from '@/types';
 import { performSecureLogout } from '@/lib/logout';
 import { useRoleAuth } from '@/context/RoleAuthContext';
+import type { NavigationTab } from '@/lib/superadmin-tabs';
 
-export type NavigationTab =
-  | 'dashboard'
-  | 'institutions'
-  | 'onboarding'
-  | 'payments'
-  | 'analytics'
-  | 'users'
-  | 'settings'
-  | 'audit-logs'
-  | 'support'
-  | 'backups'
-  | 'destructive-finance'
-  | 'root-audit';
+export type { NavigationTab };
 
 interface SidebarProps {
   currentTab: NavigationTab;

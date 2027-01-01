@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import dynamic from 'next/dynamic';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import {
   Calendar,
   Building,
@@ -78,11 +79,50 @@ const RootAuditView = dynamic(
 );
 import { useToast } from '@/context/ToastContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
+import {
+  buildSuperAdminTabUrl,
+  DEFAULT_SUPERADMIN_TAB,
+  resolveSuperAdminTab,
+} from '@/lib/superadmin-tabs';
 import { DashboardPayload, Institution } from '@/types';
 
 export default function SuperAdminDashboard() {
-  const [currentTab, setCurrentTab] = useState<NavigationTab>('dashboard');
-  const { isRootOwner } = useRoleAuth();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { isRootOwner, isLoading: isAuthLoading } = useRoleAuth();
+
+  const rawTabParam = searchParams.get('tab');
+  const currentTab = useMemo(
+    () => resolveSuperAdminTab(rawTabParam, { isRootOwner, isAuthLoading }),
+    [rawTabParam, isRootOwner, isAuthLoading]
+  );
+
+  const navigateToTab = useCallback(
+    (tab: NavigationTab, options?: { replace?: boolean }) => {
+      const safeTab = resolveSuperAdminTab(tab, { isRootOwner, isAuthLoading });
+      const nextUrl = buildSuperAdminTabUrl(pathname, searchParams, safeTab);
+      const currentQuery = searchParams.toString();
+      const currentUrl = currentQuery ? `${pathname}?${currentQuery}` : pathname;
+      if (nextUrl === currentUrl) return;
+
+      if (options?.replace) {
+        router.replace(nextUrl, { scroll: false });
+      } else {
+        router.push(nextUrl, { scroll: false });
+      }
+    },
+    [isAuthLoading, isRootOwner, pathname, router, searchParams]
+  );
+
+  useEffect(() => {
+    if (isAuthLoading || rawTabParam === null) return;
+    // Clean up invalid, redundant (?tab=dashboard), or unauthorized root-only params
+    if (rawTabParam !== currentTab || currentTab === DEFAULT_SUPERADMIN_TAB) {
+      const nextUrl = buildSuperAdminTabUrl(pathname, searchParams, currentTab);
+      router.replace(nextUrl, { scroll: false });
+    }
+  }, [currentTab, isAuthLoading, pathname, rawTabParam, router, searchParams]);
   const [data, setData] = useState<DashboardPayload | null>(null);
   const [allInstitutions, setAllInstitutions] = useState<Institution[]>([]);
   const [loading, setLoading] = useState(true);
@@ -323,7 +363,7 @@ export default function SuperAdminDashboard() {
         currentTab={currentTab}
         onTabChange={(tab) => {
           setIsProvisioningScreen(false);
-          setCurrentTab(tab);
+          navigateToTab(tab);
         }}
         pendingCount={data?.summary?.pendingApprovalsCount ?? 0}
         activeInstitution={allInstitutions[0] || data?.recentInstitutions?.[0] || null}
@@ -341,12 +381,12 @@ export default function SuperAdminDashboard() {
             setSearchQuery(query);
             if (query.trim() && currentTab !== 'institutions') {
               setIsProvisioningScreen(false);
-              setCurrentTab('institutions');
+              navigateToTab('institutions', { replace: true });
             }
           }}
           onTabChange={(tab) => {
             setIsProvisioningScreen(false);
-            setCurrentTab(tab);
+            navigateToTab(tab);
           }}
         />
 
@@ -392,7 +432,7 @@ export default function SuperAdminDashboard() {
               }}
               onSetCapacity={(inst) => setSelectedInstForCapacity(inst)}
               onToggleStatus={handleToggleStatus}
-              onNavigateToOnboarding={() => setCurrentTab('onboarding')}
+              onNavigateToOnboarding={() => navigateToTab('onboarding')}
             />
           ) : currentTab === 'onboarding' ? (
             /* Dedicated Onboarding & Approvals View */
@@ -513,7 +553,7 @@ export default function SuperAdminDashboard() {
 
                   <RecentInstitutionsTable
                     institutions={data?.recentInstitutions || []}
-                    onViewAll={() => setCurrentTab('institutions')}
+                    onViewAll={() => navigateToTab('institutions')}
                     onSetCapacity={(inst) => setSelectedInstForCapacity(inst)}
                     onToggleStatus={handleToggleStatus}
                   />
@@ -528,11 +568,11 @@ export default function SuperAdminDashboard() {
                     }}
                     onReviewApplications={() => {
                       setIsProvisioningScreen(false);
-                      setCurrentTab('onboarding');
+                      navigateToTab('onboarding');
                     }}
                     onManagePlans={() => {
                       setIsProvisioningScreen(false);
-                      setCurrentTab('payments');
+                      navigateToTab('payments');
                     }}
                     onGenerateReport={handleGenerateReport}
                   />
