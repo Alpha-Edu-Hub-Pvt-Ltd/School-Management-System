@@ -1,3 +1,4 @@
+import { invalidateCacheAsync } from '@/lib/cache';
 import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
@@ -51,6 +52,17 @@ export async function POST(
       [status, id]
     );
 
+    await Promise.all(
+      [
+        `api_inst_profile_root_${id}`,
+        `api_inst_profile_public_${id}`,
+        'api_institutions',
+        'api_dashboard',
+        'api_superadmin_analysis',
+        'tenant_ctx_',
+      ].map((key) => invalidateCacheAsync(key))
+    );
+    
     // If transitioned to active, dispatch Institutional Admin Dashboard credentials
     let emailStatus = null;
     let generatedAdminPassword = null;
