@@ -2,6 +2,12 @@ import { publicInstitution } from '@/lib/security/institution-response';
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { requireSuperAdmin } from '@/lib/auth/guards';
+import { invalidateCacheAsync } from '@/lib/cache';
+import {
+  DEFAULT_INSTITUTION_STORAGE_GB,
+  parseInstitutionNotes,
+  resolveInstitutionStorageQuotaGb,
+} from '@/lib/storage/usage';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,10 +21,10 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await request.json();
-    const { max_student_capacity, max_staff_capacity } = body;
+    const { max_student_capacity, max_staff_capacity, max_storage_gb } = body;
 
     const currentRes = await query(
-      'SELECT name, max_student_capacity, max_staff_capacity FROM institutions WHERE id = $1',
+      'SELECT name, max_student_capacity, max_staff_capacity, notes FROM institutions WHERE id = $1',
       [id]
     );
 
@@ -32,15 +38,33 @@ export async function POST(
     const currentInst = currentRes[0];
     const newStudentCap = max_student_capacity !== undefined ? parseInt(max_student_capacity, 10) : currentInst.max_student_capacity;
     const newStaffCap = max_staff_capacity !== undefined ? parseInt(max_staff_capacity, 10) : currentInst.max_staff_capacity;
+    const currentStorageGb = resolveInstitutionStorageQuotaGb(currentInst.notes);
+    const parsedStorageGb =
+      max_storage_gb !== undefined ? parseInt(String(max_storage_gb), 10) : currentStorageGb;
+
+    if (!Number.isFinite(parsedStorageGb) || parsedStorageGb < DEFAULT_INSTITUTION_STORAGE_GB) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Storage quota must be at least ${DEFAULT_INSTITUTION_STORAGE_GB} GB.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const nextNotes = {
+      ...parseInstitutionNotes(currentInst.notes),
+      max_storage_gb: parsedStorageGb,
+    };
 
     const updated = await query(
       `
       UPDATE institutions 
-      SET max_student_capacity = $1, max_staff_capacity = $2, updated_at = NOW()
-      WHERE id = $3
+      SET max_student_capacity = $1, max_staff_capacity = $2, notes = $3, updated_at = NOW()
+      WHERE id = $4
       RETURNING *;
     `,
-      [newStudentCap, newStaffCap, id]
+      [newStudentCap, newStaffCap, JSON.stringify(nextNotes), id]
     );
 
     // Activity log
@@ -52,7 +76,7 @@ export async function POST(
       [
         'capacity_updated',
         'Capacity limit updated',
-        `${currentInst.name}: Students limit -> ${newStudentCap.toLocaleString()}, Staff -> ${newStaffCap.toLocaleString()}`,
+        `${currentInst.name}: Students limit -> ${newStudentCap.toLocaleString()}, Staff -> ${newStaffCap.toLocaleString()}, Storage -> ${parsedStorageGb.toLocaleString()} GB`,
         'blue',
         id,
       ]
@@ -65,14 +89,25 @@ export async function POST(
       VALUES ($1, $2, $3, $4, $5, $6, $7);
     `,
       [
-        'System Administrator',
-        'admin@alphaeduhub.com',
+        auth.actor.name || 'System Administrator',
+        auth.actor.email || 'admin@alphaeduhub.com',
         'CAPACITY_UPDATE',
         `Institution: ${currentInst.name}`,
         id,
-        `Student capacity set to ${newStudentCap}, Staff capacity set to ${newStaffCap}`,
+        `Student capacity set to ${newStudentCap}, Staff capacity set to ${newStaffCap}, Storage quota set to ${parsedStorageGb} GB`,
         'info',
       ]
+    );
+
+    await Promise.all(
+      [
+        'api_institutions',
+        'api_dashboard',
+        `api_inst_profile_public_${id}`,
+        `api_inst_profile_root_${id}`,
+        `api_institution_data_${id}`,
+        `api_institution_storage_${id}`,
+      ].map((key) => invalidateCacheAsync(key))
     );
 
     return NextResponse.json({ success: true, institution: publicInstitution(updated[0]) });

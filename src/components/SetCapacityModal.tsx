@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { X, Sliders, Users, GraduationCap, Check, Loader2 } from 'lucide-react';
+import { X, Sliders, Users, GraduationCap, HardDrive, Check, Loader2 } from 'lucide-react';
 import { Institution } from '@/types';
 
 interface SetCapacityModalProps {
@@ -19,12 +19,19 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
 }) => {
   const [studentCapacity, setStudentCapacity] = useState('1000');
   const [staffCapacity, setStaffCapacity] = useState('80');
+  const [storageQuotaGb, setStorageQuotaGb] = useState('100');
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (institution) {
       setStudentCapacity(institution.max_student_capacity?.toString() || '1000');
       setStaffCapacity(institution.max_staff_capacity?.toString() || '80');
+      const existingStorage = Number(institution.metadata?.max_storage_gb);
+      setStorageQuotaGb(
+        Number.isFinite(existingStorage) && existingStorage >= 100
+          ? String(Math.round(existingStorage))
+          : '100'
+      );
     }
   }, [institution]);
 
@@ -40,6 +47,7 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
         body: JSON.stringify({
           max_student_capacity: parseInt(studentCapacity, 10),
           max_staff_capacity: parseInt(staffCapacity, 10),
+          max_storage_gb: parseInt(storageQuotaGb, 10),
         }),
       });
       const data = await res.json();
@@ -121,6 +129,33 @@ export const SetCapacityModal: React.FC<SetCapacityModalProps> = ({
             />
             <p className="text-[11px] text-slate-400 mt-1">
               Limits teacher and administrative logins across tenant modules.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1 flex items-center gap-1.5">
+              <HardDrive className="w-3.5 h-3.5 text-slate-400" />
+              Cloud Storage Quota (GB)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={100}
+                required
+                value={storageQuotaGb}
+                onChange={(e) => setStorageQuotaGb(e.target.value)}
+                className="w-full px-3.5 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-sky-500/20 text-slate-800 font-semibold"
+              />
+              <button
+                type="button"
+                onClick={() => setStorageQuotaGb(String((parseInt(storageQuotaGb, 10) || 100) + 100))}
+                className="px-3 py-2 text-xs font-semibold text-[#3e83f7] bg-sky-50 hover:bg-sky-100 rounded-xl border border-sky-200/80 shrink-0 cursor-pointer transition-colors"
+              >
+                +100 GB
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Base allocation is 100 GB per campus; extend as needed for R2 uploads &amp; materials.
             </p>
           </div>
 
