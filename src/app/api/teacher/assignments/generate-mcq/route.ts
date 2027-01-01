@@ -35,6 +35,18 @@ export async function POST(request: Request) {
       );
     }
 
+    if (auth.role === 'SUPER_ADMIN') {
+      const { getPlatformUserAccess } = await import('@/lib/auth/account-status');
+      const { hasPlatformPermissionValue } = await import('@/lib/auth/platform-users');
+      const access = await getPlatformUserAccess(auth.userId, auth.email);
+      if (!access.allowed || !hasPlatformPermissionValue(access.permissions, 'institutions:manage', access.isRootOwner)) {
+        return NextResponse.json(
+          { success: false, error: 'Forbidden' },
+          { status: 403 }
+        );
+      }
+    }
+
     const featureBlocked = await requireInstitutionFeature(
       auth.tenantId,
       'ai_mcq',

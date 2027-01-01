@@ -19,8 +19,14 @@ export class InsightService {
     const { role, userId, tenantId } = context;
 
     switch (role) {
-      case 'SUPER_ADMIN':
-        return this.getSuperAdminInsights();
+      case 'SUPER_ADMIN': {
+        const canSeeInstitutions =
+          Boolean(context.isRootOwner) || context.permissions.includes('institutions:manage');
+        const canSeeOnboarding =
+          Boolean(context.isRootOwner) || context.permissions.includes('onboarding:manage');
+        if (!canSeeInstitutions && !canSeeOnboarding) return [];
+        return this.getSuperAdminInsights({ canSeeInstitutions, canSeeOnboarding });
+      }
       case 'ADMIN':
         return tenantId ? this.getAdminInsights(tenantId) : [];
       case 'TEACHER':
@@ -42,34 +48,46 @@ export class InsightService {
     }
   }
 
-  private static async getSuperAdminInsights(): Promise<ProactiveInsight[]> {
+  private static async getSuperAdminInsights(scope: {
+    canSeeInstitutions: boolean;
+    canSeeOnboarding: boolean;
+  }): Promise<ProactiveInsight[]> {
     const [activeRows, pendingRows] = await Promise.all([
-      query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutions WHERE status = 'active'`).catch(
-        fallbackOnOptionalError([{ cnt: 0 }])
-      ),
-      query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutions WHERE status = 'pending'`).catch(
-        fallbackOnOptionalError([{ cnt: 0 }])
-      ),
+      scope.canSeeInstitutions
+        ? query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutions WHERE status = 'active'`).catch(
+            fallbackOnOptionalError([{ cnt: 0 }])
+          )
+        : Promise.resolve([{ cnt: 0 }]),
+      scope.canSeeOnboarding
+        ? query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM institutions WHERE status = 'pending'`).catch(
+            fallbackOnOptionalError([{ cnt: 0 }])
+          )
+        : Promise.resolve([{ cnt: 0 }]),
     ]);
 
     const insights: ProactiveInsight[] = [];
     const activeCount = Number(activeRows[0]?.cnt || 0);
     const pendingCount = Number(pendingRows[0]?.cnt || 0);
 
-    insights.push({
-      id: 'superadmin-active-tenants',
-      category: 'OPERATIONS',
-      title: 'Platform Tenant Overview',
-      summary: `${activeCount} educational institutions are currently active on the platform.`,
-      severity: 'info',
-      metrics: [
+    if (scope.canSeeInstitutions) {
+      const metrics: Array<{ label: string; value: string | number }> = [
         { label: 'Active Institutions', value: activeCount },
-        { label: 'Pending Approvals', value: pendingCount },
-      ],
-      action: { label: 'Platform Overview', path: '/new-superadmin' },
-    });
+      ];
+      if (scope.canSeeOnboarding) {
+        metrics.push({ label: 'Pending Approvals', value: pendingCount });
+      }
+      insights.push({
+        id: 'superadmin-active-tenants',
+        category: 'OPERATIONS',
+        title: 'Platform Tenant Overview',
+        summary: `${activeCount} educational institutions are currently active on the platform.`,
+        severity: 'info',
+        metrics,
+        action: { label: 'Platform Overview', path: '/new-superadmin' },
+      });
+    }
 
-    if (pendingCount > 0) {
+    if (scope.canSeeOnboarding && pendingCount > 0) {
       insights.push({
         id: 'superadmin-pending-onboarding',
         category: 'OPERATIONS',

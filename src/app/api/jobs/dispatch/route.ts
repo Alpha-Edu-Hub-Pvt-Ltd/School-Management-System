@@ -21,7 +21,7 @@ export async function POST(request: Request) {
         return NextResponse.json({ success: false, error: 'Invalid QStash signature.' }, { status: 401 });
       }
     } else {
-      const auth = await requireSuperAdmin(request);
+      const auth = await requireSuperAdmin(request, 'institutions:manage');
       if (!auth.ok) return auth.response;
     }
 

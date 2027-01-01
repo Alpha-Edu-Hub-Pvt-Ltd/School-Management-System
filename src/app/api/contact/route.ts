@@ -38,7 +38,7 @@ const VALID_INQUIRY_STATUSES = new Set(['new', 'in_review', 'contacted', 'closed
  */
 export async function GET(request: Request) {
   try {
-    const auth = await requireSuperAdmin(request);
+    const auth = await requireSuperAdmin(request, 'support:manage');
     if (!auth.ok) return auth.response;
 
     await ensureContactInquiriesTable();
@@ -88,7 +88,7 @@ export async function GET(request: Request) {
  */
 export async function PATCH(request: Request) {
   try {
-    const auth = await requireSuperAdmin(request);
+    const auth = await requireSuperAdmin(request, 'support:manage');
     if (!auth.ok) return auth.response;
 
     let body: any;

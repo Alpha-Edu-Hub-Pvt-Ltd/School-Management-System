@@ -32,7 +32,7 @@ export async function authenticateRequest(
   if (bearerToken) {
     const payload = await verifySessionToken(bearerToken);
     if (payload && !(await isSessionRevoked(payload.sub, payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat))) {
-      if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId))) return null;
+      if (!(await canUseAccount(payload.sub, payload.role, payload.tenantId, payload.email))) return null;
       return {
         userId: payload.sub,
         email: payload.email || '',
@@ -51,7 +51,7 @@ export async function authenticateRequest(
       const { verifySessionToken: verifyInstToken } = await import('@/lib/auth/session');
       const instSession = await verifyInstToken(bearerToken);
       if (instSession && !(await isSessionRevoked(instSession.userId, instSession.issuedAt / 1000))) {
-        if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null))) return null;
+        if (!(await canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null, (instSession as any).email))) return null;
         const rawName = String((instSession as any).name || '').trim();
         const nameParts = rawName ? rawName.split(/\s+/) : [];
         return {

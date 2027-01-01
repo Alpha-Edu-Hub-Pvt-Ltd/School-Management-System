@@ -146,10 +146,116 @@ export async function GET(request: Request) {
         );
       }
 
-      // 2. Issue Root Next.js session token (for middleware and root routes)
+      // 2. Reconcile platform_users by normalized email BEFORE issuing any tokens.
+      //    - Suspended/inactive non-root accounts MUST NOT reactivate through OAuth.
+      //    - Pre-invited accounts transition invited -> active while preserving role/scope/permissions.
+      //    - Session sub and refresh token subject_id bind to the canonical platform_users.id.
+      let canonicalUserId = data.user.id;
+      const { isRootOwnerEmail } = await import('@/lib/auth/superadmin');
+      const { isAccountDisabled } = await import('@/lib/auth/account-status');
+      const { PLATFORM_PERMISSIONS } = await import('@/lib/auth/platform-users');
+      const isRoot = isRootOwnerEmail(email);
+
+      try {
+        const { query } = await import('@/lib/db');
+        const normalizedEmail = email.trim().toLowerCase();
+        const existingRows = await query<{ id: string; status: string | null }>(
+          `SELECT id, status FROM platform_users WHERE LOWER(TRIM(email)) = $1 LIMIT 1;`,
+          [normalizedEmail]
+        );
+        const existing = existingRows[0];
+
+        if (existing) {
+          const existingStatus = String(existing.status || '').trim().toLowerCase();
+          if (!isRoot && (isAccountDisabled(existingStatus) || !['active', 'invited'].includes(existingStatus))) {
+            return NextResponse.redirect(
+              new URL(
+                `/login?error=${encodeURIComponent('Access denied: This platform administrator account is suspended or inactive.')}`,
+                origin
+              )
+            );
+          }
+
+          canonicalUserId = existing.id;
+          await query(
+            `UPDATE platform_users
+             SET full_name = $2,
+                 email = $3,
+                 last_active = NOW(),
+                 status = CASE WHEN LOWER(COALESCE(status, '')) = 'invited' THEN 'active' ELSE status END,
+                 updated_at = NOW()
+             WHERE id = $1;`,
+            [existing.id, fullName, normalizedEmail]
+          );
+        } else {
+          // Non-root allowlisted users start fail-closed (permissions = []) until a Root Owner assigns permissions.
+          const initialPermissions = isRoot ? JSON.stringify(PLATFORM_PERMISSIONS) : '[]';
+          const initialScope = isRoot
+            ? 'Full Access (All Tenants & Infrastructure)'
+            : 'Pending Root Owner Permission Assignment';
+          const inserted = await query<{ id: string }>(
+            `INSERT INTO platform_users (
+               id, full_name, email, role, avatar_initials, access_scope,
+               permissions, last_active, status, permissions_initialized_at, updated_at
+             )
+             VALUES ($1, $2, $3, 'super_admin', $4, $5, $6::jsonb, NOW(), 'active', NOW(), NOW())
+             ON CONFLICT (LOWER(TRIM(email))) DO NOTHING
+             RETURNING id;`,
+            [
+              data.user.id,
+              fullName,
+              normalizedEmail,
+              (fullName || 'SA').slice(0, 2).toUpperCase(),
+              initialScope,
+              initialPermissions,
+            ]
+          );
+          if (inserted[0]?.id) {
+            canonicalUserId = inserted[0].id;
+          } else {
+            const racedRows = await query<{ id: string; status: string | null }>(
+              `SELECT id, status FROM platform_users WHERE LOWER(TRIM(email)) = $1 LIMIT 1;`,
+              [normalizedEmail]
+            );
+            const raced = racedRows[0];
+            if (!raced && !isRoot) {
+              return NextResponse.redirect(
+                new URL(
+                  `/login?error=${encodeURIComponent('Access denied: Could not verify platform administrator account.')}`,
+                  origin
+                )
+              );
+            }
+            if (raced) {
+              const racedStatus = String(raced.status || '').trim().toLowerCase();
+              if (!isRoot && (isAccountDisabled(racedStatus) || !['active', 'invited'].includes(racedStatus))) {
+                return NextResponse.redirect(
+                  new URL(
+                    `/login?error=${encodeURIComponent('Access denied: This platform administrator account is suspended or inactive.')}`,
+                    origin
+                  )
+                );
+              }
+              canonicalUserId = raced.id;
+            }
+          }
+        }
+      } catch (dbErr: any) {
+        console.warn('Could not reconcile platform_user from Google OAuth:', dbErr.message);
+        if (!isRoot) {
+          return NextResponse.redirect(
+            new URL(
+              `/login?error=${encodeURIComponent('Access denied: Unable to verify platform account status.')}`,
+              origin
+            )
+          );
+        }
+      }
+
+      // 3. Issue Root Next.js session token bound to canonical platform_users.id
       const sessionToken = await createSessionToken(
         {
-          sub: data.user.id,
+          sub: canonicalUserId,
           tenantId: null,
           role: Role.SUPER_ADMIN,
           email,
@@ -159,24 +265,6 @@ export async function GET(request: Request) {
         },
         '7d'
       );
-
-      // 4. Upsert user into platform_users table in Supabase PostgreSQL
-      try {
-        const { query } = await import('@/lib/db');
-        await query(
-          `INSERT INTO platform_users (id, full_name, email, role, avatar_initials, last_active, status)
-           VALUES ($1, $2, $3, 'super_admin', $4, NOW(), 'active')
-           ON CONFLICT (id) DO UPDATE SET full_name = $2, email = $3, last_active = NOW(), status = 'active';`,
-          [
-            data.user.id,
-            fullName,
-            email,
-            (fullName || 'SA').slice(0, 2).toUpperCase(),
-          ]
-        );
-      } catch (dbErr: any) {
-        console.warn('Could not upsert platform_user from Google OAuth:', dbErr.message);
-      }
 
       const response = NextResponse.redirect(new URL('/new-superadmin', origin));
 
@@ -195,7 +283,7 @@ export async function GET(request: Request) {
       if (process.env.AUTH_REFRESH_TOKENS_ENABLED === 'true') {
         try {
           const refresh = await issueRefreshToken({
-            userId: data.user.id,
+            userId: canonicalUserId,
             tenantId: null,
             role: Role.SUPER_ADMIN,
             email,

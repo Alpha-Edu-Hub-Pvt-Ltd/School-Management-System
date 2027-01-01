@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { authenticateRequest, requireInstitutionTenant } from '@/lib/auth/guards';
+import { authenticateRequest, hasPlatformPermission, requireInstitutionTenant } from '@/lib/auth/guards';
 import {
   computeSlaDueAt,
   departmentRoleLabel,
@@ -21,6 +21,7 @@ export async function GET(request: Request) {
     let instId = actor.tenantId && isValidUUID(actor.tenantId) ? actor.tenantId : '';
     if (!instId) {
       const tenantAuth = await requireInstitutionTenant(request, null, {
+        platformPermission: 'support:manage',
         allowAccountant: true,
         allowExamController: true,
         allowOperations: true,
@@ -35,7 +36,7 @@ export async function GET(request: Request) {
     const whereClauses: string[] = ['t.institution_id = $1'];
     const params: any[] = [instId];
 
-    if (actor.isSuperAdmin || actor.isInstitutionAdmin) {
+    if (hasPlatformPermission(actor, 'support:manage') || actor.isInstitutionAdmin) {
       // Admin / Principal sees all institutional tickets
     } else if (actor.role === 'finance' || actor.role === 'accountant') {
       whereClauses.push(`t.assigned_department_role = 'FINANCE'`);

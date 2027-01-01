@@ -25,6 +25,7 @@ export async function GET(
     }
 
     const adminAuth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      platformPermission: 'institutions:manage',
       allowFinance: true,
       allowAdmissions: true,
       allowExamController: true,
@@ -171,7 +172,10 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, { allowAdmissions: true });
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      platformPermission: 'institutions:manage',
+      allowAdmissions: true,
+    });
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
@@ -455,7 +459,9 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      platformPermission: 'institutions:manage',
+    });
     if (!auth.ok) return auth.response;
     const { id } = await params;
     if (!isValidUUID(id)) {

@@ -12,7 +12,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {

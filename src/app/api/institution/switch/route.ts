@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { TENANT_COOKIE_NAME, isValidUUID } from '@/lib/tenant';
 import { invalidateCache } from '@/lib/cache';
-import { authenticateRequest } from '@/lib/auth/guards';
+import { authenticateRequest, hasPlatformPermission } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,7 +20,8 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Valid institutionId is required' }, { status: 400 });
     }
 
-    if (!actor.isSuperAdmin && (!actor.tenantId || actor.tenantId !== institutionId)) {
+    const canCrossTenant = hasPlatformPermission(actor, 'institutions:manage');
+    if (!canCrossTenant && (!actor.tenantId || actor.tenantId !== institutionId)) {
       return NextResponse.json(
         { success: false, error: 'Forbidden: You may only switch into your assigned institution.' },
         { status: 403 }

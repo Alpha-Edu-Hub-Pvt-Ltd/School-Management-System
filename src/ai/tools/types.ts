@@ -1,5 +1,6 @@
 import type { AIUserContext } from '../core/types';
 import type { RoleType } from '@/types';
+import type { PlatformPermissionRequirement } from '@/lib/auth/platform-users';
 
 export interface UICardMetric {
   label: string;
@@ -44,6 +45,7 @@ export interface AITool {
     required?: string[];
   };
   allowedRoles: Array<RoleType | string>;
+  requiredPlatformPermission?: PlatformPermissionRequirement;
   execute: (args: Record<string, unknown>, userContext: AIUserContext) => Promise<ToolExecutionResult>;
 }
 

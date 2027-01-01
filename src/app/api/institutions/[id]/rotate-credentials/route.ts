@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import bcrypt from 'bcryptjs';
 import { generateRandomPassword, sendInstitutionApprovedEmail } from '@/lib/emailjs';
-import { requireSuperAdmin } from '@/lib/auth/guards';
+import { requireRootOwner } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +10,7 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {

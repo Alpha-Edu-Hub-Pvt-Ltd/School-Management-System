@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { resolveTenant, isValidUUID } from '@/lib/tenant';
-import { requireAuthenticatedActor } from '@/lib/auth/guards';
+import { requireAuthenticatedActor, hasPlatformPermission } from '@/lib/auth/guards';
 import {
   type AiUserRole,
   checkAiActionAuthorizationDistributed,
@@ -1458,6 +1458,14 @@ export async function POST(request: Request) {
     // Derive authoritative caller role and tenant from verified session (never trust body role escalation)
     const actor = auth.actor;
     const userRole: UserRole = mapActorToAiRole(actor);
+
+    // Non-root platform users without institutions:manage must not query multi-tenant institution data
+    if (actor.isSuperAdmin && !hasPlatformPermission(actor, 'institutions:manage')) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Missing required platform permission (institutions:manage).' },
+        { status: 403 }
+      );
+    }
 
     // Reject non-superadmin callers without a valid institutional tenant context
     if (!actor.isSuperAdmin && (!actor.tenantId || !isValidUUID(actor.tenantId))) {

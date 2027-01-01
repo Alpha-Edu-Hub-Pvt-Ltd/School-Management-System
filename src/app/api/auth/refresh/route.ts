@@ -81,7 +81,7 @@ async function handleRefresh(request: Request, redirectTo?: string) {
     }
 
     const identity = rotation.identity;
-    const accountIsUsable = await canUseAccount(identity.userId, identity.role, identity.tenantId);
+    const accountIsUsable = await canUseAccount(identity.userId, identity.role, identity.tenantId, identity.email);
     const superAdminIsStillAuthorized =
       identity.role !== 'SUPER_ADMIN' || isAuthorizedSuperAdminEmail(identity.email);
     if (!accountIsUsable || !superAdminIsStillAuthorized) {

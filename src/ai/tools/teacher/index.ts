@@ -1,10 +1,17 @@
 import { query, fallbackOnOptionalError } from '@/lib/db';
+import { hasPlatformPermissionValue } from '@/lib/auth/platform-users';
 import type { AITool, ToolExecutionResult } from '../types';
 import type { AIUserContext } from '../../core/types';
 
 async function getAuthenticatedTeacherProfile(context: AIUserContext) {
   if (context.role !== 'TEACHER' && context.role !== 'ADMIN' && context.role !== 'SUPER_ADMIN') {
     throw new Error('Unauthorized: Teacher tools require an authenticated faculty session.');
+  }
+  if (
+    context.role === 'SUPER_ADMIN' &&
+    !hasPlatformPermissionValue(context.permissions, 'institutions:manage', Boolean(context.isRootOwner))
+  ) {
+    throw new Error('Forbidden: Missing required platform permission (institutions:manage).');
   }
 
   const rows = await query<{

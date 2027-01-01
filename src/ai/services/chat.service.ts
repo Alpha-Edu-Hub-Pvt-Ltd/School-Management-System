@@ -133,7 +133,7 @@ export class ChatService {
     }
 
     // 8. Retrieve Authorized Role Tools for Function Calling
-    const groqTools = getGroqToolsForRole(userContext.role);
+    const groqTools = getGroqToolsForRole(userContext.role, userContext);
 
     // 9. Assemble Conversation History (Sliding window of last 6 messages to prevent token blowout)
     const groqMessages: any[] = [

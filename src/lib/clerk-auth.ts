@@ -113,14 +113,29 @@ export const getAuthoritativeUserFromClerk = serverCache(async function getAutho
 
   try {
     if (isAuthorizedSuperAdminEmail(primaryEmail)) {
-      const adminRows = await query<{ id: string; full_name: string; email: string }>(
-        `SELECT id, full_name, email FROM platform_users WHERE LOWER(email) = LOWER($1) LIMIT 1;`,
-        [primaryEmail]
-      ).catch(fallbackOnOptionalError([]));
+      const { isRootOwnerEmail } = await import('@/lib/auth/superadmin');
+      const { isAccountDisabled } = await import('@/lib/auth/account-status');
+      const isRoot = isRootOwnerEmail(primaryEmail);
+      let adminRows: Array<{ id: string; full_name: string; email: string; status: string | null }> = [];
+      try {
+        adminRows = await query<{ id: string; full_name: string; email: string; status: string | null }>(
+          `SELECT id, full_name, email, status FROM platform_users WHERE LOWER(TRIM(email)) = LOWER(TRIM($1)) LIMIT 1;`,
+          [primaryEmail]
+        );
+      } catch {
+        if (!isRoot) return null;
+      }
 
-      const parts = String(adminRows[0]?.full_name || `${firstName} ${lastName}`).trim().split(/\s+/);
+      const existing = adminRows[0];
+      if (!isRoot) {
+        if (!existing) return null;
+        const status = String(existing.status || '').trim().toLowerCase();
+        if (isAccountDisabled(status) || status !== 'active') return null;
+      }
+
+      const parts = String(existing?.full_name || `${firstName} ${lastName}`).trim().split(/\s+/);
       resolvedUser = {
-        id: adminRows[0]?.id || clerkUserId,
+        id: existing?.id || clerkUserId,
         tenantId: null,
         role: Role.SUPER_ADMIN,
         email: primaryEmail,
