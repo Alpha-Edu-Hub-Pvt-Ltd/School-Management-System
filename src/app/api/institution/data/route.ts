@@ -26,7 +26,7 @@ export async function GET(request: Request) {
     const cacheKey = `api_institution_data_${instId}`;
     const dbStartedAt = Date.now();
     const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
-      const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult] = await Promise.all([
+      const [inst, schedulesResult, calendarEventsResult, noticesResult, stuStatsResult, classStatsResult] = await Promise.all([
       query(
         `SELECT 
           i.id, i.name, i.slug, i.domain, i.location, i.city, i.state, 
@@ -70,13 +70,26 @@ export async function GET(request: Request) {
       ),
       query(
         `SELECT 
-          COUNT(DISTINCT CONCAT(class_grade, ' ', section))::int as classes_count,
-          STRING_AGG(DISTINCT CONCAT(class_grade, ' ', section), ', ') as class_names,
           ROUND(AVG(attendance_percentage), 1) as avg_attendance,
           COUNT(CASE WHEN fee_status = 'paid' THEN 1 END)::int as paid_count,
           SUM(fee_amount_paid)::numeric as total_fees_paid
          FROM institutional_students
          WHERE deleted_at IS NULL AND institution_id = $1;`,
+        [instId]
+      ),
+      query(
+        `SELECT
+          COUNT(*)::int as classes_count,
+          STRING_AGG(
+            NULLIF(
+              TRIM(COALESCE(NULLIF(TRIM(class_label), ''), CONCAT_WS(' ', NULLIF(TRIM(class_grade), ''), NULLIF(TRIM(section), '')))),
+              ''
+            ),
+            ', '
+            ORDER BY class_grade ASC, section ASC
+          ) as class_names
+         FROM institutional_classes
+         WHERE institution_id = $1 AND COALESCE(is_active, true) = true;`,
         [instId]
       ),
     ]);
@@ -110,10 +123,11 @@ export async function GET(request: Request) {
       feeContext: null,
     };
 
+    stats.classesCount = classStatsResult[0]?.classes_count ?? 0;
+    stats.classNames = classStatsResult[0]?.class_names ?? null;
+
     if (stuStatsResult[0]) {
       const row = stuStatsResult[0];
-      stats.classesCount = row.classes_count ?? null;
-      stats.classNames = row.class_names ?? null;
       stats.todayAttendance = row.avg_attendance == null ? null : `${row.avg_attendance}%`;
       stats.attendanceContext = row.avg_attendance == null ? null : 'Recorded attendance';
       stats.feeCollected = row.total_fees_paid == null ? null : `₹${Number(row.total_fees_paid).toLocaleString('en-IN')}`;
