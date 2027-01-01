@@ -11,6 +11,7 @@ const metadataFields = [
   'admin_name', 'admin_email', 'admin_phone', 'admin_designation', 'institution_type',
   'website', 'address', 'affiliation', 'academic_levels', 'active_addons',
   'annual_discount_applied', 'staff_rate', 'billing_cycle', 'razorpay_payment_id', 'logo_key',
+  'max_storage_gb',
 ] as const;
 
 export function publicInstitutionMetadata(value: unknown): Record<string, any> {

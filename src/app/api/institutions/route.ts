@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { withCachedQuery, invalidateCache } from '@/lib/cache';
 import { requireSuperAdmin } from '@/lib/auth/guards';
+import { DEFAULT_INSTITUTION_STORAGE_GB, resolveInstitutionStorageQuotaGb } from '@/lib/storage/usage';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,6 +117,7 @@ export async function POST(request: Request) {
     const monthlyFee = planRes[0]?.monthly_price ? parseFloat(planRes[0].monthly_price) : 8999.0;
 
     const metadata = publicInstitutionMetadata(body.notes);
+    metadata.max_storage_gb = resolveInstitutionStorageQuotaGb(metadata) || DEFAULT_INSTITUTION_STORAGE_GB;
     if (typeof body.provisionalPassword === 'string' && body.provisionalPassword.length >= 10) {
       metadata.password_hash = await bcrypt.hash(body.provisionalPassword, 12);
       metadata.must_change_password = true;

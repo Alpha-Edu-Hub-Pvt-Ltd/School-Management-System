@@ -108,6 +108,24 @@ export default function InstitutionSettingsModule() {
 
   // Audit Logs State
   const [auditLogs, setAuditLogs] = useState<any[]>([]);
+  const [storageUsage, setStorageUsage] = useState<{
+    usedFormatted: string;
+    quotaGb: number;
+    utilizationPct: number;
+    fileCount: number;
+  } | null>(null);
+
+  const fetchStorageUsage = async () => {
+    try {
+      const res = await fetch('/api/institution/storage');
+      const json = await res.json();
+      if (json.success && json.storage) {
+        setStorageUsage(json.storage);
+      }
+    } catch {
+      // keep existing
+    }
+  };
 
   // Campus logo state
   const [logoKey, setLogoKey] = useState('');
@@ -152,6 +170,7 @@ export default function InstitutionSettingsModule() {
       populateFromInstitution(contextInst);
       setLoading(false);
       fetchAuditLogs(contextInst.id);
+      void fetchStorageUsage();
       return;
     }
 
@@ -161,6 +180,7 @@ export default function InstitutionSettingsModule() {
         if (data.success && data.institution) {
           populateFromInstitution(data.institution);
           fetchAuditLogs(data.institution.id);
+          void fetchStorageUsage();
         }
       })
       .catch((err) => console.error(err))
@@ -940,10 +960,24 @@ export default function InstitutionSettingsModule() {
                 <span>Cloud Storage</span>
               </div>
               <span className="text-xs font-semibold text-slate-700 font-mono">
-                0 GB / {inst?.plan_id === 'enterprise' ? '500' : '100'} GB
+                {storageUsage ? storageUsage.usedFormatted : '0 MB'} /{' '}
+                {storageUsage?.quotaGb ??
+                  (Number(inst?.metadata?.max_storage_gb) > 0
+                    ? Math.round(Number(inst.metadata.max_storage_gb))
+                    : 100)}{' '}
+                GB
               </span>
             </div>
-            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden" />
+            <div className="w-full bg-slate-200 h-2 rounded-full overflow-hidden">
+              <div
+                className="bg-[#185adb] h-2 rounded-full transition-all"
+                style={{ width: `${storageUsage?.utilizationPct ?? 0}%` }}
+              />
+            </div>
+            <div className="flex justify-between text-[11px] text-slate-500">
+              <span>{storageUsage ? `${storageUsage.fileCount.toLocaleString()} stored file(s)` : 'Calculating storage...'}</span>
+              <span className="font-semibold text-slate-800">{storageUsage?.utilizationPct ?? 0}%</span>
+            </div>
           </div>
         </div>
       )}
