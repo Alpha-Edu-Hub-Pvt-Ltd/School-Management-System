@@ -54,10 +54,10 @@ const getDirectoryName = (pathname: string): string => {
   if (pathname.startsWith('/institution/attendance')) return 'Attendance';
   if (pathname.startsWith('/institution/examinations')) return 'Examinations';
   if (pathname.startsWith('/institution/results')) return 'Results';
-  if (pathname.startsWith('/institution/fees')) return 'Fees';
+  if (pathname.startsWith('/institution/fees')) return 'Student Fee';
   if (pathname.startsWith('/institution/billing')) return 'Billing';
   if (pathname.startsWith('/institution/support')) return 'Support';
-  if (pathname.startsWith('/institution/payroll')) return 'Payroll';
+  if (pathname.startsWith('/institution/payroll')) return 'Staff Payroll';
   if (pathname.startsWith('/institution/leaves')) return 'Leaves';
   if (pathname.startsWith('/institution/duties')) return 'Duties';
   if (pathname.startsWith('/institution/notices')) return 'Notices';

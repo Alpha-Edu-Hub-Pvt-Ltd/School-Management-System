@@ -211,8 +211,8 @@ export const InstitutionSidebar: React.FC = () => {
       {
         title: 'LEDGER & PAYROLL',
         items: [
-          { label: 'Fees', href: '/institution/fees', icon: CreditCard },
-          { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
+          { label: 'Student Fee', href: '/institution/fees', icon: CreditCard },
+          { label: 'Staff Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Tally & CA Export', href: '/finance/tally-export', icon: FileSpreadsheet },
           { label: 'Billing', href: '/institution/billing', icon: FileCheck2 },
           { label: 'Grievances', href: '/institution/grievances', icon: MessageSquareWarning },
@@ -336,8 +336,8 @@ export const InstitutionSidebar: React.FC = () => {
       {
         title: 'OPERATIONS',
         items: [
-          { label: 'Fees', href: '/institution/fees', icon: CreditCard },
-          { label: 'Payroll', href: '/institution/payroll', icon: Wallet },
+          { label: 'Student Fee', href: '/institution/fees', icon: CreditCard },
+          { label: 'Staff Payroll', href: '/institution/payroll', icon: Wallet },
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
           { label: 'Grievances & Tasks', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Activity & Logs', href: '/institution/activity-logs', icon: Activity },
