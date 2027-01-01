@@ -13,22 +13,78 @@ interface CacheEntry<T> {
 }
 
 const MAX_L1_ENTRIES = 500;
+const MAX_INVALIDATION_PREFIXES = 500;
 const REDIS_KEY_PREFIX = 'alpha_cache:';
+const REDIS_EPOCH_PREFIX = `${REDIS_KEY_PREFIX}__epoch__:`;
+const REDIS_EPOCH_TTL_SECONDS = 300;
+
+interface CacheInvalidationState {
+  epoch: number;
+  evictedBaseline: number;
+  byPrefix: Map<string, number>;
+}
 
 declare global {
   var __appMemoryCache: Map<string, CacheEntry<any>> | undefined;
   var __appInFlightCache: Map<string, Promise<any>> | undefined;
+  var __appCacheInvalidationState: CacheInvalidationState | undefined;
 }
 
-if (!globalThis.__appMemoryCache) {
-  globalThis.__appMemoryCache = new Map<string, CacheEntry<any>>();
-}
-if (!globalThis.__appInFlightCache) {
-  globalThis.__appInFlightCache = new Map<string, Promise<any>>();
+function getMemoryCache(): Map<string, CacheEntry<any>> {
+  if (!globalThis.__appMemoryCache) {
+    globalThis.__appMemoryCache = new Map<string, CacheEntry<any>>();
+  }
+  return globalThis.__appMemoryCache;
 }
 
-const memoryCache = globalThis.__appMemoryCache;
-const inFlightCache = globalThis.__appInFlightCache;
+function getInFlightCache(): Map<string, Promise<any>> {
+  if (!globalThis.__appInFlightCache) {
+    globalThis.__appInFlightCache = new Map<string, Promise<any>>();
+  }
+  return globalThis.__appInFlightCache;
+}
+
+function getInvalidationState(): CacheInvalidationState {
+  if (!globalThis.__appCacheInvalidationState) {
+    globalThis.__appCacheInvalidationState = {
+      epoch: 0,
+      evictedBaseline: 0,
+      byPrefix: new Map<string, number>(),
+    };
+  }
+  return globalThis.__appCacheInvalidationState;
+}
+
+function getLocalInvalidationVersion(key: string): number {
+  const state = getInvalidationState();
+  let version = state.evictedBaseline;
+  state.byPrefix.forEach((prefixVersion, prefix) => {
+    if (key === prefix || key.startsWith(prefix)) {
+      if (prefixVersion > version) version = prefixVersion;
+    }
+  });
+  return version;
+}
+
+function recordLocalInvalidation(keyOrPrefix: string): number {
+  const state = getInvalidationState();
+  state.epoch += 1;
+  const nextVersion = state.epoch;
+  if (state.byPrefix.has(keyOrPrefix)) {
+    state.byPrefix.delete(keyOrPrefix);
+  } else if (state.byPrefix.size >= MAX_INVALIDATION_PREFIXES) {
+    const oldest = state.byPrefix.entries().next().value;
+    if (oldest) {
+      const [oldestPrefix, oldestVersion] = oldest;
+      state.byPrefix.delete(oldestPrefix);
+      if (oldestVersion > state.evictedBaseline) {
+        state.evictedBaseline = oldestVersion;
+      }
+    }
+  }
+  state.byPrefix.set(keyOrPrefix, nextVersion);
+  return nextVersion;
+}
 
 async function getConnectedRedis(): Promise<any | null> {
   if (typeof window !== 'undefined' || process.env.NEXT_RUNTIME === 'edge') {
@@ -37,7 +93,32 @@ async function getConnectedRedis(): Promise<any | null> {
   return ensureRedisConnected().catch(() => null);
 }
 
+async function getRemoteEpoch(key: string): Promise<string | null> {
+  try {
+    const redis = await getConnectedRedis();
+    if (!redis || typeof redis.get !== 'function') return null;
+    const val = await redis.get(`${REDIS_EPOCH_PREFIX}${key}`);
+    return val == null ? null : String(val);
+  } catch {
+    return null;
+  }
+}
+
+async function bumpRemoteEpoch(redis: any, keyOrPrefix: string): Promise<void> {
+  try {
+    if (!redis || typeof redis.incr !== 'function') return;
+    const epochKey = `${REDIS_EPOCH_PREFIX}${keyOrPrefix}`;
+    await redis.incr(epochKey);
+    if (typeof redis.expire === 'function') {
+      await redis.expire(epochKey, REDIS_EPOCH_TTL_SECONDS);
+    }
+  } catch {
+    // Ignore transient Redis epoch bump failures; key deletion still proceeds
+  }
+}
+
 function setL1<T>(key: string, data: T, ttlSeconds: number): void {
+  const memoryCache = getMemoryCache();
   const hasRedis = Boolean(process.env.REDIS_URL?.trim() && !process.env.REDIS_URL.includes('placeholder'));
   const effectiveL1Ttl = hasRedis ? Math.min(ttlSeconds, 5) : ttlSeconds;
   if (memoryCache.size >= MAX_L1_ENTRIES && !memoryCache.has(key)) {
@@ -56,6 +137,7 @@ function setL1<T>(key: string, data: T, ttlSeconds: number): void {
  * Retrieve cached item synchronously from process L1 cache.
  */
 export function getCached<T>(key: string): T | null {
+  const memoryCache = getMemoryCache();
   const entry = memoryCache.get(key);
   if (!entry) return null;
 
@@ -121,6 +203,7 @@ export async function setCachedAsync<T>(key: string, data: T, ttlSeconds = 20): 
 /**
  * Resolve from L1/L2 Redis cache with single-flight in-memory deduplication so concurrent
  * requests for the same key share one database round-trip instead of stampeding.
+ * Guards against stale in-flight fetches repopulating L1/L2 after an invalidation.
  */
 export async function withCachedQuery<T>(
   key: string,
@@ -129,6 +212,7 @@ export async function withCachedQuery<T>(
   options?: { bypassCache?: boolean }
 ): Promise<{ data: T; hit: boolean }> {
   const bypassCache = Boolean(options?.bypassCache);
+  const inFlightCache = getInFlightCache();
 
   if (!bypassCache) {
     const cached = await getCachedAsync<T>(key);
@@ -143,8 +227,20 @@ export async function withCachedQuery<T>(
     }
   }
 
+  const startLocalVersion = getLocalInvalidationVersion(key);
   const promise = (async () => {
+    const startRemoteEpoch = await getRemoteEpoch(key);
     const fresh = await fetcher();
+
+    // Prevent older in-flight reads from restoring stale pre-mutation snapshots
+    if (getLocalInvalidationVersion(key) !== startLocalVersion) {
+      return fresh;
+    }
+    const endRemoteEpoch = await getRemoteEpoch(key);
+    if (endRemoteEpoch !== null && endRemoteEpoch !== startRemoteEpoch) {
+      return fresh;
+    }
+
     await setCachedAsync(key, fresh, ttlSeconds);
     return fresh;
   })();
@@ -156,7 +252,7 @@ export async function withCachedQuery<T>(
     const data = await promise;
     return { data, hit: false };
   } finally {
-    if (!bypassCache) {
+    if (!bypassCache && inFlightCache.get(key) === promise) {
       inFlightCache.delete(key);
     }
   }
@@ -167,15 +263,28 @@ export async function withCachedQuery<T>(
  * awaiting the Redis deletion so serverless functions do not freeze before cleanup finishes.
  */
 export async function invalidateCacheAsync(keyOrPrefix: string): Promise<void> {
+  if (!keyOrPrefix) return;
+
+  const memoryCache = getMemoryCache();
+  const inFlightCache = getInFlightCache();
+
+  // Synchronously advance local invalidation state and evict L1 + in-flight entries
+  recordLocalInvalidation(keyOrPrefix);
   Array.from(memoryCache.keys()).forEach((key) => {
     if (key === keyOrPrefix || key.startsWith(keyOrPrefix)) {
       memoryCache.delete(key);
+    }
+  });
+  Array.from(inFlightCache.keys()).forEach((key) => {
+    if (key === keyOrPrefix || key.startsWith(keyOrPrefix)) {
+      inFlightCache.delete(key);
     }
   });
 
   try {
     const redis = await getConnectedRedis();
     if (!redis) return;
+    await bumpRemoteEpoch(redis, keyOrPrefix);
     const pattern = `${REDIS_KEY_PREFIX}${keyOrPrefix}*`;
     let cursor = '0';
     do {
@@ -186,7 +295,7 @@ export async function invalidateCacheAsync(keyOrPrefix: string): Promise<void> {
       }
     } while (cursor !== '0');
   } catch {
-    // Ignore transient Redis cleanup errors
+    // Ignore transient Redis cleanup errors so successful DB mutations are not misreported as failed
   }
 }
 
