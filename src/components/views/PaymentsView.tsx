@@ -1,5 +1,6 @@
 'use client';
 
+import { calculateSaasTotals, formatINR } from '@/lib/billing-math';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
@@ -121,7 +122,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
       const addonsSubtotal = activeAddonDetails.reduce((sum, a) => sum + a.price, 0);
       const grossMonthly = studentSubtotal + staffSubtotal + baseFee + addonsSubtotal;
       const isAnnual = billingCycle === 'annual';
-      const calculatedSubscriptionFee = Math.round(grossMonthly * (isAnnual ? 0.85 : 1));
+      const calculatedSubscriptionFee = calculateSaasTotals(grossMonthly, isAnnual ? 0.85 : 1).monthlyTotal;
 
       const rawStoredFee = parseFloat(inst.monthly_fee?.toString() || '0');
       const finalAmount = rawStoredFee > 0 ? rawStoredFee : calculatedSubscriptionFee;
@@ -324,7 +325,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
               Total Collected
             </span>
             <span className="text-2xl font-bold text-slate-900 tabular-nums block mt-1">
-              ₹{totalCollected.toLocaleString('en-IN')}
+              ₹{formatINR(totalCollected)}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -338,7 +339,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
               Active MRR
             </span>
             <span className="text-2xl font-bold text-[#185adb] tabular-nums block mt-1">
-              ₹{totalMonthlyMRR.toLocaleString('en-IN')}
+              ₹{formatINR(totalMonthlyMRR)}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-sky-50 text-[#185adb] flex items-center justify-center">
@@ -366,7 +367,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
               Overdue ({overdueCount})
             </span>
             <span className="text-2xl font-bold text-slate-900 tabular-nums block mt-1">
-              ₹{overdueTotal.toLocaleString('en-IN')}
+              ₹{formatINR(overdueTotal)}
             </span>
           </div>
           <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
@@ -515,7 +516,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className="font-medium text-slate-700 block">
                             {inv.studentCount > 0 && inv.perStudentFee > 0
-                              ? `${inv.studentCount} students @ ₹${inv.perStudentFee}`
+                              ? `${inv.studentCount} students @ ₹${formatINR(inv.perStudentFee)}`
                               : inv.billingCycle === 'annual'
                                 ? 'Annual License'
                                 : 'Monthly License'}
@@ -531,7 +532,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
 
                         <td className="py-3 px-3 whitespace-nowrap">
                           <span className="font-semibold tabular-nums text-slate-900 block">
-                            ₹{inv.totalAmount.toLocaleString('en-IN')}
+                            ₹{formatINR(inv.totalAmount)}
                           </span>
                           <span className="text-[10.5px] text-slate-400 block">
                             {inv.issueDate}
@@ -649,7 +650,7 @@ export const PaymentsView: React.FC<PaymentsViewProps> = ({ institutions }) => {
                         {row.razorpayPaymentId || row.razorpayOrderId || '—'}
                       </td>
                       <td className="py-3 px-3 font-semibold tabular-nums text-slate-900 whitespace-nowrap">
-                        ₹{row.amount.toLocaleString('en-IN')}
+                        ₹{formatINR(row.amount)}
                       </td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         <span
