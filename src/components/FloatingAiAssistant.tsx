@@ -279,7 +279,7 @@ export const FloatingAiAssistant: React.FC = () => {
   return (
     <div
       className={cn(
-        'fixed bottom-6 right-6 select-none flex items-center gap-2.5',
+        'fixed bottom-3 right-3 sm:bottom-6 sm:right-6 select-none flex items-center gap-2.5',
         isOpen ? 'z-50' : 'z-30'
       )}
     >
@@ -333,8 +333,8 @@ export const FloatingAiAssistant: React.FC = () => {
             'alpha-ai-container relative flex flex-col overflow-hidden transition-all duration-300 ease-out animate-fade-in-up',
             'bg-white/85 backdrop-blur-2xl',
             isExpanded
-              ? 'w-[95vw] max-w-[820px] h-[780px]'
-              : 'w-[94vw] max-w-[490px] h-[670px]'
+              ? 'w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-3rem)] max-w-[820px] h-[min(780px,calc(100dvh-1.5rem))] sm:h-[min(780px,calc(100dvh-3rem))]'
+              : 'w-[calc(100vw-1.5rem)] sm:w-[calc(100vw-3rem)] max-w-[490px] h-[min(670px,calc(100dvh-1.5rem))] sm:h-[min(670px,calc(100dvh-3rem))]'
           )}
           style={{ borderRadius: '24px' }}
         >
@@ -433,7 +433,7 @@ export const FloatingAiAssistant: React.FC = () => {
           {/* 2. MIDDLE CONTENT AREA (Exclusively Scrolls Internally, flex-1 min-h-0) */}
           <div
             ref={chatScrollContainerRef}
-            className="flex-1 min-h-0 overflow-y-auto px-5 py-3 relative z-10 no-scrollbar space-y-4"
+            className="flex-1 min-h-0 overflow-y-auto px-5 py-3 relative z-10 thin-scrollbar space-y-4"
           >
             {!chatStarted ? (
               /* VIEW A: INITIAL CAPABILITIES OVERVIEW (Exact Screenshot UI) */
