@@ -252,6 +252,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
       isFinanceRoute(request) ||
       isAdmissionsRoute(request) ||
       isExamControllerRoute(request) ||
+      isOperationsRoute(request) ||
       isNewTeacherRoute(request);
 
     if (
