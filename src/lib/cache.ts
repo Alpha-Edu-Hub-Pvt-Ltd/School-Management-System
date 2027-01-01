@@ -125,31 +125,40 @@ export async function setCachedAsync<T>(key: string, data: T, ttlSeconds = 20): 
 export async function withCachedQuery<T>(
   key: string,
   ttlSeconds: number,
-  fetcher: () => Promise<T>
+  fetcher: () => Promise<T>,
+  options?: { bypassCache?: boolean }
 ): Promise<{ data: T; hit: boolean }> {
-  const cached = await getCachedAsync<T>(key);
-  if (cached !== null) {
-    return { data: cached, hit: true };
-  }
+  const bypassCache = Boolean(options?.bypassCache);
 
-  const existing = inFlightCache.get(key) as Promise<T> | undefined;
-  if (existing) {
-    const data = await existing;
-    return { data, hit: true };
+  if (!bypassCache) {
+    const cached = await getCachedAsync<T>(key);
+    if (cached !== null) {
+      return { data: cached, hit: true };
+    }
+
+    const existing = inFlightCache.get(key) as Promise<T> | undefined;
+    if (existing) {
+      const data = await existing;
+      return { data, hit: true };
+    }
   }
 
   const promise = (async () => {
     const fresh = await fetcher();
-    setCached(key, fresh, ttlSeconds);
+    await setCachedAsync(key, fresh, ttlSeconds);
     return fresh;
   })();
 
-  inFlightCache.set(key, promise);
+  if (!bypassCache) {
+    inFlightCache.set(key, promise);
+  }
   try {
     const data = await promise;
     return { data, hit: false };
   } finally {
-    inFlightCache.delete(key);
+    if (!bypassCache) {
+      inFlightCache.delete(key);
+    }
   }
 }
 

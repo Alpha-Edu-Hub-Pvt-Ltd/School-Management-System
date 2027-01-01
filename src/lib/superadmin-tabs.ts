@@ -56,9 +56,12 @@ export function resolveSuperAdminTab(
   return candidate;
 }
 
+export const PROVISION_QUERY_PARAM = 'provision';
+
 /**
  * Builds the next URL for a Super Admin tab while preserving unrelated query
- * params. Removes `?tab=` when navigating to the default overview tab.
+ * params. Removes `?tab=` when navigating to the default overview tab and
+ * exits provisioning mode (`?provision=1`).
  */
 export function buildSuperAdminTabUrl(
   pathname: string,
@@ -71,10 +74,37 @@ export function buildSuperAdminTabUrl(
       : currentSearchParams.toString()
   );
 
+  params.delete(PROVISION_QUERY_PARAM);
+
   if (tab === DEFAULT_SUPERADMIN_TAB) {
     params.delete('tab');
   } else {
     params.set('tab', tab);
+  }
+
+  const query = params.toString();
+  return query ? `${pathname}?${query}` : pathname;
+}
+
+/**
+ * Builds the URL for opening or closing the Super Admin provisioning screen
+ * while preserving the underlying `?tab=` and other search params.
+ */
+export function buildSuperAdminProvisionUrl(
+  pathname: string,
+  currentSearchParams: URLSearchParams | string,
+  open: boolean
+): string {
+  const params = new URLSearchParams(
+    typeof currentSearchParams === 'string'
+      ? currentSearchParams
+      : currentSearchParams.toString()
+  );
+
+  if (open) {
+    params.set(PROVISION_QUERY_PARAM, '1');
+  } else {
+    params.delete(PROVISION_QUERY_PARAM);
   }
 
   const query = params.toString();

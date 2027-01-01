@@ -52,17 +52,6 @@ export async function POST(
       [status, id]
     );
 
-    await Promise.all(
-      [
-        `api_inst_profile_root_${id}`,
-        `api_inst_profile_public_${id}`,
-        'api_institutions',
-        'api_dashboard',
-        'api_superadmin_analysis',
-        'tenant_ctx_',
-      ].map((key) => invalidateCacheAsync(key))
-    );
-    
     // If transitioned to active, dispatch Institutional Admin Dashboard credentials
     let emailStatus = null;
     let generatedAdminPassword = null;
@@ -87,10 +76,12 @@ export async function POST(
         approved_at: new Date().toISOString(),
       };
 
+      const serializedNotes = JSON.stringify(adminCreds);
       await query(`UPDATE institutions SET notes = $1 WHERE id = $2;`, [
-        JSON.stringify(adminCreds),
+        serializedNotes,
         id,
       ]);
+      updated[0].notes = serializedNotes;
 
       emailStatus = await sendInstitutionApprovedEmail({
         adminName: targetName,
@@ -157,6 +148,17 @@ export async function POST(
         `Status transitioned from ${currentInst.status} to ${status}`,
         status === 'suspended' ? 'warning' : 'info',
       ]
+    );
+
+    await Promise.all(
+      [
+        `api_inst_profile_root_${id}`,
+        `api_inst_profile_public_${id}`,
+        'api_institutions',
+        'api_dashboard',
+        'api_superadmin_analysis',
+        `tenant_ctx_${id}`,
+      ].map((key) => invalidateCacheAsync(key))
     );
 
     return NextResponse.json({

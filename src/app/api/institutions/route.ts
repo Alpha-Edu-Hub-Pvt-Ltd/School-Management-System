@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     const search = searchParams.get('search') || '';
     const status = searchParams.get('status') || '';
     const plan = searchParams.get('plan') || '';
+    const forceRefresh = searchParams.get('refresh') === '1';
 
     const cacheKey = `api_institutions_public_${search}_${status}_${plan}`;
     const { data: payload, hit } = await withCachedQuery(cacheKey, 60, async () => {
@@ -54,7 +55,7 @@ export async function GET(request: Request) {
 
       const institutions = await query(sql, params);
       return { success: true, institutions: institutions.map(publicInstitution) };
-    });
+    }, { bypassCache: forceRefresh });
 
     return NextResponse.json(payload, {
       headers: {

@@ -1,6 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildSuperAdminProvisionUrl,
   buildSuperAdminTabUrl,
   DEFAULT_SUPERADMIN_TAB,
   isNavigationTab,
@@ -71,6 +72,29 @@ describe('superadmin-tabs', () => {
     assert.equal(
       buildSuperAdminTabUrl('/new-superadmin', 'tab=backups&foo=bar', 'dashboard'),
       '/new-superadmin?foo=bar'
+    );
+    assert.equal(
+      buildSuperAdminTabUrl('/new-superadmin', 'tab=institutions&provision=1', 'payments'),
+      '/new-superadmin?tab=payments'
+    );
+  });
+
+  it('builds provisioning URLs while preserving active tab and search params', () => {
+    assert.equal(
+      buildSuperAdminProvisionUrl('/new-superadmin', '', true),
+      '/new-superadmin?provision=1'
+    );
+    assert.equal(
+      buildSuperAdminProvisionUrl('/new-superadmin', 'tab=institutions', true),
+      '/new-superadmin?tab=institutions&provision=1'
+    );
+    assert.equal(
+      buildSuperAdminProvisionUrl('/new-superadmin', 'tab=institutions&provision=1', false),
+      '/new-superadmin?tab=institutions'
+    );
+    assert.equal(
+      buildSuperAdminProvisionUrl('/new-superadmin', 'provision=1', false),
+      '/new-superadmin'
     );
   });
 });
