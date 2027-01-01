@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Clock,
@@ -13,16 +13,30 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { departmentRoleLabel } from '@/lib/rms';
+import { ALLOWED_TICKET_STATUSES, departmentRoleLabel } from '@/lib/rms';
+import { useInstitution } from '@/context/InstitutionContext';
 import { useToast } from '@/context/ToastContext';
+
+async function safeParseJson(res: Response): Promise<any> {
+  try {
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
 
 export function TicketsWorkspace() {
   const { showToast } = useToast();
+  const { institution } = useInstitution();
+  const activeInstId = institution?.id || '';
+
   const [tickets, setTickets] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [listError, setListError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<string>('');
   const [messages, setMessages] = useState<any[]>([]);
   const [threadLoading, setThreadLoading] = useState(false);
+  const [threadError, setThreadError] = useState<string | null>(null);
 
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [categoryFilter, setCategoryFilter] = useState('ALL');
@@ -30,6 +44,9 @@ export function TicketsWorkspace() {
   const [replyText, setReplyText] = useState('');
   const [isInternalNote, setIsInternalNote] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef<string | null>(null);
+  const listSeqRef = useRef(0);
+  const threadSeqRef = useRef(0);
 
   const [isNewOpen, setIsNewOpen] = useState(false);
   const [newForm, setNewForm] = useState({
@@ -40,47 +57,122 @@ export function TicketsWorkspace() {
     is_anonymous: false,
   });
 
-  const loadTickets = async () => {
-    try {
-      setLoading(true);
-      const res = await fetch('/api/institution/tickets');
-      const json = await res.json();
-      if (json.success) {
-        const list = json.tickets || [];
-        setTickets(list);
-        if (list.length > 0 && (!selectedId || !list.some((t: any) => t.id === selectedId))) {
-          setSelectedId(list[0].id);
+  const buildTicketUrl = useCallback(
+    (path: string) =>
+      activeInstId
+        ? `${path}${path.includes('?') ? '&' : '?'}institutionId=${encodeURIComponent(activeInstId)}`
+        : path,
+    [activeInstId]
+  );
+
+  const loadTickets = useCallback(
+    async (preserveSelectionId?: string) => {
+      const seq = ++listSeqRef.current;
+      try {
+        setLoading(true);
+        setListError(null);
+        const res = await fetch(buildTicketUrl('/api/institution/tickets'), { cache: 'no-store' });
+        const json = await safeParseJson(res);
+        if (seq !== listSeqRef.current) return;
+
+        if (!res.ok || !json?.success) {
+          const errMsg = json?.error || `Failed to load grievances (${res.status}).`;
+          setListError(errMsg);
+          showToast(errMsg, 'error');
+          return;
         }
-      }
-    } catch {
-      showToast('Failed to load grievances.', 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
 
-  const loadThread = async (ticketId: string) => {
-    if (!ticketId) return;
-    try {
-      setThreadLoading(true);
-      const res = await fetch(`/api/institution/tickets/${ticketId}`);
-      const json = await res.json();
-      if (json.success) {
-        setMessages(json.messages || []);
+        const list = Array.isArray(json.tickets) ? json.tickets : [];
+        setTickets(list);
+        setSelectedId((prev) => {
+          const target = preserveSelectionId ?? prev;
+          if (target && list.some((t: any) => t.id === target)) return target;
+          return list[0]?.id || '';
+        });
+      } catch {
+        if (seq !== listSeqRef.current) return;
+        const errMsg = 'Unable to reach grievance service. Please try again.';
+        setListError(errMsg);
+        showToast(errMsg, 'error');
+      } finally {
+        if (seq === listSeqRef.current) setLoading(false);
       }
-    } finally {
-      setThreadLoading(false);
-    }
-  };
+    },
+    [buildTicketUrl, showToast]
+  );
+
+  const loadThread = useCallback(
+    async (ticketId: string) => {
+      if (!ticketId) {
+        setMessages([]);
+        setThreadError(null);
+        return;
+      }
+      const seq = ++threadSeqRef.current;
+      try {
+        setThreadLoading(true);
+        setThreadError(null);
+        const res = await fetch(
+          buildTicketUrl(`/api/institution/tickets/${encodeURIComponent(ticketId)}`),
+          { cache: 'no-store' }
+        );
+        const json = await safeParseJson(res);
+        if (seq !== threadSeqRef.current) return;
+
+        if (!res.ok || !json?.success) {
+          const errMsg = json?.error || `Failed to load ticket thread (${res.status}).`;
+          setMessages([]);
+          setThreadError(errMsg);
+          showToast(errMsg, 'error');
+          return;
+        }
+
+        setMessages(Array.isArray(json.messages) ? json.messages : []);
+        if (json.ticket) {
+          setTickets((prev) =>
+            prev.map((t) => (t.id === json.ticket.id ? { ...t, ...json.ticket } : t))
+          );
+        }
+      } catch {
+        if (seq !== threadSeqRef.current) return;
+        const errMsg = 'Unable to load ticket thread. Please try again.';
+        setMessages([]);
+        setThreadError(errMsg);
+        showToast(errMsg, 'error');
+      } finally {
+        if (seq === threadSeqRef.current) setThreadLoading(false);
+      }
+    },
+    [buildTicketUrl, showToast]
+  );
 
   useEffect(() => {
-    loadTickets();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    setTickets([]);
+    setSelectedId('');
+    setMessages([]);
+    setThreadError(null);
+    void loadTickets('');
+  }, [activeInstId, loadTickets]);
 
   useEffect(() => {
-    if (selectedId) loadThread(selectedId);
-  }, [selectedId]);
+    setMessages([]);
+    setThreadError(null);
+    if (selectedId) {
+      void loadThread(selectedId);
+    }
+  }, [selectedId, loadThread]);
+
+  const mergeTicketUpdate = (updatedTicket: any) => {
+    if (!updatedTicket?.id) return;
+    setTickets((prev) =>
+      prev.map((t) => (t.id === updatedTicket.id ? { ...t, ...updatedTicket } : t))
+    );
+  };
+
+  const appendMessageUnique = (msg: any) => {
+    if (!msg?.id) return;
+    setMessages((prev) => (prev.some((m) => m.id === msg.id) ? prev : [...prev, msg]));
+  };
 
   const filteredTickets = useMemo(() => {
     return tickets.filter((t) => {
@@ -95,104 +187,156 @@ export function TicketsWorkspace() {
     [tickets, selectedId]
   );
 
+  const canForwardCurrent =
+    Boolean(currentTicket) &&
+    currentTicket.status !== 'RESOLVED' &&
+    currentTicket.status !== 'CLOSED' &&
+    currentTicket.assigned_department_role !== currentTicket.target_department_role;
+
+  const setBusyLock = (value: string | null) => {
+    busyRef.current = value;
+    setBusy(value);
+  };
+
   const handleForward = async () => {
-    if (!currentTicket) return;
+    if (!currentTicket || busyRef.current) return;
+    const ticketId = currentTicket.id;
+    const targetDept = currentTicket.target_department_role;
     try {
-      setBusy('forward');
-      const res = await fetch(`/api/institution/tickets/${currentTicket.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'forward' }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        showToast(`Forwarded to ${departmentRoleLabel(currentTicket.target_department_role)}`, 'success');
-        await loadTickets();
-        await loadThread(currentTicket.id);
-      } else {
-        showToast(json.error || 'Failed to forward ticket.', 'error');
+      setBusyLock('forward');
+      const res = await fetch(
+        buildTicketUrl(`/api/institution/tickets/${encodeURIComponent(ticketId)}`),
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'forward' }),
+        }
+      );
+      const json = await safeParseJson(res);
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || `Failed to forward ticket (${res.status}).`, 'error');
+        return;
       }
+      if (json.ticket) mergeTicketUpdate(json.ticket);
+      if (json.message) appendMessageUnique(json.message);
+      showToast(`Forwarded to ${departmentRoleLabel(targetDept)}`, 'success');
+      await loadTickets(ticketId);
+      await loadThread(ticketId);
+    } catch {
+      showToast('Network error while forwarding ticket.', 'error');
     } finally {
-      setBusy(null);
+      setBusyLock(null);
     }
   };
 
   const handleStatusChange = async (nextStatus: string) => {
-    if (!currentTicket) return;
+    if (!currentTicket || busyRef.current || nextStatus === currentTicket.status) return;
+    const ticketId = currentTicket.id;
     try {
-      setBusy('status');
-      const res = await fetch(`/api/institution/tickets/${currentTicket.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'status', status: nextStatus }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        showToast(`Status updated to ${nextStatus}`, 'success');
-        await loadTickets();
-      } else {
-        showToast(json.error || 'Failed to update status.', 'error');
+      setBusyLock('status');
+      const res = await fetch(
+        buildTicketUrl(`/api/institution/tickets/${encodeURIComponent(ticketId)}`),
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'status', status: nextStatus }),
+        }
+      );
+      const json = await safeParseJson(res);
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || `Failed to update status (${res.status}).`, 'error');
+        return;
       }
+      if (json.ticket) mergeTicketUpdate(json.ticket);
+      if (json.message) appendMessageUnique(json.message);
+      showToast(`Status updated to ${nextStatus.replace(/_/g, ' ')}`, 'success');
+      await loadTickets(ticketId);
+      if (json.message) {
+        await loadThread(ticketId);
+      }
+    } catch {
+      showToast('Network error while updating ticket status.', 'error');
     } finally {
-      setBusy(null);
+      setBusyLock(null);
     }
   };
 
   const handleReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentTicket || !replyText.trim()) return;
+    const trimmed = replyText.trim();
+    if (!currentTicket || !trimmed || busyRef.current) return;
+    const ticketId = currentTicket.id;
     try {
-      setBusy('reply');
-      const res = await fetch(`/api/institution/tickets/${currentTicket.id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'reply',
-          body: replyText.trim(),
-          is_internal_note: isInternalNote,
-        }),
-      });
-      const json = await res.json();
-      if (json.success) {
-        setReplyText('');
-        setIsInternalNote(false);
-        await loadThread(currentTicket.id);
-        await loadTickets();
-      } else {
-        showToast(json.error || 'Failed to send reply.', 'error');
+      setBusyLock('reply');
+      const res = await fetch(
+        buildTicketUrl(`/api/institution/tickets/${encodeURIComponent(ticketId)}`),
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'reply',
+            body: trimmed,
+            is_internal_note: isInternalNote,
+          }),
+        }
+      );
+      const json = await safeParseJson(res);
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || `Failed to send reply (${res.status}).`, 'error');
+        return;
       }
+      setReplyText('');
+      setIsInternalNote(false);
+      if (json.ticket) mergeTicketUpdate(json.ticket);
+      if (json.message) appendMessageUnique(json.message);
+      if (json.deduplicated) {
+        showToast('Reply already recorded.', 'success');
+      }
+      await loadThread(ticketId);
+      await loadTickets(ticketId);
+    } catch {
+      showToast('Network error while sending reply.', 'error');
     } finally {
-      setBusy(null);
+      setBusyLock(null);
     }
   };
 
   const handleCreateTicket = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (busyRef.current) return;
     try {
-      setBusy('create');
-      const res = await fetch('/api/institution/tickets', {
+      setBusyLock('create');
+      const res = await fetch(buildTicketUrl('/api/institution/tickets'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(newForm),
       });
-      const json = await res.json();
-      if (json.success) {
-        setIsNewOpen(false);
-        setNewForm({ subject: '', description: '', category: 'ACADEMICS', priority: 'NORMAL', is_anonymous: false });
-        showToast(`Ticket ${json.ticket?.ticket_number || ''} created`, 'success');
-        await loadTickets();
-        if (json.ticket?.id) setSelectedId(json.ticket.id);
-      } else {
-        showToast(json.error || 'Failed to create ticket.', 'error');
+      const json = await safeParseJson(res);
+      if (!res.ok || !json?.success) {
+        showToast(json?.error || `Failed to create ticket (${res.status}).`, 'error');
+        return;
       }
+      setIsNewOpen(false);
+      setNewForm({
+        subject: '',
+        description: '',
+        category: 'ACADEMICS',
+        priority: 'NORMAL',
+        is_anonymous: false,
+      });
+      showToast(`Ticket ${json.ticket?.ticket_number || ''} created`, 'success');
+      await loadTickets(json.ticket?.id);
+    } catch {
+      showToast('Network error while creating ticket.', 'error');
     } finally {
-      setBusy(null);
+      setBusyLock(null);
     }
   };
 
   const formatSla = (ticket: any) => {
     if (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED') return { text: 'Closed', overdue: false };
     const diffMs = new Date(ticket.sla_due_at).getTime() - Date.now();
+    if (Number.isNaN(diffMs)) return { text: '—', overdue: false };
     if (diffMs < 0) {
       const hrs = Math.abs(Math.round(diffMs / 3600000));
       return { text: `Overdue ${hrs}h`, overdue: true };
@@ -212,7 +356,7 @@ export function TicketsWorkspace() {
             className="h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-slate-700 font-medium"
           >
             <option value="ALL">All Statuses</option>
-            {['OPEN', 'IN_REVIEW', 'FORWARDED', 'AWAITING_USER', 'RESOLVED', 'CLOSED'].map((st) => (
+            {ALLOWED_TICKET_STATUSES.map((st) => (
               <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>
             ))}
           </select>
@@ -238,6 +382,19 @@ export function TicketsWorkspace() {
           <span>New Grievance</span>
         </button>
       </div>
+
+      {listError && (
+        <div className="px-4 py-2.5 rounded-xl border border-rose-200 bg-rose-50 text-rose-700 text-xs flex items-center justify-between gap-2">
+          <span>{listError}</span>
+          <button
+            type="button"
+            onClick={() => void loadTickets()}
+            className="font-semibold underline cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Split View */}
       <div className="grid grid-cols-1 lg:grid-cols-[320px_minmax(0,1fr)] gap-4 items-start">
@@ -324,12 +481,12 @@ export function TicketsWorkspace() {
                 </div>
 
                 <div className="flex items-center gap-2 flex-wrap">
-                  {currentTicket.assigned_department_role !== currentTicket.target_department_role && (
+                  {canForwardCurrent && (
                     <button
                       type="button"
                       disabled={busy === 'forward'}
                       onClick={handleForward}
-                      className="h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="h-8 px-3 rounded-lg bg-amber-50 border border-amber-200 hover:bg-amber-100 text-amber-900 text-xs font-semibold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Forward className="w-3.5 h-3.5" />
                       <span>
@@ -344,9 +501,9 @@ export function TicketsWorkspace() {
                     value={currentTicket.status}
                     disabled={busy === 'status'}
                     onChange={(e) => handleStatusChange(e.target.value)}
-                    className="h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer"
+                    className="h-8 px-2.5 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50"
                   >
-                    {['OPEN', 'IN_REVIEW', 'FORWARDED', 'AWAITING_USER', 'RESOLVED', 'CLOSED', 'REOPENED'].map((st) => (
+                    {ALLOWED_TICKET_STATUSES.map((st) => (
                       <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>
                     ))}
                   </select>
@@ -373,6 +530,17 @@ export function TicketsWorkspace() {
               <div className="p-5 space-y-3 max-h-72 overflow-y-auto">
                 {threadLoading ? (
                   <div className="py-6 text-center text-xs text-slate-400">Loading thread...</div>
+                ) : threadError ? (
+                  <div className="py-6 text-center text-xs text-rose-600 space-y-2">
+                    <div>{threadError}</div>
+                    <button
+                      type="button"
+                      onClick={() => void loadThread(currentTicket.id)}
+                      className="font-semibold underline cursor-pointer"
+                    >
+                      Retry
+                    </button>
+                  </div>
                 ) : messages.length === 0 ? (
                   <div className="py-6 text-center text-xs text-slate-400 flex items-center justify-center gap-1.5">
                     <MessageSquare className="w-3.5 h-3.5" />
