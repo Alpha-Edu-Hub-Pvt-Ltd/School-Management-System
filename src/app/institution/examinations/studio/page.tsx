@@ -277,6 +277,13 @@ function ExaminationStudioContent() {
     if (form.status !== 'Draft' && unionSubjects.length === 0) {
       return notify('Assign at least one subject to at least one class before scheduling.', 'error');
     }
+    for (const sub of unionSubjects) {
+      const maxM = Number(sub.max_marks);
+      const passM = Number(sub.passing_marks);
+      if (!Number.isFinite(maxM) || maxM <= 0 || !Number.isFinite(passM) || passM < 0 || passM > maxM) {
+        return notify(`Invalid marks for ${sub.name}: passing marks must be between 0 and max marks (${maxM}).`, 'error');
+      }
+    }
 
     const derivedGrades = Array.from(new Set(selectedClsObjs.map((c) => c.assigned_grade)));
     const derivedSections = Array.from(new Set(selectedClsObjs.map((c) => c.assigned_section || 'A')));
@@ -327,7 +334,7 @@ function ExaminationStudioContent() {
                 String(p.subject || '').toLowerCase() === sub.name.toLowerCase()
             );
             if (!already) {
-              await fetch('/api/institution/examinations/papers', {
+              const paperRes = await fetch('/api/institution/examinations/papers', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -341,8 +348,15 @@ function ExaminationStudioContent() {
                   passing_marks: sub.passing_marks,
                   exam_mode: sub.exam_mode || 'Written',
                   exam_date: form.start_date || new Date().toISOString().slice(0, 10),
+                  start_time: '09:00 AM',
+                  end_time: '12:00 PM',
+                  duration_minutes: 180,
                 }),
               });
+              const paperJson = await paperRes.json().catch(() => null);
+              if (!paperRes.ok || !paperJson?.success) {
+                return notify(paperJson?.error || `Failed to schedule ${sub.name} for ${clsObj.class_label}.`, 'error');
+              }
             }
           }
         }
@@ -446,6 +460,11 @@ function ExaminationStudioContent() {
     e.preventDefault();
     const nm = customSub.name.trim();
     if (!nm || !activeClassId) return;
+    const maxM = Number(customSub.max_marks) || 100;
+    const passM = Number(customSub.passing_marks);
+    if (maxM <= 0 || !Number.isFinite(passM) || passM < 0 || passM > maxM) {
+      return notify('Passing marks must be between 0 and Max marks.', 'error');
+    }
     if (activeClassSubjects.some((s) => s.name.toLowerCase() === nm.toLowerCase())) {
       return notify(`${nm} is already assigned to this class.`, 'error');
     }
@@ -456,8 +475,8 @@ function ExaminationStudioContent() {
         {
           name: nm,
           code: nm.slice(0, 4).toUpperCase(),
-          max_marks: Number(customSub.max_marks) || 100,
-          passing_marks: Number(customSub.passing_marks) ?? 33,
+          max_marks: maxM,
+          passing_marks: passM,
           exam_mode: customSub.exam_mode || 'Written',
         },
       ],
@@ -475,7 +494,7 @@ function ExaminationStudioContent() {
   }
 
   return (
-    <div className="space-y-5 max-w-7xl mx-auto pb-14">
+    <div className="space-y-5 max-w-7xl mx-auto pb-28">
       {toast && (
         <div
           role="alert"
