@@ -1,5 +1,6 @@
 'use client';
 
+import { calculateSaasTotals, formatINR } from '@/lib/billing-math';
 import React, { useState, useEffect } from 'react';
 import {
   X,
@@ -150,8 +151,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
   const monthlyGross = studentSubtotal + staffSubtotal + baseFee + addonsSubtotal;
   const isAnnual = billingCycle === 'annual';
   const discountMultiplier = isAnnual ? 0.85 : 1; // 15% discount on annual
-  const calculatedTotal = Math.round(monthlyGross * discountMultiplier);
-  const annualTotal = calculatedTotal * 12;
+  const { monthlyTotal: calculatedTotal, annualTotal } = calculateSaasTotals(monthlyGross, discountMultiplier);
 
   const toggleAddon = (id: string) => {
     setActiveAddons((prev) =>
@@ -290,7 +290,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 Student Seat Fee (₹ / student / month)
               </label>
               <span className="tabular-nums text-xs font-medium text-[#2563eb]">
-                Subtotal: ₹{studentSubtotal.toLocaleString('en-IN')}/mo
+                Subtotal: ₹{formatINR(studentSubtotal)}/mo
               </span>
             </div>
 
@@ -348,7 +348,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 />
               </div>
               <span className="text-[11px] text-slate-400 block tabular-nums">
-                Subtotal: ₹{staffSubtotal.toLocaleString('en-IN')}/mo
+                Subtotal: ₹{formatINR(staffSubtotal)}/mo
               </span>
             </div>
 
@@ -370,7 +370,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                 />
               </div>
               <span className="text-[11px] text-slate-400 block tabular-nums">
-                Subtotal: ₹{baseFee.toLocaleString('en-IN')}/mo
+                Subtotal: ₹{formatINR(baseFee)}/mo
               </span>
             </div>
           </div>
@@ -380,7 +380,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-slate-800">Enabled Add-on Modules</span>
               <span className="tabular-nums text-xs font-medium text-emerald-600">
-                +₹{addonsSubtotal.toLocaleString('en-IN')}/mo
+                +₹{formatINR(addonsSubtotal)}/mo
               </span>
             </div>
 
@@ -419,7 +419,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
 
                     <div className="text-right shrink-0 ml-3 tabular-nums">
                       <span className="text-xs font-medium text-slate-900 block">
-                        +₹{mod.price.toLocaleString('en-IN')}
+                        +₹{formatINR(mod.price)}
                       </span>
                       <span className="text-[10.5px] text-slate-400">/ month</span>
                     </div>
@@ -483,7 +483,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   Contract Monthly Total
                 </span>
                 <span className="text-xl font-medium text-slate-900 tabular-nums block mt-0.5">
-                  ₹{calculatedTotal.toLocaleString('en-IN')}{' '}
+                  ₹{formatINR(calculatedTotal)}{' '}
                   <span className="text-xs font-normal text-slate-400">/ month</span>
                 </span>
               </div>
@@ -492,7 +492,7 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
                   Annual Run-Rate
                 </span>
                 <span className="text-sm font-medium text-emerald-700 block mt-0.5">
-                  ₹{annualTotal.toLocaleString('en-IN')} / yr
+                  ₹{formatINR(annualTotal)} / yr
                 </span>
               </div>
             </div>
@@ -500,15 +500,15 @@ export const SetBillingModal: React.FC<SetBillingModalProps> = ({
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] text-slate-600 tabular-nums">
               <div>
                 <span className="text-slate-400 block text-[10px]">Student Seats</span>
-                <span className="font-medium text-slate-800">₹{studentSubtotal.toLocaleString('en-IN')}</span>
+                <span className="font-medium text-slate-800">₹{formatINR(studentSubtotal)}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px]">Staff Seats</span>
-                <span className="font-medium text-slate-800">₹{staffSubtotal.toLocaleString('en-IN')}</span>
+                <span className="font-medium text-slate-800">₹{formatINR(staffSubtotal)}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px]">Add-ons</span>
-                <span className="font-medium text-slate-800">₹{addonsSubtotal.toLocaleString('en-IN')}</span>
+                <span className="font-medium text-slate-800">₹{formatINR(addonsSubtotal)}</span>
               </div>
               <div>
                 <span className="text-slate-400 block text-[10px]">Cadence Discount</span>
