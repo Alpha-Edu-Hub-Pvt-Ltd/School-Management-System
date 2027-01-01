@@ -17,7 +17,6 @@ import {
   Briefcase,
   Megaphone,
   BarChart2,
-  Settings,
   GraduationCap,
   LogOut,
   Loader2,
@@ -342,7 +341,6 @@ export const InstitutionSidebar: React.FC = () => {
           { label: 'Notices', href: '/institution/notices', icon: Megaphone },
           { label: 'Grievances & Tasks', href: '/institution/grievances', icon: MessageSquareWarning },
           { label: 'Activity & Logs', href: '/institution/activity-logs', icon: Activity },
-          { label: 'Settings', href: '/institution/settings', icon: Settings },
         ],
       },
     ];
