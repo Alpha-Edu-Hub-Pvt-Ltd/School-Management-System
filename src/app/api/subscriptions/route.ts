@@ -6,7 +6,7 @@ import { requireSuperAdmin } from '@/lib/auth/guards';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'payments:manage');
   if (!auth.ok) return auth.response;
 
   try {

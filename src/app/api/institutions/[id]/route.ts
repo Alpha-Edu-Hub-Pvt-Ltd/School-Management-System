@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { invalidateCache } from '@/lib/cache';
 import { isValidUUID } from '@/lib/tenant';
-import { requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
+import { requireRootOwner, requireSuperAdmin, requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
 import { isTenantFolderKey } from '@/lib/storage/keys';
 import { normalizeCampusTag } from '@/lib/campus-login-id';
@@ -14,7 +14,7 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {
@@ -44,7 +44,9 @@ export async function PUT(
 ) {
   try {
     const { id } = await params;
-    const auth = await requireSuperAdminOrInstitutionAdmin(request, id);
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, id, {
+      platformPermission: 'institutions:manage',
+    });
     if (!auth.ok) return auth.response;
 
     if (!id || !isValidUUID(id)) {
@@ -315,7 +317,7 @@ export async function PATCH(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {
@@ -361,7 +363,7 @@ export async function DELETE(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireRootOwner(request);
   if (!auth.ok) return auth.response;
 
   try {

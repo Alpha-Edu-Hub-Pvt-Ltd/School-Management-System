@@ -486,8 +486,8 @@ export default function SuperAdminDashboard() {
           ) : currentTab === 'root-audit' && isRootOwner ? (
             /* Root Owner Only: Root Audit Trail & Impersonation Log */
             <RootAuditView />
-          ) : currentTab === 'users' ? (
-            /* Dedicated Platform Users View */
+          ) : currentTab === 'users' && isRootOwner ? (
+            /* Root Owner Only: Dedicated Platform Users View */
             <PlatformUsersView />
           ) : currentTab === 'settings' ? (
             /* Dedicated Settings & Health View */

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { requireInstitutionTenant } from '@/lib/auth/guards';
+import { requireInstitutionTenant, hasPlatformPermission } from '@/lib/auth/guards';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,9 +11,11 @@ export async function GET(request: Request) {
     const queryInstId = searchParams.get('institutionId') || searchParams.get('institution_id');
     const all = searchParams.get('all') === 'true';
 
-    const auth = await requireInstitutionTenant(request, queryInstId);
+    const auth = await requireInstitutionTenant(request, queryInstId, {
+      platformPermission: 'support:manage',
+    });
     if (!auth.ok) return auth.response;
-    if (all && !auth.actor.isSuperAdmin) {
+    if (all && !hasPlatformPermission(auth.actor, 'support:manage')) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
@@ -106,7 +108,9 @@ export async function PATCH(request: Request) {
     const body = await request.json();
     const { id, status, resolution } = body;
 
-    const auth = await requireInstitutionTenant(request);
+    const auth = await requireInstitutionTenant(request, undefined, {
+      platformPermission: 'support:manage',
+    });
     if (!auth.ok) return auth.response;
 
     if (!id || !isValidUUID(id)) {
@@ -116,7 +120,7 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const res = auth.actor.isSuperAdmin
+    const res = hasPlatformPermission(auth.actor, 'support:manage')
       ? await query(
           `UPDATE institution_support_queries
            SET status = COALESCE($1, status), resolution = COALESCE($2, resolution), updated_at = NOW()

@@ -61,7 +61,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   const governanceNav = [
-    { id: 'users' as NavigationTab, label: 'Platform Users', icon: Users2 },
     { id: 'settings' as NavigationTab, label: 'System Health', icon: Settings },
     { id: 'audit-logs' as NavigationTab, label: 'Security & Audit Logs', icon: ShieldCheck },
     { id: 'support' as NavigationTab, label: 'Support & Tickets', icon: Headphones },
@@ -185,6 +184,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <nav className="space-y-1">
               {[
+                { id: 'users' as NavigationTab, label: 'Platform Users', icon: Users2 },
                 { id: 'analytics' as NavigationTab, label: 'Analysis', icon: BarChart3 },
                 { id: 'destructive-finance' as NavigationTab, label: 'Destructive & Finance', icon: ShieldAlert },
                 { id: 'backups' as NavigationTab, label: 'Backups & Recovery', icon: Database },

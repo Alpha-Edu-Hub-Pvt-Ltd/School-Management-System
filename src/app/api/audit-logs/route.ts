@@ -6,7 +6,9 @@ import { requireSuperAdminOrInstitutionAdmin } from '@/lib/auth/guards';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdminOrInstitutionAdmin(request);
+  const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+    platformPermission: 'audit:read',
+  });
   if (!auth.ok) return auth.response;
 
   try {

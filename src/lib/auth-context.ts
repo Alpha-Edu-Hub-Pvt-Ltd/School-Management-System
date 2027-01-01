@@ -241,6 +241,8 @@ export interface AuthenticatedContext {
   role: RoleType;
   email: string;
   tenantId: string | null;
+  isRootOwner?: boolean;
+  platformPermissions?: string[];
   user: {
     firstName: string;
     lastName: string;
@@ -269,6 +271,20 @@ export const getAuthenticatedContext = serverCache(async (): Promise<Authenticat
     return null;
   }
 
+  const isSuperAdmin = auth.role === 'SUPER_ADMIN';
+  let isRootOwner = false;
+  let platformPermissions: string[] | undefined;
+
+  if (isSuperAdmin) {
+    const { getPlatformUserAccess } = await import('@/lib/auth/account-status');
+    const access = await getPlatformUserAccess(auth.userId, auth.email);
+    if (!access.allowed) {
+      return null;
+    }
+    isRootOwner = access.isRootOwner;
+    platformPermissions = access.permissions;
+  }
+
   const [dbUser, tenantMeta, academicYear] = await Promise.all([
     getCachedUserProfile(auth.userId),
     auth.tenantId ? getCachedTenantMeta(auth.tenantId) : null,
@@ -286,6 +302,8 @@ export const getAuthenticatedContext = serverCache(async (): Promise<Authenticat
     role: auth.role,
     email,
     tenantId: auth.tenantId || null,
+    isRootOwner: isSuperAdmin ? isRootOwner : false,
+    platformPermissions,
     user: {
       firstName,
       lastName,

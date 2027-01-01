@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
-import { isAuthorizedSuperAdminEmail } from '@/lib/auth/superadmin';
+import { query, getHttpErrorStatus } from '@/lib/db';
+import { isAuthorizedSuperAdminEmail, isRootOwnerEmail } from '@/lib/auth/superadmin';
+import { isAccountDisabled } from '@/lib/auth/account-status';
 import { isGoogleOAuthEnabled } from '@/lib/security/feature-gates';
 import { issueRefreshToken } from '@/lib/auth/refresh-tokens';
 import { Role, type RoleType, type UserSession } from '@/types';
@@ -24,13 +25,43 @@ interface ResolvedDbUser {
 
 async function resolveUserByEmail(email: string): Promise<ResolvedDbUser | null> {
   if (isAuthorizedSuperAdminEmail(email)) {
-    const rows = await query<{ id: string; full_name: string | null }>(
-      `SELECT id, full_name FROM platform_users WHERE LOWER(email) = $1 LIMIT 1`,
-      [email]
-    ).catch(fallbackOnOptionalError([]));
-    const parts = String(rows[0]?.full_name || 'Super Admin').trim().split(/\s+/);
+    const isRoot = isRootOwnerEmail(email);
+    const normalizedEmail = email.trim().toLowerCase();
+    let rows: Array<{ id: string; full_name: string | null; status: string | null }> = [];
+    try {
+      rows = await query<{ id: string; full_name: string | null; status: string | null }>(
+        `SELECT id, full_name, status FROM platform_users WHERE LOWER(TRIM(email)) = $1 LIMIT 1`,
+        [normalizedEmail]
+      );
+    } catch {
+      if (!isRoot) return null;
+    }
+
+    const existing = rows[0];
+    if (existing) {
+      const status = String(existing.status || '').trim().toLowerCase();
+      if (!isRoot && (isAccountDisabled(status) || !['active', 'invited'].includes(status))) {
+        return null;
+      }
+      if (status === 'invited') {
+        await query(
+          `UPDATE platform_users SET status = 'active', last_active = NOW(), updated_at = NOW() WHERE id = $1 AND LOWER(COALESCE(status, '')) = 'invited'`,
+          [existing.id]
+        ).catch(() => {});
+      } else {
+        await query(
+          `UPDATE platform_users SET last_active = NOW() WHERE id = $1`,
+          [existing.id]
+        ).catch(() => {});
+      }
+    } else if (!isRoot) {
+      // Non-root accounts must have an explicit platform_users row and cannot receive synthetic access.
+      return null;
+    }
+
+    const parts = String(existing?.full_name || 'Super Admin').trim().split(/\s+/);
     return {
-      id: rows[0]?.id || `usr-sa-${email}`,
+      id: existing?.id || `usr-sa-${normalizedEmail}`,
       role: Role.SUPER_ADMIN,
       tenantId: 'global-platform-superadmin',
       firstName: parts[0] || 'Super',

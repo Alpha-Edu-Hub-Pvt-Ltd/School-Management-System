@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
-import { authenticateRequest } from '@/lib/auth/guards';
+import { authenticateRequest, hasPlatformPermission } from '@/lib/auth/guards';
 import { departmentRoleLabel } from '@/lib/rms';
 
 export const dynamic = 'force-dynamic';
 
 function canAccessTicket(actor: NonNullable<Awaited<ReturnType<typeof authenticateRequest>>>, t: any): boolean {
-  if (actor.isSuperAdmin || actor.isInstitutionAdmin) return true;
+  if (hasPlatformPermission(actor, 'support:manage') || actor.isInstitutionAdmin) return true;
   if (actor.role === 'finance' || actor.role === 'accountant') return t.assigned_department_role === 'FINANCE';
   if (actor.role === 'exam_controller') return t.assigned_department_role === 'EXAM_CONTROLLER';
   if (actor.role === 'operations') {

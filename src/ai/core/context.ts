@@ -89,7 +89,13 @@ export async function buildAIDashboardContext(
         break;
       }
       case 'SUPER_ADMIN': {
-        baseContext.superAdmin = await buildSuperAdminContext();
+        const canSeeTenants =
+          Boolean(userContext.isRootOwner) ||
+          userContext.permissions.includes('institutions:manage') ||
+          userContext.permissions.includes('onboarding:manage');
+        if (canSeeTenants) {
+          baseContext.superAdmin = await buildSuperAdminContext();
+        }
         break;
       }
       default:

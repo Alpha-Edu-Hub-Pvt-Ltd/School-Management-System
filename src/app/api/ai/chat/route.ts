@@ -239,7 +239,11 @@ export async function POST(request: Request) {
       name: auth.user.fullName || auth.user.firstName || 'User',
       email: auth.user.email,
       currentPath: typeof currentPath === 'string' ? currentPath : '/',
-      permissions: getPermissionsForRole(auth.role),
+      permissions:
+        auth.role === 'SUPER_ADMIN'
+          ? (auth.platformPermissions ?? [])
+          : getPermissionsForRole(auth.role),
+      isRootOwner: auth.isRootOwner === true,
     };
 
     const chatRequest: AIChatRequest = {

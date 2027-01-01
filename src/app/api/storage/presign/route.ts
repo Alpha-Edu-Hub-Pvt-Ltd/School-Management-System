@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
-import { requireAuthenticatedActor } from '@/lib/auth/guards';
+import { requireAuthenticatedActor, hasPlatformPermission } from '@/lib/auth/guards';
 import { rateLimit, extractClientIp } from '@/lib/rate-limit';
 import { getSignedR2Url, isR2Configured } from '@/lib/storage/r2';
 import { isValidUUID } from '@/lib/tenant';
@@ -83,7 +83,8 @@ export async function POST(request: Request) {
   const contentType = String(body?.contentType || '').trim().toLowerCase();
   const requestedInstId = typeof body?.institutionId === 'string' ? body.institutionId.trim() : '';
 
-  const targetTenantId = actor.isSuperAdmin && isValidUUID(requestedInstId)
+  const canCrossTenant = hasPlatformPermission(actor, 'institutions:manage');
+  const targetTenantId = canCrossTenant && isValidUUID(requestedInstId)
     ? requestedInstId
     : actor.tenantId;
 
@@ -153,7 +154,7 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: 'Object key is required.' }, { status: 400 });
   }
 
-  if (!actor.isSuperAdmin) {
+  if (!hasPlatformPermission(actor, 'institutions:manage')) {
     if (!actor.tenantId || !key.startsWith(`institutions/${actor.tenantId}/`)) {
       return NextResponse.json({ success: false, error: 'Forbidden: Cross-tenant file access denied.' }, { status: 403 });
     }

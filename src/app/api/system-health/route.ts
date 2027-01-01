@@ -5,7 +5,7 @@ import { requireSuperAdmin } from '@/lib/auth/guards';
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'audit:read');
   if (!auth.ok) return auth.response;
 
   const start = performance.now();

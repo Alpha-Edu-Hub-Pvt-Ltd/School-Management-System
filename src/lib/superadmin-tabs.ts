@@ -21,6 +21,7 @@ const VALID_TAB_SET: ReadonlySet<string> = new Set(NAVIGATION_TABS);
 
 export const ROOT_OWNER_ONLY_TABS: ReadonlySet<NavigationTab> = new Set<NavigationTab>([
   'analytics',
+  'users',
   'backups',
   'destructive-finance',
   'root-audit',

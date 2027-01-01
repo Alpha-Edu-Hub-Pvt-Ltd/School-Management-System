@@ -71,7 +71,7 @@ export async function getInstitutionApplicationsAction({
   page?: number;
   limit?: number;
 }) {
-  const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
+  const guard = await requireAuthGuard([Role.SUPER_ADMIN], { platformPermission: 'onboarding:manage' });
   if (!guard.success) {
     return { success: false, error: guard.error };
   }
@@ -129,7 +129,7 @@ export async function getInstitutionApplicationsAction({
  * Super Admin: Fetch single institution application with full details
  */
 export async function getInstitutionApplicationByIdAction(applicationId: string) {
-  const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
+  const guard = await requireAuthGuard([Role.SUPER_ADMIN], { platformPermission: 'onboarding:manage' });
   if (!guard.success) {
     return { success: false, error: guard.error };
   }
@@ -150,7 +150,7 @@ export async function getInstitutionApplicationByIdAction(applicationId: string)
  * Super Admin: Mark application as UNDER_REVIEW
  */
 export async function markApplicationUnderReviewAction(applicationId: string) {
-  const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
+  const guard = await requireAuthGuard([Role.SUPER_ADMIN], { platformPermission: 'onboarding:manage' });
   if (!guard.success) {
     return { success: false, error: guard.error };
   }
@@ -182,7 +182,7 @@ export async function markApplicationUnderReviewAction(applicationId: string) {
  * Super Admin: Approve institution application & issue 7-day activation link
  */
 export async function approveInstitutionApplicationAction(applicationId: string) {
-  const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
+  const guard = await requireAuthGuard([Role.SUPER_ADMIN], { platformPermission: 'onboarding:manage' });
   if (!guard.success) {
     return { success: false, error: guard.error };
   }
@@ -284,7 +284,7 @@ export async function rejectInstitutionApplicationAction({
   applicationId: string;
   reason: string;
 }) {
-  const guard = await requireAuthGuard([Role.SUPER_ADMIN]);
+  const guard = await requireAuthGuard([Role.SUPER_ADMIN], { platformPermission: 'onboarding:manage' });
   if (!guard.success) {
     return { success: false, error: guard.error };
   }

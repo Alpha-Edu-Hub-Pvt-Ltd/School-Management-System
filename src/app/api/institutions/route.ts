@@ -9,7 +9,7 @@ import { DEFAULT_INSTITUTION_STORAGE_GB, resolveInstitutionStorageQuotaGb } from
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {
@@ -74,7 +74,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {

@@ -1,10 +1,15 @@
-import { canUseAccount } from '@/lib/auth/account-status';
+import { canUseAccount, getPlatformUserAccess } from '@/lib/auth/account-status';
 import { isSessionRevoked } from '@/lib/session-revocation';
 import { NextResponse } from 'next/server';
 import { verifySessionToken as verifyRootJwtToken } from '@/lib/jwt';
 import { verifySessionToken as verifyInstitutionalToken } from '@/lib/auth/session';
 import { isValidUUID, resolveTenant } from '@/lib/tenant';
 import { isRootOwnerEmail } from '@/lib/auth/superadmin';
+import {
+  hasPlatformPermissionValue,
+  type PlatformPermission,
+  type PlatformPermissionRequirement,
+} from '@/lib/auth/platform-users';
 import { query } from '@/lib/db';
 
 type ResolvedTenantContext = Awaited<ReturnType<typeof resolveTenant>>;
@@ -26,9 +31,25 @@ export interface VerifiedActor {
     | 'student'
     | 'parent';
   isSuperAdmin: boolean;
+  isRootOwner?: boolean;
+  platformPermissions?: PlatformPermission[];
   isInstitutionAdmin: boolean;
   tenantId: string | null;
   mustChangePassword?: boolean;
+}
+
+/**
+ * Checks whether a verified actor satisfies a platform-level permission requirement.
+ * Root Owners always return true. Non-root super admins must hold the live permission
+ * loaded from PostgreSQL; all non-super-admin actors return false.
+ */
+export function hasPlatformPermission(
+  actor: Pick<VerifiedActor, 'isSuperAdmin' | 'isRootOwner' | 'platformPermissions' | 'email'>,
+  required: PlatformPermissionRequirement
+): boolean {
+  if (!actor.isSuperAdmin) return false;
+  const isRoot = actor.isRootOwner === true || isRootOwnerEmail(actor.email);
+  return hasPlatformPermissionValue(actor.platformPermissions, required, isRoot);
 }
 
 function getCookieFromRequest(request: Request, name: string): string | undefined {
@@ -72,14 +93,20 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
     const payload = await verifyRootJwtToken(sessionJwt);
     if (!payload) return null;
 
-    const issuedAt = payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat;
-    const [revoked, accountUsable] = await Promise.all([
-      isSessionRevoked(payload.sub, issuedAt),
-      canUseAccount(payload.sub, payload.role, payload.tenantId),
-    ]);
-    if (revoked || !accountUsable) return null;
-
     const normalized = payload.role.toUpperCase();
+    const isSuperAdmin = normalized === 'SUPER_ADMIN';
+    const issuedAt = payload.issuedAtMs ? payload.issuedAtMs / 1000 : payload.iat;
+    const [revoked, accountUsable, platformAccess] = await Promise.all([
+      isSessionRevoked(payload.sub, issuedAt),
+      isSuperAdmin
+        ? Promise.resolve(true)
+        : canUseAccount(payload.sub, payload.role, payload.tenantId, payload.email),
+      isSuperAdmin
+        ? getPlatformUserAccess(payload.sub, payload.email)
+        : Promise.resolve(null),
+    ]);
+    if (revoked || !accountUsable || (isSuperAdmin && !platformAccess?.allowed)) return null;
+
     const roleMap: Record<string, VerifiedActor['role']> = {
       SUPER_ADMIN: 'super_admin',
       ADMIN: 'institution_admin',
@@ -101,7 +128,9 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
       name: [payload.firstName, payload.lastName].filter(Boolean).join(' '),
       email: payload.email || '',
       role: mappedRole,
-      isSuperAdmin: normalized === 'SUPER_ADMIN',
+      isSuperAdmin,
+      isRootOwner: isSuperAdmin ? Boolean(platformAccess?.isRootOwner) : false,
+      platformPermissions: isSuperAdmin ? (platformAccess?.permissions ?? []) : undefined,
       isInstitutionAdmin: normalized === 'ADMIN',
       tenantId: payload.tenantId || null,
       mustChangePassword: payload.mustChangePassword === true,
@@ -112,17 +141,25 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   if (alphaSessionCookie) {
     const instSession = await verifyInstitutionalToken(alphaSessionCookie);
     if (instSession) {
-      const [revoked, accountUsable] = await Promise.all([
+      const isSuperAdmin = instSession.role === 'super_admin';
+      const [revoked, accountUsable, platformAccess] = await Promise.all([
         isSessionRevoked(instSession.userId, instSession.issuedAt / 1000),
-        canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null),
+        isSuperAdmin
+          ? Promise.resolve(true)
+          : canUseAccount(instSession.userId, instSession.role, instSession.institutionId ?? null, instSession.email),
+        isSuperAdmin
+          ? getPlatformUserAccess(instSession.userId, instSession.email)
+          : Promise.resolve(null),
       ]);
-      if (!revoked && accountUsable) {
+      if (!revoked && accountUsable && (!isSuperAdmin || platformAccess?.allowed)) {
         return {
           userId: instSession.userId,
           name: instSession.name,
           email: instSession.email || '',
           role: instSession.role,
-          isSuperAdmin: instSession.role === 'super_admin',
+          isSuperAdmin,
+          isRootOwner: isSuperAdmin ? Boolean(platformAccess?.isRootOwner) : false,
+          platformPermissions: isSuperAdmin ? (platformAccess?.permissions ?? []) : undefined,
           isInstitutionAdmin: instSession.role === 'institution_admin',
           tenantId: instSession.institutionId || null,
         };
@@ -133,8 +170,14 @@ export async function authenticateRequest(request: Request): Promise<VerifiedAct
   return null;
 }
 
+/**
+ * Requires an active Super Admin actor with the specified live platform permission.
+ * The permission parameter is mandatory so platform endpoints cannot accidentally
+ * bypass least-privilege checks.
+ */
 export async function requireSuperAdmin(
-  request: Request
+  request: Request,
+  requiredPermission: PlatformPermissionRequirement
 ): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
   const actor = await authenticateRequest(request);
   if (!actor) {
@@ -143,7 +186,7 @@ export async function requireSuperAdmin(
       response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }),
     };
   }
-  if (!actor.isSuperAdmin) {
+  if (!actor.isSuperAdmin || !hasPlatformPermission(actor, requiredPermission)) {
     return {
       ok: false,
       response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
@@ -153,13 +196,14 @@ export async function requireSuperAdmin(
 }
 
 /**
- * Restricts root-level founder capabilities (e.g. R2 database backups, recovery)
- * strictly to the verified root owner super admin account.
+ * Restricts root-level founder capabilities (e.g. R2 database backups, recovery,
+ * platform user governance, institution deletion, credential rotation) strictly to
+ * verified Root Owner accounts.
  */
 export async function requireRootOwner(
   request: Request
 ): Promise<{ ok: true; actor: VerifiedActor } | { ok: false; response: NextResponse }> {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'ROOT_OWNER');
   if (!auth.ok) return auth;
 
   if (!isRootOwnerEmail(auth.actor.email)) {
@@ -173,8 +217,9 @@ export async function requireRootOwner(
 
 export async function requireSuperAdminOrInstitutionAdmin(
   request: Request,
-  targetInstitutionId?: string,
-  options?: {
+  targetInstitutionId: string | undefined,
+  options: {
+    platformPermission: PlatformPermission;
     allowAccountant?: boolean;
     allowFinance?: boolean;
     allowAdmissions?: boolean;
@@ -190,6 +235,12 @@ export async function requireSuperAdminOrInstitutionAdmin(
     };
   }
   if (actor.isSuperAdmin) {
+    if (!hasPlatformPermission(actor, options.platformPermission)) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
     return { ok: true, actor };
   }
   const hasDepartmentRole =
@@ -233,6 +284,7 @@ export async function requireInstitutionTenant(
   request: Request,
   explicitTargetId?: string | null,
   options?: {
+    platformPermission?: PlatformPermission;
     allowAccountant?: boolean;
     allowFinance?: boolean;
     allowAdmissions?: boolean;
@@ -252,6 +304,13 @@ export async function requireInstitutionTenant(
   }
 
   if (actor.isSuperAdmin) {
+    const requiredPerm = options?.platformPermission ?? 'institutions:manage';
+    if (!hasPlatformPermission(actor, requiredPerm)) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
     if (explicitTargetId && !isValidUUID(explicitTargetId)) {
       return {
         ok: false,
@@ -304,7 +363,8 @@ export async function requireInstitutionTenant(
  */
 export async function requireTeacherAccess(
   request: Request,
-  requestedTeacherId?: string | null
+  requestedTeacherId?: string | null,
+  options?: { platformPermission?: PlatformPermission }
 ): Promise<
   | { ok: true; actor: VerifiedActor; effectiveTeacherId: string | null }
   | { ok: false; response: NextResponse }
@@ -318,6 +378,12 @@ export async function requireTeacherAccess(
   }
 
   if (actor.isSuperAdmin) {
+    if (!hasPlatformPermission(actor, options?.platformPermission ?? 'institutions:manage')) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
     return { ok: true, actor, effectiveTeacherId: requestedTeacherId?.trim() || null };
   }
 
@@ -352,7 +418,7 @@ export function isTeacherRecordAuthorized(
   actor: VerifiedActor,
   staffRow: { id?: string; institution_id?: string | null }
 ): boolean {
-  if (actor.isSuperAdmin) return true;
+  if (actor.isSuperAdmin) return hasPlatformPermission(actor, 'institutions:manage');
   if (!actor.tenantId || staffRow.institution_id !== actor.tenantId) return false;
   if (actor.isInstitutionAdmin) return true;
   if (actor.role === 'faculty') return staffRow.id === actor.userId;
@@ -361,7 +427,8 @@ export function isTeacherRecordAuthorized(
 
 export async function requireStudentAccess(
   request: Request,
-  requestedStudentId?: string | null
+  requestedStudentId?: string | null,
+  options?: { platformPermission?: PlatformPermission }
 ): Promise<
   | { ok: true; actor: VerifiedActor; effectiveStudentId: string | null; tenant: ResolvedTenantContext }
   | { ok: false; response: NextResponse }
@@ -375,6 +442,12 @@ export async function requireStudentAccess(
   }
 
   if (actor.isSuperAdmin) {
+    if (!hasPlatformPermission(actor, options?.platformPermission ?? 'institutions:manage')) {
+      return {
+        ok: false,
+        response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }),
+      };
+    }
     const tenant = await resolveTenant(request);
     return { ok: true, actor, effectiveStudentId: requestedStudentId?.trim() || null, tenant };
   }

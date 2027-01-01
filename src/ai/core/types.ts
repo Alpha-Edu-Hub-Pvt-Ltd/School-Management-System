@@ -8,6 +8,7 @@ export interface AIUserContext {
   email?: string;
   currentPath?: string;
   permissions: string[];
+  isRootOwner?: boolean;
 }
 
 export interface StudentDashboardContext {

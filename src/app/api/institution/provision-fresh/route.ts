@@ -7,7 +7,7 @@ import { requireSuperAdmin } from '@/lib/auth/guards';
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'institutions:manage');
   if (!auth.ok) return auth.response;
 
   try {

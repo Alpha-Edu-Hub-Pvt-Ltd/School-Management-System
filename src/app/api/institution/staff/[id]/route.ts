@@ -18,7 +18,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      platformPermission: 'institutions:manage',
+    });
     if (!auth.ok) return auth.response;
 
     const { id } = await params;
@@ -133,7 +135,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSuperAdminOrInstitutionAdmin(request);
+    const auth = await requireSuperAdminOrInstitutionAdmin(request, undefined, {
+      platformPermission: 'institutions:manage',
+    });
     if (!auth.ok) return auth.response;
 
     const { id } = await params;

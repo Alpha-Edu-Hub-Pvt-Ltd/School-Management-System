@@ -12,7 +12,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'onboarding:manage');
   if (!auth.ok) return auth.response;
   try {
     // 1. Fetch pending institutions awaiting approval
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireSuperAdmin(request);
+  const auth = await requireSuperAdmin(request, 'onboarding:manage');
   if (!auth.ok) return auth.response;
   try {
     const rl = await rateLimit({

@@ -27,20 +27,32 @@ for (const tool of ALL_TOOLS) {
   toolsByName.set(tool.name, tool);
 }
 
+import { hasPlatformPermissionValue } from '@/lib/auth/platform-users';
+
 /**
- * Returns the list of executable tools authorized for the user's role.
- * Enforces role isolation: Students cannot see or invoke Teacher/Admin tools.
+ * Returns the list of executable tools authorized for the user's role and platform permissions.
+ * Enforces role isolation and least-privilege permissions for non-root SUPER_ADMIN callers.
  */
-export function getToolsForRole(role: string): AITool[] {
+export function getToolsForRole(role: string, context?: Partial<Pick<AIUserContext, 'permissions' | 'isRootOwner'>>): AITool[] {
   const normalizedRole = role.toUpperCase();
-  return ALL_TOOLS.filter((t) => t.allowedRoles.includes(normalizedRole));
+  return ALL_TOOLS.filter((t) => {
+    if (!t.allowedRoles.includes(normalizedRole)) return false;
+    if (normalizedRole === 'SUPER_ADMIN' && t.requiredPlatformPermission) {
+      return hasPlatformPermissionValue(
+        context?.permissions,
+        t.requiredPlatformPermission,
+        Boolean(context?.isRootOwner)
+      );
+    }
+    return true;
+  });
 }
 
 /**
  * Converts authorized role tools into Groq / OpenAI compatible function calling specifications.
  */
-export function getGroqToolsForRole(role: string): GroqFunctionTool[] {
-  const tools = getToolsForRole(role);
+export function getGroqToolsForRole(role: string, context?: Partial<Pick<AIUserContext, 'permissions' | 'isRootOwner'>>): GroqFunctionTool[] {
+  const tools = getToolsForRole(role, context);
   return tools.map((t) => ({
     type: 'function',
     function: {
@@ -77,6 +89,22 @@ export async function executeTool(
       data: null,
       error: `Security Error: Role '${context.role}' is not authorized to execute '${toolName}'.`,
     };
+  }
+
+  // Enforce fine-grained platform permissions for non-root SUPER_ADMIN tools
+  if (normalizedRole === 'SUPER_ADMIN' && tool.requiredPlatformPermission) {
+    const allowed = hasPlatformPermissionValue(
+      context.permissions,
+      tool.requiredPlatformPermission,
+      Boolean(context.isRootOwner)
+    );
+    if (!allowed) {
+      return {
+        success: false,
+        data: null,
+        error: `Security Error: Missing required platform permission for '${toolName}'.`,
+      };
+    }
   }
 
   try {

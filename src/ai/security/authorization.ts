@@ -92,7 +92,8 @@ export function getPermissionsForRole(role: RoleType | string): string[] {
     case 'ADMIN':
       return ['admin:read', 'school:manage', 'users:view', 'reports:full'];
     case 'SUPER_ADMIN':
-      return ['superadmin:all', 'platform:manage'];
+      // Non-root platform permissions must always come live from PostgreSQL.
+      return [];
     default:
       return ['read:public'];
   }

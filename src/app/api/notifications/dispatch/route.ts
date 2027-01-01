@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { authenticateRequest } from '@/lib/auth/guards';
+import { authenticateRequest, hasPlatformPermission } from '@/lib/auth/guards';
 import {
   dispatchInstitutionalPush,
   PushCategory,
@@ -26,8 +26,12 @@ export async function POST(request: Request) {
       ? body.targetUserIds.map((id: unknown) => String(id || '').trim()).filter(Boolean)
       : [];
 
+    const canSuperAdminDispatch =
+      actor.isSuperAdmin &&
+      (hasPlatformPermission(actor, 'support:manage') ||
+        hasPlatformPermission(actor, 'institutions:manage'));
     const isAdminOrFaculty =
-      actor.isSuperAdmin || actor.isInstitutionAdmin || actor.role === 'faculty';
+      canSuperAdminDispatch || actor.isInstitutionAdmin || actor.role === 'faculty';
     const isDirectUserMessage =
       (actor.role === 'student' || actor.role === 'parent') &&
       targetUserIds.length > 0 &&
@@ -45,7 +49,7 @@ export async function POST(request: Request) {
     const category = ALLOWED_CATEGORIES.includes(body?.category)
       ? (body.category as PushCategory)
       : 'circular';
-    const targetInstId = actor.isSuperAdmin
+    const targetInstId = canSuperAdminDispatch
       ? String(body?.institutionId || actor.tenantId || '')
       : String(actor.tenantId || '');
 
