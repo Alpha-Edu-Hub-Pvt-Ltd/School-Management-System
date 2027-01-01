@@ -18,6 +18,7 @@ import {
   PaperFormState,
   DutyFormState,
 } from '@/components/institution/examinations/ExaminationModals';
+import { AssignedSeatsPrintModal } from '@/components/institution/examinations/AssignedSeatsPrintModal';
 
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 
@@ -68,6 +69,7 @@ export default function ExaminationsModule() {
   const [editingPaperId, setEditingPaperId] = useState<string | null>(null);
   const [isRoomModalOpen, setIsRoomModalOpen] = useState(false);
   const [isDutyModalOpen, setIsDutyModalOpen] = useState(false);
+  const [isSeatingPrintOpen, setIsSeatingPrintOpen] = useState(false);
 
   const currentYear = new Date().getFullYear();
   const yearOptions = [`${currentYear}-${currentYear + 1}`, `${currentYear - 1}-${currentYear}`, `${currentYear + 1}-${currentYear + 2}`];
@@ -1526,8 +1528,9 @@ export default function ExaminationsModule() {
               </div>
               {roomSeating.length > 0 && (
                 <button
-                  onClick={() => window.print()}
-                  className="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold flex items-center gap-1 hover:bg-slate-50"
+                  type="button"
+                  onClick={() => setIsSeatingPrintOpen(true)}
+                  className="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold flex items-center gap-1 hover:bg-slate-50 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
                   <span>Print</span>
@@ -1571,6 +1574,19 @@ export default function ExaminationsModule() {
               </div>
             )}
           </div>
+
+          <AssignedSeatsPrintModal
+            isOpen={isSeatingPrintOpen}
+            onClose={() => setIsSeatingPrintOpen(false)}
+            institution={institution}
+            exam={currentExam}
+            rooms={rooms}
+            seatingData={seatingData}
+            selectedRoomNumber={selectedRoomNumber}
+            classFilter={seatingClassFilter}
+            searchQuery={seatingSearch}
+            onError={(msg) => notify(msg, 'error')}
+          />
         </div>
       )}
 

@@ -19,6 +19,8 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useInstitution } from '@/context/InstitutionContext';
+import { AssignedSeatsPrintModal } from '@/components/institution/examinations/AssignedSeatsPrintModal';
 
 interface StudioScheduleAndHallsProps {
   step: 3 | 4;
@@ -89,7 +91,9 @@ export function StudioScheduleAndHalls({
   const [seatingPattern, setSeatingPattern] = useState<'alternate_class' | 'alternate_section' | 'sequential'>('alternate_class');
   const [activeRoomTab, setActiveRoomTab] = useState<string>('');
   const [seatingClassFilter, setSeatingClassFilter] = useState('All');
+  const { institution } = useInstitution();
   const [seatingSearch, setSeatingSearch] = useState('');
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [localBusy, setLocalBusy] = useState<string | null>(null);
 
   const examStart = currentExam?.start_date ? String(currentExam.start_date).slice(0, 10) : '';
@@ -1063,7 +1067,7 @@ export function StudioScheduleAndHalls({
               {filteredSeats.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => setIsPrintModalOpen(true)}
                   className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 font-medium flex items-center gap-1 cursor-pointer"
                 >
                   <Printer className="w-3.5 h-3.5" />
@@ -1132,6 +1136,18 @@ export function StudioScheduleAndHalls({
           <ArrowRight className="w-3.5 h-3.5" />
         </button>
       </div>
+      <AssignedSeatsPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        institution={institution}
+        exam={currentExam}
+        rooms={rooms}
+        seatingData={seatingData}
+        selectedRoomNumber={displayRoomNumber}
+        classFilter={seatingClassFilter}
+        searchQuery={seatingSearch}
+        onError={(msg) => notify(msg, 'error')}
+      />
     </div>
   );
 }
