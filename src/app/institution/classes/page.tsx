@@ -8,6 +8,7 @@ import {
   ArrowRightLeft, ArrowLeft, Hash, Clock, Send, Mail, CreditCard, Activity, Settings2, FileSpreadsheet
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { invalidateClientNavCache } from '@/lib/client-cache';
 import { useInstitution } from '@/context/InstitutionContext';
 import { useRoleAuth } from '@/context/RoleAuthContext';
 import { FloatingActionDock } from '@/components/institution/FloatingActionDock';
@@ -156,11 +157,18 @@ export default function ClassesDirectoryPage() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const fetchData = async () => {
+  const fetchRequestSeqRef = React.useRef(0);
+
+  const fetchData = async (options?: { refresh?: boolean }) => {
+    const requestSeq = ++fetchRequestSeqRef.current;
     try {
       setLoading(true);
-      const res = await fetch('/api/institution/classes');
+      const endpoint = options?.refresh
+        ? '/api/institution/classes?refresh=1'
+        : '/api/institution/classes';
+      const res = await fetch(endpoint, { cache: 'no-store' });
       const json = await res.json();
+      if (requestSeq !== fetchRequestSeqRef.current) return;
       if (json.success) {
         if (json.currentAcademicYear) setActiveSessionYear(json.currentAcademicYear);
         const list = json.classes || [];
@@ -185,9 +193,12 @@ export default function ClassesDirectoryPage() {
         setInlineError(json.error || 'Failed to load classes');
       }
     } catch (err: any) {
+      if (requestSeq !== fetchRequestSeqRef.current) return;
       setInlineError(err?.message || 'Unable to load classes from database');
     } finally {
-      setLoading(false);
+      if (requestSeq === fetchRequestSeqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -860,15 +871,29 @@ export default function ClassesDirectoryPage() {
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
+    const deletedId = deleteTarget.id;
     try {
       setBusy('delete');
-      const res = await fetch(`/api/institution/classes?id=${deleteTarget.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/institution/classes?id=${encodeURIComponent(deletedId)}`, { method: 'DELETE' });
       const json = await res.json();
       if (json.success) {
-        if (selectedClassId === deleteTarget.id) setSelectedClassId('');
+        fetchRequestSeqRef.current += 1;
+        setClasses((prev) => prev.filter((c) => c.id !== deletedId));
+        setEnrollments((prev) => prev.filter((e) => e.class_id !== deletedId));
+        setInvitations((prev) => prev.filter((inv) => inv.class_id !== deletedId));
+        setClassSubjects((prev) => prev.filter((cs) => cs.class_id !== deletedId));
+        if (selectedClassId === deletedId) setSelectedClassId('');
         setDeleteTarget(null);
+        if (institution?.id) {
+          invalidateClientNavCache(`dashboard_${institution.id}`);
+          invalidateClientNavCache(`students_${institution.id}`);
+          invalidateClientNavCache(`timetable_v2_${institution.id}`);
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('platform-data-changed'));
+        }
         notify('Class deleted');
-        await fetchData();
+        await fetchData({ refresh: true });
       } else {
         notify(json.error || 'Delete failed', 'error');
       }
@@ -957,7 +982,7 @@ export default function ClassesDirectoryPage() {
           </button>
         )}
         <button
-          onClick={fetchData}
+          onClick={() => void fetchData({ refresh: true })}
           className="p-2 rounded-full hover:bg-slate-100 text-slate-600 cursor-pointer"
           title="Refresh"
         >
@@ -1016,7 +1041,7 @@ export default function ClassesDirectoryPage() {
       {showAcademicSettings ? (
         <AcademicSettingsWorkspace
           onBackToClasses={() => setShowAcademicSettings(false)}
-          onUpdated={fetchData}
+          onUpdated={() => void fetchData({ refresh: true })}
         />
       ) : loading && classes.length === 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] xl:grid-cols-[232px_minmax(0,1fr)] gap-4 items-start">
@@ -1610,7 +1635,7 @@ export default function ClassesDirectoryPage() {
                   studentLeaves={studentLeaves}
                   attendanceRecords={attendanceRecords}
                   auditLogs={auditLogs}
-                  onRefresh={fetchData}
+                  onRefresh={() => void fetchData({ refresh: true })}
                   notify={notify}
                 />
               )}

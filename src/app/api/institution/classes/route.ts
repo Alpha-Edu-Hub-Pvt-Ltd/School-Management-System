@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { query, getHttpErrorStatus, fallbackOnOptionalError } from '@/lib/db';
 import { isValidUUID } from '@/lib/tenant';
 import { requireInstitutionTenant } from '@/lib/auth/guards';
-import { invalidateCache, withCachedQuery } from '@/lib/cache';
+import { invalidateCacheAsync, withCachedQuery } from '@/lib/cache';
 import { logInstitutionAudit } from '@/lib/audit';
 import { ensureCanonicalSubject } from '@/lib/subjects';
 
@@ -13,6 +13,61 @@ import {
 } from '@/lib/feeSync';
 
 export const dynamic = 'force-dynamic';
+
+function getTenantInstitutionClassCachePrefixes(instId: string): string[] {
+  return [
+    `api_institution_classes_${instId}`,
+    `api_institution_data_${instId}`,
+    `api_institution_students_${instId}`,
+    `api_institution_timetable_${instId}`,
+    `api_institution_academic_settings_${instId}`,
+    `api_institution_subjects_${instId}`,
+    `api_institution_attendance_${instId}`,
+    `api_institution_exams_${instId}`,
+    `api_institution_exams_duties_${instId}`,
+    `api_institution_exam_rooms_${instId}`,
+    `api_institution_results_${instId}`,
+    `api_institution_analytics_${instId}`,
+    `api_institution_analysis_${instId}`,
+    `api_institution_fees_${instId}`,
+    `api_institution_installments_${instId}`,
+    `api_report_card_${instId}_`,
+    `students:${instId}`,
+  ];
+}
+
+function getTenantTeacherAndMobileCachePrefixes(instId: string): string[] {
+  return [
+    `api_teacher_dashboard_${instId}_`,
+    `api_teacher_profile_${instId}_`,
+    `api_teacher_timetable_${instId}_`,
+    `api_teacher_payroll_${instId}_`,
+    `api_mobile_bundle_student_${instId}_`,
+    `api_mobile_bundle_faculty_${instId}_`,
+    `api_mobile_calendar_student_${instId}_`,
+    `api_mobile_calendar_faculty_${instId}_`,
+    `api_student_attendance_${instId}_`,
+    `api_student_timetable_${instId}_`,
+    `api_student_examinations_${instId}_`,
+  ];
+}
+
+async function invalidateTenantClassCachesAsync(
+  instId: string,
+  options?: { includeTeacherAndMobile?: boolean; includeTimetableOnly?: boolean }
+): Promise<void> {
+  if (!instId || !isValidUUID(instId)) return;
+
+  const prefixes = options?.includeTimetableOnly
+    ? [`api_institution_timetable_${instId}`]
+    : getTenantInstitutionClassCachePrefixes(instId);
+
+  if (options?.includeTeacherAndMobile) {
+    prefixes.push(...getTenantTeacherAndMobileCachePrefixes(instId));
+  }
+
+  await Promise.all(prefixes.map((prefix) => invalidateCacheAsync(prefix)));
+}
 
 /** Normalize user-supplied grade ("10", "10th", "class 10", "nursery", "lkg") -> canonical label. */
 function normalizeCanonicalGrade(raw: string): string {
@@ -62,6 +117,7 @@ export async function GET(request: Request) {
     }
 
     const cacheKey = `api_institution_classes_${instId}`;
+    const forceRefresh = new URL(request.url).searchParams.get('refresh') === '1';
     const { data: payload, hit } = await withCachedQuery(cacheKey, 30, async () => {
     const [
       instRow,
@@ -535,10 +591,13 @@ export async function GET(request: Request) {
         details: String(al.details || '').replace(`[${instId}] `, ''),
       })),
     };
-    });
+    }, { bypassCache: forceRefresh });
 
     return NextResponse.json(payload, {
-      headers: { 'X-Cache': hit ? 'HIT' : 'MISS' },
+      headers: {
+        'X-Cache': hit ? 'HIT' : 'MISS',
+        'Cache-Control': 'no-store',
+      },
     });
   } catch (error: any) {
     console.error('Error loading classes directory:', error);
@@ -682,7 +741,7 @@ export async function POST(request: Request) {
         details: `Created ${created.length} class section(s) across ${grades.length} grade(s)`,
       });
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({
         success: true,
         createdCount: created.length,
@@ -733,7 +792,7 @@ export async function POST(request: Request) {
         [instId, normGrade, nextSection, label, sessionYear]
       );
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({
         success: true,
         classItem: inserted[0],
@@ -820,7 +879,7 @@ export async function POST(request: Request) {
         details: `Created ${label}`,
       });
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, classItem: inserted[0], message: `Created ${label}` });
     }
 
@@ -869,9 +928,7 @@ export async function POST(request: Request) {
         [homeroom_teacher_id && isValidUUID(homeroom_teacher_id) ? homeroom_teacher_id : null, class_id, instId]
       );
 
-      invalidateCache('api_institution_');
-      invalidateCache('api_teacher_');
-      invalidateCache('api_mobile_bundle_');
+      await invalidateTenantClassCachesAsync(instId, { includeTeacherAndMobile: true });
       return NextResponse.json({ success: true, classItem: updated[0], message: 'Homeroom updated' });
     }
 
@@ -941,10 +998,7 @@ export async function POST(request: Request) {
         totalAnnualFee: total,
       });
 
-      invalidateCache('api_institution_');
-      invalidateCache(`api_institution_students_${instId}`);
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_dashboard');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({
         success: true,
         feeStructure: feeRow,
@@ -990,7 +1044,7 @@ export async function POST(request: Request) {
         }
       }
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({
         success: true,
         rpcResult: rpcRes[0]?.result ?? null,
@@ -1094,7 +1148,7 @@ export async function POST(request: Request) {
         enrolledCount++;
       }
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, enrolledCount, message: `Enrolled ${enrolledCount} student(s)` });
     }
 
@@ -1120,7 +1174,7 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, message: 'Archived' });
     }
 
@@ -1145,7 +1199,7 @@ export async function POST(request: Request) {
         );
       }
 
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, message: 'Invitation cancelled' });
     }
 
@@ -1183,9 +1237,7 @@ export async function POST(request: Request) {
         entityId: target_class_id,
         details: `Promoted ${result.promoted_count || 0} students from ${source_class_id} to ${target_class_id} (${target_academic_year})`,
       });
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, { includeTeacherAndMobile: true });
 
       return NextResponse.json({
         success: true,
@@ -1229,8 +1281,7 @@ export async function POST(request: Request) {
         }
       }
 
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, count: seq, message: `Assigned roll 1–${seq}` });
     }
 
@@ -1331,9 +1382,7 @@ export async function POST(request: Request) {
         moved++;
       }
 
-      invalidateCache('api_institution_');
-      invalidateCache(`students:${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, { includeTeacherAndMobile: true });
       return NextResponse.json({
         success: true,
         moved,
@@ -1450,8 +1499,10 @@ export async function POST(request: Request) {
         ]
       );
 
-      invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, {
+        includeTimetableOnly: true,
+        includeTeacherAndMobile: true,
+      });
       return NextResponse.json({ success: true, slot: ins[0], message: 'Period saved' });
     }
 
@@ -1464,8 +1515,10 @@ export async function POST(request: Request) {
         `DELETE FROM institutional_timetable_master WHERE id = $1 AND institution_id = $2;`,
         [slot_id, instId]
       );
-      invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, {
+        includeTimetableOnly: true,
+        includeTeacherAndMobile: true,
+      });
       return NextResponse.json({ success: true, message: 'Slot cleared' });
     }
 
@@ -1481,8 +1534,10 @@ export async function POST(request: Request) {
          WHERE institution_id = $2 AND class_id = $3;`,
         [nextStatus, instId, class_id]
       );
-      invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, {
+        includeTimetableOnly: true,
+        includeTeacherAndMobile: true,
+      });
       return NextResponse.json({
         success: true,
         status: nextStatus,
@@ -1500,7 +1555,7 @@ export async function POST(request: Request) {
         `UPDATE institutions SET current_academic_year = $1, updated_at = NOW() WHERE id = $2;`,
         [year, instId]
       );
-      invalidateCache('api_institution_');
+      await invalidateTenantClassCachesAsync(instId);
       return NextResponse.json({ success: true, academic_year: year, message: `Session set to ${year}` });
     }
 
@@ -1609,8 +1664,10 @@ export async function PATCH(request: Request) {
           [JSON.stringify({ ...draftRows[0].payload, slots: syncedSlots }), instId]
         );
       }
-      invalidateCache(`api_institution_timetable_${instId}`);
-      invalidateCache('api_teacher_');
+      await invalidateTenantClassCachesAsync(instId, {
+        includeTimetableOnly: true,
+        includeTeacherAndMobile: true,
+      });
     }
 
     if (Array.isArray(subjects)) {
@@ -1641,7 +1698,7 @@ export async function PATCH(request: Request) {
       }
     }
 
-    invalidateCache('api_institution_');
+    await invalidateTenantClassCachesAsync(instId);
     return NextResponse.json({ success: true, classItem: updated[0], message: 'Class updated' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
@@ -1756,10 +1813,7 @@ export async function DELETE(request: Request) {
       severity: 'warning',
     });
 
-    invalidateCache('api_institution_');
-    invalidateCache(`students:${instId}`);
-    invalidateCache('api_teacher_');
-    invalidateCache('api_mobile_bundle_');
+    await invalidateTenantClassCachesAsync(instId, { includeTeacherAndMobile: true });
     return NextResponse.json({ success: true, deleted: true, message: 'Class & section permanently deleted' });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: getHttpErrorStatus(error) });
