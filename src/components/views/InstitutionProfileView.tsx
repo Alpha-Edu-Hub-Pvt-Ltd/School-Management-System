@@ -39,6 +39,8 @@ import {
   FileCheck2,
 } from 'lucide-react';
 import { Institution } from '@/types';
+import { TaxInvoiceModal, TaxInvoiceData } from '@/components/TaxInvoiceModal';
+import { splitInclusiveGst } from '@/lib/billing-math';
 import { cn, getInstitutionCredentialEmail } from '@/lib/utils';
 import { useToast } from '@/context/ToastContext';
 
@@ -58,6 +60,8 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
   const { success, error: toastError, info } = useToast();
 
   const [activeTab, setActiveTab] = useState<'overview' | 'staff' | 'billing' | 'audit'>('overview');
+
+  const [selectedInvoice, setSelectedInvoice] = useState<TaxInvoiceData | null>(null);
   const [profileData, setProfileData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [isRotating, setIsRotating] = useState(false);
@@ -917,10 +921,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                               </td>
                               <td className="py-3 text-right">
                                 <button
-                                  onClick={() => {
-                                    info(`Downloading GST tax receipt for ${pay.transactionId}`);
-                                    window.print();
-                                  }}
+                                  onClick={() => setSelectedInvoice(pay.invoice)}
                                   className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#3e83f7] hover:text-[#2563eb] cursor-pointer"
                                 >
                                   <Download className="w-3 h-3" />
@@ -1192,6 +1193,37 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
           )}
 
           {/* TAB 3: Billing & Invoices */}
+          {activeTab === 'billing' && !selectedInvoice && payments.length > 0 && (
+            <div className="print-area hidden print:block text-xs text-black">
+              <h1 className="text-lg font-bold">Payment Statement: {payments[0].invoice.institutionName}</h1>
+              <p className="mb-4">Latest {payments.length} billing records. Amounts include 18% GST.</p>
+              <table className="w-full text-left">
+                <thead>
+                  <tr><th>Date</th><th>Invoice</th><th>Status</th><th>Taxable</th><th>GST</th><th>Total</th></tr>
+                </thead>
+                <tbody>
+                  {payments.map((pay: any) => {
+                    const total = pay.invoice.totalAmount;
+                    const { taxableAmount: taxable, totalGst } = splitInclusiveGst(total);
+                    return (
+                      <tr key={pay.id}>
+                        <td>{pay.date}</td><td>{pay.invoice.invoiceNumber}</td><td>{pay.invoice.status}</td>
+                        <td>₹{taxable.toFixed(2)}</td><td>₹{totalGst.toFixed(2)}</td><td>₹{total.toFixed(2)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <p className="mt-4 font-bold">
+                Total paid: ₹{payments.reduce((sum: number, pay: any) => sum + (pay.invoice.status === 'paid' ? pay.invoice.totalAmount : 0), 0).toFixed(2)}
+              </p>
+            </div>
+          )}
+
+          {selectedInvoice && (
+            <TaxInvoiceModal invoice={selectedInvoice} isOpen onClose={() => setSelectedInvoice(null)} />
+          )}
+
           {activeTab === 'billing' && (
             <div className="bg-white rounded-3xl border border-slate-200/90 p-6 shadow-xs space-y-6 animate-in fade-in duration-200">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
@@ -1201,7 +1233,9 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                 </div>
                 <button
                   onClick={() => window.print()}
-                  className="px-3.5 py-2 bg-[#3e83f7] hover:bg-[#2563eb] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs self-start sm:self-auto cursor-pointer"
+                  disabled={payments.length === 0}
+                  title={payments.length === 0 ? 'No payments to include in a statement yet' : undefined}
+                  className="px-3.5 py-2 bg-[#3e83f7] hover:bg-[#2563eb] text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-2xs self-start sm:self-auto cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>Download Annual Tax Statement</span>
@@ -1243,7 +1277,7 @@ export const InstitutionProfileView: React.FC<InstitutionProfileViewProps> = ({
                           </td>
                           <td className="py-3.5 text-right">
                             <button
-                              onClick={() => window.print()}
+                              onClick={() => setSelectedInvoice(pay.invoice)}
                               className="inline-flex items-center gap-1 text-xs font-semibold text-[#3e83f7] hover:text-[#2563eb] cursor-pointer"
                             >
                               <Download className="w-3 h-3" />

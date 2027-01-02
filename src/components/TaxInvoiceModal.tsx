@@ -96,7 +96,7 @@ export const TaxInvoiceModal: React.FC<TaxInvoiceModalProps> = ({
   const { taxableAmount, totalGst, cgst, sgst } = splitInclusiveGst(subtotal); // 18% GST inclusive
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:p-0 print:bg-white">
+    <div className="print-area fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto print:p-0 print:bg-white">
       <div className="bg-white rounded-3xl max-w-2xl w-full border border-slate-200 shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200 my-8 print:border-none print:shadow-none print:rounded-none print:max-w-none">
         {/* Modal Controls (Hidden in Print) */}
         <div className="px-6 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between print:hidden">
