@@ -25,6 +25,24 @@ export type TicketStatus =
   | 'CLOSED'
   | 'REOPENED';
 
+export const ALLOWED_TICKET_DEPARTMENTS: readonly TicketDepartmentRole[] = [
+  'HOMEROOM',
+  'FINANCE',
+  'EXAM_CONTROLLER',
+  'TRANSPORT_MANAGER',
+  'ADMIN',
+];
+
+export const ALLOWED_TICKET_STATUSES: readonly TicketStatus[] = [
+  'OPEN',
+  'IN_REVIEW',
+  'AWAITING_USER',
+  'FORWARDED',
+  'RESOLVED',
+  'CLOSED',
+  'REOPENED',
+];
+
 export function normalizeTicketCategory(raw?: unknown): TicketCategory {
   const v = String(raw || 'OTHER').trim().toUpperCase();
   if (
